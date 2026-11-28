@@ -36,6 +36,9 @@ describe('la vara común: ficha en tabla y nota en cursiva no son texto de la pi
     // markdown admite la tabla sin barra al borde: la delata su línea de guiones
     expect(esNotaDelDirector('Bloque | Contenido\n---|---\nCita | lo mejor de la semana')).toBe(true)
     expect(esNotaDelDirector('pide hoy | paga al recibir')).toBe(false)
+    // 🟡 CC6 t5 · dos barras en medio de la frase (sin barra al borde) siguen siendo texto
+    expect(esNotaDelDirector('Delivery | Retiro | Mesa')).toBe(false)
+    expect(esNotaDelDirector('Delivery | Retiro | Mesa | Para llevar')).toBe(false)
     expect(esNotaDelDirector('Envío gratis - hoy')).toBe(false)
   })
   it('la nota en cursiva entre paréntesis se quita y se nombra; el resto del texto queda', () => {
@@ -43,6 +46,8 @@ describe('la vara común: ficha en tabla y nota en cursiva no son texto de la pi
     expect(limpiarTexto(v)).toBe('Pide hoy tu almuerzo')
     expect(notasEnCursiva(v)).toEqual(['*(publicar si llega el permiso antes del 6-dic)*'])
     expect(limpiarTexto('_(solo si aprueba el dueño)_ Gracias')).toBe('Gracias')
+    // 🟡 CC6 n4 · la nota en medio de la frase se va y el espacio queda
+    expect(limpiarTexto('Pide hoy *(solo sáb.)* y recibe')).toBe('Pide hoy y recibe')
     expect(limpiarTexto('Abrimos (de 9 a 18)')).toBe('Abrimos (de 9 a 18)')
     expect(notasEnCursiva('Abrimos (de 9 a 18)')).toEqual([])
   })
@@ -62,6 +67,10 @@ describe('todas las familias: el texto bueno se dibuja, la ficha y la nota no, y
     const md = ['## Objetivo', 'que pidan · marca.ec', '## Lámina 1 · hook', 'Título: Pide hoy *(si aprueba el dueño)*', 'Texto:', TABLA, 'Imagen: ninguna', '## Lámina 2 · cierre', 'Título: Escríbenos', 'Imagen: ninguna', '## Pie', 'Te esperamos.'].join('\n')
     const t = traducirPieza(md, 'carrusel')
     expect(t.ok).toBe(true)
+    // 🟡 CC6 t5 · un título con dos barras en medio se dibuja tal cual y sin aviso
+    const conBarras = traducirPieza(md.replace('Título: Escríbenos', 'Título: Delivery | Retiro | Mesa'), 'carrusel')
+    expect(conBarras.laminas![1].headline).toBe('Delivery | Retiro | Mesa')
+    expect(conBarras.avisos.join(' | ')).not.toMatch(/lámina 2: el título traía/)
     expect(t.laminas![0].headline).toBe('Pide hoy')
     expect(t.laminas![0].body).toBeUndefined()
     expect(t.avisos.join(' | ')).toMatch(/lámina 1: el título traía la nota «\*\(si aprueba el dueño\)\*» del director/)
