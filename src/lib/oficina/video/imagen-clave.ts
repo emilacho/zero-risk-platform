@@ -188,12 +188,22 @@ export function fotosDelPlano(p: Pick<PlanoDeLaHoja, 'fotos_extra' | 'personajes
 }
 
 /**
+ * 29-nov · Sprint 3 · M1 (informe de los 30 reels + OpenMontage A1) · lo que no cambia en la pieza va IDÉNTICO en cada imagen y cada clip: el lugar, la luz,
+ * la paleta y los rasgos fijos. El estilo NO va aquí: se escribe por plano en su prompt (pegar el mismo prefijo en todos hace que todas las escenas se vean iguales).
+ */
+export function bloqueDeLoQueNoCambia(noCambia: string | undefined): string {
+  const t = typeof noCambia === 'string' ? noCambia.trim() : ''
+  return t ? `Fixed for every shot of this piece (keep it identical): ${t}` : ''
+}
+
+/**
  * 29-nov · M2 · A1 de OpenMontage («repeat the same 3–6 disambiguating visual attributes for each named subject verbatim. Pronouns and "the same character"
  * do not work»): los rasgos que la mesa escribió del elemento van IGUALES, palabra por palabra, en cada plano donde sale. No gasta: es texto.
  */
 export const rasgosFijos = (c: Pick<PersonajeDeLaHoja, 'nombre' | 'descripcion'>): string => `«${c.nombre}» has exactly these traits in every shot (keep them identical): ${String(c.descripcion ?? '').trim()}.`
 
-export function pedidosDeImagenClave(o: { planos: PlanoDeLaHoja[]; aptas: FotoDeReferencia[]; proporcion: string; rotar?: boolean; /** 18-nov · los personajes de la hoja */ personajes?: PersonajeDeLaHoja[]; /** 18-nov · las fotos propias con dirección (para las extra y las de los personajes) */ propias?: FotoDeReferencia[]; /** 29-nov · M2 · las láminas de los elementos creados de ESTA hoja */ kits?: Array<{ id: string; url: string }> }): { pedidos: PedidoDeImagenClave[]; no_aptas: Array<{ n: number; id: string }> } {
+export function pedidosDeImagenClave(o: { planos: PlanoDeLaHoja[]; aptas: FotoDeReferencia[]; proporcion: string; rotar?: boolean; /** 18-nov · los personajes de la hoja */ personajes?: PersonajeDeLaHoja[]; /** 18-nov · las fotos propias con dirección (para las extra y las de los personajes) */ propias?: FotoDeReferencia[]; /** 29-nov · M1 · «## Lo que no cambia» de la hoja */ no_cambia?: string; /** 29-nov · M2 · las láminas de los elementos creados de ESTA hoja */ kits?: Array<{ id: string; url: string }> }): { pedidos: PedidoDeImagenClave[]; no_aptas: Array<{ n: number; id: string }> } {
+  const fijo = bloqueDeLoQueNoCambia(o.no_cambia)
   const deProducto = o.planos.filter(esPlanoDeProducto)
   const pedidas = deProducto.map((p) => (esTexto(p.foto_id) ? p.foto_id.trim() : null))
   const porFoto = fotosPorImagen(o.aptas, pedidas)
@@ -207,7 +217,7 @@ export function pedidosDeImagenClave(o: { planos: PlanoDeLaHoja[]; aptas: FotoDe
     const fotoDelPlano = producto ? fotoDe.get(p.n) ?? null : fotoNombradaApta(p, o.aptas)
     const forma = { total: o.planos.length, proporcion: o.proporcion }
     const r = fotosDelPlano(p, fotoDelPlano, o.personajes ?? [], o.propias ?? [], p.fotos_extra?.length || p.personajes?.length ? [] : deLaPieza, o.kits ?? [])
-    const mas = (s: string) => (r.texto ? `${s}\n${r.texto}` : s)
+    const mas = (s: string) => [s, fijo, r.texto].filter(Boolean).join('\n')
     return {
       n: p.n, prompt: mas(promptDeImagenClave(p, forma)), foto: r.base, sin_foto_apta: producto && !fotoDelPlano,
       ...(llevaDosCuadros(p) ? { prompt_cierre: mas(promptDelCierre(p, forma)) } : {}),

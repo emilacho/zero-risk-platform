@@ -91,8 +91,21 @@ export function buscadorDeFotos(fotos: FotoEtiquetada[]): (id: string) => string
   return (id) => { const h = buscarFotoPropia(id, propias); return h && 'url' in h ? h.url : null }
 }
 
+/**
+ * 29-nov · Sprint 3 · M1 · la ficha técnica arriba del texto del clip (reels 10 y 25: el modelo lee primero qué es la toma) y lo que no cambia en la pieza,
+ * idéntico en todos los planos. El estilo y la acción siguen siendo del plano (su «Prompt de video»): aquí no se agrega ningún adjetivo.
+ */
+export const MAX_LO_QUE_NO_CAMBIA = 800
+export function cabeceraDelClip(p: Pick<Plano, 'n'>, o: { total: number; segundos: number; no_cambia?: string }): string {
+  const fijo = typeof o.no_cambia === 'string' ? o.no_cambia.trim().slice(0, MAX_LO_QUE_NO_CAMBIA) : ''
+  return [
+    `Shot ${p.n} of ${o.total} · ${o.segundos} s · one continuous take, no cuts inside this shot.`,
+    fijo ? `Fixed for every shot of this piece (keep it identical): ${fijo}` : '',
+  ].filter(Boolean).join('\n')
+}
+
 export function pedidosPorPlano(o: {
-  guion: Pick<TraduccionDeGuion, 'planos' | 'audio' | 'personajes'>
+  guion: Pick<TraduccionDeGuion, 'planos' | 'audio' | 'personajes' | 'no_cambia'>
   brief: Pick<BriefLeido, 'formato' | 'red'>
   fotos: FotoEtiquetada[]
   clave: string
@@ -125,7 +138,8 @@ export function pedidosPorPlano(o: {
     // Sprint 3 · T2 · cuántas imágenes admite el modelo que se va a usar: la ficha del catálogo del encargo (el mismo que valida la ruta · CC7 sobre #1108)
     const ref = referenciasDelPlano(p, fichas, url, ficha.referencias_max)
     const delClip = ic ? promptDelClip(p, o.guion.audio) : promptDelPlano(p, o.guion.audio)
-    const v = armarPedidoDePlano({ prompt: ref.texto ? `${ref.texto}\n\n${delClip}`.slice(0, 4000) : delClip, formato, segundos: Math.max(ficha.segundos_min, dura), resolucion: o.resolucion ?? RESOLUCION_APROBADA, ...(o.relacion ? { relacion: o.relacion } : {}), audio: true, fotos: url ? [url] : [], ...(ref.urls.length ? { referencias: ref.urls } : {}) }, o.catalogo)
+    const cabecera = cabeceraDelClip(p, { total: planos.length, segundos: dura, no_cambia: o.guion.no_cambia })
+    const v = armarPedidoDePlano({ prompt: [cabecera, ref.texto, delClip].filter(Boolean).join('\n\n').slice(0, 4000), formato, segundos: Math.max(ficha.segundos_min, dura), resolucion: o.resolucion ?? RESOLUCION_APROBADA, ...(o.relacion ? { relacion: o.relacion } : {}), audio: true, fotos: url ? [url] : [], ...(ref.urls.length ? { referencias: ref.urls } : {}) }, o.catalogo)
     if (!v.ok) { errores.push(...v.errores.map((e) => `plano ${p.n}: ${e}`)); continue }
     const referencias = v.pedido.referencias ?? []
     pedidos.push({ n: p.n, prompt: v.pedido.prompt, formato: v.pedido.formato, segundos: v.pedido.segundos, cortar_a_s: dura, resolucion: v.pedido.resolucion, relacion: v.pedido.relacion, audio: true, fotos: v.pedido.fotos, foto_no_hallada: p.foto_id && !url && !ic ? p.foto_id : null, plano: true, clave: `${o.clave}:p${p.n}`, primer_cuadro, huella: huellaDelClip({ fuente: url, prompt: v.pedido.prompt, formato: v.pedido.formato, segundos: v.pedido.segundos, resolucion: v.pedido.resolucion, relacion: v.pedido.relacion, audio: v.pedido.audio === true, referencias, modelo: v.pedido.modelo }), modelo: v.pedido.modelo, ...(referencias.length ? { referencias } : {}), ...(p.personajes?.length ? { personajes: p.personajes } : {}) })

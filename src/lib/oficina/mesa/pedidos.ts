@@ -193,9 +193,21 @@ const PLANO_DE_LA_HOJA = (n: number, tiempos: string, extra = '') => [
   'Texto en pantalla: … (solo si lo lleva; literal, corto: se compone en edición, la IA no lo escribe)',
   'Foto: foto:<id de una foto propia>, foto:<id> · <por qué la elegiste, en una frase> | ninguna   (en todo plano que muestre un elemento real del cliente: producto o plato, el local, un uniforme, un empaque; la 1.ª es el cuadro, las demás van de referencia)',
   'Personajes: <los nombres de «## Personajes» que salen en este plano> | ninguno   (solo si la pieza tiene personajes; un personaje de la marca que sale en cuadro va aquí)',
-  'Prompt de imagen: … (en inglés: el cuadro clave del plano, con el tipo de imagen y el estilo que fija el manual del cliente para producir con IA (si el manual no trae esa sección, su DIRECCIÓN DE FOTOGRAFÍA), sin texto en la imagen)',
-  'Prompt de video: … (en inglés: solo el movimiento y la cámara desde ese cuadro, el proceso de la acción y cómo termina)',
+  'Prompt de imagen: … (en inglés: el cuadro clave del plano con sus 5 partes: el sujeto con sus rasgos, lo que hace, la escena, dónde está en el cuadro y su profundidad (adelante, medio, fondo) y la cámara (altura, ángulo, lente, foco); con el tipo de imagen y el estilo que fija el manual del cliente para producir con IA (si el manual no trae esa sección, su DIRECCIÓN DE FOTOGRAFÍA), sin texto en la imagen)',
+  'Prompt de video: … (en inglés: desde ese cuadro, por tramos de segundos dentro del plano, cada tramo con cámara + acción + escenario, p. ej. «[0–2 s] slow push-in as steam rises from the bowl · [2–4 s] …»; y cómo termina)',
 ].join('\n')
+
+/**
+ * 29-nov · Sprint 3 · M1 · lo que es IGUAL en todos los planos (reels 10, 21 y 25; OpenMontage A1). El código lo copia tal cual en cada imagen clave y cada clip,
+ * porque cada clip se genera aparte y el modelo no ve el anterior. Solo lo invariable: el estilo de cada plano va en su prompt (un prefijo igual en todo vuelve iguales las escenas).
+ */
+const LO_QUE_NO_CAMBIA = [
+  '## Lo que no cambia   (opcional, recomendado si hay más de un plano: lo que es IGUAL en todos los planos; el equipo de video lo copia tal cual en cada imagen y cada clip, así que solo lo invariable)',
+  'Lugar: … · Luz: … · Paleta: … · Producto: <3–6 rasgos visibles que no cambian: silueta, colores, etiqueta> | ninguno · Regla general: <una frase para toda la pieza, p. ej. «física y peso reales, cámara estable»>',
+]
+
+/** 29-nov · Sprint 3 · M1 · la mesa relee su hoja antes de entregarla (OpenMontage A2: borrador → crítica → reescritura, en el mismo turno; no es una vuelta más) */
+export const RELEER_LA_HOJA = 'Antes de entregar, relee cada plano como el modelo que lo va a generar: si alguien que no vio la idea no puede imaginarse el sujeto, lo que hace, la escena y la cámara con solo leerlo, complétalo; cambia cada adjetivo («épico», «premium», «cinematográfico», «impactante») por lo que se ve que lo causa («ángulo bajo, gran angular, sol detrás»); y escribe los rasgos de cada personaje y del producto con las MISMAS palabras en cada plano donde salen (un pronombre o «el mismo personaje» no le basta al modelo).'
 
 /** 17-nov · Sprint 3 · T2 · la ficha de personaje: herramienta opcional (Emilio 11:58 «nada obligatorio»): la mesa la escribe solo si la pieza tiene personajes que vuelven en varios planos */
 const PERSONAJES_DE_LA_PIEZA = [
@@ -219,12 +231,13 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
     ? [
         ...cabeceraDeLaPropuesta('este video', 'Duración: <N s> · Red: <la red> · Objetivo: <lo que tiene que lograr>'),
         ...PERSONAJES_DE_LA_PIEZA,
+        ...LO_QUE_NO_CAMBIA,
         PLANO_DE_LA_HOJA(1, '0–3 s'),
         '## Plano 2 · 3–8 s   (…una sección por plano)',
         ...cierreDeLaPieza(v),
         ...cierreDeLasPropuestas(v.propuestas),
       ]
-    : [...PERSONAJES_DE_LA_PIEZA, PLANO_DE_LA_HOJA(1, '0–3 s'), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(v), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
+    : [...PERSONAJES_DE_LA_PIEZA, ...LO_QUE_NO_CAMBIA, PLANO_DE_LA_HOJA(1, '0–3 s'), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(v), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
   return [
     variasPropuestas
       ? pedidoDePropuestas(v.propuestas, 'del video', 'concepto, duración, red, objetivo y su hoja de planos')
@@ -235,6 +248,7 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
     '```',
     `La duración la propones tú según el plan, la red y el objetivo de la pieza, ${dura}; los tiempos de cada plano van en su encabezado y suman la duración del video.`,
     'Cada plano cumple UN rol en la historia y da información nueva; el producto entra pronto. Lo que escribes en cada campo es EXACTAMENTE lo que usa el equipo de video: una sola versión final, sin "Variante A/B", sin markdown.',
+    RELEER_LA_HOJA,
     `El Plano 1 es el gancho y hay UNO solo${variasPropuestas ? ' por propuesta' : ''}: el que propuso ${VOZ_DEL_GANCHO} e integró ${QUIEN_INTEGRA_EL_GANCHO}. Si en el tablero hay dos ganchos, ${variasPropuestas ? 'cada propuesta lleva uno y los demás se citan' : `el guion lleva el de ${VOZ_DEL_GANCHO} y el otro se cita como descartado`}.`,
     'Las fotos propias del cliente son la referencia de lo que muestran (nómbrala en «Foto:»): en qué plano va cada una lo decides tú, también en los de ambiente (la fachada, el local, el equipo). No inventes textos, precios ni sellos en pantalla que no estén en el brief, el manual o el material del portero. Se pueden mostrar personas y rostros generados; nunca la cara de una persona real identificable sin permiso.',
     'El pie ("## Pie") es el texto de publicación final, sin hashtags (esos van solo en "## Etiquetas", una vez cada uno) y con la voz del manual.',
