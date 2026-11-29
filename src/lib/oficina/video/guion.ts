@@ -109,6 +109,8 @@ export interface TraduccionDeGuion {
   subtitulos?: { energia: import('./subtitulos').EnergiaDeSubtitulos; /** el idioma de la voz (ISO de dos letras) si la mesa lo escribió; si no, la transcripción va en español y se avisa */ idioma?: string }
   /** 29-nov · Sprint 3 · M1 · lo que no cambia en toda la pieza (sección «## Lo que no cambia»), tal cual lo escribió la mesa: va IGUAL en cada imagen clave y cada clip */
   no_cambia?: string
+  /** 29-nov · Sprint 3 · M8 · el arco de la pieza (sección «## Estructura»), tal cual lo escribió la mesa */
+  estructura?: string
 }
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -133,6 +135,8 @@ const esPersonajes = (t: string) => /^(personajes?|reparto|elenco)\b/.test(sinTi
 const esSubtitulos = (t: string) => /^(subtitulos?|captions?)\b/.test(sinTildes(t).trim())
 /** 29-nov · Sprint 3 · M1 · «## Lo que no cambia»: lo invariable de la pieza (lugar, luz, paleta, rasgos fijos del producto, la regla general). El código lo copia igual en cada imagen y cada clip */
 const esLoQueNoCambia = (t: string) => /^(lo que no cambia|lo fijo|constantes)\b/.test(sinTildes(t).trim())
+/** 29-nov · Sprint 3 · M8 · «## Estructura»: los bloques con sus segundos, la apertura, el momento clave, el cierre y el sello. Se guarda tal cual (la leen la revisión y la entrega) */
+const esEstructura = (t: string) => /^(estructura|arco)\b/.test(sinTildes(t).trim())
 /** 18-nov · T5 tramo 3 · «## Subtítulos» → «sí · Energía: alta|conversacion|calma» o «no». Solo un «sí» explícito los pide */
 export function leerSubtitulos(lineas: string[]): TraduccionDeGuion['subtitulos'] {
   const texto = sinTildes(lineas.join(' ')).replace(/[*_`]/g, ' ').trim()
@@ -311,7 +315,7 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
   const MAX = Number.isFinite(o.segundosMax) && (o.segundosMax as number) >= MIN ? Math.round(o.segundosMax as number) : Math.max(MIN, fichaPorOmision().segundos_max)
   const todas = secciones(md)
   const avisos: string[] = []
-  let pie = '', audio = '', noCambia = ''
+  let pie = '', audio = '', noCambia = '', estructura = ''
   let subtitulos: TraduccionDeGuion['subtitulos']
   let tags: string[] = []
   const bloques: Seccion[] = []
@@ -322,6 +326,7 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
     else if (esPersonajes(s.titulo)) continue // Sprint 3 · T2 · se leen aparte (`leerPersonajes`)
     else if (esSubtitulos(s.titulo)) subtitulos = leerSubtitulos(s.lineas)
     else if (esLoQueNoCambia(s.titulo)) noCambia = limpiarTexto(s.lineas.join('\n'), true)
+    else if (esEstructura(s.titulo)) estructura = limpiarTexto(s.lineas.join('\n'), true)
     else if (esPlano(s.titulo)) bloques.push(s)
   }
   if (!pie || !tags.length) {
@@ -407,7 +412,7 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
   if (!audio) avisos.push('el guion no dice nada del audio: el modelo pone música o ambiente a su criterio')
   // Sprint 3 · T2 · un nombre que un plano cita y no está en «## Personajes» sale sin ficha (se avisa; no se adivina)
   if (nombradosSinFicha.size) avisos.push(`${[...nombradosSinFicha].map((x) => `«${x}»`).join(', ')} sale${nombradosSinFicha.size === 1 ? '' : 'n'} en un plano pero no está${nombradosSinFicha.size === 1 ? '' : 'n'} en «## Personajes»: sin ficha`)
-  return { ok: true, planos, segundos: total, audio, pie_de_foto: pie, hashtags: tags, fotos_ids: fotos, avisos, ...(personajes.length ? { personajes } : {}), ...(subtitulos ? { subtitulos } : {}), ...(noCambia ? { no_cambia: noCambia } : {}) }
+  return { ok: true, planos, segundos: total, audio, pie_de_foto: pie, hashtags: tags, fotos_ids: fotos, avisos, ...(personajes.length ? { personajes } : {}), ...(subtitulos ? { subtitulos } : {}), ...(noCambia ? { no_cambia: noCambia } : {}), ...(estructura ? { estructura } : {}) }
 }
 
 /**

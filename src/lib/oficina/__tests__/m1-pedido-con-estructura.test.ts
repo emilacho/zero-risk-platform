@@ -141,7 +141,10 @@ describe('la hoja que se le pide a la mesa', () => {
       expect(c).toContain('por tramos de segundos dentro del plano, cada tramo con cámara + acción + escenario')
       expect(c).toContain(RELEER_LA_HOJA)
       // la sección va antes del primer plano
-      expect(c.indexOf('## Lo que no cambia')).toBeLessThan(c.indexOf('## Plano 1 · 0–3 s'))
+      // el encabezado de la sección (desde M8 la frase de arranque también nombra «## Lo que no cambia»)
+      const seccion = c.indexOf('## Lo que no cambia   (opcional')
+      expect(seccion).toBeGreaterThan(-1)
+      expect(seccion).toBeLessThan(c.indexOf('## Plano 1 · 0–3 s'))
     })
   }
   it('el ejemplo de tramos no lleva «:» (el traductor cortaría el renglón como si fuera otra etiqueta)', () => {

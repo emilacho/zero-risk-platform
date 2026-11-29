@@ -163,7 +163,7 @@ export function reglaDelGanchoPara(agente: string): string {
  * 11-nov · GO Lenovo 02:52Z (punto 3) · el guion guardado del reel de la W46 empezaba con una frase de trabajo del agente («Voy a leer los aportes completos del tablero… Tengo todo lo que necesito…»).
  * Se corrige en la INSTRUCCIÓN (no con un filtro por código: regla de Emilio). La jefatura lo verá igual en su revisión.
  */
-export const FRASE_SIN_NOTAS_DE_TRABAJO = 'Tu respuesta ES el guion y nada más: empieza directamente en «## Plano 1». No escribas antes ni después lo que vas a hacer, lo que leíste o que ya tienes lo necesario: todo lo que escribas viaja con el guion.'
+export const FRASE_SIN_NOTAS_DE_TRABAJO = 'Tu respuesta ES el guion y nada más: empieza directamente en la primera sección de la hoja («## Personajes», «## Lo que no cambia», «## Estructura» o «## Plano 1», la primera que uses). No escribas antes ni después lo que vas a hacer, lo que leíste o que ya tienes lo necesario: todo lo que escribas viaja con el guion.'
 
 /**
  * 16-nov · Sprint 2 · S2-1 (CC1) · lo que la plantilla del video dice de la duración y de las propuestas (DATO: `limites.video`). Sin él, la mesa trabaja como hasta hoy:
@@ -206,6 +206,24 @@ const LO_QUE_NO_CAMBIA = [
   'Lugar: … · Luz: … · Paleta: … · Producto: <3–6 rasgos visibles que no cambian: silueta, colores, etiqueta> | ninguno · Regla general: <una frase para toda la pieza, p. ej. «física y peso reales, cámara estable»>',
 ]
 
+/**
+ * 29-nov · Sprint 3 · M8 (bloques con tiempo) + A3 de OpenMontage (apertura, momento clave, cierre y un solo sello) · el arco de la pieza ANTES de los planos.
+ * Guía, no reja: los bloques los nombra la mesa si la pieza no es problema → solución.
+ */
+const ESTRUCTURA_DE_LA_PIEZA = [
+  '## Estructura   (el arco de la pieza antes de los planos; guía, no formulario)',
+  'Bloques: Gancho 0–3 s · Problema … · Solución … · Llamado …   (cada bloque con sus segundos, que suman la duración; si la pieza no es problema → solución, nombra los suyos)',
+  'Apertura: <la primera imagen> · Momento clave: <el plano de la revelación> · Cierre: <la última imagen>',
+  'Sello: <UN recurso visual propio de esta pieza, que no sea genérico> · en planos: <1 o 2, no en todos>',
+]
+
+/**
+ * 29-nov · Sprint 3 · M10 (continuidad) + A3 (ritmo del video corto) · planos cortos encadenados y series por etapas. El largo mínimo del plano sale de la ficha del
+ * modelo (un plano más corto se genera igual de ese largo y se corta al unir: se paga entero), así que la guía nunca pide planos que cuesten de más.
+ */
+export const ritmoYContinuidad = (minPlano: number = fichaPorOmision().segundos_min): string =>
+  `Ritmo y continuidad (guía, no reja): el gancho se entiende en el primer segundo y, si lleva texto en pantalla, aparece en el primer medio segundo; un cambio visual cada 1 a 3 s dentro del plano (un movimiento, un gesto, algo que entra) y nada quieto más de 3 s. Prefiere varios planos cortos encadenados de ${minPlano} a ${minPlano + 1} s, cada uno empezando donde terminó el anterior («Termina en:»), antes que pocos planos largos (los clips largos se deforman); menos de ${minPlano} s por plano se paga igual que ${minPlano} s. Si la pieza muestra un proceso que se ve (un plato que se cocina, un local que se arma), escríbelo como una serie por etapas: la misma escena en planos seguidos, con el mismo «Se ve:» de base y, al final, lo que cambia («etapa 2 de 4: …»).`
+
 /** 29-nov · Sprint 3 · M1 · la mesa relee su hoja antes de entregarla (OpenMontage A2: borrador → crítica → reescritura, en el mismo turno; no es una vuelta más) */
 export const RELEER_LA_HOJA = 'Antes de entregar, relee cada plano como el modelo que lo va a generar: si alguien que no vio la idea no puede imaginarse el sujeto, lo que hace, la escena y la cámara con solo leerlo, complétalo; cambia cada adjetivo («épico», «premium», «cinematográfico», «impactante») por lo que se ve que lo causa («ángulo bajo, gran angular, sol detrás»); y escribe los rasgos de cada personaje y del producto con las MISMAS palabras en cada plano donde salen (un pronombre o «el mismo personaje» no le basta al modelo).'
 
@@ -230,12 +248,13 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
         ...cabeceraDeLaPropuesta('este video', 'Duración: <N s> · Red: <la red> · Objetivo: <lo que tiene que lograr>'),
         ...PERSONAJES_DE_LA_PIEZA,
         ...LO_QUE_NO_CAMBIA,
+        ...ESTRUCTURA_DE_LA_PIEZA,
         PLANO_DE_LA_HOJA(1, '0–3 s'),
         '## Plano 2 · 3–8 s   (…una sección por plano)',
         ...cierreDeLaPieza(v),
         ...cierreDeLasPropuestas(v.propuestas),
       ]
-    : [...PERSONAJES_DE_LA_PIEZA, ...LO_QUE_NO_CAMBIA, PLANO_DE_LA_HOJA(1, '0–3 s'), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(v), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
+    : [...PERSONAJES_DE_LA_PIEZA, ...LO_QUE_NO_CAMBIA, ...ESTRUCTURA_DE_LA_PIEZA, PLANO_DE_LA_HOJA(1, '0–3 s'), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(v), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
   return [
     variasPropuestas
       ? pedidoDePropuestas(v.propuestas, 'del video', 'concepto, duración, red, objetivo y su hoja de planos')
@@ -246,6 +265,7 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
     '```',
     `La duración la propones tú según el plan, la red y el objetivo de la pieza, ${dura}; los tiempos de cada plano van en su encabezado y suman la duración del video.`,
     'Cada plano cumple UN rol en la historia y da información nueva; el producto entra pronto. Lo que escribes en cada campo es EXACTAMENTE lo que usa el equipo de video: una sola versión final, sin "Variante A/B", sin markdown.',
+    ritmoYContinuidad(),
     RELEER_LA_HOJA,
     `El Plano 1 es el gancho y hay UNO solo${variasPropuestas ? ' por propuesta' : ''}: el que propuso ${VOZ_DEL_GANCHO} e integró ${QUIEN_INTEGRA_EL_GANCHO}. Si en el tablero hay dos ganchos, ${variasPropuestas ? 'cada propuesta lleva uno y los demás se citan' : `el guion lleva el de ${VOZ_DEL_GANCHO} y el otro se cita como descartado`}.`,
     'Las fotos propias del cliente son la referencia de lo que muestran (nómbrala en «Foto:»): en qué plano va cada una lo decides tú, también en los de ambiente (la fachada, el local, el equipo). No inventes textos, precios ni sellos en pantalla que no estén en el brief, el manual o el material del portero. Se pueden mostrar personas y rostros generados; nunca la cara de una persona real identificable sin permiso.',

@@ -256,7 +256,8 @@ describe('el guion no lleva frases de trabajo del agente (se corrige en la instr
       expect(t).toContain(FRASE_SIN_NOTAS_DE_TRABAJO)
       expect(t.indexOf(FRASE_SIN_NOTAS_DE_TRABAJO)).toBeLessThan(t.indexOf('## Plano 1 · 0–3 s'))
     }
-    expect(FRASE_SIN_NOTAS_DE_TRABAJO).toMatch(/empieza directamente en «## Plano 1»/)
+    // 29-nov · M8 · la hoja puede abrir con sus secciones de la pieza antes del primer plano
+    expect(FRASE_SIN_NOTAS_DE_TRABAJO).toMatch(/empieza directamente en la primera sección de la hoja \(«## Personajes», «## Lo que no cambia», «## Estructura» o «## Plano 1»/)
   })
   it('la instrucción es del guion: un carrusel no la recibe', () => {
     expect(armarTarea({ tipo: 'integrar', agente: 'creative-director-mesa', tarjeta: undefined, est: { ...est, tipo: 'carrusel' }, libro: [], c: c('carrusel') } as never)).not.toContain(FRASE_SIN_NOTAS_DE_TRABAJO)
