@@ -6,7 +6,7 @@
  * como mucho 4 palabras por bloque de subtítulo. Las formas de las pruebas son las del registro real (encargo 2a4bf4b5, propuestas 1–3), con textos neutros.
  */
 import { describe, expect, it } from 'vitest'
-import { avisoDeDiseno, esNotaDeDiseno, leerTextoEnPantalla } from '../video/texto-en-pantalla'
+import { avisoDeDiseno, esMarcaInequivoca, esPalabraDudosa, leerTextoEnPantalla } from '../video/texto-en-pantalla'
 import { armarVideoCompuesto, type EntradaDelVideoCompuesto } from '../video/composicion-del-video'
 import { disenoDeAnuncio } from '../composicion'
 import { traducirGuion } from '../video/guion'
@@ -66,8 +66,35 @@ describe('M4a · leer el texto en pantalla: solo las palabras', () => {
     expect(leerTextoEnPantalla('¿Hambre? · pide ya').texto).toBe('¿Hambre? · pide ya')
     expect(leerTextoEnPantalla('Ven al Bar Rojo').texto).toBe('Ven al Bar Rojo')
     expect(leerTextoEnPantalla('El viernes negro llega').texto).toBe('El viernes negro llega')
-    expect(esNotaDeDiseno('rojo')).toBe(true)
-    expect(esNotaDeDiseno('Ven al Bar Rojo')).toBe(false)
+    expect(esPalabraDudosa('rojo')).toBe(true)
+    expect(esPalabraDudosa('Ven al Bar Rojo')).toBe(false)
+    expect(esMarcaInequivoca('rojo')).toBe(false)
+    expect(esMarcaInequivoca('turquesa #51d4b4')).toBe(true)
+  })
+  // 🔴 CC6 29-nov (#1297): frases de anuncio comunes que el filtro viejo borraba ENTERAS
+  it.each([
+    'Black Friday',
+    'Coca-Cola Light',
+    '¡Arriba Ecuador!',
+    'Tacos al centro de Quito',
+    'Nuevo sabor Regular y Grande',
+    'Sale el pan a las 7',
+    'Rojo',
+    'Oferta (pieza única)',
+  ])('el texto de anuncio «%s» llega entero y sin aviso', (frase) => {
+    const l = leerTextoEnPantalla(frase, { desde: 0, hasta: 4 })
+    expect(l.texto).toBe(frase)
+    expect(l.descartado).toEqual([])
+    expect(avisoDeDiseno(1, l)).toBeNull()
+  })
+  it('una palabra dudosa solo se descarta en una línea con marca inequívoca, y nunca si es el primer tramo', () => {
+    // con marca (#hex): «Black» como peso se descarta; la frase del primer tramo queda aunque diga «Black»
+    expect(leerTextoEnPantalla('Black Friday · Inter Black · #000000').texto).toBe('Black Friday')
+    expect(leerTextoEnPantalla('Oferta · Black · 56 px')).toMatchObject({ texto: 'Oferta', descartado: ['Black', '56 px'] })
+    // sin marca inequívoca, «arriba» y «Rojo» son texto aunque vayan después de « · »
+    expect(leerTextoEnPantalla('Oferta · arriba · Rojo').texto).toBe('Oferta · arriba · Rojo')
+    // el tiempo inequívoco se lee y se descarta; la frase con «Sale … 7» queda
+    expect(leerTextoEnPantalla('Sale el pan a las 7 · entra en s1', { desde: 0, hasta: 4 })).toMatchObject({ texto: 'Sale el pan a las 7', entra_s: 1 })
   })
   it('es idempotente: leer lo ya leído no cambia nada ni avisa', () => {
     for (const v of [DIRECTOR_1, DIRECTOR_3, DIRECTOR_LINEAS]) {
