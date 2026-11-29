@@ -19,6 +19,7 @@ import type { Cambios, Encargo, FuentesCompletas, Puertos } from '../puertos'
 import type { Estado, Plantilla } from '../tipos'
 import { propuestaDeImagenAprobada } from '../video/aprobacion'
 import { ARTEFACTO_PROPUESTAS_IMAGEN, type PropuestaDeImagen, type PropuestasDeImagen } from './propuestas-imagen'
+import { TODAS_LAS_IMAGENES, topeParaLasImagenesDeLaPieza } from '../imagenes-de-la-pieza'
 
 /** la función del paso de código y su artefacto (el nombre lo lee la fila de la dirección: no cambiarlo sin avisar a CC5) */
 export const FUNCION_BORRADOR_IMAGEN = 'borrador_imagen'
@@ -126,8 +127,8 @@ export async function correrBorradorDeImagen(P: Puertos, enc: Encargo, pl: Plant
   const omitido = borradorDeImagenOmitido(e)
   if (omitido || !pi) return { artefacto: { fase: 'borrador', ronda: pi?.ronda ?? 0, calidad: calidad.quality, propuestas: [], costo_usd: 0, omitido: omitido ?? 'sin propuestas de imagen' }, gastos: [], imagen_generada: false }
   const base = datos(e, 'encargo') as unknown as { F: FuentesCompletas; plataforma?: string }
-  const maxRefs = Number(pl.limites.imagenes_generadas_max ?? 2)
-  const tope = topeDelBorradorDeImagen(pl)
+  // 29-nov · GO Lenovo + Emilio 10:17Z · todas las imágenes que pide la pieza (una por lámina o cuadro): sin número fijo que las corte
+  const maxRefs = TODAS_LAS_IMAGENES
   const estimado = costoEstimadoPorImagenDelBorrador(pl.limites)
   const gastos: NonNullable<Cambios['gastos']> = []
   let hubo = false
@@ -135,6 +136,9 @@ export async function correrBorradorDeImagen(P: Puertos, enc: Encargo, pl: Plant
   // lo comprometido: cada imagen pedida pesa lo MAYOR entre lo que cobró y lo cotizado (lado seguro, y el freno vale también en seco, donde se cobra 0)
   let comprometido = 0
   const planes = pi.propuestas.map((p) => planDeLaPropuesta(e, p, base.F.fotos, maxRefs))
+  // el tope del paso crece con lo que pide la pieza AL PRECIO MEDIDO en baja (0,02): entran todas; si cada imagen cuesta más (calidad cambiada por dato, o cobra más
+  // de lo cotizado) el freno de #1128 sigue mordiendo · sin tope de paso no se gasta nada
+  const tope = topeParaLasImagenesDeLaPieza(topeDelBorradorDeImagen(pl), planes.reduce((s, x) => s + x.pedidos.length, 0), COSTO_ESTIMADO_POR_IMAGEN_DEL_BORRADOR_USD.low)
   // POR TURNOS: la 1.ª imagen de cada propuesta, luego la 2.ª…; cada una se cotiza antes (lo cobrado + lo que costaría) y si no cabe en el tope del paso NO se pide
   const vueltas = Math.max(0, ...planes.map((x) => x.pedidos.length))
   for (let k = 0; k < vueltas; k++) {
