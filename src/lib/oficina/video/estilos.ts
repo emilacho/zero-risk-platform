@@ -160,12 +160,13 @@ export function leerEstilo(lineas: string[]): EstiloDeLaHoja | null {
   return { clave, ...(recurso ? { recurso } : {}), ...(planos.length ? { planos_del_recurso: planos } : {}) }
 }
 
-/** el comienzo común de varios textos (lo que se repite letra por letra al principio de todos) */
-export function comienzoComun(textos: string[]): string {
-  if (!textos.length) return ''
-  let p = textos[0]
-  for (const t of textos.slice(1)) { let i = 0; while (i < p.length && i < t.length && p[i] === t[i]) i++; p = p.slice(0, i) }
-  return p
+/** cuántas letras del principio son IGUALES en todos los textos (sin espacios al borde) · 0 sin textos */
+export function largoDelComienzoComun(textos: string[]): number {
+  if (!textos.length) return 0
+  const [primero, ...resto] = textos
+  let i = 0
+  while (i < primero.length && resto.every((t) => t[i] === primero[i])) i++
+  return i
 }
 
 /**
@@ -186,8 +187,8 @@ export function avisosDelEstilo(o: { estilo: EstiloDeLaHoja | null; planos: Arra
   }
   const prompts = o.planos.map((p) => (p.prompt_imagen ?? '').trim()).filter(Boolean)
   if (prompts.length >= 3 && prompts.length === o.planos.length) {
-    const c = comienzoComun(prompts)
-    if (c.trim().length >= LARGO_DEL_PREFIJO_PEGADO) av.push(`todos los «Prompt de imagen» empiezan igual («${c.trim().slice(0, 80)}…»): el estilo se destila en cada plano, no se pega igual (vuelve iguales las escenas)`)
+    const largo = largoDelComienzoComun(prompts)
+    if (largo >= LARGO_DEL_PREFIJO_PEGADO) av.push(`todos los «Prompt de imagen» empiezan con las mismas ${largo} letras: el estilo se destila en cada plano, no se pega igual (vuelve iguales las escenas)`)
   }
   return av
 }

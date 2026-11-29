@@ -11,9 +11,10 @@ import { ejecutarCodigoV } from '../orquestador-video'
 import { VIDEO_MESA } from '../plantillas/video-mesa'
 import { traducirGuion } from '../video/guion'
 import { bloqueDeLoQueNoCambia, pedidosDeImagenClave, PASO_IMAGENES_CLAVE, PASO_IMAGENES_CLAVE_FINAL, type PlanoDeLaHoja } from '../video/imagen-clave'
-import { cabeceraDelClip, MAX_LO_QUE_NO_CAMBIA, pedidosPorPlano } from '../video/planos'
+import { cabeceraDelClip, fichaTecnicaDelClip, loQueNoCambiaDelClip, pedidosPorPlano, textoDelClip, TOPE_DEL_TEXTO_DEL_CLIP } from '../video/planos'
 import type { Estado, Paso } from '../tipos'
 import { FOTOS, crearMemoria } from './memoria'
+import { armarPedidoDePlano } from '../../video/parametros'
 
 const NO_CAMBIA = 'Lugar: terraza de madera frente al mar · Luz: mañana lateral, cálida · Paleta: morado, turquesa, naranja · Regla general: física y peso reales'
 const HOJA = [
@@ -90,13 +91,40 @@ describe('el texto de cada clip: ficha técnica arriba y lo que no cambia', () =
     // lo del plano sigue al final, entero
     expect(p[1].prompt.endsWith('la terraza con el mar detrás Audio: olas')).toBe(true)
   })
-  it('un «Lo que no cambia» larguísimo se recorta y el texto del plano no se pierde', () => {
-    const largo = 'x'.repeat(MAX_LO_QUE_NO_CAMBIA + 500)
-    const cab = cabeceraDelClip({ n: 1 }, { total: 2, segundos: 3, no_cambia: largo })
-    expect(cab).toContain('x'.repeat(MAX_LO_QUE_NO_CAMBIA))
-    expect(cab).not.toContain('x'.repeat(MAX_LO_QUE_NO_CAMBIA + 1))
-    const p = (pedidosPorPlano({ guion: { ...guion, no_cambia: largo }, brief, fotos: [], clave: 'k', relacion: '9:16' }) as { ok: true; pedidos: Array<{ prompt: string }> }).pedidos
-    expect(p[1].prompt.endsWith('Audio: olas')).toBe(true)
+  it('🔴 (🔴 de CC6) un «Lo que no cambia» que no entra en el tope sale ENTERO (nada se recorta) y el texto del plano llega completo', () => {
+    const largo = 'x'.repeat(TOPE_DEL_TEXTO_DEL_CLIP)
+    const p = (pedidosPorPlano({ guion: { ...guion, no_cambia: largo }, brief, fotos: [], clave: 'k', relacion: '9:16' }) as { ok: true; pedidos: Array<{ prompt: string; fuera_del_texto?: string[] }> }).pedidos
+    for (const x of p) {
+      expect(x.prompt).not.toContain('xxxx')
+      expect(x.fuera_del_texto).toEqual(['lo_que_no_cambia'])
+      expect(x.prompt.length).toBeLessThanOrEqual(TOPE_DEL_TEXTO_DEL_CLIP)
+    }
+    expect(p[1].prompt).toBe(['Shot 2 of 2 · 5 s · one continuous take, no cuts inside this shot.', 'la terraza con el mar detrás Audio: olas'].join('\n\n'))
+    // si entra, va entero y no se marca nada
+    expect(pedidos().every((x) => !('fuera_del_texto' in x))).toBe(true)
+  })
+  it('🔴 con la ficha de personajes larga: primero sale lo que no cambia, después la ficha técnica; el texto del plano nunca', () => {
+    const plano = 'p'.repeat(1500)
+    const ficha_tecnica = fichaTecnicaDelClip({ n: 1 }, { total: 2, segundos: 4 })
+    const no_cambia = loQueNoCambiaDelClip('Lugar: terraza')
+    // todo entra: personajes, ficha técnica, lo que no cambia, plano (la ficha de personajes la pone delante el pedido, como en main)
+    expect(textoDelClip({ plano, ficha_tecnica, no_cambia, personajes: 'c'.repeat(100) })).toEqual({ texto: [`${ficha_tecnica}\n${no_cambia}`, plano].join('\n\n'), fuera: [] })
+    // no entra lo que no cambia
+    const justo = TOPE_DEL_TEXTO_DEL_CLIP - plano.length - ficha_tecnica.length - 4
+    expect(textoDelClip({ plano, ficha_tecnica, no_cambia, personajes: 'c'.repeat(justo) })).toEqual({ texto: [ficha_tecnica, plano].join('\n\n'), fuera: ['lo_que_no_cambia'] })
+    // tampoco la ficha técnica
+    expect(textoDelClip({ plano, ficha_tecnica, no_cambia, personajes: 'c'.repeat(justo + 1) })).toEqual({ texto: plano, fuera: ['lo_que_no_cambia', 'ficha_tecnica'] })
+    // sin «Lo que no cambia», solo la ficha técnica se marca
+    expect(textoDelClip({ plano, ficha_tecnica, no_cambia: '', personajes: 'c'.repeat(justo + 1) }).fuera).toEqual(['ficha_tecnica'])
+  })
+  it('🔴 el tope es el que valida el pedido del modelo: con él pasa, con un carácter más no', () => {
+    const pedido = (n: number) => armarPedidoDePlano({ prompt: 'a'.repeat(n), formato: 'reel', segundos: 4, resolucion: '720p', relacion: '9:16', audio: true, fotos: [] })
+    expect(pedido(TOPE_DEL_TEXTO_DEL_CLIP).ok).toBe(true)
+    expect(pedido(TOPE_DEL_TEXTO_DEL_CLIP + 1).ok).toBe(false)
+  })
+  it('el bloque de lo que no cambia es el mismo en el clip y en la imagen clave', () => {
+    expect(loQueNoCambiaDelClip(NO_CAMBIA)).toBe(bloqueDeLoQueNoCambia(NO_CAMBIA))
+    expect(loQueNoCambiaDelClip('  ')).toBe('')
   })
   it('sin «Lo que no cambia», solo la ficha técnica', () => {
     expect(cabeceraDelClip({ n: 3 }, { total: 4, segundos: 2 })).toBe('Shot 3 of 4 · 2 s · one continuous take, no cuts inside this shot.')

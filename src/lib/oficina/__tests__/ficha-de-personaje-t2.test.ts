@@ -158,10 +158,7 @@ describe('el pedido de cada plano lleva la ficha y va por referencias', () => {
     expect(p3.referencias).toEqual([U('ana-frente'), U('ana-perfil'), IC(2)])
     expect(p3.personajes).toEqual(['ana', 'luis'])
     expect(p3.fotos).toEqual([IC(3)])
-    // 29-nov · M1 · arriba va la ficha técnica del plano; la ficha de personajes sigue antes del pedido
-    const [cab3, ficha3] = p3.prompt.split('\n\n')
-    expect(cab3.startsWith('Shot 3 of ')).toBe(true)
-    expect(ficha3.startsWith('Image 1 is the opening frame of this shot')).toBe(true)
+    expect(p3.prompt.startsWith('Image 1 is the opening frame of this shot')).toBe(true)
   })
   it('va por reference-to-video con su primer cuadro primero y la proporción de la red', () => {
     const ped = { modelo: 'bytedance/seedance-2.5', prompt: p3.prompt, formato: p3.formato, segundos: p3.segundos, resolucion: p3.resolucion, relacion: p3.relacion, audio: true, fotos: p3.fotos, referencias: p3.referencias, plano: true }
@@ -173,7 +170,7 @@ describe('el pedido de cada plano lleva la ficha y va por referencias', () => {
   })
   it('el plano de origen de Luis (sin otra imagen) sigue por imagen a video, con su descripción en el pedido', () => {
     expect(p2.referencias).toBeUndefined()
-    expect(p2.prompt.split('\n\n')[1].startsWith('Character «Luis»')).toBe(true)
+    expect(p2.prompt.startsWith('Character «Luis»')).toBe(true)
     expect(rutaDelModelo({ modelo: 'bytedance/seedance-2.5', fotos: p2.fotos, plano: true })).toBe('bytedance/seedance-2.5/image-to-video')
   })
   it('un plano sin personajes queda exactamente como antes (misma huella: los clips pagados se reutilizan)', () => {
