@@ -8,6 +8,8 @@
  */
 import crypto from 'node:crypto'
 import { datos, fichaNueva } from './ayudas'
+import { frasesDeIA, frasesEncontradas } from './frases-de-ia'
+import { fichasDeLasMedidas } from './video/medidas'
 import { fechaLimiteDelBrief, parsearBrief, planDeOrigen, proporcionDelBrief, type BriefLeido } from './brief'
 import { briefEsDelEncargo, claseDeLaFamilia } from './familia-del-brief'
 import { claseDe } from './clase'
@@ -30,7 +32,7 @@ import { LISTA_DE_FOTOS } from './mesa/pedidos'
 import { aplicarTopesPorDuracion, costoDeVolver } from './topes-por-duracion'
 import { CLAVE_DE_LA_DURACION, duracionAbierta } from './video/duracion-de-la-pieza'
 import { armarPedidoDeLaOficina, buscarFotoPropia, formatoDeEntrega, formatoDeVideo, fotosPropiasConDireccion, pedidosParaCotizar, type PedidoDeVideoDeLaOficina } from './video/pedido'
-import { avisoDeLaMiradaALaMesa, leerMirada, miradaLegible, nombreDelCuadro, PASO_MIRAR_VIDEO, tareaDeLaMirada, type CuadroDelVideo, type MiradaDelVideo, type SenalesDelVideo } from './video/mirada'
+import { avisoDeLaMiradaALaMesa, leerMirada, lineaDeLaDevolucion, miradaLegible, nombreDelCuadro, PASO_MIRAR_VIDEO, tareaDeLaMirada, type CuadroDelVideo, type MiradaDelVideo, type SenalesDelVideo } from './video/mirada'
 import { fotosPorEscena, nombreDeLaFotoDelGuion } from './video/guion-grafico'
 import type { CuadroDelGuionSacado } from './video/cuadros'
 import { CONTRATOS_EN_TEXTO } from './pedidos'
@@ -312,6 +314,14 @@ function chequeos(e: Estado, pl: Plantilla, enc?: Pick<Encargo, 'sala_ref'>): Sa
   const dur = enc?.sala_ref?.[CLAVE_DE_LA_DURACION] as { aviso?: unknown; por_omision?: unknown } | undefined
   if (typeof dur?.aviso === 'string' && dur.aviso && dur.por_omision !== true) nueva('sugerencia', dur.aviso, 'duración de la idea', 'mirar si la idea cabe en el techo de la cadena o se parte en piezas')
   if (typeof pv?.aviso_duracion === 'string' && pv.aviso_duracion) nueva('sugerencia', pv.aviso_duracion, 'duración del guion de la mesa', 'mirar que el largo del video lo justifique')
+  // 29-nov · Sprint 3 · M9 · las frases que suenan a IA (lista del estudio, dato de la plantilla): solo se AVISAN; si suenan falsas para esta marca lo juzga la jefatura
+  const gq = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
+  const lista = frasesDeIA(pl.limites as unknown as Record<string, unknown>)
+  const dondeHay: Array<[string, string]> = [['el pie', txt(cv.pie_de_foto)], ...(gq?.planos ?? []).map((p) => [`el texto en pantalla del plano ${p.n}`, txt(p.texto_en_pantalla)] as [string, string]), ['el audio del guion', txt(gq?.audio)]]
+  for (const [donde, texto] of dondeHay) {
+    const halladas = texto ? frasesEncontradas(texto, lista) : []
+    if (halladas.length) nueva('sugerencia', `${donde} trae frases que suenan a texto generado: ${halladas.map((x) => `«${x}»`).join(', ')}`, 'lista de frases que suenan a IA', 'decirlo con las palabras de la marca (lo concreto que se ve o se ofrece)')
+  }
   return { res: { costo_usd: 0, artefacto: { fichas: fichas.length, ...(auto.declarado.length ? { autocorregido: auto.declarado } : {}) }, fichas, reemplazar_fichas: { origen: 'chequeo', donde: ['texto', 'hashtags', 'video'] }, ...(auto.declarado.length ? { otros_artefactos: { copy_video: cv } } : {}) } }
 }
 
@@ -369,6 +379,7 @@ async function empaquetar(P: Puertos, enc: Encargo): Promise<SalidaCodigoV> {
     pedidoEnviado ? `Formato ${pedidoEnviado.formato} · ${pedidoEnviado.segundos} s · ${pedidoEnviado.resolucion} · ${pedidoEnviado.relacion} · fotos de referencia: ${pedidoEnviado.fotos.length}\n\n${pedidoEnviado.prompt}` : '(sin pedido)',
     '',
     g?.avisos?.length ? `## Avisos del traductor\n${g.avisos.map((a) => `- ${a}`).join('\n')}` : '',
+    queQuedoImperfecto(e.fichas),
   ].filter((l) => l !== '').join('\n')
   const man = manifiesto(archivos, { encargo_id: enc.id, brief_id: b.brief.id, aprobada_version: e.artefactos['copy_video']?.version ?? 1, expires_at: expires, video_generado: true, request_id: v.request_id, video_url_proveedor: v.url_proveedor, video_expires_at: v.expires_at, simulado: v.simulado })
   // sin la copia, la entrega va por el enlace del brazo: la regla 6 no cuenta un archivo que no tenemos (sí mide todo lo demás)
@@ -544,7 +555,7 @@ async function cuadrosDelVideo(P: Puertos, enc: Encargo): Promise<SalidaCodigoV>
   const e = enc.estado_del_motor
   const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
   const g = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
-  const sin = (causa: string): SalidaCodigoV => ({ res: { costo_usd: 0, artefacto: { cuadros: [], hay_cuadros: false, causa }, reemplazar_fichas: { origen: 'chequeo' as const, donde: 'mirada' }, fichas: [fichaNueva(`video-sin-mirar-${e.pasos_ejecutados}`, 'chequeo', 'mirada', 'bloquea', `nadie miró el video antes de la bandeja: ${causa}`, 'el video contra el guion y la fila', 'su creador ya tuvo su reintento: queda declarado y la pieza sigue')] } })
+  const sin = (causa: string): SalidaCodigoV => ({ res: { costo_usd: 0, artefacto: { cuadros: [], hay_cuadros: false, causa }, reemplazar_fichas: { origen: 'chequeo' as const, donde: ['mirada', 'medidas'] }, fichas: [fichaNueva(`video-sin-mirar-${e.pasos_ejecutados}`, 'chequeo', 'mirada', 'bloquea', `nadie miró el video antes de la bandeja: ${causa}`, 'el video contra el guion y la fila', 'su creador ya tuvo su reintento: queda declarado y la pieza sigue')] } })
   if (enc.dry_run || v?.simulado) return { res: { costo_usd: 0, artefacto: { cuadros: [], hay_cuadros: false, simulado: true } } }
   if (!v?.video_url) return sin('el brazo no entregó un video')
   if (!g || !Array.isArray(g.planos) || !g.planos.length) return sin('el guion no trae planos')
@@ -559,8 +570,11 @@ async function cuadrosDelVideo(P: Puertos, enc: Encargo): Promise<SalidaCodigoV>
   if (!cuadros.length) return sin('el almacén no devolvió la dirección de ningún cuadro')
   const faltan = g.planos.filter((p) => !cuadros.some((x) => x.plano === p.n)).map((p) => p.n)
   const guion_grafico = await fotosDelGuionGrafico(P, enc, c.guion_grafico ?? [], cuadros)
-  // cada pasada reemplaza las fichas de la mirada anterior (la de una vuelta a la mesa no arrastra la ficha vieja)
-  return { res: { costo_usd: 0, artefacto: { cuadros, hay_cuadros: true, duracion_s: c.duracion_s, senales: c.senales ?? null, ...(faltan.length ? { planos_sin_cuadro: faltan } : {}), ...(guion_grafico.length ? { guion_grafico, fotos_por_escena: fotosPorEscena(c.duracion_s ?? g.segundos) } : {}) }, reemplazar_fichas: { origen: 'chequeo' as const, donde: 'mirada' } } }
+  // 29-nov · Sprint 3 · M9 · lo exacto que midió el código (cuadro 0, saltos, audio, promesa de movimiento): fichas de SUGERENCIA, nunca frenan
+  const medidas = fichasDeLasMedidas({ medidas: c.senales?.medidas ?? null, planos: g.planos, audio_de_la_hoja: g.audio ?? '', congelado_por_plano: c.senales?.por_plano ?? [] })
+  const fichas = medidas.map((x, i) => fichaNueva(`medida-${e.pasos_ejecutados}-${i}`, 'chequeo', 'medidas', 'sugerencia', x.que, x.contra, x.propuesta))
+  // cada pasada reemplaza las fichas de la mirada y de las medidas anteriores (la de una vuelta a la mesa no arrastra la ficha vieja)
+  return { res: { costo_usd: 0, artefacto: { cuadros, hay_cuadros: true, duracion_s: c.duracion_s, senales: c.senales ?? null, ...(faltan.length ? { planos_sin_cuadro: faltan } : {}), ...(guion_grafico.length ? { guion_grafico, fotos_por_escena: fotosPorEscena(c.duracion_s ?? g.segundos) } : {}) }, ...(fichas.length ? { fichas } : {}), reemplazar_fichas: { origen: 'chequeo' as const, donde: ['mirada', 'medidas'] } } }
 }
 
 /**
@@ -609,7 +623,7 @@ export function procesarValorV(paso: Paso, v: Record<string, unknown>, e: Estado
   if (paso.clave === PASO_REVISAR_IMAGENES_CLAVE) return procesarRevisionDeImagenesClave(paso, v, e, pl)
   if (paso.clave !== PASO_MIRAR_VIDEO) return null
   const m = leerMirada(v)
-  const detalle = m.faltantes.map((f) => `${f.plano !== null ? `plano ${f.plano}: ` : ''}${f.que_falta}`).join(' · ') || m.para_la_mesa || 'sin detalle'
+  const detalle = m.faltantes.map((f) => lineaDeLaDevolucion(f).slice(2)).join(' · ') || m.para_la_mesa || 'sin detalle'
   // 11-nov · ADENDA Emilio 16:43 «no se trata de yo mandarlo a corregir»: si no coincide y al paso le queda su vuelta (`vuelve_a` de la plantilla), el video vuelve SOLO
   //   a la mesa con lo que faltó (mecanismo de #1047); sin vuelta, la ficha que bloquea. Nunca un lazo: la vuelta se cuenta al cerrar la mesa y a la segunda sigue de largo
   // 11-nov · CC7 🟡: volver SOLO si además CABE lo que cuesta volver (filmar otro video, mirarlo…); si no, el encargo se cerraría por tope ANTES de la jefatura y el video
@@ -1069,4 +1083,15 @@ export function resumenDeCierreV(enc: Encargo, e: Estado, pl: Plantilla): { titu
     },
     vista_previa: txt(cv.pie_de_foto).slice(0, 280), expires_at: (ent?.expires_at as string | null | undefined) ?? null, generada: true, red: b.brief.red, version,
   }
+}
+
+/**
+ * 29-nov · Sprint 3 · M9 · el informe de la entrega dice «qué quedó imperfecto»: las fichas que siguen abiertas, una por línea, con su gravedad.
+ * Vacío si no queda ninguna (no se rellena). Puro.
+ */
+export function queQuedoImperfecto(fichas: Ficha[] | undefined): string {
+  const abiertas = (fichas ?? []).filter((f) => f.estado === 'abierta' && typeof f.que === 'string' && f.que.trim() !== '')
+  if (!abiertas.length) return ''
+  const lineas = [...abiertas].sort((a, b) => (a.gravedad === b.gravedad ? 0 : a.gravedad === 'bloquea' ? -1 : 1)).map((f) => `- [${f.gravedad}] ${f.donde}: ${f.que!.trim()}`)
+  return ['## Qué quedó imperfecto', ...lineas].join('\n')
 }

@@ -10,6 +10,7 @@ import { ejecutarReal, rutaDeFfmpeg, type Ejecutar } from '../../portero-aliment
 import type { Plano } from './guion'
 import { instantesPorPlano, nombreDelCuadro, senalesDeLaSalida, type ParteDelPlano, type SenalesDelVideo } from './mirada'
 import { instantesDelGuionGrafico, nombreDeLaFotoDelGuion } from './guion-grafico'
+import { arranqueDelVideo, audioDeLaSalida, FILTROS_DE_AUDIO, FILTROS_DE_LUZ, hayPistaDeAudio, luzDeLaSalida, saltosPorPlano, type MedidasDelVideo } from './medidas'
 
 export interface CuadroSacado { plano: number; segundo: number; parte?: ParteDelPlano; bytes: Buffer }
 /** una foto del guion gráfico de la pieza; `de_la_mirada` = es el mismo cuadro que mira el agente (no se sacó dos veces) */
@@ -36,7 +37,8 @@ export async function sacarCuadros(a: { bytes: Buffer; planos: Plano[]; ffmpeg?:
     dir = await mkdtemp(join(tmpdir(), 'ov-'))
     const entrada = join(dir, 'v.mp4')
     await writeFile(entrada, a.bytes)
-    const duracion = duracionDeLaSalida((await correr(ff, ['-hide_banner', '-i', entrada], 20_000)).salida)
+    const deLaEntrada = (await correr(ff, ['-hide_banner', '-i', entrada], 20_000)).salida
+    const duracion = duracionDeLaSalida(deLaEntrada)
     const instantes = instantesPorPlano(a.planos, duracion)
     if (!instantes.length) return { duracion_s: duracion, cuadros: [], causa: 'el guion no trae planos con segundos válidos' }
     const cuadros: CuadroSacado[] = []
@@ -48,7 +50,10 @@ export async function sacarCuadros(a: { bytes: Buffer; planos: Plano[]; ffmpeg?:
     }
     // las señales: si la pasada falla, el agente mira sin ellas (nunca frena la mirada)
     const s = await correr(ff, ['-hide_banner', '-nostats', '-i', entrada, '-an', '-vf', FILTROS_DE_SENALES, '-f', 'null', '-'], 60_000)
-    const senales = s.ok ? senalesDeLaSalida(s.salida, a.planos, duracion) : null
+    const senales0 = s.ok ? senalesDeLaSalida(s.salida, a.planos, duracion) : null
+    // 29-nov · Sprint 3 · M9 · lo exacto cuadro a cuadro y del audio (dos pasadas más, US$ 0): si una falla, esa medida falta y el agente mira igual
+    const medidas = await medirElVideo(correr, ff, entrada, a.planos, duracion, hayPistaDeAudio(deLaEntrada), senales0)
+    const senales = senales0 ? { ...senales0, ...(medidas ? { medidas } : {}) } : medidas ? { duracion_s: duracion, por_plano: [], medidas } : null
     // 28-nov · el guion gráfico de la pieza (ver `guion-grafico.ts`): lo que ya se pidió para la mirada en ese segundo se reusa (salga o no, no se pide dos veces);
     //   solo lo que falta va a ffmpeg. Nunca toca `cuadros` ni la causa: si no sale, la pieza se ve como hoy
     const pedidos = new Map(instantes.map((x) => [`${x.plano}|${x.segundo}`, cuadros.find((c) => c.plano === x.plano && c.segundo === x.segundo) ?? null]))
@@ -66,5 +71,23 @@ export async function sacarCuadros(a: { bytes: Buffer; planos: Plano[]; ffmpeg?:
     return { duracion_s: null, cuadros: [], causa: (e instanceof Error ? e.message : String(e)).slice(0, 160) }
   } finally {
     if (dir) await rm(dir, { recursive: true, force: true }).catch(() => undefined)
+  }
+}
+
+/**
+ * 29-nov · Sprint 3 · M9 · las dos pasadas de medida: la luz de cada cuadro (cuadro 0 y saltos dentro de los planos) y el audio (volumen, pico y silencios).
+ * Nunca lanza: lo que no se pudo medir queda en null. Sin ninguna de las dos, null (la mirada sigue como hoy).
+ */
+export async function medirElVideo(correr: Ejecutar, ff: string, entrada: string, planos: Plano[], duracion: number | null, hay_audio: boolean, senales: SenalesDelVideo | null): Promise<MedidasDelVideo | null> {
+  try {
+    const l = await correr(ff, ['-hide_banner', '-nostats', '-i', entrada, '-an', '-vf', FILTROS_DE_LUZ, '-f', 'null', '-'], 90_000)
+    const luz = l.ok ? luzDeLaSalida(l.salida) : []
+    const cortes = (senales?.por_plano ?? []).flatMap((p) => p.cortes)
+    const au = hay_audio ? await correr(ff, ['-hide_banner', '-nostats', '-i', entrada, '-vn', '-af', FILTROS_DE_AUDIO, '-f', 'null', '-'], 60_000) : null
+    const audio = !hay_audio ? audioDeLaSalida('', planos, duracion, false) : au?.ok ? audioDeLaSalida(au.salida, planos, duracion, true) : null
+    if (!luz.length && !audio) return null
+    return { arranque: arranqueDelVideo(luz), saltos_por_plano: luz.length ? saltosPorPlano(luz, planos, cortes) : [], audio }
+  } catch {
+    return null
   }
 }

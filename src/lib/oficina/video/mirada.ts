@@ -8,6 +8,7 @@
  */
 import { MAX_IMAGENES } from '../../imagenes-del-pedido'
 import type { Plano } from './guion'
+import { medidasLegibles, type MedidasDelVideo } from './medidas'
 
 export const ESQUEMA_MIRADA_VIDEO = 'mirada_video.v1'
 /** el paso de la plantilla que mira (una sola clave: la conocen el orquestador y la jefatura) */
@@ -65,7 +66,7 @@ export interface SenalesDelPlano {
   /** segundos de imagen congelada (sin movimiento) dentro del plano */
   congelado_s: number
 }
-export interface SenalesDelVideo { duracion_s: number | null; por_plano: SenalesDelPlano[] }
+export interface SenalesDelVideo { duracion_s: number | null; por_plano: SenalesDelPlano[]; /** 29-nov · Sprint 3 · M9 · cuadro 0, saltos cuadro a cuadro y audio (ver `medidas.ts`) */ medidas?: MedidasDelVideo | null }
 
 const numerosDe = (salida: string, re: RegExp): number[] => [...salida.matchAll(re)].map((m) => Number(m[1])).filter(Number.isFinite)
 
@@ -101,7 +102,8 @@ export function senalesDeLaSalida(salida: string, planos: Plano[], duracion_s: n
 export interface MiradaDelVideo {
   coincide: boolean
   orden_respetado: boolean | null
-  faltantes: Array<{ plano: number | null; que_falta: string }>
+  /** 29-nov · M9 · A6 · la devolución dice el plano, el CAMPO de la hoja a cambiar y el LÍMITE medible (si el agente los da) */
+  faltantes: Array<{ plano: number | null; que_falta: string; campo?: string; limite?: string }>
   por_plano: Array<{ plano: number; se_ve: string }>
   para_la_mesa: string
 }
@@ -112,7 +114,7 @@ const txt = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 export function leerMirada(v: Record<string, unknown>): MiradaDelVideo {
   const faltantes = (Array.isArray(v.faltantes) ? v.faltantes : [])
     .filter((x): x is Record<string, unknown> => !!x && typeof x === 'object')
-    .map((x) => ({ plano: Number.isFinite(Number(x.plano)) && x.plano !== null && x.plano !== '' ? Number(x.plano) : null, que_falta: txt(x.que_falta) }))
+    .map((x) => ({ plano: Number.isFinite(Number(x.plano)) && x.plano !== null && x.plano !== '' ? Number(x.plano) : null, que_falta: txt(x.que_falta), ...(txt(x.campo) ? { campo: txt(x.campo) } : {}), ...(txt(x.limite) ? { limite: txt(x.limite) } : {}) }))
     .filter((x) => x.que_falta)
   const por_plano = (Array.isArray(v.por_plano) ? v.por_plano : [])
     .filter((x): x is Record<string, unknown> => !!x && typeof x === 'object')
@@ -164,8 +166,9 @@ export function tareaDeLaMirada(o: {
     ...(o.plan_texto ? [`## El plan de trabajo del cliente\n<documento fuente="el plan">\n${o.plan_texto}\n</documento>`] : []),
     `## Los planos del guion (lo que se pidió, en orden)\n${planos || '- (sin planos)'}`,
     ...(o.senales ? ['## Lo que midió ffmpeg\nEn cada plano dice si hubo cambios de escena dentro del plano, segundos en negro o imagen congelada. Es un DATO, no un veredicto: un corte puede ser lo que el plano pedía y una imagen quieta puede ser intencional. Tú decides si importa para lo que el plano tenía que contar.'] : []),
+    ...(medidasLegibles(o.senales?.medidas) ? [`## Lo que midió el código (cuadro 0, cuadro a cuadro y audio)\nTambién es DATO: un salto de brillo puede ser un destello buscado y un silencio, una pausa. Tú decides.\n${medidasLegibles(o.senales?.medidas)}`] : []),
     `## Las imágenes que te muestro (por plano: su imagen clave si la hubo, y sus cuadros de inicio, medio y final)${vistos && vistos < o.planos.length ? ` · son ${vistos} de ${o.planos.length} planos (los demás no se muestran: no juzgues lo que no ves)` : ''}\n${lineas.join('\n') || '- (ninguna)'}`,
-    '## Tu trabajo\nMira el video como lo haría el dueño de la pieza antes de publicarla. Decide TÚ, plano por plano, si cada clip cumple su ROL en la historia y si cuenta lo mismo que su imagen clave (el producto, el encuadre, cómo termina); y si el video entero cuenta lo que pide la fila, en orden. No hay una lista de cosas que buscar: lo importante lo decides tú leyendo el guion y la fila. Si algo importante falta o está cambiado, di qué y en qué plano, y escribe en `para_la_mesa` lo que el equipo creativo tendría que corregir para que el próximo video sí lo cuente. Si coincide, dilo y no inventes defectos.',
+    `## Tu trabajo\nMira el video como lo haría el dueño de la pieza antes de publicarla. Decide TÚ, plano por plano, si cada clip cumple su ROL en la historia y si cuenta lo mismo que su imagen clave (el producto, el encuadre, cómo termina); y si el video entero cuenta lo que pide la fila, en orden. Lo importante lo decides tú leyendo el guion y la fila; repasa siempre, como mínimo, esta lista: ${CRITICAS_FIJAS.join('; ')}. Si algo importante falta o está cambiado, di qué y en qué plano, di en «campo» qué campo de la hoja hay que cambiar (Se ve, Dice, Movimiento, Prompt de imagen, Prompt de video, Audio, Texto en pantalla…) y en «limite» cuánto, con algo medible («máx. 12 palabras», «la voz dura 16 s y el plano 10 s», «el producto entra antes del segundo 2»), y escribe en «para_la_mesa» lo que el equipo creativo tendría que corregir para que el próximo video sí lo cuente. Si coincide, dilo y no inventes defectos.`,
     ...(o.errorDeFormato ? [`## Corrige el formato\n${o.errorDeFormato}`] : []),
     `## Formato de tu respuesta\nSolo este JSON:\n${o.contrato}`,
   ].join('\n\n')
@@ -196,11 +199,29 @@ export function elegirImagenes(cuadros: CuadroDelVideo[], claveDe: Map<number, s
   return { planos: out, recortados }
 }
 
+/** 29-nov · M9 · A6 · una línea de la devolución: plano · campo: qué falta (límite: …). Sin campo ni límite, la de siempre */
+export const lineaDeLaDevolucion = (f: MiradaDelVideo['faltantes'][number]): string =>
+  `- ${f.plano !== null ? `plano ${f.plano}${f.campo ? ` · ${f.campo}` : ''}: ` : f.campo ? `${f.campo}: ` : ''}${f.que_falta}${f.limite ? ` (límite: ${f.limite})` : ''}`
+
+/**
+ * 29-nov · Sprint 3 · M9 · la lista fija de críticas (informe M9 + OpenMontage A5): el agente la repasa SIEMPRE; juzga él. «¿Podría ser el video de otro producto?»
+ * es una pregunta de juicio de marca: el agente la responde aquí y la JEFATURA la lee en su contexto (no la decide el código).
+ */
+export const CRITICAS_FIJAS: readonly string[] = [
+  'el arranque: ¿el primer segundo engancha o arranca débil (negro, fundido, nada pasa)?',
+  'el plano aburrido: ¿algún plano no aporta nada nuevo o se siente largo?',
+  'el material de plástico: ¿algo se ve falso, ceroso o «de IA» (piel, comida, manos, texto deformado)?',
+  'el ritmo: ¿los cortes acompañan lo que se cuenta y el sonido?',
+  'el final: ¿cierra con el llamado o la idea, o se corta?',
+  'la promesa cumplida: ¿el video es lo que se aprobó (la propuesta, sus movimientos de cámara) y no una versión más quieta?',
+  '¿podría ser el video de otro producto o de otra marca?',
+]
+
 /** lo que la mesa recibe cuando el video vuelve (la dirección lo lee como devolución): qué faltó por plano y lo que el agente pide. Puro */
 export function avisoDeLaMiradaALaMesa(m: MiradaDelVideo): string {
   return [
     'Un agente miró el video terminado (inicio, medio y final de cada plano, contra su rol y su imagen clave) y NO cuenta lo que pide el guion. Rehagan el guion para que el video se filme con esto resuelto:',
-    ...m.faltantes.map((f) => `- ${f.plano !== null ? `plano ${f.plano}: ` : ''}${f.que_falta}`),
+    ...m.faltantes.map(lineaDeLaDevolucion),
     ...(m.orden_respetado === false ? ['- el orden de los planos no se respeta'] : []),
     ...(m.para_la_mesa ? [`Lo que pide el agente: ${m.para_la_mesa}`] : []),
   ].join('\n').slice(0, 3000)
