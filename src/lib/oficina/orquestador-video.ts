@@ -8,7 +8,7 @@
  */
 import crypto from 'node:crypto'
 import { datos, fichaNueva } from './ayudas'
-import { frasesDeIA, frasesEncontradas } from './frases-de-ia'
+import { formasDeIA, frasesDeIA, frasesEncontradas } from './frases-de-ia'
 import { fichasDeLasMedidas } from './video/medidas'
 import { fechaLimiteDelBrief, parsearBrief, planDeOrigen, proporcionDelBrief, type BriefLeido } from './brief'
 import { briefEsDelEncargo, claseDeLaFamilia } from './familia-del-brief'
@@ -319,12 +319,16 @@ function chequeos(e: Estado, pl: Plantilla, enc?: Pick<Encargo, 'sala_ref'>): Sa
   if (typeof dur?.aviso === 'string' && dur.aviso && dur.por_omision !== true) nueva('sugerencia', dur.aviso, 'duración de la idea', 'mirar si la idea cabe en el techo de la cadena o se parte en piezas')
   if (typeof pv?.aviso_duracion === 'string' && pv.aviso_duracion) nueva('sugerencia', pv.aviso_duracion, 'duración del guion de la mesa', 'mirar que el largo del video lo justifique')
   // 29-nov · Sprint 3 · M9 · las frases que suenan a IA (lista del estudio, dato de la plantilla): solo se AVISAN; si suenan falsas para esta marca lo juzga la jefatura
+  //   + las FORMAS que delatan texto generado (skill #6 · `coreyhaines31/marketingskills` `2bf95ed`, MIT · ver `frases-de-ia.ts`): contraste, lista de negaciones,
+  //   pregunta que se contesta sola, revelación con dos puntos y raya en el texto corto (el pie y el texto en pantalla; en lo hablado no se mira la raya)
   const gq = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
   const lista = frasesDeIA(pl.limites as unknown as Record<string, unknown>)
-  const dondeHay: Array<[string, string]> = [['el pie', txt(cv.pie_de_foto)], ...(gq?.planos ?? []).map((p) => [`el texto en pantalla del plano ${p.n}`, txt(p.texto_en_pantalla)] as [string, string]), ['el audio del guion', txt(gq?.audio)]]
-  for (const [donde, texto] of dondeHay) {
+  const dondeHay: Array<[string, string, boolean]> = [['el pie', txt(cv.pie_de_foto), true], ...(gq?.planos ?? []).map((p) => [`el texto en pantalla del plano ${p.n}`, txt(p.texto_en_pantalla), true] as [string, string, boolean]), ['el audio del guion', txt(gq?.audio), false]]
+  for (const [donde, texto, corto] of dondeHay) {
     const halladas = texto ? frasesEncontradas(texto, lista) : []
     if (halladas.length) nueva('sugerencia', `${donde} trae frases que suenan a texto generado: ${halladas.map((x) => `«${x}»`).join(', ')}`, 'lista de frases que suenan a IA', 'decirlo con las palabras de la marca (lo concreto que se ve o se ofrece)')
+    const formas = texto ? formasDeIA(texto, { corto }) : []
+    if (formas.length) nueva('sugerencia', `${donde} ${formas.map((f) => f.que).join('; ')}`, 'formas de frase que suenan a IA', 'reescribirlo desde el dato concreto, no con sinónimos')
   }
   return { res: { costo_usd: 0, artefacto: { fichas: fichas.length, ...(auto.declarado.length ? { autocorregido: auto.declarado } : {}) }, fichas, reemplazar_fichas: { origen: 'chequeo', donde: ['texto', 'hashtags', 'video'] }, ...(auto.declarado.length ? { otros_artefactos: { copy_video: cv } } : {}) } }
 }

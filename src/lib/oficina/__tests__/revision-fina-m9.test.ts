@@ -8,8 +8,11 @@
 import { describe, expect, it } from 'vitest'
 import { arranqueDelVideo, audioDeLaSalida, fichasDeLasMedidas, hayPistaDeAudio, laHojaPideVoz, luzDeLaSalida, medidasLegibles, pideMovimiento, saltosPorPlano, type MedidasDelVideo } from '../video/medidas'
 import { CRITICAS_FIJAS, leerMirada, lineaDeLaDevolucion, avisoDeLaMiradaALaMesa, tareaDeLaMirada } from '../video/mirada'
-import { FRASES_QUE_SUENAN_A_IA, frasesDeIA, frasesEncontradas } from '../frases-de-ia'
-import { queQuedoImperfecto } from '../orquestador-video'
+import { FRASES_QUE_SUENAN_A_IA, formasDeIA, frasesDeIA, frasesEncontradas } from '../frases-de-ia'
+import { ejecutarCodigoV, queQuedoImperfecto } from '../orquestador-video'
+import { VIDEO_MESA } from '../plantillas/video-mesa'
+import { estadoInicial } from '../tipos'
+import { CLIENTE, FUENTES, PARTE, crearMemoria } from './memoria'
 import { procesarSalida } from '../salida'
 import { fichaNueva } from '../ayudas'
 import type { Plano } from '../video/guion'
@@ -127,7 +130,7 @@ describe('M9 · la mirada: lista fija de críticas y devolución medible', () =>
 describe('M9 · frases que suenan a IA (lista: solo avisa)', () => {
   it('🔴 encuentra frases enteras sin importar tildes ni mayúsculas; no confunde partes de palabras', () => {
     const lista = frasesDeIA(undefined)
-    expect(frasesEncontradas('¡Sumérgete en el sabor! Llevamos tu almuerzo al siguiente nivel.', lista)).toEqual(['sumergete', 'al siguiente nivel'])
+    expect(frasesEncontradas('¡Sumérgete en el sabor! Llevamos tu almuerzo al siguiente nivel.', lista)).toEqual(['al siguiente nivel', 'sumergete'])
     expect(frasesEncontradas('Pan de masa madre, horneado a las 6 de la mañana.', lista)).toEqual([])
     expect(frasesEncontradas('Desbloqueamos la puerta a las 7', lista)).toEqual([])
   })
@@ -148,5 +151,76 @@ describe('M9 · la entrega dice qué quedó imperfecto', () => {
     ]
     expect(queQuedoImperfecto(f)).toBe(['## Qué quedó imperfecto', '- [bloquea] mirada: el agente dice que no se ve el producto', '- [sugerencia] medidas: el plano 2 tiene 3 saltos de brillo'].join('\n'))
     expect(queQuedoImperfecto([])).toBe('')
+  })
+})
+
+describe('M9 · las FORMAS que delatan texto generado (skill #6 · marketingskills `2bf95ed`, MIT · adaptadas al español; solo avisan)', () => {
+  const formas = (t: string, corto = true) => formasDeIA(t, { corto }).map((f) => f.forma)
+  it('🔴 el contraste «no es X, es Y» y sus variantes', () => {
+    expect(formas('No es un café, es un ritual.')).toEqual(['contraste'])
+    expect(formas('No porque sea barato. Porque dura años.')).toEqual(['contraste'])
+    expect(formas('No solo vendemos pan, sino que lo horneamos a diario.')).toEqual(['contraste'])
+    expect(formas('Menos espera, más sabor.')).toEqual(['contraste'])
+    expect(formas('El local no abre los lunes. Abrimos de martes a domingo.')).toEqual([])
+  })
+  it('🔴 la lista de negaciones (3 o más) se avisa; una sola ausencia, no', () => {
+    expect(formas('Sin gluten, sin azúcar y sin conservantes.')).toEqual(['lista_de_negaciones'])
+    expect(formas('No reservas. No filas. No esperas.')).toEqual(['lista_de_negaciones'])
+    expect(formas('Envío sin costo a todo Quito.')).toEqual([])
+    expect(formas('Sin gluten y sin azúcar.')).toEqual([])
+  })
+  it('🔴 la pregunta que rotula lo propio y se contesta sola; la pregunta en la voz del cliente, no', () => {
+    expect(formas('¿El resultado? Pan crujiente en 10 minutos.')).toEqual(['pregunta_que_se_contesta'])
+    expect(formas('¿Lo mejor? Te lo llevamos a casa.')).toEqual(['pregunta_que_se_contesta'])
+    expect(formas('¿Tienes prisa? Pide por WhatsApp.')).toEqual([])
+  })
+  it('🔴 la revelación con dos puntos; los dos puntos de un horario o una lista, no', () => {
+    expect(formas('Lo mejor: el horno de leña.')).toEqual(['revelacion_con_dos_puntos'])
+    expect(formas('El secreto: masa madre de 48 horas.')).toEqual(['revelacion_con_dos_puntos'])
+    expect(formas('Horario: de 7:00 a 19:00.')).toEqual([])
+  })
+  it('🔴 la raya delata en el texto corto (pie, texto en pantalla), no en lo hablado; el guion de un rango «0–3 s» no cuenta', () => {
+    expect(formas('Pan recién hecho — todos los días.')).toEqual(['raya'])
+    expect(formas('Pan recién hecho — todos los días.', false)).toEqual([])
+    expect(formas('Del 0–3 de diciembre, 2x1.')).toEqual([])
+  })
+  it('🔴 un texto concreto no da nada', () => {
+    expect(formasDeIA('Pan de masa madre, horneado a las 6. Pídelo al 099 000 0000.', { corto: true })).toEqual([])
+  })
+  it('🔴 la fuente queda anotada con versión fija y licencia', async () => {
+    const fs = await import('node:fs')
+    const src = fs.readFileSync(new URL('../frases-de-ia.ts', import.meta.url), 'utf8')
+    expect(src).toContain('coreyhaines31/marketingskills')
+    expect(src).toContain('`2bf95ed`')
+    expect(src).toContain('licencia MIT')
+  })
+})
+
+describe('M9 · las formas llegan a la revisión por el camino real (paso chequeos_video)', () => {
+  const BRIEF = { id: 'F1-S1-ig-r1', red: 'Instagram', formato: 'reel', prohibido: [], aprueba: '', texto: 'brief' }
+  const correr = async (pie: string, texto_en_pantalla: string, audio: string) => {
+    const enc = {
+      id: 'enc-m9', client_id: CLIENTE, parte_id: PARTE, brief_id: BRIEF.id, familia: VIDEO_MESA.familia, tope_usd: 100, dry_run: true,
+      estado_del_motor: { ...estadoInicial(), artefactos: {
+        encargo: { version: 1, version_consumida: 1, datos: { brief: BRIEF, proporcion: '9:16', F: FUENTES, familia: 'video', plataforma: 'instagram', elementos: [], formato_video: 'reel' } },
+        copy_video: { version: 1, version_consumida: 0, datos: { pie_de_foto: pie, hashtags: ['#pan'] } },
+        guion: { version: 1, version_consumida: 0, datos: { planos: [{ n: 1, desde: 0, hasta: 3, se_ve: 'el horno', texto_en_pantalla }], audio, segundos: 3 } },
+      } },
+    }
+    const M = crearMemoria({ plantilla: VIDEO_MESA })
+    const s = await ejecutarCodigoV(M.P, enc as never, VIDEO_MESA, VIDEO_MESA.pasos.find((p) => p.funcion === 'chequeos_video')!)
+    return (s.res.fichas ?? []).filter((f) => f.contra_que === 'formas de frase que suenan a IA').map((f) => String(f.que))
+  }
+  it('🔴 el pie, el texto en pantalla y el audio se revisan; la raya solo cuenta en lo corto; todo es sugerencia', async () => {
+    const q = await correr('No es pan, es un ritual — ven hoy.', '¿El resultado? Pan crujiente.', 'Voz: no es un café, es un ritual — dice la dueña.')
+    expect(q).toEqual([
+      expect.stringMatching(/^el pie arma un contraste.*; usa raya/),
+      expect.stringMatching(/^el texto en pantalla del plano 1 hace una pregunta y se la contesta/),
+      expect.stringMatching(/^el audio del guion arma un contraste/),
+    ])
+    expect(q[2]).not.toMatch(/raya/)
+  })
+  it('🔴 con texto concreto no hay ficha de formas', async () => {
+    expect(await correr('Pan de masa madre, horneado a las 6.', 'Desde las 6', 'Voz: abrimos a las 6.')).toEqual([])
   })
 })
