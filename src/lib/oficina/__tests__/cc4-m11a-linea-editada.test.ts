@@ -3,8 +3,11 @@
  * Todo lo que el dueño corrige (orden, cortes, textos, cierre) se revisa contra la línea que guardó la composición. US$ 0.
  */
 import { describe, expect, it } from 'vitest'
-import type { LineaDeLaPieza } from '../video/motor-composicion'
+import { disenoDeAnuncio } from '../composicion'
+import type { PuertoDeComposicionDeVideo } from '../puertos'
+import { empezarRearmado, lineaDeLaPieza, pasoDeComposicion, type ContextoDeComposicion, type LineaDeLaPieza, type VideoUnido } from '../video/motor-composicion'
 import { revisarLineaEditada, SEGUNDOS_MINIMOS_DEL_CLIP } from '../video/linea-editada'
+import type { PedidoDeVideoCompuesto } from '../../../../packages/carousel-engine/src/video-html'
 
 const U = (n: number) => `https://almacen.test/videos/req-${n}.mp4`
 const ORIGINAL: LineaDeLaPieza = {
@@ -109,5 +112,74 @@ describe('M11a · lo que costaría plata o rompe la pieza: no, con todas las raz
   it('🔴 el cierre en el final o después, o sin titular: no', () => {
     expect(revisarLineaEditada(ORIGINAL, { ...igual(), cierre: { titular: 'Reserva hoy', desde: 12 } }).ok).toBe(false)
     expect(revisarLineaEditada(ORIGINAL, { ...igual(), cierre: { titular: ' ', desde: 9 } }).ok).toBe(false)
+  })
+})
+
+// ── el rearmado por el motor de la composición: se dibuja lo del dueño, no lo del guion
+const DISENO = disenoDeAnuncio({ colors: { primary: '#1a0828', accent: '#51d4b4' }, fonts: { family: 'Inter' } }, 'semilla')
+function servicioFalso() {
+  const reg = { analizar: 0, rendir: [] as PedidoDeVideoCompuesto[] }
+  const S: PuertoDeComposicionDeVideo = {
+    async analizar() { reg.analizar++; return { ok: true, id: 'an-1' } },
+    async analisis() { return { ok: true, estado: 'en_fila', error: null, resultado: null } },
+    async rendir(p) { reg.rendir.push(p.pedido); return { ok: true, id: 'r-1', fonts_faltantes: [] } },
+    async render() { return { ok: true, estado: 'listo', error: null, segundos_de_render: 3 } },
+    async bajar() { return { ok: true, mp4: Buffer.from('mp4') } },
+  }
+  return { S, reg }
+}
+const ctx = (planosDelGuion: ContextoDeComposicion['planos'] = [{ n: 1, texto_en_pantalla: 'TEXTO DEL GUION', rol: 'gancho' }]): ContextoDeComposicion => ({
+  planos: planosDelGuion, relacion: '9:16', resolucion: '720p', subtitulos: 'conversacion', idioma: 'es',
+  async marca() { return { logo: null, firma: '@marca', diseno: DISENO, avisos: [] } },
+})
+const unido = (url: string): VideoUnido => ({ ok: true, status: 'completed', video_url: url, url_proveedor: null, costo_usd: 0, expires_at: null, copia: 'bucket', aviso: null, planos: ORIGINAL.clips.map((c) => ({ n: c.n, request_id: `req-${c.n}`, costo_usd: 0, video_url: c.url! })) })
+const P = (S: PuertoDeComposicionDeVideo) => ({ componerVideo: S, async guardarArchivos(_c: string, a: Array<{ nombre: string }>) { return { ok: true as const, urls: { [a[0].nombre]: 'https://almacen.test/compuesto.mp4' } } } })
+const AHORA = new Date('2026-11-29T16:00:00Z')
+
+describe('M11a · el rearmado por el motor de la composición', () => {
+  it('🔴 se dibujan los textos y el cierre del dueño, NUNCA los del guion; y la línea nueva lo guarda', async () => {
+    const e = igual(); e.clips = [e.clips[2], e.clips[0]]; e.textos = [{ desde: 1, hasta: 3, texto: 'Recién horneado' }]; e.cierre = { titular: 'Ven hoy', desde: 6 }
+    const r = revisarLineaEditada(ORIGINAL, e)
+    if (!r.ok) throw new Error(r.errores.join('; '))
+    const { S, reg } = servicioFalso()
+    const c = empezarRearmado(unido('https://almacen.test/rearmado.mp4'), r.linea, false, AHORA)
+    const p1 = await pasoDeComposicion(P(S), { id: 'enc', client_id: 'cli' }, c, ctx(), AHORA)
+    if (!('sigue' in p1)) throw new Error('debía pedir el render')
+    expect(reg.rendir[0]).toMatchObject({ segundos: 8, textos: [{ desde: 1, hasta: 3, texto: 'Recién horneado' }], cierre: { titular: 'Ven hoy', desde: 6 } })
+    expect(JSON.stringify(reg.rendir[0])).not.toContain('TEXTO DEL GUION')
+    const p2 = await pasoDeComposicion(P(S), { id: 'enc', client_id: 'cli' }, p1.sigue, ctx(), AHORA)
+    if (!('fin' in p2) || !p2.fin.compuesto?.compuesto) throw new Error('debía terminar compuesto')
+    expect(p2.fin.compuesto.linea).toMatchObject({ clips: [{ n: 3, cortar_a_s: 4 }, { n: 1, cortar_a_s: 4 }], textos: r.linea.textos, cierre: r.linea.cierre })
+  })
+  it('🔴 sin cambiar los clips: se dibujan los subtítulos que ya había y NO se vuelve a transcribir', async () => {
+    const r = revisarLineaEditada(ORIGINAL, { ...igual(), textos: [] })
+    if (!r.ok) throw new Error('debía pasar')
+    const { S, reg } = servicioFalso()
+    await pasoDeComposicion(P(S), { id: 'enc', client_id: 'cli' }, empezarRearmado(unido('https://almacen.test/r.mp4'), r.linea, true, AHORA), ctx(), AHORA)
+    expect(reg.analizar).toBe(0)
+    expect(reg.rendir[0].subtitulos).toEqual(ORIGINAL.subtitulos)
+    expect(reg.rendir[0].textos).toEqual([])
+  })
+  it('🔴 con los clips cambiados y la pieza con subtítulos: se vuelven a sacar de la voz (se pide la transcripción, no el render)', async () => {
+    const e = igual(); e.clips = [e.clips[1], e.clips[0], e.clips[2]]
+    const r = revisarLineaEditada(ORIGINAL, e)
+    if (!r.ok) throw new Error('debía pasar')
+    const { S, reg } = servicioFalso()
+    const p = await pasoDeComposicion(P(S), { id: 'enc', client_id: 'cli' }, empezarRearmado(unido('https://almacen.test/r.mp4'), r.linea, true, AHORA), ctx(), AHORA)
+    expect(reg.analizar).toBe(1)
+    expect(reg.rendir).toHaveLength(0)
+    expect('sigue' in p && p.sigue.fase).toBe('analizando')
+  })
+  it('sin cierre (el dueño lo quitó): el pedido va sin cierre aunque la marca exista', async () => {
+    const r = revisarLineaEditada(ORIGINAL, { ...igual(), cierre: null })
+    if (!r.ok) throw new Error('debía pasar')
+    const { S, reg } = servicioFalso()
+    await pasoDeComposicion(P(S), { id: 'enc', client_id: 'cli' }, empezarRearmado(unido('https://almacen.test/r.mp4'), r.linea, false, AHORA), ctx(), AHORA)
+    expect(reg.rendir[0].cierre).toBeNull()
+  })
+  it('la línea de la pieza sale de la composición: cada clip con la dirección que dejó el unidor por plano (null si no la dejó)', () => {
+    const u = unido('https://almacen.test/u.mp4'); u.planos = u.planos!.filter((p) => p.n !== 2)
+    const l = lineaDeLaPieza({ clips: ORIGINAL.clips.map(({ n, cortar_a_s }) => ({ n, cortar_a_s })), unido: u, subtitulos: null, dibujado: { textos: [], cierre: null } }, { relacion: '9:16', resolucion: '720p' })
+    expect(l.clips.map((c) => c.url)).toEqual([U(1), null, U(3)])
   })
 })

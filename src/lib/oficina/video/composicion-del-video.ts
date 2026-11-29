@@ -55,6 +55,11 @@ export interface EntradaDelVideoCompuesto {
   /** los grupos de subtítulos (ya agrupados) · null = no van */
   subtitulos: GrupoDeSubtitulo[] | null
   con_audio?: boolean
+  /**
+   * Sprint 3 · M11a · la línea que corrigió el dueño («Rearmar»): los textos y el cierre van TAL CUAL (ya revisados contra la pieza por `revisarLineaEditada`)
+   * y el guion no se vuelve a leer. Sin marca en el manual, el cierre no va (igual que siempre) y se avisa.
+   */
+  editado?: { textos: TextoDelPlano[]; cierre: CierreDelVideo | null }
 }
 
 export type VideoCompuestoArmado =
@@ -64,6 +69,25 @@ export type VideoCompuestoArmado =
 const redondo = (x: number) => Math.round(x * 1000) / 1000
 
 /** arma el pedido de `htmlDeVideo` · sin diseño de marca no se compone (el video unido sale como está) */
+/** M11a · el pedido con los textos y el cierre del dueño (nada se recalcula desde el guion) */
+function armarLoEditado(x: EntradaDelVideoCompuesto, ed: NonNullable<EntradaDelVideoCompuesto['editado']>, segundos: number, avisos: string[]): VideoCompuestoArmado {
+  const marca = !!(x.logo || (x.firma ?? '').trim())
+  const textos = ed.textos.map((t) => ({ desde: t.desde, hasta: t.hasta, texto: t.texto }))
+  let cierre: CierreDelVideo | null = null
+  if (ed.cierre && marca) cierre = { ...ed.cierre }
+  else if (ed.cierre) avisos.push('el manual no trae logo ni nombre de la marca: el video sale sin cierre de marca')
+  const subtitulos = x.subtitulos?.length ? x.subtitulos : null
+  const { ancho, alto } = medidasDelVideo(x.relacion, x.resolucion)
+  const pedido: PedidoDeVideoCompuesto = {
+    ancho, alto, segundos, video: x.nombre_del_video,
+    logo: x.logo, firma: x.logo ? null : (x.firma ?? '').trim() || null,
+    diseno: x.diseno!, textos, cierre,
+    ...(x.con_audio === false ? { con_audio: false } : {}),
+    ...(subtitulos ? { subtitulos } : {}),
+  }
+  return { ok: true, pedido, textos: textos.length, con_cierre: !!cierre, avisos }
+}
+
 export function armarVideoCompuesto(x: EntradaDelVideoCompuesto): VideoCompuestoArmado {
   if (!x.diseno) return { ok: false, motivo: 'el cliente no tiene identidad visual legible en el manual: el video sale sin textos ni cierre de la marca' }
   if (!NOMBRE_DE_VIDEO.test(x.nombre_del_video)) return { ok: false, motivo: `nombre de video no válido para el render: «${x.nombre_del_video.slice(0, 90)}»` }
@@ -71,6 +95,7 @@ export function armarVideoCompuesto(x: EntradaDelVideoCompuesto): VideoCompuesto
   if (!clips.length) return { ok: false, motivo: 'no hay clips con segundos para componer' }
   const segundos = redondo(clips.reduce((s, c) => s + c.cortar_a_s, 0))
   const avisos: string[] = []
+  if (x.editado) return armarLoEditado(x, x.editado, segundos, avisos)
   // M4a · 29-nov · se dibujan SOLO las palabras: las notas de diseño del director se descartan con su aviso (lo limpio no cambia: idempotente)
   const leidos = new Map(x.planos.map((p) => {
     const g = Number.isFinite(p.desde) && Number.isFinite(p.hasta) && (p.desde as number) >= 0 ? { desde: p.desde as number, hasta: p.hasta as number } : null

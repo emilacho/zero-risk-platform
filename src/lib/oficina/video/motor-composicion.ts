@@ -70,6 +70,8 @@ export interface ComposicionGuardada {
   avisos: string[]
   /** M11a · lo que se pidió dibujar (textos y cierre del último pedido de render) */
   dibujado?: { textos: TextoDelPlano[]; cierre: CierreDelVideo | null }
+  /** M11a · «Rearmar»: los textos y el cierre que dejó el dueño (van tal cual; el guion no se vuelve a leer) */
+  editado?: { textos: TextoDelPlano[]; cierre: CierreDelVideo | null }
 }
 
 export interface MarcaDelVideo { logo: string | null; firma: string | null; diseno: DisenoDeAnuncio | null; avisos: string[] }
@@ -115,6 +117,15 @@ export function empezarComposicion(unido: VideoUnido, clips: Array<{ n: number; 
     clips: clips.map((c) => ({ n: c.n, cortar_a_s: c.cortar_a_s })),
     analisis_id: null, render_id: null, subtitulos: null, pedidos_de_render: 0, textos: 0, con_cierre: false, avisos: [],
   }
+}
+
+/**
+ * M11a · «Rearmar»: la composición arranca desde la línea que revisó `revisarLineaEditada` (clips en SU orden y corte, textos y cierre del dueño).
+ * Si la línea conserva los subtítulos (los clips no cambiaron), se dibujan esos y no se vuelve a transcribir; si no y la pieza los pide, se sacan de nuevo de la voz.
+ */
+export function empezarRearmado(unido: VideoUnido, linea: LineaDeLaPieza, pideSubtitulos: boolean, ahora: Date): ComposicionGuardada {
+  const c = empezarComposicion(unido, linea.clips, pideSubtitulos && !linea.subtitulos, ahora)
+  return { ...c, subtitulos: linea.subtitulos, editado: { textos: linea.textos, cierre: linea.cierre } }
 }
 
 /** el video unido sale tal cual, con el motivo; `alarma` = el texto para #alertas (null = solo aviso en la pieza) */
@@ -168,7 +179,7 @@ async function paso(P: PuertosDeComposicion, enc: { id: string; client_id: strin
     if (c.pedidos_de_render >= PEDIDOS_DE_RENDER_MAX) return sinComponer(c, `el render falló ${c.pedidos_de_render} veces`, true)
     const m = await ctx.marca()
     const { armarVideoCompuesto } = await import('./composicion-del-video')
-    const arm = armarVideoCompuesto({ planos: ctx.planos, clips: c.clips, relacion: ctx.relacion, resolucion: ctx.resolucion, nombre_del_video: NOMBRE_DEL_UNIDO, logo: m.logo, firma: m.firma, diseno: m.diseno, subtitulos: c.subtitulos })
+    const arm = armarVideoCompuesto({ planos: ctx.planos, clips: c.clips, relacion: ctx.relacion, resolucion: ctx.resolucion, nombre_del_video: NOMBRE_DEL_UNIDO, logo: m.logo, firma: m.firma, diseno: m.diseno, subtitulos: c.subtitulos, ...(c.editado ? { editado: c.editado } : {}) })
     if (!arm.ok) return sinComponer({ ...c, avisos: sinRepetir([...c.avisos, ...m.avisos]) }, arm.motivo, false)
     const r = await S.rendir({ pedido: arm.pedido, archivos: [{ nombre: NOMBRE_DEL_UNIDO, url: c.unido.video_url }] })
     const pedidos = c.pedidos_de_render + 1
