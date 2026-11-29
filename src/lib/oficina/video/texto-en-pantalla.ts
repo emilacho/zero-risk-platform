@@ -24,7 +24,7 @@ export interface TextoLeido {
 
 const SIN_TEXTO = /^(?:ninguno|ninguna|nada|sin texto|no lleva(?: texto)?|no|n\/a|none|—|–|-)\.?$/i
 const ROTULO_DE_LINEA = /^\s*l[ií]nea\s*\d+\s*[:.\-–—]\s*/i
-// 29-nov · 🔴 CC6 (#1297): «Black Friday», «Coca-Cola Light», «¡Arriba Ecuador!», «Sale el pan a las 7» o «Rojo» son TEXTO de anuncio. Decidir con listas de
+// 29-nov · 🔴 CC6 (#1297): «Black Friday», «Coca-Cola Light», «¡Arriba el equipo!», «Sale el pan a las 7» o «Rojo» son TEXTO de anuncio. Decidir con listas de
 // palabras si una frase es nota es juzgar, y eso no se hace con listas. Por eso hay dos clases:
 //  · MARCA INEQUÍVOCA (forma que ningún texto de anuncio tiene): color #hex, medida con unidad («56 px», «1080 × 1920»), tiempo «entra en s7» / «segundo 7».
 //    Ese tramo se descarta siempre.
