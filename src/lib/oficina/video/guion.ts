@@ -135,7 +135,7 @@ const esPersonajes = (t: string) => /^(personajes?|reparto|elenco)\b/.test(sinTi
 const esSubtitulos = (t: string) => /^(subtitulos?|captions?)\b/.test(sinTildes(t).trim())
 /** 29-nov · Sprint 3 · M1 · «## Lo que no cambia»: lo invariable de la pieza (lugar, luz, paleta, rasgos fijos del producto, la regla general). El código lo copia igual en cada imagen y cada clip */
 const esLoQueNoCambia = (t: string) => /^(lo que no cambia|lo fijo|constantes)\b/.test(sinTildes(t).trim())
-/** 29-nov · Sprint 3 · M8 · «## Estructura»: los bloques con sus segundos, la apertura, el momento clave, el cierre y el sello. Se guarda tal cual (la leen la revisión y la entrega) */
+/** 29-nov · Sprint 3 · M8 · «## Estructura»: los bloques con sus segundos, la apertura, el momento clave, el cierre y el sello. Se guarda tal cual. Hoy sirve para que la mesa piense el arco; nadie la lee después (revisarla contra los planos es trabajo aparte · obs. de CC6 a #1299) */
 const esEstructura = (t: string) => /^(estructura|arco)\b/.test(sinTildes(t).trim())
 /** 18-nov · T5 tramo 3 · «## Subtítulos» → «sí · Energía: alta|conversacion|calma» o «no». Solo un «sí» explícito los pide */
 export function leerSubtitulos(lineas: string[]): TraduccionDeGuion['subtitulos'] {
