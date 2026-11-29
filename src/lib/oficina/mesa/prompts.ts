@@ -16,10 +16,12 @@ export const CONDICION_PROMPTS = 'redacta_prompts'
 /** el concepto de la imagen que la fila y la dirección dejan (mejora 2 de CC1 · `ConceptoDeImagen` en `traductor.ts`): todo opcional; se lee por nombre, sin atarse al tipo */
 export type ConceptoDeLaImagen = Partial<Record<'idea' | 'que_se_ve' | 'mensaje' | 'emocion' | 'objetivo', string>>
 /** `fotos_aptas`: las fotos propias que sirven para EDITAR esta imagen (mejora 3 de CC2). Vacía = se genera desde cero. Ausente = no se sabe (se pide como antes) */
-export interface ImagenARedactar { ref: string; descripcion: string; concepto?: ConceptoDeLaImagen; fotos_aptas?: string[] }
+export interface ImagenARedactar { ref: string; descripcion: string; concepto?: ConceptoDeLaImagen; fotos_aptas?: string[]; /** 29-nov · la foto propia que la dirección eligió como BASE */ referencia?: string }
 
 /** cómo se escribe el prompt de ESTA imagen según haya o no foto propia apta (el brazo envuelve el prompt de edición con «conserva el producto tal cual», `imagen-sobre-foto.ts`) */
 function modoDeLaImagen(i: ImagenARedactar): string {
+  // 29-nov · GO Lenovo · la imagen clave se dibuja SOBRE la foto que eligió la dirección: el ingeniero la nombra y escribe el prompt como edición
+  if (i.referencia) return `\n  Es una IMAGEN CLAVE dibujada sobre la foto propia que eligió la dirección (foto:${i.referencia}): escríbela en «Referencia:» y escribe el prompt como edición: qué se CONSERVA de la foto (el producto, el lugar tal cual) y qué se compone alrededor para ESTA propuesta.`
   if (!i.fotos_aptas) return ''
   if (!i.fotos_aptas.length) return '\n  Se GENERA DESDE CERO (no hay foto propia apta del producto): describe la escena completa.'
   return `\n  Se EDITA SOBRE UNA FOTO REAL del cliente (aptas: ${i.fotos_aptas.map((f) => `foto:${f}`).join(', ')}; elige una en «Referencia:» o la oficina rota entre ellas). Escribe el prompt como edición: qué se CONSERVA de la foto (el producto tal cual, sin volver a describirlo con otros detalles) y qué se CAMBIA (escena, fondo, luz, encuadre, ambiente).`

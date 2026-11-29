@@ -31,7 +31,8 @@ const OPC_KIT = { refsDelKit: ['e01'], tipoPorRef: { e01: 'historia' as const } 
 
 describe('propuestas en imagen · la integración → propuestas_imagen (contrato §1a)', () => {
   it('el artefacto se llama como dice el contrato', () => expect(ARTEFACTO_PROPUESTAS_IMAGEN).toBe('propuestas_imagen'))
-  it('🔴 kit · 3 propuestas, cada una con sus 2 cuadros (los de #1120), su copy, lo que se ve y la foto propia sin url', () => {
+  // 29-nov · GO Lenovo + Emilio · en las propuestas la foto propia es la BASE de la imagen clave (generada sobre ella), como en los planos del video: ya no se pega tal cual
+  it('🔴 kit · 3 propuestas, cada una con sus 2 cuadros (los de #1120), su copy, lo que se ve y la foto propia como base', () => {
     const r = traducirPropuestasDeImagen([KIT(1, 'La puerta'), KIT(2, 'El origen'), KIT(3, 'La mesa')].join('\n'), 'kit', { objetivo: 3, traduccion: OPC_KIT })
     if (!r.ok) throw new Error(r.motivo)
     const p = r.resultado
@@ -40,7 +41,7 @@ describe('propuestas en imagen · la integración → propuestas_imagen (contrat
     expect(p.propuestas[0].laminas).toEqual([
       // con «Imagen: ninguna» el «Qué se ve» se conserva (CC3 #1126 + `seVeDe` · 🟡 CC6): la lámina no lleva imagen ni foto, pero su dirección visual llega a la tarjeta
       { n: 1, rol: 'e01', headline: 'ya llegó.', se_ve: 'la puerta abierta de la cocina' },
-      { n: 2, rol: 'e01-c2', headline: 'Nació en Olón.', body: 'Ahora pídelo desde casa.', cta: 'naufrago.ec', foto: { origen: 'real', foto_id: '062ec4fa' } },
+      { n: 2, rol: 'e01-c2', headline: 'Nació en Olón.', body: 'Ahora pídelo desde casa.', cta: 'naufrago.ec', foto: { origen: 'generada', foto_id: '062ec4fa' } },
     ])
     expect(p.propuestas[0]).toMatchObject({ concepto: 'la puerta', objetivo: 'que pidan desde casa', por_que: 'el origen convence' })
     // el texto de cada propuesta viaja entero (al aprobar es la pieza que se fabrica)
@@ -53,7 +54,7 @@ describe('propuestas en imagen · la integración → propuestas_imagen (contrat
     if (!r.ok) throw new Error(r.motivo)
     expect(r.resultado.clase).toBe('post_img')
     const [p1, p2] = r.resultado.propuestas
-    expect(p1.laminas).toEqual([{ n: 1, rol: 'pieza', eyebrow: 'Hoy en la casa', headline: 'El plato de hoy', body: 'Recién salido de la cocina', cta: 'Escríbenos', se_ve: 'el plato sobre la mesa de madera', foto: { origen: 'real', foto_id: 'f-01' } }])
+    expect(p1.laminas).toEqual([{ n: 1, rol: 'pieza', eyebrow: 'Hoy en la casa', headline: 'El plato de hoy', body: 'Recién salido de la cocina', cta: 'Escríbenos', se_ve: 'el plato sobre la mesa de madera', foto: { origen: 'generada', foto_id: 'f-01' } }])
     expect(p1.copy).toMatchObject({ pie_de_foto: 'Hoy te esperamos con el plato del día.', hashtags: ['#platodeldia', '#almuerzo'] })
     expect(p2.laminas[0].foto).toEqual({ origen: 'generada' })
     expect(r.resultado.propuestas).toHaveLength(3)

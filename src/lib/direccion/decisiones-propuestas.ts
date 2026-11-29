@@ -88,7 +88,8 @@ function vueltasQueQuedan(motor: Fila, pasos: Fila[] | null): number {
 /** 26-nov · GO Lenovo 15:23Z (punto 4) · la fuente que dejó la mesa (foto propia) o «imagen generada»; una foto real vieja sin fuente dice «foto propia» */
 const origenDeLaFoto = (foto: Record<string, unknown> | null): string | null => {
   if (!foto) return null
-  if (foto.origen === 'generada') return 'imagen generada'
+  // 29-nov · GO Lenovo · la imagen clave sobre una foto propia lo dice («imagen clave sobre imagen de tu web»)
+  if (foto.origen === 'generada') return typeof foto.fuente === 'string' && foto.fuente.trim() ? foto.fuente.trim() : 'imagen generada'
   return foto.origen === 'real' ? (typeof foto.fuente === 'string' && foto.fuente.trim() ? foto.fuente.trim() : 'foto propia') : null
 }
 

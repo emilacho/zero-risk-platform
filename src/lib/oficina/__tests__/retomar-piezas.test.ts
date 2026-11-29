@@ -326,7 +326,9 @@ describe('🟡 CC6 · redibujar re-resuelve las fotos guardadas acortadas (r10) 
     // así quedaron guardadas la foto y la historia del 26-nov: el comienzo del uuid
     const p0 = pi.propuestas[0]
     const imgs = (p0.artefactos as unknown as { visual_direction: { imagenes: Array<{ ref: string; modo: string; foto_id?: string }> } }).visual_direction.imagenes
-    const real = imgs.find((x) => x.modo === 'real')!
+    // 29-nov · hoy las propuestas nuevas dibujan la imagen clave SOBRE la foto (no la pegan): la guardada el 26-nov era «real», así que se arma a mano como quedó
+    const real = imgs.find((x) => x.modo === 'real') ?? imgs.find((x) => x.modo === 'generada')!
+    real.modo = 'real'
     real.foto_id = '062e'
     const lamina = p0.laminas.find((l) => l.rol === real.ref)!
     lamina.foto = { origen: 'real', foto_id: '062e' }

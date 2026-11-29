@@ -29,7 +29,8 @@ export interface ConceptoDeImagen {
   objetivo?: string
 }
 type ConConcepto = { concepto?: ConceptoDeImagen }
-export type ImagenPedida = ({ ref: string; modo: 'real'; foto_id: string } & ConConcepto) | ({ ref: string; modo: 'generada'; descripcion: string } & ConConcepto) | ({ ref: string; modo: 'ninguna' } & ConConcepto)
+/** 29-nov · GO Lenovo · `referencia`: la foto propia que la dirección eligió como BASE de la imagen clave (se dibuja sobre ella; no se pega tal cual) */
+export type ImagenPedida = ({ ref: string; modo: 'real'; foto_id: string } & ConConcepto) | ({ ref: string; modo: 'generada'; descripcion: string; referencia?: string } & ConConcepto) | ({ ref: string; modo: 'ninguna' } & ConConcepto)
 
 export interface Traduccion {
   /** false = no se pudo traducir: la pieza completa va a la jefatura como texto */
@@ -220,6 +221,9 @@ function conceptoDe(c: ConceptoDeImagen): ConceptoDeImagen | undefined {
   return Object.keys(out).length ? out : undefined
 }
 
+/** «generar: <escena> · base: foto:<id>» (o «referencia:» / «sobre:»): la foto que sirve de base, aparte de la descripción */
+const BASE_DE_LA_IMAGEN = /\s*[·,;(-]?\s*(?:base|referencia|sobre)\s*:\s*foto(?: propia)?\s*:\s*([A-Za-z0-9_.-]{4,80})\s*\)?\s*/i
+
 function leerImagen(ref: string, texto: string | undefined, concepto: ConceptoDeImagen = {}): ImagenPedida {
   // el director escribe la foto entre comillas inversas («foto:`0443a42d`») y a veces deja una condición («si resiste: usar recorte. Si no: generar: …»)
   let t = String(texto ?? '').replace(/`/g, '').replace(/\*\*/g, '').trim()
@@ -231,11 +235,24 @@ function leerImagen(ref: string, texto: string | undefined, concepto: ConceptoDe
   if (!t) return con?.que_se_ve ? { ref, modo: 'generada', descripcion: con.que_se_ve, ...extra } : { ref, modo: 'ninguna' }
   const f = /^(?:foto(?: propia)?|real)\s*[:·-]\s*([A-Za-z0-9_.-]{4,80})/i.exec(t)
   if (f) return { ref, modo: 'real', foto_id: f[1], ...extra }
+  const base = BASE_DE_LA_IMAGEN.exec(t)
+  if (base) t = t.replace(BASE_DE_LA_IMAGEN, ' ').trim()
+  const conBase = base ? { referencia: base[1] } : {}
+  if (base && !t) return { ref, modo: 'generada', descripcion: con?.que_se_ve || con?.mensaje || 'la imagen clave de esta lámina', ...conBase, ...extra }
   const g = /^(?:generar|generada|generad[ao]|crear)\s*[:·-]?\s*([\s\S]+)$/i.exec(t)
-  if (g && g[1].trim()) return { ref, modo: 'generada', descripcion: g[1].trim(), ...extra }
+  if (g && g[1].trim()) return { ref, modo: 'generada', descripcion: g[1].trim(), ...conBase, ...extra }
   const despues = /\bgenerar\s*:\s*([\s\S]+)$/i.exec(t)
   if (despues && despues[1].trim()) t = despues[1].trim()
-  return { ref, modo: 'generada', descripcion: t, ...extra }
+  return { ref, modo: 'generada', descripcion: t, ...conBase, ...extra }
+}
+
+/**
+ * 29-nov · GO Lenovo · en las PROPUESTAS cada lámina es una imagen clave pensada para su propuesta: la foto propia nombrada («foto:<id>») es su BASE, no el
+ * resultado. La imagen se genera sobre esa foto con lo que se ve en la lámina (su escena, si no su mensaje). Fuera de las propuestas no se llama: la foto va tal cual.
+ */
+export function fotoComoBase(i: ImagenPedida): ImagenPedida {
+  if (i.modo !== 'real') return i
+  return { ref: i.ref, ...(i.concepto ? { concepto: i.concepto } : {}), modo: 'generada', descripcion: i.concepto?.que_se_ve || i.concepto?.mensaje || 'la imagen clave de esta lámina', referencia: i.foto_id }
 }
 
 /** 16-nov · Mejora 1 · el objetivo de la pieza que declaró la dirección: sección `## Objetivo` o línea `Objetivo (de la pieza): …` en cualquier parte */

@@ -226,13 +226,16 @@ function opcionesDeImagenDe(b: ReturnType<typeof baseDeLaminas>): OpcionesDeTrad
 }
 
 /** las imágenes a generar de UNA traducción, con las fotos propias aptas para editarlas (sin las que la pieza ya usa como foto real) */
-function imagenesDeLaTraduccion(enc: Encargo, b: ReturnType<typeof baseDeLaminas>, tr: Traduccion): ImagenARedactar[] {
+function imagenesDeLaTraduccion(enc: Encargo, b: ReturnType<typeof baseDeLaminas>, leida: Traduccion): ImagenARedactar[] {
+  // 29-nov · la BASE de cada imagen clave le llega al ingeniero como la verá el generador: con su id entero, o sin base si esa foto no existe (`fotosResueltas`)
+  const resuelta = b.F?.fotos ? fotosResueltas(leida, b.F.fotos).tr.imagenes : leida.imagenes
+  const tr: Traduccion = { ...leida, imagenes: leida.imagenes.map((i, k) => (i.modo === 'generada' && i.referencia ? resuelta[k] : i)) }
   // las fotos propias que servirán para EDITAR las imágenes (mismo criterio que el brazo: `imagenRef`): sin las que la pieza ya usa como foto real
   const usadasComoReal = tr.imagenes.flatMap((i) => (i.modo === 'real' ? [i.foto_id] : []))
   const candidatas = (datos(enc.estado_del_motor, 'candidatas_foto')?.candidatas ?? []) as Array<{ id: string; cercana?: boolean }>
   const fotos_aptas = fotosDeReferencia(b.F?.fotos ?? [], candidatas, { excluir: usadasComoReal }).map((f) => f.id)
   // el concepto de cada imagen (mejora 2 de CC1) viaja si el traductor lo trae; se lee por nombre para no atarse al tipo
-  return tr.imagenes.filter((i): i is { ref: string; modo: 'generada'; descripcion: string } => i.modo === 'generada').map((g) => { const c = (g as { concepto?: unknown }).concepto; return { ref: g.ref, descripcion: g.descripcion, fotos_aptas, ...(c && typeof c === 'object' ? { concepto: c as ConceptoDeLaImagen } : {}) } })
+  return tr.imagenes.filter((i): i is { ref: string; modo: 'generada'; descripcion: string } => i.modo === 'generada').map((g) => { const c = (g as { concepto?: unknown }).concepto; const base = (g as { referencia?: string }).referencia; return { ref: g.ref, descripcion: g.descripcion, fotos_aptas, ...(base ? { referencia: base } : {}), ...(c && typeof c === 'object' ? { concepto: c as ConceptoDeLaImagen } : {}) } })
 }
 
 /**
@@ -550,7 +553,7 @@ function artefactosDeImagen(trLeida: Traduccion, tipo: string, ingeniero: string
   avisosDePrompts.push(...r.avisos)
   {
     const imagenes = tr.imagenes
-    const generadas = imagenes.filter((i) => i.modo === 'generada') as Array<{ ref: string; modo: 'generada'; descripcion: string; concepto?: ConceptoDeImagen }>
+    const generadas = imagenes.filter((i) => i.modo === 'generada') as Array<{ ref: string; modo: 'generada'; descripcion: string; concepto?: ConceptoDeImagen; referencia?: string }>
     const hayGeneradas = generadas.length > 0
     // 16-nov · Sprint 1 · Mejora 2 · el concepto de cada imagen (idea, qué se ve, mensaje, objetivo) queda en la dirección visual —también el de la foto propia— y entra al pedido del generador
     const conConcepto = (i: { concepto?: ConceptoDeImagen }) => (i.concepto ? { concepto: i.concepto } : {})
@@ -573,6 +576,9 @@ function artefactosDeImagen(trLeida: Traduccion, tipo: string, ingeniero: string
     for (const g of generadas) {
       const otras = pb.por_ref[refIng(g.ref)]?.otras_fotos_de_referencia
       if (otras?.length && porRefValidos[g.ref]?.prompts[0]) porRefValidos[g.ref].prompts[0].otras_fotos_de_referencia = otras
+      // 29-nov · GO Lenovo · la foto que la dirección eligió como BASE de la imagen clave: si el ingeniero no nombró otra, el generador dibuja sobre esa (borrador y final leen esto)
+      const p0 = porRefValidos[g.ref]?.prompts[0]
+      if (g.referencia && p0 && !p0.foto_de_referencia) p0.foto_de_referencia = entero(g.referencia)
     }
     if (tipo === 'carrusel') { otros.copy_carrusel = tr.copy_carrusel as unknown as Record<string, unknown>; otros.laminas = { laminas: tr.laminas } }
     else if (tipo === 'post') Object.assign(otros, artefactosDeLaFoto(tr, otros))
@@ -598,6 +604,14 @@ export function fotosResueltas(tr: Traduccion, fotos: ReadonlyArray<{ id: string
   const entero = (id: string): string => idEnteroDeFoto(id, ids)
   const avisos: string[] = []
   const imagenes = tr.imagenes.map((i): Traduccion['imagenes'][number] => {
+    // 29-nov · GO Lenovo · la BASE de una imagen clave también se resuelve: id entero, o fuera con su aviso (la imagen se genera igual, con su escena)
+    if (i.modo === 'generada' && i.referencia) {
+      const b = fotoPorId(fotos, i.referencia)
+      if (b && esDireccionHttps(b.url)) return { ...i, referencia: b.id }
+      avisos.push(`${avisoDeFotoQueNoSirve(i.referencia, i.ref, fotos)}: la imagen clave se genera sin esa base`)
+      const { referencia: _fuera, ...sinBase } = i
+      return sinBase
+    }
     if (i.modo !== 'real') return i
     const f = fotoPorId(fotos, i.foto_id)
     if (f && esDireccionHttps(f.url)) return { ...i, foto_id: f.id }
@@ -621,6 +635,9 @@ export function laminasConLaFotoResuelta<L extends { rol?: string; foto?: { orig
       const f = fotos.find((x) => x.id === i.foto_id)
       return { ...l, foto: { origen: 'real', foto_id: i.foto_id, ...(f ? { fuente: fuenteDeLaFoto(f.tipo) } : {}) } }
     }
+    // 29-nov · GO Lenovo · la imagen clave dibujada sobre una foto propia guarda su base y la dice en palabras de la tarjeta («imagen clave sobre imagen de tu web»)
+    const base = i.modo === 'generada' && l.foto.foto_id ? fotoPorId(fotos, l.foto.foto_id) : undefined
+    if (base) return { ...l, foto: { origen: 'generada', foto_id: base.id, fuente: `imagen clave sobre ${fuenteDeLaFoto(base.tipo)}` } }
     return i.modo === 'generada' ? { ...l, foto: { origen: 'generada' } } : l
   })
 }
