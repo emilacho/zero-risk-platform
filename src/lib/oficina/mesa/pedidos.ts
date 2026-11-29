@@ -200,7 +200,9 @@ const PLANO_DE_LA_HOJA = (n: number, tiempos: string, extra = '') => [
 /** 17-nov · Sprint 3 · T2 · la ficha de personaje: herramienta opcional (Emilio 11:58 «nada obligatorio»): la mesa la escribe solo si la pieza tiene personajes que vuelven en varios planos */
 const PERSONAJES_DE_LA_PIEZA = [
   '## Personajes   (opcional: solo si alguien vuelve a salir en varios planos, o si sale un personaje de la marca; si no, no escribas esta sección)',
-  '- <Nombre>: <cómo es: edad, rasgos, pelo, ropa> · Fotos: foto:<id> (solo fotos propias que lo muestren; una persona real, solo con su permiso registrado)',
+  '- <Nombre>: <3 a 6 rasgos visuales concretos y únicos: edad, cara, pelo, ropa con color, un detalle que lo distinga> · Fotos: foto:<id> (solo fotos propias que lo muestren; una persona real, solo con su permiso registrado)',
+  '- Los rasgos se copian IGUALES en cada plano donde sale (el modelo no ve el plano anterior): escribe lo que se ve, no adjetivos («delantal verde oliva con bolsillo», no «elegante»).',
+  '- Un producto o un lugar CREADO para la pieza (no existe en fotos del cliente) que vuelve en varios planos va aquí también, con su tipo: «- <Nombre>: <rasgos> · Tipo: producto» o «· Tipo: lugar», y se nombra en «Personajes:» de cada plano donde sale. Lo que existe sale de su foto real: eso va en «Foto:», no aquí.',
   '- Un personaje de la marca (mascota, ilustración, figura) lleva SIEMPRE la foto que lo muestra en «Fotos:». Si ninguna lo muestra, se escribe como nuevo: «- <Nombre>: <cómo es> · creación nueva · basada en foto:<id>» (la foto es solo base de estilo), nunca «uno parecido» como si fuera el real.',
 ]
 

@@ -17,6 +17,7 @@ import { esNotaDelDirector, limpiarPie, limpiarTexto, notasEnCursiva } from '../
  */
 // 17-nov · la lista es UNA: la de la biblioteca de planos de CC4 (S2-2); aquí solo se re-exporta para quien la importaba del guion
 import { ROLES_DEL_PLANO } from './biblioteca'
+import type { TipoDeElemento } from './kit'
 export { ROLES_DEL_PLANO }
 
 /** lo que escribió la dirección → la clave del rol (la misma de la biblioteca de planos de CC4, S2-2) si coincide; si no, el texto tal cual (guía, no lista cerrada) */
@@ -87,6 +88,8 @@ export interface PersonajeDeLaHoja {
   fotos_ids: string[]
   /** 18-nov · la mesa lo marcó «creación nueva»: NO es un personaje real del cliente; sus fotos (si trae) son la BASE de estilo, no «es este» */
   creacion_nueva?: boolean
+  /** 29-nov · M2 · qué es: un personaje (sin dato), o un producto o un lugar CREADO para la pieza que vuelve en varios planos («Tipo: lugar») */
+  tipo?: TipoDeElemento
 }
 
 export interface TraduccionDeGuion {
@@ -238,7 +241,11 @@ function leerFotos(texto: string | undefined): string[] {
 }
 
 /** el texto de un personaje sin la parte «Fotos: …» → su descripción y sus fotos */
-function descripcionYFotos(texto0: string): { descripcion: string; fotos_ids: string[]; creacion_nueva: boolean } {
+function descripcionYFotos(texto00: string): { descripcion: string; fotos_ids: string[]; creacion_nueva: boolean; tipo?: TipoDeElemento } {
+  // 29-nov · M2 · «Tipo: lugar | producto | personaje» (solo con su rótulo: una descripción que diga «producto» no cambia el tipo)
+  const t = /(?:^|[\s·(,;-])\*{0,2}tipo\*{0,2}\s*:\s*(personaje|producto|lugar)\b\s*[·,;)]?/i.exec(texto00)
+  const tipo = t ? (t[1].toLowerCase() as TipoDeElemento) : undefined
+  const texto0 = t ? `${texto00.slice(0, t.index)} ${texto00.slice(t.index + t[0].length)}` : texto00
   // 18-nov · «creación nueva · basada en foto:<id>» (formato de CC2): la marca se guarda aparte y no queda en la descripción
   const creacion_nueva = /creaci[oó]n\s+nueva/i.test(texto0)
   const texto = texto0.replace(/\bcreaci[oó]n\s+nueva\b\s*[:·,-]?\s*/gi, '').replace(/\bbasad[oa]\s+en\s+(?=foto)/gi, '')
@@ -246,7 +253,7 @@ function descripcionYFotos(texto0: string): { descripcion: string; fotos_ids: st
   const fotos_ids = m ? leerFotos(m[1]) : []
   const resto = m ? texto.slice(0, m.index) + texto.slice(m.index + m[0].length) : texto
   const descripcion = limpiarTexto(resto.replace(/\(\s*\)/g, '').replace(/[\s·(,;-]+$/, ''))
-  return { descripcion, fotos_ids, creacion_nueva }
+  return { descripcion, fotos_ids, creacion_nueva, ...(tipo ? { tipo } : {}) }
 }
 
 /**
@@ -257,13 +264,13 @@ function descripcionYFotos(texto0: string): { descripcion: string; fotos_ids: st
  */
 export function leerPersonajes(ss: Array<{ titulo: string; lineas: string[] }>): PersonajeDeLaHoja[] {
   const out: PersonajeDeLaHoja[] = []
-  const agregar = (nombre: string, descripcion: string, fotos_ids: string[], creacion_nueva = false) => {
+  const agregar = (nombre: string, descripcion: string, fotos_ids: string[], creacion_nueva = false, tipo?: TipoDeElemento) => {
     const n = limpiarTexto(nombre.replace(/[*`_]/g, '')).trim()
     const id = idDelPersonaje(n)
     if (!id) return
     const ya = out.find((x) => x.id === id)
-    if (ya) { if (!ya.descripcion && descripcion) ya.descripcion = descripcion; for (const f of fotos_ids) if (!ya.fotos_ids.includes(f)) ya.fotos_ids.push(f); if (creacion_nueva) ya.creacion_nueva = true; return }
-    out.push({ id, nombre: n, ...(descripcion ? { descripcion } : {}), fotos_ids, ...(creacion_nueva ? { creacion_nueva: true } : {}) })
+    if (ya) { if (!ya.descripcion && descripcion) ya.descripcion = descripcion; for (const f of fotos_ids) if (!ya.fotos_ids.includes(f)) ya.fotos_ids.push(f); if (creacion_nueva) ya.creacion_nueva = true; if (tipo && !ya.tipo) ya.tipo = tipo; return }
+    out.push({ id, nombre: n, ...(descripcion ? { descripcion } : {}), fotos_ids, ...(creacion_nueva ? { creacion_nueva: true } : {}), ...(tipo ? { tipo } : {}) })
   }
   for (const s of ss) {
     if (!esPersonajes(s.titulo)) continue
@@ -271,16 +278,16 @@ export function leerPersonajes(ss: Array<{ titulo: string; lineas: string[] }>):
     if (unico) {
       const texto = s.lineas.map((l) => l.replace(/^\s*[-*•]\s+/, '').trim()).filter(Boolean)
       const desc = texto.map((l) => l.replace(/^\*{0,2}(descripci[oó]n|c[oó]mo es|rasgos|aspecto)\*{0,2}\s*:\s*/i, '')).join(' · ')
-      const { descripcion, fotos_ids, creacion_nueva } = descripcionYFotos(desc)
-      agregar(unico[1], descripcion, fotos_ids, creacion_nueva)
+      const { descripcion, fotos_ids, creacion_nueva, tipo } = descripcionYFotos(desc)
+      agregar(unico[1], descripcion, fotos_ids, creacion_nueva, tipo)
       continue
     }
     for (const raw of s.lineas) {
       const l = raw.replace(/^\s*[-*•]\s+/, '').trim()
       const m = /^\*{0,2}([^:*—–\n]{1,40}?)\*{0,2}\s*(?::|—|–| - )\s*(.*)$/.exec(l)
       if (!m || /^(fotos?|referencias?|descripci[oó]n)$/i.test(m[1].trim())) continue
-      const { descripcion, fotos_ids, creacion_nueva } = descripcionYFotos(m[2])
-      agregar(m[1], descripcion, fotos_ids, creacion_nueva)
+      const { descripcion, fotos_ids, creacion_nueva, tipo } = descripcionYFotos(m[2])
+      agregar(m[1], descripcion, fotos_ids, creacion_nueva, tipo)
     }
   }
   return out
