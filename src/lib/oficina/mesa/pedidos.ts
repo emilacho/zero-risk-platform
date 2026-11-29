@@ -215,25 +215,19 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
   const variasPropuestas = v.propuestas > 1
   const cuerpo = variasPropuestas
     ? [
-        `# Propuesta 1 · <nombre corto>`,
-        'Concepto: <la idea de este video en una frase>',
-        'Duración: <N s> · Red: <la red> · Objetivo: <lo que tiene que lograr>',
-        'Por qué: <por qué esta propuesta logra el objetivo>',
+        ...cabeceraDeLaPropuesta('este video', 'Duración: <N s> · Red: <la red> · Objetivo: <lo que tiene que lograr>'),
         ...PERSONAJES_DE_LA_PIEZA,
         PLANO_DE_LA_HOJA(1, '0–3 s'),
         '## Plano 2 · 3–8 s   (…una sección por plano)',
         ...cierreDeLaPieza(v),
-        `# Propuesta 2 · <nombre corto>   (…lo mismo, hasta la Propuesta ${v.propuestas})`,
-        '# Citas',
-        'A3 usé: <qué tomaste de ese aporte>',
-        'A5 descarté: <por qué no lo usaste>',
+        ...cierreDeLasPropuestas(v.propuestas),
       ]
     : [...PERSONAJES_DE_LA_PIEZA, PLANO_DE_LA_HOJA(1, '0–3 s'), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(v), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
   return [
     variasPropuestas
-      ? `Escribe ${v.propuestas} PROPUESTAS COMPLETAS y DISTINTAS del video (concepto, duración, red, objetivo y su hoja de planos cada una). El dueño elige UNA antes de producir: no son variantes de lo mismo, son caminos distintos que valga la pena comparar. Usa esta convención ligera (no es un formulario):`
+      ? pedidoDePropuestas(v.propuestas, 'del video', 'concepto, duración, red, objetivo y su hoja de planos')
       : 'Escribe el GUION COMPLETO del video como HOJA DE PLANOS, con esta convención ligera (no es un formulario: es para que el equipo de video lo filme tal cual):',
-    variasPropuestas ? 'Tu respuesta SON las propuestas y nada más: empieza directamente en «# Propuesta 1». No escribas antes ni después lo que vas a hacer, lo que leíste o que ya tienes lo necesario.' : FRASE_SIN_NOTAS_DE_TRABAJO,
+    variasPropuestas ? SOLO_LAS_PROPUESTAS : FRASE_SIN_NOTAS_DE_TRABAJO,
     '```',
     ...cuerpo,
     '```',
@@ -314,12 +308,45 @@ export const CONVENCION_DE_LA_PIEZA = (tipo: TipoDePieza, video?: ParametrosDelV
       'Qué se ve: <la escena de ESTE elemento: lugar, quién, qué pasa, luz>',
       'Firma: <la línea chica al pie del cuadro (marca · zona · web), si lleva; si no, no escribas el campo>',
       'Imagen: foto:<id de una foto propia> | generar: <qué debe mostrarse> | ninguna',
+      '## Pie',
+      '<el texto que acompaña la publicación, si la red lo lleva>',
       '## Citas',
       'A3 usé: <qué tomaste de ese aporte>',
       'A5 descarté: <por qué no lo usaste>',
       '```',
       LO_QUE_SE_DIBUJA,
     ].join('\n')
+
+/**
+ * 29-nov · GO Lenovo «que toda pieza salga con 3 propuestas completas y sus imágenes clave» + aclaración de Emilio 09:56Z («eso ya está hecho en video corto; solo
+ * corregir») · las piezas del pedido de N propuestas son las del GUION del video (`convencionDelGuion` las usa tal cual): la convención de imagen nunca las pedía,
+ * y la mesa entregaba UNA pieza («1 de 1»). La imagen usa las MISMAS: el pedido, la cabecera de la propuesta y su cierre.
+ */
+const pedidoDePropuestas = (n: number, de: string, cadaUna: string): string =>
+  `Escribe ${n} PROPUESTAS COMPLETAS y DISTINTAS ${de} (${cadaUna} cada una). El dueño elige UNA antes de producir: no son variantes de lo mismo, son caminos distintos que valga la pena comparar. Usa esta convención ligera (no es un formulario):`
+const SOLO_LAS_PROPUESTAS = 'Tu respuesta SON las propuestas y nada más: empieza directamente en «# Propuesta 1». No escribas antes ni después lo que vas a hacer, lo que leíste o que ya tienes lo necesario.'
+const cabeceraDeLaPropuesta = (de: string, linea: string): string[] => ['# Propuesta 1 · <nombre corto>', `Concepto: <la idea de ${de} en una frase>`, linea, 'Por qué: <por qué esta propuesta logra el objetivo>']
+const cierreDeLasPropuestas = (n: number): string[] => [`# Propuesta 2 · <nombre corto>   (…lo mismo, hasta la Propuesta ${n})`, '# Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
+
+/** la imagen con N propuestas: las piezas del video + la pieza de la clase dentro de cada propuesta; cada lámina, una imagen clave como los cuadros del guion gráfico */
+export function convencionDePropuestasDeImagen(tipo: 'kit' | 'carrusel' | 'post', n: number): string {
+  const unidad = tipo === 'carrusel' ? 'sus láminas' : tipo === 'kit' ? 'sus cuadros' : 'su imagen'
+  return [
+    pedidoDePropuestas(n, 'de la pieza', `nombre, idea, por qué, texto de la publicación y ${unidad}`),
+    SOLO_LAS_PROPUESTAS,
+    '```',
+    ...cabeceraDeLaPropuesta('esta propuesta', 'Red: <la red> · Objetivo: <lo que tiene que lograr>'),
+    '<la pieza completa de esta propuesta (convención de abajo), con su «## Pie»: el texto de la publicación>',
+    ...cierreDeLasPropuestas(n),
+    '```',
+    `Cada ${tipo === 'post' ? 'imagen' : tipo === 'carrusel' ? 'lámina' : 'cuadro'} es una IMAGEN CLAVE pensada para SU propuesta, como el guion gráfico de un video: en «Imagen:» escribe «generar: <qué se ve en esa imagen>». Si una foto propia del cliente tiene que estar (el producto, el local, el equipo), escribe «generar: <qué se ve> · base: foto:<id>»: la imagen clave se dibuja sobre esa foto; la foto no se pega tal cual.`,
+    CONVENCION_DE_LA_PIEZA(tipo),
+  ].join('\n')
+}
+
+/** la convención del turno: con N propuestas de imagen, la de propuestas; si no, la de siempre */
+export const convencionConPropuestas = (tipo: TipoDePieza, video: ParametrosDelVideo | undefined, propuestasDeImagen: number | undefined): string =>
+  (tipo === 'kit' || tipo === 'carrusel' || tipo === 'post') && (propuestasDeImagen ?? 1) > 1 ? convencionDePropuestasDeImagen(tipo, propuestasDeImagen!) : CONVENCION_DE_LA_PIEZA(tipo, video)
 
 /** «de 8 a 15 s» · la duración que admite la plantilla (dato; sin él, la del modelo) */
 const duracionDe = (v?: ParametrosDelVideo) => { const x = v ?? VIDEO_POR_OMISION; return x.segundos_min === x.segundos_max ? `${x.segundos_min} s` : `de ${x.segundos_min} a ${x.segundos_max} s` }
@@ -435,6 +462,8 @@ export function armarTarea(o: { tipo: TipoDeTurno; agente: string; tarjeta: Tarj
         : c.tipo === 'video'
         ? [`Lee el manual, luego el brief y el plan. Escribe tu **idea rectora** del video corto${(c.video?.propuestas ?? 1) > 1 ? ` y los ${c.video!.propuestas} caminos DISTINTOS que vas a proponer al dueño (cada uno con su concepto, duración, red y objetivo)` : ''}: qué vas a contar y en cuántos segundos (los propones tú según el plan, la red y el objetivo: ${duracionDe(c.video)}), con qué estructura de planos y qué rol cumple cada uno, qué fotos propias sirven de referencia y qué necesitas de cada compañero (guion y pedido al generador, storyboard, el gancho final y su puerta de retención (el coach, única voz), texto del pie, coherencia de Instagram o formato nativo de TikTok/Reels si están en la mesa).`, REGLA_DEL_GANCHO + ' Tú no propones el gancho: lo pides y lo integras en la pieza.']
         : ['Lee el manual, luego el brief y el plan. Abre con **`Objetivo de la pieza:`** qué tiene que lograr esta pieza, en una frase, y su llamado (parte del OBJETIVO y del concepto que trae el brief; si el brief no lo dice, decláralo tú y dilo). Luego escribe tu **idea rectora**: qué vas a contar, con qué tono y estructura, qué escena muestra cada lámina o elemento (no copies los planos del brief: el «visual de la campaña» es referencia), qué imágenes imaginas (fotos propias vs. generadas) y qué necesitas de cada compañero.']),
+      // 29-nov · GO Lenovo · con N propuestas de imagen, la dirección abre sabiendo que el dueño elegirá entre N caminos distintos (como en el video)
+      ...((c.tipo === 'kit' || c.tipo === 'carrusel' || c.tipo === 'post') && (est.imagen?.propuestas ?? 1) > 1 ? [`Al integrar vas a presentar ${est.imagen!.propuestas} PROPUESTAS COMPLETAS y DISTINTAS (cada una con su nombre, su idea, su por qué, su texto de la publicación y sus imágenes clave): pide al equipo material para ${est.imagen!.propuestas} caminos, no para uno.`] : []),
       'El equipo completo participa en cada pieza: la oficina se formó con estos especialistas por razones concretas. Cada uno aportará su especialidad; no escribas tú todo. Si ya sabes que te falta material del cliente, pídelo con `pedir_material`.',
       ...(laCriticaAlDirigir ? [laCriticaAlDirigir] : []),
     ].join('\n'),
@@ -462,7 +491,7 @@ export function armarTarea(o: { tipo: TipoDeTurno; agente: string; tarjeta: Tarj
       'Integra lo que aportó el equipo. Decide con criterio: puedes usar, ajustar o descartar cada aporte, pero **cita cuáles usaste y cuáles descartaste, con el motivo**, en la sección “Citas” (referencias A<n>). Cada especialidad del equipo debe aparecer citada.',
       ...(soloEleccion
         ? ['Elige UNA gran idea paraguas entre los caminos del equipo (puedes combinar). Escribe `## Gran idea` (<nombre> · <frase paraguas de 90 días>), por qué la elegiste, y **`## Caminos descartados y por qué`**. Cita lo que usaste y descartaste en `## Citas` (A<n>). Todavía no desarrolles capítulos ni banco: eso es la ronda 2.']
-        : [...(c.tipo === 'video' ? [REGLA_DEL_GANCHO] : []), CONVENCION_DE_LA_PIEZA(c.tipo, c.video)]),
+        : [...(c.tipo === 'video' ? [REGLA_DEL_GANCHO] : []), convencionConPropuestas(c.tipo, c.video, est.imagen?.propuestas)]),
       ...(o.extra ? ['', o.extra] : []),
       ...(laCritica ? ['', laCritica] : []),
     ].join('\n'),
@@ -481,7 +510,7 @@ export function armarTarea(o: { tipo: TipoDeTurno; agente: string; tarjeta: Tarj
   }
   // 19-nov · la tanda B (un solo autor): el autor escribe y los especialistas revisan; los turnos que cambian son dirigir, aportar e integrar (los demás, los de siempre)
   if (esDeUnAutor(est) && (tipo === 'dirigir' || tipo === 'aportar' || tipo === 'integrar')) {
-    tu[tipo] = tareaDelAutor({ tipo, agente, libro, propuestas: c.video?.propuestas ?? est.imagen?.propuestas ?? 1, convencion: CONVENCION_DE_LA_PIEZA(c.tipo, c.video) })
+    tu[tipo] = tareaDelAutor({ tipo, agente, libro, propuestas: c.video?.propuestas ?? est.imagen?.propuestas ?? 1, convencion: convencionConPropuestas(c.tipo, c.video, est.imagen?.propuestas) })
   }
   return cab + seccionDeIndicacion(o.tarjeta, agente) + (o.metodo ? o.metodo + '\n\n' : '') + antesDeEscribir(tipo) + tu[tipo]
 }

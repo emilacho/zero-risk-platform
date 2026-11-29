@@ -144,25 +144,29 @@ describe('🔴 de punta a punta: el id acortado ya no deja la lámina sin imagen
     const id = String(a.cuerpo.encargo_id)
     const texto = [propuesta(0, 'foto:062e'), propuesta(1, 'foto:062ec4fa'), propuesta(2, 'foto:zzzz9999'), CITAS_COMPLETAS].join('\n')
     const responder = (t: Turno) => (t.tipo === 'integrar' || t.tipo === 'devolver_citas' ? { texto } : t.tipo === 'redactar_prompts' ? { texto: INGENIERO } : undefined)
-    const { ultima } = await jugar(M, id, a, responder)
+    const { ultima, turnos } = await jugar(M, id, a, responder)
     expect(ultima.cuerpo.accion).toBe('esperar_dueno')
+    // 29-nov · la BASE que la dirección nombró acortada (`foto:062e`) le llega al ingeniero con su id entero
+    const ing = turnos.filter((t) => t.tipo === 'redactar_prompts').map((t) => t.task).join(' | ')
+    expect(ing).toContain('(foto:062ec4fa)')
+    expect(ing).not.toContain('(foto:062e)')
     const e = M.encargos.get(id)!.estado_del_motor
     const pi = e.artefactos[ARTEFACTO_PROPUESTAS_IMAGEN]?.datos as unknown as PropuestasDeImagen
-    // la dirección visual guarda el id ENTERO; la que no existe pasó a generada, con aviso
+    // 29-nov · GO Lenovo · en las propuestas la lámina es una IMAGEN CLAVE: la foto propia nombrada es su BASE, con el id ENTERO; la que no existe queda sin base, con aviso
     const real = (k: number) => (pi.propuestas[k].artefactos!.visual_direction.imagenes as Array<{ ref: string; modo: string; foto_id?: string }>).find((x) => x.ref === 'problem')
-    expect(real(0)).toMatchObject({ modo: 'real', foto_id: '062ec4fa' })
-    expect(real(1)).toMatchObject({ modo: 'real', foto_id: '062ec4fa' })
-    expect(real(2)).toMatchObject({ modo: 'generada' })
+    for (const k of [0, 1, 2]) expect(real(k)).toMatchObject({ modo: 'generada' })
+    const baseDe = (k: number) => (pi.propuestas[k].artefactos!.prompts_validos as { por_ref: Record<string, { prompts: Array<{ foto_de_referencia?: string }> }> }).por_ref.problem.prompts[0].foto_de_referencia
+    expect([baseDe(0), baseDe(1), baseDe(2)]).toEqual(['062ec4fa', '062ec4fa', undefined])
     // 🟡 CC6 a #1287 (m7, m8) · las fotos de referencia que el ingeniero nombró acortadas quedan con su id entero
     const pv = pi.propuestas[0].artefactos!.prompts_validos as { por_ref: Record<string, { prompts: Array<{ prompt: string; foto_de_referencia?: string; otras_fotos_de_referencia?: string[] }> }> }
     expect(pv.por_ref.hook.prompts[0]).toMatchObject({ prompt: 'prompt uno: plate on wood', foto_de_referencia: '062ec4fa', otras_fotos_de_referencia: ['1e201f00'] })
-    expect(pi.avisos.some((x) => x.includes('la foto «zzzz9999» de «problem» no está entre las fotos propias del cliente: la lámina se genera con su escena'))).toBe(true)
-    // el borrador: la lámina 2 de P1 y P2 lleva la foto propia; la de P3, una generada; ninguna «no tiene url»
+    expect(pi.avisos.some((x) => x.includes('la foto «zzzz9999» de «problem» no está entre las fotos propias del cliente: la imagen clave se genera sin esa base'))).toBe(true)
+    // el borrador: la lámina 2 de las tres es una imagen clave generada (la base va al generador si es apta, igual que en los planos del video); ninguna «no tiene url»
     const b = e.artefactos[ARTEFACTO_BORRADOR_IMAGEN]?.datos as unknown as BorradoresDeImagen
-    expect(b.propuestas.map((p) => p.laminas[1].imagen_url)).toEqual(['https://fotos.test/062ec4fa.jpg', 'https://fotos.test/062ec4fa.jpg', expect.stringMatching(/^https:\/\/dry\.test\//)])
+    expect(b.propuestas.map((p) => p.laminas[1].imagen_url)).toEqual([0, 1, 2].map(() => expect.stringMatching(/^https:\/\/dry\.test\//)))
     expect(JSON.stringify(b)).not.toMatch(/no tiene url/)
-    // la tarjeta: «foto propia» (la ficha de prueba no trae tipo) en P1 y P2; «imagen generada» en P3
+    // la tarjeta: «imagen clave sobre foto propia» (la ficha de prueba no trae tipo) en P1 y P2; «imagen generada» en P3
     const d = propuestasDeLaDecision({ id, brief_id: 'BRF-0100' }, { artefactos: e.artefactos } as never, null)!
-    expect(d.lista.map((p) => p.planos[1].origen_de_la_foto)).toEqual(['foto propia', 'foto propia', 'imagen generada'])
+    expect(d.lista.map((p) => p.planos[1].origen_de_la_foto)).toEqual(['imagen clave sobre foto propia', 'imagen clave sobre foto propia', 'imagen generada'])
   })
 })

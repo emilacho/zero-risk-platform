@@ -7,7 +7,7 @@
  */
 import { avisosDeCuantasQuedan, cabecera, nombreDeLaPropuesta, partirEnPropuestas } from '../video/propuestas'
 import type { Plantilla } from '../tipos'
-import { traducirPieza, type ImagenPedida, type OpcionesDeTraduccion, type Traduccion } from './traductor'
+import { fotoComoBase, traducirPieza, type ImagenPedida, type OpcionesDeTraduccion, type Traduccion } from './traductor'
 
 export const ARTEFACTO_PROPUESTAS_IMAGEN = 'propuestas_imagen'
 /** la clase de la pieza tal como la lee la tarjeta (contrato §1a/§2): la foto con mesa corta (`post_mesa`) hereda `post_img` */
@@ -51,13 +51,15 @@ export interface PropuestasDeImagen {
 
 const sinVacios = <T extends Record<string, unknown>>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '' && !(Array.isArray(v) && !v.length))) as T
 const fotoDe = (img: ImagenPedida | undefined): LaminaDeLaPropuesta['foto'] =>
-  !img || img.modo === 'ninguna' ? undefined : img.modo === 'real' ? { origen: 'real', foto_id: img.foto_id } : { origen: 'generada' }
+  !img || img.modo === 'ninguna' ? undefined : img.modo === 'real' ? { origen: 'real', foto_id: img.foto_id } : { origen: 'generada', ...(img.referencia ? { foto_id: img.referencia } : {}) }
 /** 17-nov · 🟡 CC6 a #1125 · el «Qué se ve» de la lámina también SIN imagen: con el arreglo de CC3 (#1126) el traductor conserva el concepto en «ninguna»; leerlo aquí
  *  para que la tarjeta muestre la dirección visual de esa lámina (sin imagen y sin foto, pero no perdida). Se lee por nombre: no se ata al tipo de la rama */
 const seVeDe = (img: ImagenPedida | undefined): string | undefined => {
   if (!img) return undefined
-  const queSeVe = (img as { concepto?: { que_se_ve?: unknown } }).concepto?.que_se_ve
-  return (typeof queSeVe === 'string' && queSeVe.trim() ? queSeVe : '') || (img.modo === 'generada' ? img.descripcion : '') || undefined
+  const c = (img as { concepto?: { que_se_ve?: unknown; mensaje?: unknown } }).concepto
+  const queSeVe = c?.que_se_ve
+  // 29-nov · la imagen clave sobre una foto sin escena escrita toma el mensaje de la lámina como pedido: eso no es «lo que se ve», no se muestra como tal
+  return (typeof queSeVe === 'string' && queSeVe.trim() ? queSeVe : '') || (img.modo === 'generada' && img.descripcion !== c?.mensaje ? img.descripcion : '') || undefined
 }
 
 /**
@@ -104,7 +106,9 @@ export function traducirPropuestasDeImagen(md: string, tipo: 'kit' | 'carrusel' 
   const descartadas: string[] = []
   for (const b of bloques) {
     const cuerpo = sinCabeceraDeLaPropuesta(b.lineas).join('\n')
-    const tr = traducirPieza(cuerpo, tipo, { ...(o.traduccion ?? {}), maxPreguntas: 0 })
+    const leida = traducirPieza(cuerpo, tipo, { ...(o.traduccion ?? {}), maxPreguntas: 0 })
+    // 29-nov · GO Lenovo · cada lámina de una propuesta es su IMAGEN CLAVE: la foto propia nombrada es la base sobre la que se dibuja (`fotoComoBase`)
+    const tr = leida.ok ? { ...leida, imagenes: leida.imagenes.map(fotoComoBase) } : leida
     const laminas = tr.ok ? laminasDeLaTraduccion(tipo, tr) : []
     if (!tr.ok || !laminas.length) { avisos.push(`«${b.titulo}» se descartó: ${tr.ok ? 'no trae láminas que se puedan leer' : tr.motivo ?? 'no se pudo traducir'}`); descartadas.push(b.titulo); continue }
     const id = `P${propuestas.length + 1}`
