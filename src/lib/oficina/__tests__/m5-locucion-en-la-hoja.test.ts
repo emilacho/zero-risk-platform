@@ -40,12 +40,12 @@ describe('el traductor lee la locución tal cual', () => {
     expect(g.planos[1].locucion).toBeUndefined()
   })
   it('acepta otros nombres del campo y comillas rectas o tipográficas', () => {
-    for (const l of ['Voz en off: "Ven a conocernos."', 'Narración: “Ven a conocernos.”', '**Locución:** Ven a conocernos.', '- Locucion: \'Ven a conocernos.\'']) {
+    for (const l of ['Voz en off: "Ven a conocernos."', 'Narración: “Ven a conocernos.”', 'Texto de la voz: Ven a conocernos.', 'Lo que dice la voz: Ven a conocernos.', '**Locución:** Ven a conocernos.', '- Locucion: \'Ven a conocernos.\'']) {
       expect(traducirGuion(hoja(l)).planos[0].locucion, l).toBe('Ven a conocernos.')
     }
   })
   it('«ninguna», «sin voz», «—» o vacío: el plano no lleva voz y no hay aviso', () => {
-    for (const l of ['Locución: ninguna', 'Locución: Sin voz.', 'Locución: —', 'Locución: (ninguna)', 'Locución:', 'Locución: «»', 'Locución: N/A', 'Locución: No.']) {
+    for (const l of ['Locución: ninguna', 'Locución: Sin voz.', 'Locución: —', 'Locución: (ninguna)', 'Locución:', 'Locución: «»', 'Locución: N/A', 'Locución: No.', 'Locución: Silencio.', 'Locución: nada', 'Locución: sin locución', 'Locución: vacío', 'Locución: -', 'Locución: ---']) {
       const g = traducirGuion(hoja(l))
       expect(g.planos[0].locucion, l).toBeUndefined()
       expect(g.avisos.join(' | '), l).not.toMatch(/locución/)
