@@ -12,8 +12,9 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { rutaDeFfmpeg } from '@/lib/portero-alimenta/videos-del-cerebro'
 import { FILTROS_DE_SENALES, sacarCuadros } from '../video/cuadros'
+import { FILTROS_DE_LUZ } from '../video/medidas'
 import type { Plano } from '../video/guion'
-import { nombreDelCuadro, PASO_MIRAR_VIDEO, senalesDeLaSalida, tareaDeLaMirada, type CuadroDelVideo } from '../video/mirada'
+import { CRITICAS_FIJAS, nombreDelCuadro, PASO_MIRAR_VIDEO, senalesDeLaSalida, tareaDeLaMirada, type CuadroDelVideo } from '../video/mirada'
 import { CONTRATOS_EN_TEXTO } from '../pedidos'
 import { MAX_IMAGENES } from '@/lib/imagenes-del-pedido'
 import { armarPedidoV } from '../orquestador-video'
@@ -67,8 +68,9 @@ describe('el pedido al agente que mira: cada clip contra su rol y su imagen clav
     expect(t.task).toContain('- Plano 1 (0–2 s) · rol: captar: la entrada · medido: 1 cambio(s) de escena dentro del plano (s 1); 1 s en negro; 1 s de imagen congelada')
     expect(t.task).toContain('Un video de 9 s (medido: 9.04 s)')
   })
-  it('🔴 las señales son DATO: el pedido lo dice y no trae una lista de cosas que buscar; juzga el agente', () => {
+  it('🔴 las señales son DATO: el pedido lo dice; trae la lista fija de críticas (M9) pero juzga el agente', () => {
     expect(t.task).toContain('Es un DATO, no un veredicto')
+    for (const c of CRITICAS_FIJAS) expect(t.task).toContain(c)
     expect(t.task).toContain('si cada clip cumple su ROL en la historia y si cuenta lo mismo que su imagen clave')
     expect(t.task).toContain('lo importante lo decides tú')
   })
@@ -108,9 +110,13 @@ describe('el sacador: cuadros y señales', () => {
       return { ok: true, salida: '' }
     }
     const r = await sacarCuadros({ bytes: Buffer.from('mp4'), planos: PLANOS, ffmpeg: 'ffmpeg', ejecutar })
-    expect(pasadas).toHaveLength(1)
+    // 29-nov · Sprint 3 · M9 · más la pasada de luz (cuadro 0 y saltos); sin pista de audio en la entrada, no hay pasada de audio
+    expect(pasadas).toHaveLength(2)
     expect(pasadas[0][pasadas[0].indexOf('-vf') + 1]).toBe(FILTROS_DE_SENALES)
-    expect(r.senales).toEqual(senalesDeLaSalida(REAL, PLANOS, 9.04))
+    expect(pasadas[1][pasadas[1].indexOf('-vf') + 1]).toBe(FILTROS_DE_LUZ)
+    const { medidas, ...senales } = r.senales!
+    expect(senales).toEqual(senalesDeLaSalida(REAL, PLANOS, 9.04))
+    expect(medidas?.audio).toEqual({ hay_audio: false, lufs: null, pico_dbfs: null, por_plano: [] })
   })
   const ff = process.env.FFMPEG_PATH || rutaDeFfmpeg()
   it.skipIf(!ff)('🔴 ffmpeg REAL: un video generado da 3 cuadros JPEG por plano y las señales de verdad (negro, congelado, cortes)', async () => {

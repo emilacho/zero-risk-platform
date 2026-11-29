@@ -1092,6 +1092,6 @@ export function resumenDeCierreV(enc: Encargo, e: Estado, pl: Plantilla): { titu
 export function queQuedoImperfecto(fichas: Ficha[] | undefined): string {
   const abiertas = (fichas ?? []).filter((f) => f.estado === 'abierta' && typeof f.que === 'string' && f.que.trim() !== '')
   if (!abiertas.length) return ''
-  const lineas = [...abiertas].sort((a, b) => (a.gravedad === b.gravedad ? 0 : a.gravedad === 'bloquea' ? -1 : 1)).map((f) => `- [${f.gravedad}] ${f.donde}: ${f.que!.trim()}`)
+  const lineas = [...abiertas].sort((a, b) => Number(a.gravedad === 'sugerencia') - Number(b.gravedad === 'sugerencia')).map((f) => `- [${f.gravedad}] ${f.donde}: ${f.que!.trim()}`)
   return ['## Qué quedó imperfecto', ...lineas].join('\n')
 }

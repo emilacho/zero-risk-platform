@@ -52,8 +52,8 @@ export async function sacarCuadros(a: { bytes: Buffer; planos: Plano[]; ffmpeg?:
     const s = await correr(ff, ['-hide_banner', '-nostats', '-i', entrada, '-an', '-vf', FILTROS_DE_SENALES, '-f', 'null', '-'], 60_000)
     const senales0 = s.ok ? senalesDeLaSalida(s.salida, a.planos, duracion) : null
     // 29-nov · Sprint 3 · M9 · lo exacto cuadro a cuadro y del audio (dos pasadas más, US$ 0): si una falla, esa medida falta y el agente mira igual
-    const medidas = await medirElVideo(correr, ff, entrada, a.planos, duracion, hayPistaDeAudio(deLaEntrada), senales0)
-    const senales = senales0 ? { ...senales0, ...(medidas ? { medidas } : {}) } : medidas ? { duracion_s: duracion, por_plano: [], medidas } : null
+    const medidas = senales0 && await medirElVideo(correr, ff, entrada, a.planos, duracion, hayPistaDeAudio(deLaEntrada), senales0)
+    const senales = senales0 ? { ...senales0, ...(medidas ? { medidas } : {}) } : null
     // 28-nov · el guion gráfico de la pieza (ver `guion-grafico.ts`): lo que ya se pidió para la mirada en ese segundo se reusa (salga o no, no se pide dos veces);
     //   solo lo que falta va a ffmpeg. Nunca toca `cuadros` ni la causa: si no sale, la pieza se ve como hoy
     const pedidos = new Map(instantes.map((x) => [`${x.plano}|${x.segundo}`, cuadros.find((c) => c.plano === x.plano && c.segundo === x.segundo) ?? null]))

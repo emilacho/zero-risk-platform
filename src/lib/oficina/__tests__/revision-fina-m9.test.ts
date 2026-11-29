@@ -1,0 +1,152 @@
+/**
+ * SPRINT 3 · M9 · LA REVISIÓN MÁS FINA, HECHA CON CÓDIGO (CC2 · GO Lenovo 29-nov · informe de mejoras M9 🟢 CC6 · OpenMontage A5 y A6) · certifica CC6.
+ *  · el código mide lo exacto (cuadro 0, saltos cuadro a cuadro, audio, promesa de movimiento, frases que suenan a IA) y lo AVISA: nunca frena;
+ *  · el agente que mira el video repasa una lista fija de críticas y devuelve plano · campo · límite;
+ *  · la entrega dice qué quedó imperfecto.
+ * Sin red, US$ 0.
+ */
+import { describe, expect, it } from 'vitest'
+import { arranqueDelVideo, audioDeLaSalida, fichasDeLasMedidas, hayPistaDeAudio, laHojaPideVoz, luzDeLaSalida, medidasLegibles, pideMovimiento, saltosPorPlano, type MedidasDelVideo } from '../video/medidas'
+import { CRITICAS_FIJAS, leerMirada, lineaDeLaDevolucion, avisoDeLaMiradaALaMesa, tareaDeLaMirada } from '../video/mirada'
+import { FRASES_QUE_SUENAN_A_IA, frasesDeIA, frasesEncontradas } from '../frases-de-ia'
+import { queQuedoImperfecto } from '../orquestador-video'
+import { procesarSalida } from '../salida'
+import { fichaNueva } from '../ayudas'
+import type { Plano } from '../video/guion'
+
+const PLANOS = [
+  { n: 1, desde: 0, hasta: 3, se_ve: 'la fachada', movimiento: 'acercamiento lento' },
+  { n: 2, desde: 3, hasta: 6, se_ve: 'el plato', movimiento: 'fija' },
+] as Plano[]
+
+/** la salida de `metadata=mode=print` tal como la escribe ffmpeg (dos filtros: YAVG e YDIF) */
+const luzFfmpeg = (cuadros: Array<[number, number, number]>) => cuadros.flatMap(([t, yavg, ydif], i) => [
+  `[Parsed_metadata_1 @ 0000] frame:${i}    pts:${i * 512} pts_time:${t}`,
+  `[Parsed_metadata_1 @ 0000] lavfi.signalstats.YAVG=${yavg}`,
+  `[Parsed_metadata_2 @ 0000] frame:${i}    pts:${i * 512} pts_time:${t}`,
+  `[Parsed_metadata_2 @ 0000] lavfi.signalstats.YDIF=${ydif}`,
+]).join('\n')
+const parejo = (desde: number, hasta: number, yavg = 120, ydif = 1.5): Array<[number, number, number]> => Array.from({ length: Math.round((hasta - desde) * 10) }, (_, i) => [Math.round((desde + i / 10) * 100) / 100, yavg, ydif])
+
+describe('M9 · la luz cuadro a cuadro', () => {
+  it('🔴 lee YAVG e YDIF por cuadro de la salida real de ffmpeg', () => {
+    expect(luzDeLaSalida(luzFfmpeg([[0, 16.2, 0], [0.04, 80, 12.5]]))).toEqual([{ t: 0, yavg: 16.2, ydif: 0 }, { t: 0.04, yavg: 80, ydif: 12.5 }])
+  })
+  it('🔴 el cuadro 0: negro, fundido o en imagen', () => {
+    expect(arranqueDelVideo(luzDeLaSalida(luzFfmpeg([[0, 16, 0], ...parejo(0.1, 2)])))).toMatchObject({ negro: true, fundido: false })
+    expect(arranqueDelVideo(luzDeLaSalida(luzFfmpeg([[0, 40, 0], ...parejo(0.1, 2)])))).toMatchObject({ negro: false, fundido: true })
+    expect(arranqueDelVideo(luzDeLaSalida(luzFfmpeg(parejo(0, 2))))).toMatchObject({ negro: false, fundido: false })
+    expect(arranqueDelVideo([])).toBeNull()
+  })
+  it('🔴 los saltos de brillo DENTRO del plano cuentan; en un corte o en el borde del plano, no', () => {
+    const cuadros = [...parejo(0, 6)]
+    for (const t of [1, 2]) cuadros[cuadros.findIndex((c) => c[0] === t)][2] = 30 // dos saltos en el plano 1
+    cuadros[cuadros.findIndex((c) => c[0] === 4.5)][2] = 30 // uno en el plano 2, justo donde ffmpeg vio un corte
+    cuadros[cuadros.findIndex((c) => c[0] === 3)][2] = 30 // la frontera entre planos
+    const s = saltosPorPlano(luzDeLaSalida(luzFfmpeg(cuadros)), PLANOS, [4.5])
+    expect(s).toEqual([{ plano: 1, saltos: [1, 2] }, { plano: 2, saltos: [] }])
+  })
+})
+
+describe('M9 · el audio', () => {
+  const EBUR = [
+    '[Parsed_ebur128_0 @ 0000] Summary:',
+    '  Integrated loudness:', '    I:         -13.6 LUFS', '    Threshold: -24.0 LUFS',
+    '  True peak:', '    Peak:       -0.4 dBFS',
+    '[silencedetect @ 0000] silence_start: 3.1', '[silencedetect @ 0000] silence_end: 6 | silence_duration: 2.9',
+  ].join('\n')
+  it('🔴 volumen, pico y silencio por plano; sin pista, lo dice', () => {
+    expect(audioDeLaSalida(EBUR, PLANOS, 6, true)).toEqual({ hay_audio: true, lufs: -13.6, pico_dbfs: -0.4, por_plano: [{ plano: 1, silencio_s: 0 }, { plano: 2, silencio_s: 2.9 }] })
+    expect(audioDeLaSalida('', PLANOS, 6, false)).toEqual({ hay_audio: false, lufs: null, pico_dbfs: null, por_plano: [] })
+    expect(hayPistaDeAudio('  Stream #0:0[0x1](und): Video: h264\n  Stream #0:1[0x2](und): Audio: aac (LC), 44100 Hz')).toBe(true)
+    expect(hayPistaDeAudio('  Stream #0:0[0x1](und): Video: h264')).toBe(false)
+  })
+  it('🔴 la hoja pide voz / el plano pide movimiento (palabras de la hoja, no un juicio)', () => {
+    expect(laHojaPideVoz('locución cálida de la dueña, música suave debajo')).toBe(true)
+    expect(laHojaPideVoz('música acústica y ambiente de cocina')).toBe(false)
+    expect(pideMovimiento('acercamiento lento')).toBe(true)
+    expect(pideMovimiento('fija')).toBe(false)
+    expect(pideMovimiento('cámara estática en trípode')).toBe(false)
+    expect(pideMovimiento(undefined)).toBe(false)
+  })
+})
+
+describe('M9 · las fichas de lo medido (sugerencias)', () => {
+  const base: MedidasDelVideo = { arranque: { yavg: 120, negro: false, fundido: false }, saltos_por_plano: [{ plano: 1, saltos: [] }, { plano: 2, saltos: [] }], audio: { hay_audio: true, lufs: -14, pico_dbfs: -2, por_plano: [{ plano: 1, silencio_s: 0 }, { plano: 2, silencio_s: 0 }] } }
+  const fichas = (m: Partial<MedidasDelVideo> | null, extra: { audio?: string; congelado?: Array<{ plano: number; congelado_s: number }> } = {}) =>
+    fichasDeLasMedidas({ medidas: m ? { ...base, ...m } : null, planos: PLANOS, audio_de_la_hoja: extra.audio ?? 'música', congelado_por_plano: extra.congelado ?? [] })
+  it('🔴 un video sano: ninguna ficha; sin medidas, ninguna', () => {
+    expect(fichas({})).toEqual([])
+    expect(fichas(null)).toEqual([])
+  })
+  it('🔴 cuadro 0 negro, fundido, saltos, sin audio, saturado, volumen fuera, silencio donde la hoja pide voz y la promesa de movimiento', () => {
+    expect(fichas({ arranque: { yavg: 16, negro: true, fundido: false } }).map((f) => f.que)).toEqual([expect.stringContaining('el cuadro 0 del video es negro')])
+    expect(fichas({ arranque: { yavg: 40, negro: false, fundido: true } }).map((f) => f.que)).toEqual([expect.stringContaining('arranca con un fundido')])
+    expect(fichas({ saltos_por_plano: [{ plano: 1, saltos: [1] }] })).toEqual([])
+    expect(fichas({ saltos_por_plano: [{ plano: 1, saltos: [1, 2] }] }).map((f) => f.que)).toEqual([expect.stringContaining('el plano 1 tiene 2 saltos de brillo')])
+    expect(fichas({ audio: { hay_audio: false, lufs: null, pico_dbfs: null, por_plano: [] } }).map((f) => f.que)).toEqual(['el video no tiene pista de audio'])
+    expect(fichas({ audio: { ...base.audio!, pico_dbfs: -0.5 } }).map((f) => f.que)).toEqual([expect.stringContaining('satura')])
+    expect(fichas({ audio: { ...base.audio!, lufs: -20 } }).map((f) => f.que)).toEqual([expect.stringContaining('-20 LUFS')])
+    expect(fichas({ audio: { ...base.audio!, lufs: -15.5 } })).toEqual([])
+    const silencio = { audio: { ...base.audio!, por_plano: [{ plano: 1, silencio_s: 0 }, { plano: 2, silencio_s: 2.6 }] } }
+    expect(fichas(silencio, { audio: 'locución de la dueña' }).map((f) => f.que)).toEqual([expect.stringContaining('el plano 2 está en silencio')])
+    expect(fichas(silencio, { audio: 'música' })).toEqual([])
+    expect(fichas({}, { congelado: [{ plano: 1, congelado_s: 2 }] }).map((f) => f.que)).toEqual([expect.stringContaining('pidió movimiento («acercamiento lento») y quedó quieto')])
+    expect(fichas({}, { congelado: [{ plano: 2, congelado_s: 3 }] })).toEqual([])
+  })
+  it('🔴 para el agente, las medidas legibles (dato); sin medidas, nada', () => {
+    const t = medidasLegibles({ ...base, arranque: { yavg: 16, negro: true, fundido: false }, saltos_por_plano: [{ plano: 2, saltos: [4, 5] }] })
+    expect(t).toContain('- cuadro 0: brillo 16 · NEGRO')
+    expect(t).toContain('- plano 2: 2 salto(s) de brillo sin corte (s 4, 5)')
+    expect(t).toContain('- audio: -14 LUFS · pico -2 dBFS')
+    expect(medidasLegibles(null)).toBe('')
+  })
+})
+
+describe('M9 · la mirada: lista fija de críticas y devolución medible', () => {
+  const t = tareaDeLaMirada({ cuadros: [{ plano: 1, segundo: 1.5, url: 'https://c/1.jpg' }], planos: PLANOS, segundos: 6, brief_texto: 'FILA', red: 'instagram', formato: 'reel', contrato: '{}', senales: { duracion_s: 6, por_plano: [], medidas: { arranque: { yavg: 16, negro: true, fundido: false }, saltos_por_plano: [], audio: null } } })
+  it('🔴 el pedido trae la lista fija, la pregunta de marca y lo que midió el código; juzga el agente', () => {
+    for (const c of CRITICAS_FIJAS) expect(t.task).toContain(c)
+    expect(t.task).toContain('¿podría ser el video de otro producto o de otra marca?')
+    expect(t.task).toContain('## Lo que midió el código (cuadro 0, cuadro a cuadro y audio)')
+    expect(t.task).toContain('- cuadro 0: brillo 16 · NEGRO')
+    expect(t.task).toContain('lo importante lo decides tú')
+    expect(t.task).toMatch(/en «limite» cuánto, con algo medible/)
+  })
+  it('🔴 el esquema acepta campo y límite (opcionales) y la devolución los dice; sin ellos, la línea de siempre', () => {
+    const bien = procesarSalida(JSON.stringify({ coincide: false, faltantes: [{ plano: 3, campo: 'Dice', que_falta: 'la voz no cabe', limite: 'máx. 12 palabras' }, { plano: 1, que_falta: 'no se ve la fachada' }], por_plano: [] }), 'mirada_video.v1', 0, 1)
+    expect(bien.ok).toBe(true)
+    const m = leerMirada((bien as { valor: Record<string, unknown> }).valor)
+    expect(m.faltantes).toEqual([{ plano: 3, campo: 'Dice', que_falta: 'la voz no cabe', limite: 'máx. 12 palabras' }, { plano: 1, que_falta: 'no se ve la fachada' }])
+    expect(m.faltantes.map(lineaDeLaDevolucion)).toEqual(['- plano 3 · Dice: la voz no cabe (límite: máx. 12 palabras)', '- plano 1: no se ve la fachada'])
+    expect(avisoDeLaMiradaALaMesa(m)).toContain('- plano 3 · Dice: la voz no cabe (límite: máx. 12 palabras)')
+    expect(procesarSalida(JSON.stringify({ coincide: true, faltantes: [{ que_falta: 'x', otra: 1 }], por_plano: [] }), 'mirada_video.v1', 0, 1).ok).toBe(false)
+  })
+})
+
+describe('M9 · frases que suenan a IA (lista: solo avisa)', () => {
+  it('🔴 encuentra frases enteras sin importar tildes ni mayúsculas; no confunde partes de palabras', () => {
+    const lista = frasesDeIA(undefined)
+    expect(frasesEncontradas('¡Sumérgete en el sabor! Llevamos tu almuerzo al siguiente nivel.', lista)).toEqual(['sumergete', 'al siguiente nivel'])
+    expect(frasesEncontradas('Pan de masa madre, horneado a las 6 de la mañana.', lista)).toEqual([])
+    expect(frasesEncontradas('Desbloqueamos la puerta a las 7', lista)).toEqual([])
+  })
+  it('🔴 la plantilla suma y quita frases (dato)', () => {
+    const lista = frasesDeIA({ frases_de_ia: { sumar: ['Calidad Premium'], quitar: ['en definitiva'] } })
+    expect(lista).toContain('calidad premium')
+    expect(lista).not.toContain('en definitiva')
+    expect(lista.length).toBe(FRASES_QUE_SUENAN_A_IA.length)
+  })
+})
+
+describe('M9 · la entrega dice qué quedó imperfecto', () => {
+  it('🔴 las fichas abiertas, primero las que bloquean; las tomadas no; sin ninguna, nada', () => {
+    const f = [
+      fichaNueva('a', 'chequeo', 'medidas', 'sugerencia', 'el plano 2 tiene 3 saltos de brillo', 'x', 'y'),
+      fichaNueva('b', 'chequeo', 'mirada', 'bloquea', 'el agente dice que no se ve el producto', 'x', 'y'),
+      { ...fichaNueva('c', 'chequeo', 'texto', 'sugerencia', 'ya resuelta', 'x', 'y'), estado: 'tomada' as const },
+    ]
+    expect(queQuedoImperfecto(f)).toBe(['## Qué quedó imperfecto', '- [bloquea] mirada: el agente dice que no se ve el producto', '- [sugerencia] medidas: el plano 2 tiene 3 saltos de brillo'].join('\n'))
+    expect(queQuedoImperfecto([])).toBe('')
+  })
+})
