@@ -22,10 +22,10 @@ export const fallo: EstadoDelBrazo = { ok: true, terminal: true, status: 'nsfw',
 
 /** un brazo falso con TODO lo del camino B (cotizar, enviar, estado, encuadrar, unir) */
 export function brazo(o: { estados: (id: string) => EstadoDelBrazo; une?: boolean; falla_envio_en?: number; pagados?: Array<{ huella: string; request_id: string; video_url: string; costo_usd: number }> | ((huellas: string[]) => Promise<Array<{ huella: string; request_id: string; video_url: string; costo_usd: number }>>) }) {
-  const reg = { enviados: [] as string[], uniones: 0, cotizados: [] as string[], preguntados: [] as string[], unidos: [] as string[][], huellas: [] as string[][], tope: [] as number[] }
+  const reg = { enviados: [] as string[], uniones: 0, cotizados: [] as string[], preguntados: [] as string[], unidos: [] as string[][], huellas: [] as string[][], tope: [] as number[], /** M7 · la resolución con la que se cotizó cada clave */ resoluciones: [] as Array<{ clave: string; resolucion: string }> }
   let k = 0
   const v: PuertoDeVideo = {
-    async cotizar(p) { reg.cotizados.push(p.pedido.clave); reg.tope.push(p.tope_usd); return { ok: true, costo_estimado_usd: 1.06, costo_lista_usd: 1.06 } },
+    async cotizar(p) { reg.cotizados.push(p.pedido.clave); reg.resoluciones.push({ clave: p.pedido.clave, resolucion: String(p.pedido.resolucion) }); reg.tope.push(p.tope_usd); return { ok: true, costo_estimado_usd: 1.06, costo_lista_usd: 1.06 } },
     async enviar(p) { k++; if (o.falla_envio_en === k) return { ok: false, error: 'rechazado' }; reg.enviados.push(p.pedido.clave); return { ok: true, request_id: `req-${k}`, status: 'queued', costo_estimado_usd: 1.06, simulado: false } },
     async estado(id) { reg.preguntados.push(id); return o.estados(id) },
     async encuadrar() { return { ok: true as const, bytes: Buffer.from('jpg') } },

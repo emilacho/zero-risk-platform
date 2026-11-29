@@ -314,6 +314,10 @@ describe('R3 · el interruptor del borrador en video (limites.video.borrador.act
     expect(finales).toHaveLength(6)
     expect(b.reg.cotizados.filter((c) => !finales.includes(c)).every((c) => c.includes(':cotizar'))).toBe(true)
     expect(borradores(T.M, T.id)?.cotizacion_final).toMatchObject({ propuestas: [{ id: 'P1', final_usd: 2.12, planos: 2 }, { id: 'P2', final_usd: 2.12, planos: 2 }, { id: 'P3', final_usd: 2.12, planos: 2 }] })
+    // 🟡 s4 de CC5 · el final se cotiza a la resolución del FINAL (720p), nunca a la del borrador (480p): si no, el dueño vería una cifra de borrador como si fuera la del final
+    expect(borradores(T.M, T.id)?.resolucion).toBe('480p')
+    expect(borradores(T.M, T.id)?.cotizacion_final?.resolucion).toBe('720p')
+    expect(b.reg.resoluciones.filter((r) => finales.includes(r.clave)).map((r) => r.resolucion)).toEqual(Array(6).fill('720p'))
     expect(b.reg.uniones).toBe(0)
     expect(T.M.gastos.filter((g) => g.concepto === 'video')).toHaveLength(0)
     expect(borradores(T.M, T.id)).toMatchObject({ omitido: OMITIDO_APAGADO, costo_usd: 0, propuestas: [] })
