@@ -3,7 +3,7 @@
  * La marca es un turno del dueño abierto (lo lee la oficina: `oficina/video/propuestas-pendientes.ts`; sin tabla nueva). Contrato: ADENDA 1, 2 y 3 de
  * `2026-11-16-RESPUESTA-CC1-a-CC2-CC3-CC5-sprint2-hoja-fase-y-propuestas.md` (la tarjeta de CC5).
  *  · `imagen_url` / `imagenes` por plano salen de `imagenes_clave.propuestas[i].planos[n]` (CC2); `video_url` de `borrador_video.propuestas[i]` (CC3). Lo que todavía no existe va `null` / `[]`.
- *  · `costo.borrador_usd` = lo que declaran esos dos artefactos para la propuesta (null si ninguno lo dice). `costo.final_usd` = null mientras el brazo no dé una estimación: no se adivina.
+ *  · `costo.borrador_usd` = lo que declaran esos dos artefactos para la propuesta (null si ninguno lo dice). `costo.final_usd` = la cotización GRATIS del final de esa propuesta (Sprint 3 · M7: `borrador_video.cotizacion_final`, suma de sus planos en `dry_run`); null si no se cotizó o no se pudo: no se adivina.
  * Pura: arma lo que muestra la tarjeta con el estado del motor del encargo.
  */
 import { esObjeto, texto, type Fila } from './comun'
@@ -47,14 +47,17 @@ export function propuestasDeLaDecision(enc: { id: string; brief_id: string }, mo
   const props = lista(pv?.propuestas)
   if (!pv || !props.length) return propuestasDeImagenDeLaDecision(enc, motor, pasos)
   const ik = lista(datosDe(motor, 'imagenes_clave')?.propuestas)
-  const bv = lista(datosDe(motor, 'borrador_video')?.propuestas)
+  const bvd = datosDe(motor, 'borrador_video')
+  const bv = lista(bvd?.propuestas)
+  // M7 · la cotización del final, por propuesta
+  const cf = lista(esObjeto(bvd?.cotizacion_final) ? bvd.cotizacion_final.propuestas : null)
   const paso = pasos?.find((p) => p.tipo === 'codigo' && p.funcion === FUNCION_APROBAR_PROPUESTAS)
   // corrección de CC6: la MISMA regla que el motor (`quedanVueltas`): sin `vuelve_a` o sin plantilla legible, 0 (la tarjeta no ofrece «Pedir cambios» que terminaría en 409 `sin_vueltas`)
   const vueltas = esObjeto(motor.vueltas) ? (motor.vueltas as Record<string, number>) : {}
   const quedan = quedanVueltas({ vueltas }, paso as unknown as Pick<Paso, 'clave' | 'vuelve_a'> | undefined)
   const listaT = props.map((p, i): PropuestaDeLaTarjeta => {
     const id = String(p.id ?? `P${i + 1}`)
-    const img = deLaPropuesta(ik, id, i), vid = deLaPropuesta(bv, id, i)
+    const img = deLaPropuesta(ik, id, i), vid = deLaPropuesta(bv, id, i), fin = cf.find((x) => x.id === id) ?? null
     const planosImg = lista(img?.planos)
     const g = esObjeto(p.guion) ? p.guion : {}
     const planos = lista(g.planos).map((pl): PlanoDeLaTarjeta => {
@@ -66,7 +69,7 @@ export function propuestasDeLaDecision(enc: { id: string; brief_id: string }, mo
     })
     const ci = num(img?.costo_usd), cv = num(vid?.costo_usd)
     const borrador = ci === null && cv === null ? null : Math.round(((ci ?? 0) + (cv ?? 0)) * 10000) / 10000
-    return { id, nombre: texto(p.nombre) ?? id, concepto: texto(p.concepto), segundos: positivo(p.segundos) ?? positivo(g.segundos), red: texto(p.red), objetivo: texto(p.objetivo), por_que: texto(p.por_que), video_url: url(vid?.url), costo: { borrador_usd: borrador, final_usd: null }, planos }
+    return { id, nombre: texto(p.nombre) ?? id, concepto: texto(p.concepto), segundos: positivo(p.segundos) ?? positivo(g.segundos), red: texto(p.red), objetivo: texto(p.objetivo), por_que: texto(p.por_que), video_url: url(vid?.url), costo: { borrador_usd: borrador, final_usd: num(fin?.final_usd) }, planos }
   })
   const avisos = (Array.isArray(pv.avisos) ? pv.avisos : []).filter((a): a is string => typeof a === 'string')
   return { encargo_id: enc.id, brief_id: enc.brief_id, ronda: num(pv.ronda) ?? 1, quedan_vueltas: quedan, avisos, lista: listaT }
