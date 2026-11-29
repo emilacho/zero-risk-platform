@@ -10,13 +10,14 @@
  * Puro: sin red, sin base, sin modelo. Agnóstico: no sabe de rubros ni de clientes.
  */
 import type { PersonajeDeLaHoja, Plano } from './guion'
+import { tipoDe, type TipoDeElemento } from './kit'
 
 /** lo que admite `reference-to-video` (doc Higgsfield, leída el 17-nov): 30 imágenes por clip */
 export const MAX_IMAGENES_POR_CLIP = 30
 /** cuántas imágenes de ficha por personaje (frente, perfil, cuerpo, vestuario): más no mejora y quita lugar a los demás */
 export const MAX_IMAGENES_POR_PERSONAJE = 4
 
-export type OrigenDeLaFicha = 'fotos_propias' | 'primera_aparicion' | 'solo_descripcion'
+export type OrigenDeLaFicha = 'fotos_propias' | 'kit' | 'primera_aparicion' | 'solo_descripcion'
 
 export interface FichaDePersonaje {
   id: string
@@ -29,6 +30,8 @@ export interface FichaDePersonaje {
   plano_de_origen?: number
   /** fotos que la mesa le nombró y no existen entre las propias (se declaran, no se inventan) */
   fotos_no_halladas: string[]
+  /** 29-nov · M2 · personaje (sin dato), producto o lugar creado */
+  tipo?: TipoDeElemento
 }
 
 const esHttps = (u: unknown): u is string => typeof u === 'string' && /^https:\/\/\S+$/.test(u)
@@ -39,6 +42,8 @@ export function fichasDeLaPieza(o: {
   planos: Array<Pick<Plano, 'n' | 'personajes'>>
   buscarFoto: (id: string) => string | null
   imagenesClave?: Array<{ n: number; url: string }>
+  /** 29-nov · M2 · las láminas (kit) de los elementos creados de esta hoja: van antes que la imagen clave de su primer plano */
+  kits?: Array<{ id: string; url: string }>
   max?: number
 }): FichaDePersonaje[] {
   const max = Math.max(1, o.max ?? MAX_IMAGENES_POR_PERSONAJE)
@@ -50,7 +55,10 @@ export function fichasDeLaPieza(o: {
       const url = o.buscarFoto(id)
       if (esHttps(url)) { if (!imagenes.includes(url) && imagenes.length < max) imagenes.push(url) } else fotos_no_halladas.push(id)
     }
-    const base = { id: p.id, nombre: p.nombre, ...(p.descripcion ? { descripcion: p.descripcion } : {}), fotos_no_halladas }
+    const base = { id: p.id, nombre: p.nombre, ...(p.descripcion ? { descripcion: p.descripcion } : {}), fotos_no_halladas, ...(p.tipo ? { tipo: p.tipo } : {}) }
+    // 29-nov · M2 · un «creación nueva» con lámina usa la lámina (sus fotos eran solo base de estilo); uno real con fotos sigue con sus fotos
+    const kit = (o.kits ?? []).find((k) => k.id === p.id && esHttps(k.url))
+    if (kit && (p.creacion_nueva || !imagenes.length)) return { ...base, imagenes: [kit.url], origen: 'kit' as const }
     if (imagenes.length) return { ...base, imagenes, origen: 'fotos_propias' as const }
     const primero = planos.find((x) => (x.personajes ?? []).includes(p.id))
     const ic = primero ? (o.imagenesClave ?? []).find((x) => x.n === primero.n && esHttps(x.url)) : undefined
@@ -90,7 +98,9 @@ export function referenciasDelPlano(plano: Pick<Plano, 'n' | 'personajes'>, fich
     if (suyas) {
       const primera = desde + (primerCuadro ? 2 : 1)
       const ultima = primera + suyas - 1
-      lineas.push(`${suyas === 1 ? `Image ${primera} is` : `Images ${primera}-${ultima} are`} the character reference of «${f.nombre}»${como}. Keep the same face, hair, body and clothing.`)
+      lineas.push(f.origen === 'kit'
+        ? `Image ${primera} is the reference sheet of ${tipoDe(f) === 'personaje' ? 'the character' : `the ${tipoDe(f) === 'producto' ? 'product' : 'place'}`} «${f.nombre}»${como} (several views of the same ${tipoDe(f) === 'lugar' ? 'place' : tipoDe(f) === 'producto' ? 'object' : 'character'}). Keep it exactly like this; do not copy the sheet layout.`
+        : `${suyas === 1 ? `Image ${primera} is` : `Images ${primera}-${ultima} are`} the character reference of «${f.nombre}»${como}. Keep the same face, hair, body and clothing.`)
     } else {
       sin_imagen.push(f.nombre)
       lineas.push(`Character «${f.nombre}»${como}. Keep this look identical in every shot.`)
