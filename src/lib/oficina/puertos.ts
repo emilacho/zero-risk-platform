@@ -288,6 +288,10 @@ export interface Puertos {
   /** 11-nov · los cuadros de cada plano de un video (ffmpeg · S2-7: inicio, medio y final + señales medidas); opcional: sin él, el video no se mira y queda una ficha que bloquea */
   sacarCuadros?(bytes: Buffer, planos: Plano[]): Promise<{ duracion_s: number | null; cuadros: Array<{ plano: number; segundo: number; parte?: import('./video/mirada').ParteDelPlano; bytes: Buffer }>; senales?: import('./video/mirada').SenalesDelVideo | null; /** 28-nov · las fotos del guion gráfico de la pieza (aparte de los cuadros de la mirada) */ guion_grafico?: import('./video/cuadros').CuadroDelGuionSacado[]; causa?: string }>
   guardarArchivos(ruta: string, archivos: Array<{ nombre: string; bytes: Buffer; tipo: string }>): Promise<{ ok: true; urls: Record<string, string> } | { ok: false; error: string }>
+  /** 29-nov · Sprint 3 · M5 · la voz APROBADA del cliente (`oficina_perfiles_de_voz`, fuera del cerebro); null = no tiene. Opcional: sin él, la pieza sale sin locución */
+  perfilDeVoz?(clientId: string): Promise<import('./video/locucion').PerfilDeVoz | null | { error: string }>
+  /** 29-nov · Sprint 3 · M5 · el servicio de voz (`services/voz`): un tramo de locución → wav. Opcional: sin él, la pieza sale sin locución. Nunca lanza */
+  hablar?(p: { texto: string; voz: string; velocidad: number }): Promise<import('../voz/cliente').ResultadoDeVoz>
   /** salida `draft` en client_historical_outputs; NO se llama en dry_run */
   salida(p: { client_id: string; titulo: string; contenido: Record<string, unknown>; metadata: Record<string, unknown> }): Promise<{ ok: true; output_id: string } | { ok: false; error: string }>
   /** fila de la bandeja con `output_id` y `expires_at`; NO se llama en dry_run */

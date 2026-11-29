@@ -4,6 +4,7 @@
  */
 import crypto from 'node:crypto'
 import { servicioDeRender } from '../render-html/cliente'
+import { servicioDeVoz } from '../voz/cliente'
 import { getSupabaseAdmin } from '@/lib/supabase'
 import { crearPuertos, type Entorno } from './adaptadores'
 import type { Db } from './almacen-supabase'
@@ -30,6 +31,8 @@ export function entornoConBase(baseUrl: string): Entorno {
     bucket: process.env.OFICINA_BUCKET, dispatchKey: process.env.SALA_DISPATCH_KEY, n8nWebhookBase: process.env.N8N_WEBHOOK_BASE, porteroWebhookKey: process.env.PORTERO_WEBHOOK_KEY ?? '', slackToken: process.env.SLACK_BOT_TOKEN, notasDelDueno: process.env.NOTAS_DEL_DUENO === '1', aprendizajeDelDueno: process.env.APRENDIZAJE_DEL_DUENO !== '0', slackCanalHilo: process.env.OFICINA_SLACK_CANAL, slackCanalAlertas: process.env.OFICINA_SLACK_ALERTAS,
     // S2-5 · el servicio de render HTML (Railway): sin las dos variables, el anuncio fijo se dibuja como siempre
     renderHtml: servicioDeRender({ RENDER_HTML_URL: process.env.RENDER_HTML_URL, RENDER_HTML_KEY: process.env.RENDER_HTML_KEY }),
+    // 29-nov · Sprint 3 · M5 · el servicio de voz (Railway): sin las dos variables, la pieza sale sin locución
+    voz: servicioDeVoz({ VOZ_URL: process.env.VOZ_URL, VOZ_KEY: process.env.VOZ_KEY }),
     // 31-oct · T3 (CC1): las mesas de brief y de concepto entregan a la cadena EN PROCESO (sin HTTP) por su almacén (diferido: la base se abre en la primera entrega); antes la entrega decía «no recibida»
     puertoDeLaCadena: puertoDeLaCadena(() => almacenDeSupabase()),
   }
