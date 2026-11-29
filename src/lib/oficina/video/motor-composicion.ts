@@ -74,6 +74,8 @@ export type PasoDeComposicion =
 
 type PuertosDeComposicion = Pick<Puertos, 'componerVideo' | 'guardarArchivos'>
 
+/** M4a · «9:16», «4:5»… (más alto que ancho) · sin cargar el armado (arrastra el motor de dibujo) */
+export const esVertical = (relacion: string): boolean => { const m = /^(\d{1,2}):(\d{1,2})$/.exec(relacion.trim()); return m ? Number(m[1]) < Number(m[2]) : true }
 const juntar = (...xs: Array<string | null | undefined>) => xs.filter((x): x is string => !!x && !!x.trim()).join(' · ') || null
 const sinRepetir = (xs: string[]) => [...new Set(xs)]
 
@@ -127,7 +129,7 @@ async function paso(P: PuertosDeComposicion, enc: { id: string; client_id: strin
     const segundos = c.clips.reduce((s, x) => s + x.cortar_a_s, 0)
     const l = leerPalabras(a.resultado?.palabras ?? null, { segundos })
     if (!l.ok) return sinSubtitulos(l.motivo)
-    const grupos = agruparPalabras(l.palabras, ctx.subtitulos ?? 'conversacion')
+    const grupos = agruparPalabras(l.palabras, ctx.subtitulos ?? 'conversacion', { vertical: esVertical(ctx.relacion) })
     if (!grupos.length) return sinSubtitulos('la transcripción no trajo palabras')
     const descarte = l.descartadas ? [`la transcripción traía ${l.descartadas} palabra${l.descartadas === 1 ? '' : 's'} sin tiempo válido: no se muestran`] : []
     return paso(P, enc, { ...c, fase: 'rindiendo', desde: iso, subtitulos: grupos, avisos: [...c.avisos, ...descarte] }, ctx, ahora)

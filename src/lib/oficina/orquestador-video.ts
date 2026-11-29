@@ -922,7 +922,7 @@ async function seguirComponiendo(P: Puertos, enc: Encargo, c: ComposicionGuardad
   const ped = datos(e, 'pedido_video')?.pedido as PedidoDeVideoDeLaOficina | undefined
   const b = baseV(e)
   const ctx: ContextoDeComposicion = {
-    planos: (g?.planos ?? []).map((p) => ({ n: p.n, texto_en_pantalla: p.texto_en_pantalla, rol: p.rol })),
+    planos: (g?.planos ?? []).map((p) => ({ n: p.n, texto_en_pantalla: p.texto_en_pantalla, rol: p.rol, desde: p.desde, hasta: p.hasta, texto_entra_s: p.texto_entra_s, texto_sale_s: p.texto_sale_s })),
     relacion: ped?.relacion ?? '9:16', resolucion: ped?.resolucion ?? '720p',
     subtitulos: g?.subtitulos?.energia ?? null,
     // la plataforma es agnóstica: el idioma de la voz lo escribe la mesa en «## Subtítulos»; si no lo dijo, español y se avisa

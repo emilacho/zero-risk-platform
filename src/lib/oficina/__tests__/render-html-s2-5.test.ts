@@ -98,7 +98,11 @@ describe('las capas de texto', () => {
     expect(capasDeTexto({ ...base, textos: [{ desde: 0, hasta: 3, texto: '   ' }, { desde: 3, hasta: 6, texto: '🔥🔥' }, { desde: Number.NaN, hasta: 9, texto: 'x' }] })).toEqual([])
   })
   it('espacios de más se juntan', () => {
-    expect(capasDeTexto({ ...base, textos: [{ desde: 0, hasta: 3, texto: '  hola \n  mundo ' }] })[0].texto).toBe('hola mundo')
+    expect(capasDeTexto({ ...base, textos: [{ desde: 0, hasta: 3, texto: '  hola   mundo ' }] })[0].texto).toBe('hola mundo')
+  })
+  // 29-nov · M4a (CC4) · un salto de línea ya no se junta: es una LÍNEA del texto («Línea 1: … / Línea 2: …» del director); los espacios de cada línea sí
+  it('un salto de línea queda como línea (M4a); las líneas vacías se quitan', () => {
+    expect(capasDeTexto({ ...base, textos: [{ desde: 0, hasta: 3, texto: '  hola \n\n  mundo ' }] })[0].texto).toBe('hola\nmundo')
   })
 })
 

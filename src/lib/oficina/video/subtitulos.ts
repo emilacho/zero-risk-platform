@@ -23,6 +23,8 @@ export const PALABRAS_POR_GRUPO: Record<EnergiaDeSubtitulos, { min: number; max:
   conversacion: { min: 3, max: 5 },
   calma: { min: 4, max: 6 },
 }
+/** M4a · 29-nov · en un video vertical, ningún bloque de subtítulo pasa de estas palabras */
+export const PALABRAS_MAX_EN_VERTICAL = 4
 /** una pausa así de larga entre dos palabras corta el grupo */
 export const PAUSA_QUE_CORTA_S = 0.15
 /** el primer grupo no abre antes de esto */
@@ -69,8 +71,10 @@ export function leerPalabras(crudas: unknown, o: { segundos: number; finDeVoz?: 
 }
 
 /** agrupa las palabras en subtítulos: corta al final de frase, en una pausa ≥ 150 ms o al máximo de la energía; nunca dos grupos a la vez */
-export function agruparPalabras(palabras: PalabraConTiempo[], energia: EnergiaDeSubtitulos = 'conversacion'): GrupoDeSubtitulo[] {
-  const { max } = PALABRAS_POR_GRUPO[energia] ?? PALABRAS_POR_GRUPO.conversacion
+export function agruparPalabras(palabras: PalabraConTiempo[], energia: EnergiaDeSubtitulos = 'conversacion', o: { vertical?: boolean } = {}): GrupoDeSubtitulo[] {
+  const { max: deLaEnergia } = PALABRAS_POR_GRUPO[energia] ?? PALABRAS_POR_GRUPO.conversacion
+  // M4a · 29-nov · en vertical el ancho es angosto: como mucho 3–4 palabras por bloque (nota de CC1 sobre OpenMontage)
+  const max = o.vertical ? Math.min(deLaEnergia, PALABRAS_MAX_EN_VERTICAL) : deLaEnergia
   const grupos: GrupoDeSubtitulo[] = []
   let actual: PalabraConTiempo[] = []
   const cerrar = () => {

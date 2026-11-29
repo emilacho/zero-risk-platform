@@ -52,6 +52,14 @@ export const SEGUNDOS_MINIMOS_DE_TEXTO = 0.5
 const s = (n: number): string => String(Math.round(n * 1000) / 1000)
 
 export type CapaDeTexto = { desde: number; hasta: number; texto: string }
+
+/** M4a · 29-nov · limpia línea por línea y conserva los saltos (el texto de un plano o la bajada del cierre pueden traer varias líneas) */
+export const conLineas = (s: string | null | undefined): string => String(s ?? '').split(/\n+/).map((l) => limpio(l)).filter(Boolean).join('\n')
+/** el texto escapado, con sus saltos como <br> (nunca se interpreta) */
+const htmlConLineas = (s: string): string => s.split('\n').map(escaparHtml).join('<br>')
+/** la línea más larga (la que manda el tamaño de la letra) */
+const lineaMasLarga = (s: string): string => s.split('\n').reduce((a, b) => (b.length > a.length ? b : a), '')
+
 /**
  * las capas de texto que se dibujan: limpias, dentro del video, recortadas para no pisar el cierre, en orden y sin solaparse
  * (si dos planos se pisan, el siguiente empieza donde termina el anterior). Lo que queda muy corto se descarta.
@@ -62,7 +70,8 @@ export function capasDeTexto(p: Pick<PedidoDeVideoCompuesto, 'segundos' | 'texto
   const ordenados = [...p.textos].filter((t) => Number.isFinite(t.desde) && Number.isFinite(t.hasta)).sort((a, b) => a.desde - b.desde)
   let ultimo = 0
   for (const t of ordenados) {
-    const texto = limpio(t.texto)
+    // M4a · 29-nov · el texto puede traer varias líneas (saltos de línea): cada una se limpia por su lado y se conservan
+    const texto = conLineas(t.texto)
     if (!texto) continue
     const desde = Math.max(0, t.desde, ultimo)
     const hasta = Math.min(fin, t.hasta)
@@ -167,7 +176,7 @@ body{font-family:'${fCuerpo}',sans-serif;-webkit-font-smoothing:antialiased}
 
   const capa = (id: string, clase: string, desde: number, hasta: number, pista: number, dentro: string, estilo = '') =>
     `<div id="${id}" class="clip ${clase}" data-start="${s(desde)}" data-duration="${s(hasta - desde)}" data-track-index="${pista}"${estilo ? ` style="${estilo}"` : ''}>${dentro}</div>`
-  const textos = capas.map((t, i) => capa(`texto-${i + 1}`, 'texto', t.desde, t.hasta, 1, escaparHtml(t.texto), `font-size:${tamTexto(t.texto)}px`)).join('')
+  const textos = capas.map((t, i) => capa(`texto-${i + 1}`, 'texto', t.desde, t.hasta, 1, htmlConLineas(t.texto), `font-size:${tamTexto(lineaMasLarga(t.texto))}px`)).join('')
   const subs = tramos.map((t, i) => capa(`sub-${i + 1}`, 'sub', t.desde, t.hasta, 3,
     t.palabras.map((w, k) => `<span class="p${k === t.resaltada ? ' ya' : ''}">${escaparHtml(w)}</span>`).join(' '), `font-size:${tamSub(t.palabras)}px`)).join('')
   let cierre = ''
@@ -177,7 +186,7 @@ body{font-family:'${fCuerpo}',sans-serif;-webkit-font-smoothing:antialiased}
       logo ? `<img class="logo" src="${logo}" alt="">` : firma ? `<div class="firma">${escaparHtml(firma)}</div>` : '',
       limpio(c.etiqueta) ? `<div class="etiqueta">${escaparHtml(limpio(c.etiqueta))}</div>` : '',
       titular ? `<div class="titular" style="font-size:${tamanoDeTitular(titular, util)}px">${escaparHtml(titular)}</div>` : '',
-      limpio(c.bajada) ? `<div class="bajada">${escaparHtml(limpio(c.bajada))}</div>` : '',
+      conLineas(c.bajada) ? `<div class="bajada">${htmlConLineas(conLineas(c.bajada))}</div>` : '',
       limpio(c.boton) ? `<div class="boton">${escaparHtml(limpio(c.boton))}</div>` : '',
     ].join('')
     cierre = capa('cierre', 'cierre', c.desde, c.hasta, 2, `<div class="velo"></div><div class="bloque">${piezas}</div>`)
