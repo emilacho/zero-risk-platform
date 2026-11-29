@@ -83,6 +83,19 @@ class Wav(unittest.TestCase):
         # 2.0 se recorta a 1.0
         self.assertEqual(struct.unpack('<4h', w[44:52]), (0, 32767, -32767, 32767))
 
+    def test_bytes_por_segundo_y_alineacion(self):
+        # 🟡 s11 de CC6 (#1298): con `frecuencia` en vez de `frecuencia * 2` el wav suena mal o el armado lo rechaza
+        w = a_wav([0.0] * 10, 24000)
+        bytes_por_segundo, alineacion, bits = struct.unpack('<IHH', w[28:36])
+        self.assertEqual((bytes_por_segundo, alineacion, bits), (48000, 2, 16))
+
+    def test_lo_abre_el_modulo_wave_con_su_duracion(self):
+        import io
+        import wave
+        with wave.open(io.BytesIO(a_wav([0.25] * 36000, 24000))) as w:
+            self.assertEqual((w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()), (1, 2, 24000, 36000))
+            self.assertAlmostEqual(w.getnframes() / w.getframerate(), 1.5)
+
     def test_duracion(self):
         self.assertEqual(duracion_s(36000), 1.5)
 
