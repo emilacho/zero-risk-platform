@@ -327,6 +327,21 @@ describe('6 · el compuesto, solo tras bajarlo y guardarlo · 9 · el artefacto 
     expect(x.video()?.video_url).toMatch(/video-compuesto-/)
     expect(x.video()?.compuesto).toMatchObject({ compuesto: true, de: expect.stringMatching(/video-unido-/), textos: 1, con_cierre: true, segundos_de_render: 42, pedidos_de_render: 1 })
   })
+  // Sprint 3 · M11a · la línea de la pieza: lo que se dibujó, con los clips PAGADOS por plano (lo que la línea de tiempo muestra y «Rearmar» recompone)
+  it('M11a · el compuesto guarda su línea: cada clip pagado con su dirección y su corte, y los textos y el cierre tal cual se dibujaron', async () => {
+    const s = servicio()
+    const x = await hastaElBrazo({ servicio: s.S })
+    await x.vuelta(1); await x.vuelta(2)
+    const c = x.video()?.compuesto as InfoDelCompuesto & { compuesto: true }
+    const p = s.reg.rendir[0]
+    expect(c.linea).toEqual({
+      version: 1, relacion: '9:16', resolucion: '720p',
+      clips: [1, 2, 3].map((n) => ({ n, url: `${ALMACEN}/videos/req-${n}.mp4`, cortar_a_s: 4 })),
+      textos: [{ desde: 0, hasta: 4, texto: 'Pan del día' }], cierre: { titular: 'Reserva hoy', desde: 12 - SEGUNDOS_DE_CIERRE }, subtitulos: null,
+    })
+    // es lo MISMO que se pidió dibujar (no una copia aparte que pueda separarse)
+    expect([c.linea!.textos, c.linea!.cierre]).toEqual([p.textos, p.cierre])
+  })
   it('🔴 no se pudo bajar (no pasajero): el unido con el aviso, nunca un compuesto a medias', async () => {
     const s = servicio({ bajar: { falla: 'el servicio de render no devolvió un MP4', reintentar: false } })
     const x = await hastaElBrazo({ servicio: s.S })
