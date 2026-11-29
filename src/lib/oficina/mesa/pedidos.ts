@@ -20,6 +20,7 @@ import type { ImagenDelPedido } from '../../imagenes-del-pedido'
 import type { RellenoPendiente } from './de-la-cadena'
 import { TOPE_REAL_DEL_PEDIDO } from '../../limites-de-tamano'
 import { esDeUnAutor, tareaDelAutor } from './un-autor'
+import { CATALOGO_DE_ESTILOS, MAX_PLANOS_DEL_RECURSO, textoDelCatalogo, type EstiloDelCatalogo } from '../video/estilos'
 
 export type TipoDeTurno = 'dirigir' | 'aportar' | 'responder' | 'integrar' | 'devolver_citas' | 'rellenar_banco' | 'redactar_prompts' | 'criticar'
 
@@ -176,6 +177,8 @@ export interface ParametrosDelVideo {
   propuestas: number
   /** 18-nov · T5 tramo 3 · la plantilla compone el video (`limites.video.componer: true`): solo entonces la hoja ofrece «## Subtítulos» */
   componer?: boolean
+  /** 29-nov · Sprint 3 · M3 · el catálogo de estilos de la plantilla (`limites.video.estilos`); sin él, el del estudio */
+  estilos?: EstiloDelCatalogo[]
 }
 export const VIDEO_POR_OMISION: ParametrosDelVideo = { segundos_min: fichaPorOmision().segundos_min, segundos_max: fichaPorOmision().segundos_max, propuestas: 1 }
 
@@ -206,6 +209,27 @@ const LO_QUE_NO_CAMBIA = [
   'Lugar: … · Luz: … · Paleta: … · Producto: <3–6 rasgos visibles que no cambian: silueta, colores, etiqueta> | ninguno · Regla general: <una frase para toda la pieza, p. ej. «física y peso reales, cámara estable»>',
 ]
 
+/**
+ * 29-nov · Sprint 3 · M3 · el ESTILO como receta de un catálogo (informe M3 + OpenMontage A6): uno por pieza (o por propuesta), aparte de la escena.
+ * La receta se DESTILA en cada plano (un prefijo igual en todos vuelve iguales las escenas) y lleva un solo recurso distintivo en 1 o 2 momentos.
+ */
+const ESTILO_DE_LA_PIEZA = [
+  '## Estilo   (uno solo para esta pieza, del catálogo de estilos de abajo)',
+  'Estilo: <clave del catálogo> | manual   (manual: solo si el manual del cliente trae cómo se produce con IA) · Recurso distintivo: <uno de los recursos de ese estilo> · En planos: <1 o 2 números de plano>',
+]
+
+/** M3 · cómo se usa el catálogo (la mesa ya tiene delante el manual del cliente: con su sección para producir con IA, manda el manual) */
+export function reglasDelEstilo(cat: readonly EstiloDelCatalogo[], variasPropuestas: boolean): string {
+  return [
+    'ESTILO · elige UNO del catálogo por lo que pide la pieza (su red, su objetivo, lo que hay en fotos propias), no por gusto. Si el manual del cliente trae su sección de cómo se produce con IA, manda el manual: elige el estilo del catálogo que coincide con él, o escribe «Estilo: manual», y donde choquen gana el manual.',
+    'La receta NO se pega igual en cada plano: destílala en el «Prompt de imagen» de cada uno, con lo que ese plano necesita (su sujeto, su luz, su momento). Cierra cada «Prompt de imagen» con el ancla de calidad del estilo.',
+    `El recurso distintivo es UNO solo y va en 1 o ${MAX_PLANOS_DEL_RECURSO} momentos de la pieza (dilo en «En planos:»): repetido en todos deja de distinguir.`,
+    ...(variasPropuestas ? ['Si el brief lo permite, cada propuesta prueba un estilo DISTINTO del catálogo: el dueño elige mirando sus imágenes clave, no leyendo una palabra.'] : []),
+    'Catálogo de estilos (clave · nombre — cuándo · receta · ancla):',
+    textoDelCatalogo(cat),
+  ].join('\n')
+}
+
 /** 29-nov · Sprint 3 · M1 · la mesa relee su hoja antes de entregarla (OpenMontage A2: borrador → crítica → reescritura, en el mismo turno; no es una vuelta más) */
 export const RELEER_LA_HOJA = 'Antes de entregar, relee cada plano como el modelo que lo va a generar: si alguien que no vio la idea no puede imaginarse el sujeto, lo que hace, la escena y la cámara con solo leerlo, complétalo; cambia cada adjetivo («épico», «premium», «cinematográfico», «impactante») por lo que se ve que lo causa («ángulo bajo, gran angular, sol detrás»); y escribe los rasgos de cada personaje y del producto con las MISMAS palabras en cada plano donde salen (un pronombre o «el mismo personaje» no le basta al modelo).'
 
@@ -232,12 +256,13 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
         ...cabeceraDeLaPropuesta('este video', 'Duración: <N s> · Red: <la red> · Objetivo: <lo que tiene que lograr>'),
         ...PERSONAJES_DE_LA_PIEZA,
         ...LO_QUE_NO_CAMBIA,
+        ...ESTILO_DE_LA_PIEZA,
         PLANO_DE_LA_HOJA(1, '0–3 s'),
         '## Plano 2 · 3–8 s   (…una sección por plano)',
         ...cierreDeLaPieza(v),
         ...cierreDeLasPropuestas(v.propuestas),
       ]
-    : [...PERSONAJES_DE_LA_PIEZA, ...LO_QUE_NO_CAMBIA, PLANO_DE_LA_HOJA(1, '0–3 s'), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(v), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
+    : [...PERSONAJES_DE_LA_PIEZA, ...LO_QUE_NO_CAMBIA, ...ESTILO_DE_LA_PIEZA, PLANO_DE_LA_HOJA(1, '0–3 s'), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(v), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
   return [
     variasPropuestas
       ? pedidoDePropuestas(v.propuestas, 'del video', 'concepto, duración, red, objetivo y su hoja de planos')
@@ -249,6 +274,7 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
     `La duración la propones tú según el plan, la red y el objetivo de la pieza, ${dura}; los tiempos de cada plano van en su encabezado y suman la duración del video.`,
     'Cada plano cumple UN rol en la historia y da información nueva; el producto entra pronto. Lo que escribes en cada campo es EXACTAMENTE lo que usa el equipo de video: una sola versión final, sin "Variante A/B", sin markdown.',
     RELEER_LA_HOJA,
+    reglasDelEstilo(v.estilos ?? CATALOGO_DE_ESTILOS, variasPropuestas),
     `El Plano 1 es el gancho y hay UNO solo${variasPropuestas ? ' por propuesta' : ''}: el que propuso ${VOZ_DEL_GANCHO} e integró ${QUIEN_INTEGRA_EL_GANCHO}. Si en el tablero hay dos ganchos, ${variasPropuestas ? 'cada propuesta lleva uno y los demás se citan' : `el guion lleva el de ${VOZ_DEL_GANCHO} y el otro se cita como descartado`}.`,
     'Las fotos propias del cliente son la referencia de lo que muestran (nómbrala en «Foto:»): en qué plano va cada una lo decides tú, también en los de ambiente (la fachada, el local, el equipo). No inventes textos, precios ni sellos en pantalla que no estén en el brief, el manual o el material del portero. Se pueden mostrar personas y rostros generados; nunca la cara de una persona real identificable sin permiso.',
     'El pie ("## Pie") es el texto de publicación final, sin hashtags (esos van solo en "## Etiquetas", una vez cada uno) y con la voz del manual.',
