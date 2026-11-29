@@ -51,8 +51,11 @@ export interface Plano {
   // ── Sprint 2 · S2-1 · la hoja de planos (todo opcional: el traductor sigue tolerante; lo que falta se avisa, no se rechaza) ──
   /** el rol del plano en la historia (ver `ROLES_DEL_PLANO`; guía, no lista cerrada) */
   rol?: string
-  /** la información NUEVA que da este plano (si no da nada nuevo, sobra) */
+  /** la información NUEVA que da este plano (si no da nada nuevo, sobra) · NO es texto hablado: es una nota de la hoja */
   dice?: string
+  /** 29-nov · Sprint 3 · M5 (CC3) · las palabras EXACTAS que dice la voz en off en este plano (se leen tal cual con la voz del cliente); sin campo = el plano no lleva voz.
+   *  Solo se pide en la hoja con `limites.video.locucion: true` */
+  locucion?: string
   /** lo que el plano tiene que lograr en quien mira */
   intencion?: string
   /** tamaño de plano: general, medio, primer plano, detalle… */
@@ -146,7 +149,7 @@ export function leerSubtitulos(lineas: string[]): TraduccionDeGuion['subtitulos'
   return { energia: e ? (e[1] as 'alta' | 'conversacion' | 'calma') : 'conversacion', ...(i ? { idioma: i[1] } : {}) }
 }
 
-type CampoDelPlano = 'se_ve' | 'movimiento' | 'texto_en_pantalla' | 'foto' | 'rol' | 'dice' | 'intencion' | 'tamano' | 'lente' | 'luz' | 'producto' | 'estado_final' | 'prompt_imagen' | 'prompt_video' | 'personajes'
+type CampoDelPlano = 'se_ve' | 'movimiento' | 'texto_en_pantalla' | 'foto' | 'rol' | 'dice' | 'intencion' | 'tamano' | 'lente' | 'luz' | 'producto' | 'estado_final' | 'prompt_imagen' | 'prompt_video' | 'personajes' | 'locucion'
 const CAMPOS: Array<[RegExp, CampoDelPlano]> = [
   [/^(se ve|imagen|descripcion|accion|escena|visual|que se ve)$/, 'se_ve'],
   [/^(movimiento|camara|camara y movimiento|ritmo|movimiento de camara)$/, 'movimiento'],
@@ -165,6 +168,8 @@ const CAMPOS: Array<[RegExp, CampoDelPlano]> = [
   [/^(prompt de video|prompt video|pedido de video|prompt del clip)$/, 'prompt_video'],
   // Sprint 3 · T2 · quién sale en el plano (su ficha va al clip)
   [/^(personajes?|quien sale|quienes salen|salen|reparto)$/, 'personajes'],
+  // 29-nov · Sprint 3 · M5 · la voz en off del plano (texto literal; «Dice» sigue siendo la información nueva, no se lee)
+  [/^(locucion|voz en off|texto de la voz|lo que dice la voz|narracion)$/, 'locucion'],
 ]
 
 /** «sí», «si», «yes», «true» → true · «no», «false» → false · otra cosa → sin dato (no se adivina) */
@@ -190,6 +195,19 @@ function partirCamposEnLinea(l: string): string[] {
   const out = [trozos[0]]
   for (const t of trozos.slice(1)) { if (campoAlPrincipio(t)) out.push(t); else out[out.length - 1] += ` · ${t}` }
   return out
+}
+
+/** 29-nov · Sprint 3 · M5 · lo que se dice que el plano NO lleva voz (no se lee en voz alta) */
+const SIN_VOZ = /^(ninguna?|no|nada|sin voz|sin locucion|vacio|silencio|n\/a|-+|—|–)$/
+/** la locución de un plano, lista para leer: sin comillas alrededor, en una línea. Como el texto en pantalla (28-nov): las notas en cursiva se quitan
+ *  y se avisan (`notas`); si el campo entero es una nota del director, no se lee (`nota`) */
+export function locucionDelPlano(v: string | undefined): { texto: string | null; nota: boolean; notas: string[] } {
+  if (v === undefined) return { texto: null, nota: false, notas: [] }
+  const notas = notasEnCursiva(v)
+  const t = limpiarTexto(v).replace(/^[«"“'‘]+\s*/, '').replace(/\s*[»"”'’]+$/, '').trim()
+  if (!t || SIN_VOZ.test(sinTildes(t).replace(/[.()]/g, '').trim())) return { texto: null, nota: false, notas }
+  if (esNotaDelDirector(t)) return { texto: null, nota: true, notas }
+  return { texto: t, nota: false, notas }
 }
 
 function campos(lineas: string[]): Record<string, string> {
@@ -366,6 +384,11 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
     if (fotosDelPlano.length > 1) p.fotos_extra = fotosDelPlano.slice(1)
     // Sprint 2 · S2-1 · los campos de la hoja (lo que no viene, no se inventa)
     for (const k of ['dice', 'intencion', 'tamano', 'lente', 'luz', 'estado_final'] as const) { const v = limpiarTexto(c[k] ?? ''); if (v) p[k] = v }
+    // 29-nov · Sprint 3 · M5 · la voz en off se lee TAL CUAL: sin comillas alrededor; «ninguna», «—» o «sin voz» = el plano no lleva voz; una nota del director no se lee
+    const loc = locucionDelPlano(c.locucion)
+    for (const n of loc.notas) avisos.push(`plano ${i + 1}: la locución traía la nota «${n}» del director y no se lee`)
+    if (loc.nota) avisos.push(`plano ${i + 1}: la locución traía una nota del director y no se lee en voz alta`)
+    else if (loc.texto) p.locucion = loc.texto
     const rol = limpiarTexto(c.rol ?? '')
     if (rol) p.rol = rolDelPlano(rol)
     for (const k of ['prompt_imagen', 'prompt_video'] as const) { const v = limpiarTexto(c[k] ?? '', true); if (v) p[k] = v }
