@@ -6,7 +6,7 @@
  * Sin red, US$ 0.
  */
 import { describe, expect, it } from 'vitest'
-import { avisosDelEstilo, CATALOGO_DE_ESTILOS, catalogoDeEstilos, clavesDelCatalogo, comienzoComun, ESTILO_DEL_MANUAL, leerEstilo, textoDelCatalogo } from '../video/estilos'
+import { avisosDelEstilo, CATALOGO_DE_ESTILOS, catalogoDeEstilos, clavesDelCatalogo, largoDelComienzoComun, ESTILO_DEL_MANUAL, leerEstilo, textoDelCatalogo } from '../video/estilos'
 import { traducirGuion } from '../video/guion'
 import { parametrosDelVideo, traducirPropuestas } from '../video/propuestas'
 import { convencionDelGuion, reglasDelEstilo, VIDEO_POR_OMISION } from '../mesa/pedidos'
@@ -86,8 +86,8 @@ describe('M3 · lo que el código avisa (no frena)', () => {
   it('🔴 el mismo comienzo pegado en TODOS los prompts (3 planos o más) se avisa; un comienzo corto, dos planos o un plano sin prompt, no', () => {
     const pegado = 'Hand-painted watercolor illustration, soft bleeding edges, visible paper texture: '
     const ps = planos.map((p) => ({ ...p, prompt_imagen: pegado + p.prompt_imagen }))
-    expect(comienzoComun(ps.map((p) => p.prompt_imagen))).toBe(pegado)
-    expect(avisos({ clave: 'acuarela' }, ps)).toEqual([expect.stringContaining('todos los «Prompt de imagen» empiezan igual')])
+    expect(largoDelComienzoComun(ps.map((p) => p.prompt_imagen))).toBe(pegado.length)
+    expect(avisos({ clave: 'acuarela' }, ps)).toEqual([expect.stringContaining('todos los «Prompt de imagen» empiezan con las mismas ')])
     expect(avisos({ clave: 'acuarela' }, ps.slice(0, 2))).toEqual([])
     expect(avisos({ clave: 'acuarela' }, [...ps.slice(0, 2), { n: 3, prompt_imagen: '' }])).toEqual([])
     expect(avisos({ clave: 'acuarela' }, planos.map((p) => ({ ...p, prompt_imagen: 'A ' + p.prompt_imagen })))).toEqual([])
