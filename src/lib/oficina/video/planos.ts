@@ -138,6 +138,8 @@ export function pedidosPorPlano(o: {
   imagenesClave?: PrimerCuadro[]
   /** 17-nov · T1 · el catálogo de modelos que leyó el encargo al abrir (el MISMO que valida la ruta); sin él, el del código */
   catalogo?: CatalogoDeModelos
+  /** 29-nov · M2 · las láminas de los elementos creados de esta hoja (las de su propuesta en el borrador; las de la pieza en final) */
+  kits?: Array<{ id: string; url: string }>
 }): { ok: true; pedidos: PedidoDePlano[]; /** Sprint 3 · T2 · las fichas de la pieza (vacío si la hoja no trae personajes) */ fichas: FichaDePersonaje[] } | { ok: false; errores: string[] } {
   const ficha = fichaPorOmision(o.catalogo)
   const planos = [...(o.guion.planos ?? [])].sort((a, b) => a.n - b.n || a.desde - b.desde)
@@ -147,7 +149,7 @@ export function pedidosPorPlano(o: {
   const errores: string[] = []
   const pedidos: PedidoDePlano[] = []
   // Sprint 3 · T2 · la ficha de cada personaje (fotos propias que la hoja le nombra o la imagen clave de su primer plano) · sin «## Personajes», ninguna
-  const fichas = fichasDeLaPieza({ personajes: o.guion.personajes, planos, buscarFoto: buscar, imagenesClave: o.imagenesClave })
+  const fichas = fichasDeLaPieza({ personajes: o.guion.personajes, planos, buscarFoto: buscar, imagenesClave: o.imagenesClave, ...(o.kits?.length ? { kits: o.kits } : {}) })
   for (const p of planos) {
     const dura = duracionDelPlano(p)
     if (dura > ficha.segundos_max) { errores.push(`el plano ${p.n} dura ${dura} s y el modelo admite hasta ${ficha.segundos_max} s por plano`); continue }
