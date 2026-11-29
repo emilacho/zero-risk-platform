@@ -41,6 +41,9 @@ describe('M4a · leer el texto en pantalla: solo las palabras', () => {
     expect(l.descartado).toContain('blanco')
     expect(l.descartado).toContain('bajo la línea 2')
     expect(l.descartado).toContain('canvas 1080 × 1920')
+    // una línea «ninguno» dentro de varias se quita; si todas lo son, no hay texto
+    expect(leerTextoEnPantalla('Línea 1: Hola · 40 px / Línea 2: ninguno').texto).toBe('Hola')
+    expect(leerTextoEnPantalla('Línea 1: ninguno / Línea 2: nada').texto).toBeNull()
     // un salto de línea también separa líneas
     expect(leerTextoEnPantalla('Uno · 40 px\nDos').texto).toBe('Uno\nDos')
   })
@@ -142,6 +145,11 @@ describe('M4a · la composición dibuja solo las palabras, en sus segundos', () 
     if (!a.ok || !b.ok) throw new Error('no armó')
     expect(a.pedido).toEqual(b.pedido)
     expect(a.avisos.filter((x) => /indicaciones de diseño/.test(x))).toEqual([])
+  })
+  it('un texto que sale ANTES de que termine el plano se va en su segundo (no dura todo el plano)', () => {
+    const a = armarVideoCompuesto(base({ planos: [{ n: 1, texto_en_pantalla: 'Hoy · entra en s1, sale en s3', desde: 0, hasta: 5 }] }))
+    if (!a.ok) throw new Error(a.motivo)
+    expect(a.pedido.textos[0]).toEqual({ desde: 1, hasta: 3, texto: 'Hoy' })
   })
   it('los segundos de entrada se recortan al corte REAL del clip (más corto que el guion)', () => {
     const a = armarVideoCompuesto(base({ clips: [{ n: 1, cortar_a_s: 5 }, { n: 2, cortar_a_s: 3 }, { n: 3, cortar_a_s: 3 }, { n: 4, cortar_a_s: 4 }] }))
