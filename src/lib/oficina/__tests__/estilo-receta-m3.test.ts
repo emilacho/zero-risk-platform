@@ -6,7 +6,7 @@
  * Sin red, US$ 0.
  */
 import { describe, expect, it } from 'vitest'
-import { avisosDelEstilo, CATALOGO_DE_ESTILOS, catalogoDeEstilos, clavesDelCatalogo, largoDelComienzoComun, ESTILO_DEL_MANUAL, leerEstilo, textoDelCatalogo } from '../video/estilos'
+import { avisosDelEstilo, CATALOGO_DE_ESTILOS, catalogoDeEstilos, clavesDelCatalogo, largoDelComienzoComun, ESTILO_DEL_MANUAL, leerEstilo, leerSello, textoDelCatalogo } from '../video/estilos'
 import { traducirGuion } from '../video/guion'
 import { parametrosDelVideo, traducirPropuestas } from '../video/propuestas'
 import { convencionDelGuion, reglasDelEstilo, VIDEO_POR_OMISION } from '../mesa/pedidos'
@@ -142,5 +142,35 @@ describe('M3 · el pedido a la mesa', () => {
     expect(clavesDelCatalogo(v.estilos!)).toContain('neon')
     expect(convencionDelGuion(v)).toContain('`neon` · Neón')
     expect(reglasDelEstilo([], false)).toContain('Catálogo de estilos')
+  })
+})
+
+describe('M3 sobre M8 · el recurso distintivo es el «Sello» de «## Estructura» (una sola instrucción para la mesa)', () => {
+  const hoja = (antes: string[]) => [...antes, PLANO_COMPLETO, '## Plano 2 · 3–8 s', 'Rol: llamado', 'Se ve: la puerta abierta', 'Producto: no', '## Audio', 'ambiente', '## Pie', 'Pie.', '## Etiquetas', '#pan'].join('\n')
+  const ESTRUCTURA = (sello: string) => ['## Estructura', 'Bloques: Gancho 0–3 s · Llamado 3–8 s', 'Apertura: el vapor · Momento clave: el plato · Cierre: la puerta', sello]
+  it('🔴 leerSello: el recurso y sus planos; la plantilla sin llenar («<…>») no es un recurso; sin «Sello:», nada', () => {
+    expect(leerSello(['Bloques: Gancho 0–3 s · Problema 3–6 s', 'Sello: contraluz suave · en planos: 4, 2'])).toEqual({ recurso: 'contraluz suave', planos_del_recurso: [2, 4] })
+    expect(leerSello(['- **Sello:** grano fino (uno solo) · En los planos: 3'])).toEqual({ recurso: 'grano fino', planos_del_recurso: [3] })
+    expect(leerSello(['Sello: <UN recurso visual propio de esta pieza> · en planos: <1 o 2, no en todos>'])).toEqual({})
+    expect(leerSello(['Apertura: el vapor · Momento clave: el plato'])).toEqual({})
+  })
+  it('🔴 el traductor toma el recurso del Sello cuando «## Estilo» solo trae la clave, y avisa si va en demasiados planos o en uno que no existe', () => {
+    const g = traducirGuion(hoja(['## Estilo', 'Estilo: foto_natural', ...ESTRUCTURA('Sello: contraluz suave · en planos: 2')]), { estilos: CLAVES })
+    expect(g.estilo).toEqual({ clave: 'foto_natural', recurso: 'contraluz suave', planos_del_recurso: [2] })
+    expect(g.avisos.filter((a) => /sello|estilo/.test(a))).toEqual([])
+    const muchos = traducirGuion(hoja(['## Estilo', 'Estilo: foto_natural', ...ESTRUCTURA('Sello: contraluz suave · en planos: 1, 2, 9')]), { estilos: CLAVES })
+    expect(muchos.avisos).toEqual(expect.arrayContaining([expect.stringContaining('el sello (recurso distintivo) va en 3 planos (1, 2, 9)'), expect.stringContaining('que la hoja no tiene: 9')]))
+  })
+  it('🔴 si la línea del estilo ya trae su recurso, manda esa; sin «## Estilo», el sello solo no inventa un estilo', () => {
+    const g = traducirGuion(hoja(['## Estilo', 'Estilo: cine · Recurso distintivo: grano fino · En planos: 1', ...ESTRUCTURA('Sello: contraluz suave · en planos: 2')]), { estilos: CLAVES })
+    expect(g.estilo).toEqual({ clave: 'cine', recurso: 'grano fino', planos_del_recurso: [1] })
+    expect(traducirGuion(hoja(ESTRUCTURA('Sello: contraluz suave · en planos: 2')), { estilos: CLAVES }).estilo).toBeUndefined()
+  })
+  it('🔴 el pedido a la mesa: la línea del estilo ya no pide un recurso aparte; las reglas mandan elegir el Sello entre los recursos del estilo', () => {
+    const t = convencionDelGuion(VIDEO_POR_OMISION)
+    expect(t).not.toContain('Recurso distintivo:')
+    expect(t).toContain('el «Sello» de «## Estructura» sale de los recursos de este estilo')
+    expect(t).toMatch(/El «Sello» de «## Estructura» es el recurso distintivo de la pieza: elígelo entre los recursos del estilo, UNO solo, en 1 o 2 momentos/)
+    expect(t.split('Sello:').length - 1).toBe(1)
   })
 })

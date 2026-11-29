@@ -19,7 +19,7 @@ import { esNotaDelDirector, limpiarPie, limpiarTexto, notasEnCursiva } from '../
 import { ROLES_DEL_PLANO } from './biblioteca'
 import type { TipoDeElemento } from './kit'
 import { avisoDeDiseno, leerTextoEnPantalla } from './texto-en-pantalla'
-import { avisosDelEstilo, leerEstilo, type EstiloDeLaHoja } from './estilos'
+import { avisosDelEstilo, leerEstilo, leerSello, type EstiloDeLaHoja } from './estilos'
 export { ROLES_DEL_PLANO }
 
 /** lo que escribió la dirección → la clave del rol (la misma de la biblioteca de planos de CC4, S2-2) si coincide; si no, el texto tal cual (guía, no lista cerrada) */
@@ -478,6 +478,8 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
   // Sprint 3 · T2 · un nombre que un plano cita y no está en «## Personajes» sale sin ficha (se avisa; no se adivina)
   if (nombradosSinFicha.size) avisos.push(`${[...nombradosSinFicha].map((x) => `«${x}»`).join(', ')} sale${nombradosSinFicha.size === 1 ? '' : 'n'} en un plano pero no está${nombradosSinFicha.size === 1 ? '' : 'n'} en «## Personajes»: sin ficha`)
   // 29-nov · Sprint 3 · M3 · lo exacto del estilo (sin sección, clave fuera del catálogo, recurso en demasiados planos, el mismo comienzo pegado en todos)
+  //   el recurso distintivo es el «Sello» de «## Estructura» (M8): si la línea del estilo no lo trae, se toma de ahí (una sola instrucción para la mesa)
+  if (estilo && !estilo.recurso && !estilo.planos_del_recurso && estructura) estilo = { ...estilo, ...leerSello(estructura.split('\n')) }
   if (o.estilos) avisos.push(...avisosDelEstilo({ estilo, planos, claves: o.estilos }))
   return { ok: true, planos, segundos: total, audio, pie_de_foto: pie, hashtags: tags, fotos_ids: fotos, avisos, ...(estilo ? { estilo } : {}), ...(personajes.length ? { personajes } : {}), ...(subtitulos ? { subtitulos } : {}), ...(noCambia ? { no_cambia: noCambia } : {}), ...(estructura ? { estructura } : {}) }
 }

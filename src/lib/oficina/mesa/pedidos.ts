@@ -235,11 +235,11 @@ export const ritmoYContinuidad = (minPlano: number = fichaPorOmision().segundos_
 
 /**
  * 29-nov · Sprint 3 · M3 · el ESTILO como receta de un catálogo (informe M3 + OpenMontage A6): uno por pieza (o por propuesta), aparte de la escena.
- * La receta se DESTILA en cada plano (un prefijo igual en todos vuelve iguales las escenas) y lleva un solo recurso distintivo en 1 o 2 momentos.
+ * La receta se DESTILA en cada plano (un prefijo igual en todos vuelve iguales las escenas). Su recurso distintivo es el «Sello» de «## Estructura» (M8): una sola instrucción.
  */
 const ESTILO_DE_LA_PIEZA = [
   '## Estilo   (uno solo para esta pieza, del catálogo de estilos de abajo)',
-  'Estilo: <clave del catálogo> | manual   (manual: solo si el manual del cliente trae cómo se produce con IA) · Recurso distintivo: <uno de los recursos de ese estilo> · En planos: <1 o 2 números de plano>',
+  'Estilo: <clave del catálogo> | manual   (manual: solo si el manual del cliente trae cómo se produce con IA; el «Sello» de «## Estructura» sale de los recursos de este estilo)',
 ]
 
 /** M3 · cómo se usa el catálogo (la mesa ya tiene delante el manual del cliente: con su sección para producir con IA, manda el manual) */
@@ -247,7 +247,7 @@ export function reglasDelEstilo(cat: readonly EstiloDelCatalogo[], variasPropues
   return [
     'ESTILO · elige UNO del catálogo por lo que pide la pieza (su red, su objetivo, lo que hay en fotos propias), no por gusto. Si el manual del cliente trae su sección de cómo se produce con IA, manda el manual: elige el estilo del catálogo que coincide con él, o escribe «Estilo: manual», y donde choquen gana el manual.',
     'La receta NO se pega igual en cada plano: destílala en el «Prompt de imagen» de cada uno, con lo que ese plano necesita (su sujeto, su luz, su momento). Cierra cada «Prompt de imagen» con el ancla de calidad del estilo.',
-    `El recurso distintivo es UNO solo y va en 1 o ${MAX_PLANOS_DEL_RECURSO} momentos de la pieza (dilo en «En planos:»): repetido en todos deja de distinguir.`,
+    `El «Sello» de «## Estructura» es el recurso distintivo de la pieza: elígelo entre los recursos del estilo, UNO solo, en 1 o ${MAX_PLANOS_DEL_RECURSO} momentos (dilo en «en planos:»); repetido en todos deja de distinguir.`,
     ...(variasPropuestas ? ['Si el brief lo permite, cada propuesta prueba un estilo DISTINTO del catálogo: el dueño elige mirando sus imágenes clave, no leyendo una palabra.'] : []),
     'Catálogo de estilos (clave · nombre — cuándo · receta · ancla):',
     textoDelCatalogo(cat),

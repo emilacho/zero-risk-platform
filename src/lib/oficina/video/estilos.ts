@@ -160,6 +160,26 @@ export function leerEstilo(lineas: string[]): EstiloDeLaHoja | null {
   return { clave, ...(recurso ? { recurso } : {}), ...(planos.length ? { planos_del_recurso: planos } : {}) }
 }
 
+/**
+ * 29-nov · M3 sobre M8 · el recurso distintivo vive en el «Sello» de «## Estructura» (M8 · A3 de OpenMontage: un solo sello, en 1 o 2 planos), no en una
+ * línea aparte del estilo: es UNA sola instrucción para la mesa. `Sello: <uno> · en planos: 2, 4` → el recurso y sus planos. Sin sello, nada.
+ */
+export function leerSello(lineas: string[]): Pick<EstiloDeLaHoja, 'recurso' | 'planos_del_recurso'> {
+  for (const raw of lineas) {
+    const trozos = raw.replace(/^\s*[-*•]\s+/, '').split(/\s+·\s+/)
+    const m0 = /^\*{0,2}sello\*{0,2}\s*:\s*(.+)$/i.exec((trozos[0] ?? '').trim())
+    if (!m0) continue
+    const recurso = m0[1].replace(/[`*]/g, '').replace(/\s*\(.*\)\s*$/, '').trim()
+    let planos: number[] = []
+    for (const t of trozos.slice(1)) {
+      const m = /^\*{0,2}en (los )?planos?\*{0,2}\s*:\s*(.+)$/i.exec(sinTildes(t).trim())
+      if (m && !m[2].trim().startsWith('<')) { planos = [...new Set((m[2].match(/\d+/g) ?? []).map(Number).filter((n) => n > 0))].sort((a, b) => a - b); break }
+    }
+    return { ...(recurso && !/^</.test(recurso) ? { recurso } : {}), ...(planos.length ? { planos_del_recurso: planos } : {}) }
+  }
+  return {}
+}
+
 /** cuántas letras del principio son IGUALES en todos los textos (sin espacios al borde) · 0 sin textos */
 export function largoDelComienzoComun(textos: string[]): number {
   if (!textos.length) return 0
@@ -180,10 +200,10 @@ export function avisosDelEstilo(o: { estilo: EstiloDeLaHoja | null; planos: Arra
   else {
     if (o.estilo.clave !== ESTILO_DEL_MANUAL && !o.claves.includes(o.estilo.clave)) av.push(`el estilo «${o.estilo.clave}» no está en el catálogo del estudio: se usa lo que la mesa escribió en cada plano`)
     const enPlanos = o.estilo.planos_del_recurso ?? []
-    if (enPlanos.length > MAX_PLANOS_DEL_RECURSO) av.push(`el recurso distintivo va en ${enPlanos.length} planos (${enPlanos.join(', ')}): rinde en 1 o 2 momentos, no en todos`)
+    if (enPlanos.length > MAX_PLANOS_DEL_RECURSO) av.push(`el sello (recurso distintivo) va en ${enPlanos.length} planos (${enPlanos.join(', ')}): rinde en 1 o 2 momentos, no en todos`)
     const existen = new Set(o.planos.map((p) => p.n))
     const fuera = enPlanos.filter((n) => !existen.has(n))
-    if (fuera.length) av.push(`el recurso distintivo nombra plano(s) que la hoja no tiene: ${fuera.join(', ')}`)
+    if (fuera.length) av.push(`el sello (recurso distintivo) nombra plano(s) que la hoja no tiene: ${fuera.join(', ')}`)
   }
   const prompts = o.planos.map((p) => (p.prompt_imagen ?? '').trim()).filter(Boolean)
   if (prompts.length >= 3 && prompts.length === o.planos.length) {
