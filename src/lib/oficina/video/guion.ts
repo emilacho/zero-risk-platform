@@ -254,7 +254,7 @@ function descripcionYFotos(texto00: string): { descripcion: string; fotos_ids: s
   // 29-nov · M2 · «Tipo: lugar | producto | personaje» (solo con su rótulo: una descripción que diga «producto» no cambia el tipo)
   const t = /(?:^|[\s·(,;-])\*{0,2}tipo\*{0,2}\s*:\s*(personaje|producto|lugar)\b\s*[·,;)]?/i.exec(texto00)
   const tipo = t ? (t[1].toLowerCase() as TipoDeElemento) : undefined
-  const texto0 = t ? `${texto00.slice(0, t.index)} ${texto00.slice(t.index + t[0].length)}` : texto00
+  const texto0 = t ? texto00.replace(t[0], ' ') : texto00
   // 18-nov · «creación nueva · basada en foto:<id>» (formato de CC2): la marca se guarda aparte y no queda en la descripción
   const creacion_nueva = /creaci[oó]n\s+nueva/i.test(texto0)
   const texto = texto0.replace(/\bcreaci[oó]n\s+nueva\b\s*[:·,-]?\s*/gi, '').replace(/\bbasad[oa]\s+en\s+(?=foto)/gi, '')
