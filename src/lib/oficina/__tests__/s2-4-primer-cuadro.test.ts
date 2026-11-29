@@ -8,7 +8,7 @@ import { catalogoDelEncargo, ejecutarCodigoV } from '../orquestador-video'
 import { CATALOGO_POR_OMISION, catalogoDeModelos } from '../../video/parametros'
 import { VIDEO_MESA } from '../plantillas/video-mesa'
 import { encuadrarFotos } from '../video/motor-planos'
-import { pedidosPorPlano, promptDelClip, promptDelPlano, type PedidoDePlano } from '../video/planos'
+import { cabeceraDelClip, pedidosPorPlano, promptDelClip, promptDelPlano, type PedidoDePlano } from '../video/planos'
 import { PASO_IMAGENES_CLAVE, PASO_IMAGENES_CLAVE_FINAL } from '../video/imagen-clave'
 import type { FotoEtiquetada } from '../fotos'
 import type { Plantilla } from '../tipos'
@@ -32,14 +32,16 @@ describe('pedidosPorPlano · el primer cuadro de cada clip', () => {
   it('🔴 con imagen clave: es el primer cuadro (manda sobre la foto propia) y el texto es el «Prompt de video» de la hoja', () => {
     const p = pedidos([1, 2, 3].map((n) => ({ n, url: IC(n) })))
     expect(p.map((x) => [x.n, x.fotos[0], x.primer_cuadro])).toEqual([[1, IC(1), 'imagen_clave'], [2, IC(2), 'imagen_clave'], [3, IC(3), 'imagen_clave']])
-    expect(p[0].prompt).toBe('Acercamiento lento hacia la puerta; termina con la puerta abierta. Audio: olas')
+    // 29-nov · M1 · la ficha técnica va arriba del texto del clip
+    const cab = (n: number) => cabeceraDelClip({ n }, { total: 3, segundos: 4 })
+    expect(p[0].prompt).toBe([cab(1), 'Acercamiento lento hacia la puerta; termina con la puerta abierta. Audio: olas'].join('\n\n'))
     // sin «Prompt de video»: el texto de siempre del plano
-    expect(p[1].prompt).toBe(promptDelPlano(guion.planos[1], 'olas'))
+    expect(p[1].prompt).toBe([cab(2), promptDelPlano(guion.planos[1], 'olas')].join('\n\n'))
   })
   it('sin imagen clave: la foto propia del plano o solo el texto (como antes)', () => {
     const p = pedidos()
     expect(p.map((x) => [x.n, x.fotos[0] ?? null, x.primer_cuadro])).toEqual([[1, FOTOS[0].url, 'foto_propia'], [2, null, 'texto'], [3, FOTOS[0].url, 'foto_propia']])
-    expect(p[0].prompt).toBe(promptDelPlano(guion.planos[0], 'olas'))
+    expect(p[0].prompt).toBe([cabeceraDelClip({ n: 1 }, { total: 3, segundos: 4 }), promptDelPlano(guion.planos[0], 'olas')].join('\n\n'))
   })
   it('imagen clave de SOLO algunos planos: el resto sigue con su foto o su texto; una url vacía no cuenta', () => {
     const p = pedidos([{ n: 2, url: IC(2) }, { n: 3, url: '  ' }])
