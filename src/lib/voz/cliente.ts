@@ -36,13 +36,13 @@ export async function hablar(s: ServicioDeVoz, p: { texto: string; voz: string; 
     if (!r.ok) {
       let detalle = ''
       try { const j = (await r.json()) as { error?: unknown }; detalle = typeof j.error === 'string' ? j.error : '' } catch { /* sin cuerpo legible */ }
-      return { ok: false, error: `servicio de voz ${r.status}${detalle ? `: ${detalle.slice(0, 300)}` : ''}`, reintentar: r.status === 429 || r.status >= 500 }
+      return { ok: false, error: `servicio de voz ${r.status}${detalle ? `: ${detalle}` : ''}`, reintentar: r.status === 429 || r.status >= 500 }
     }
     const wav = Buffer.from(await r.arrayBuffer())
     const duracion_s = duracionDelWav(wav)
     if (duracion_s === null || duracion_s <= 0) return { ok: false, error: 'el servicio de voz no devolvió un wav con audio', reintentar: false }
     return { ok: true, wav, duracion_s: Math.round(duracion_s * 1000) / 1000 }
   } catch (e) {
-    return { ok: false, error: `servicio de voz sin respuesta: ${e instanceof Error ? e.message : String(e)}`.slice(0, 400), reintentar: true }
+    return { ok: false, error: `servicio de voz sin respuesta: ${e instanceof Error ? e.message : String(e)}`, reintentar: true }
   }
 }

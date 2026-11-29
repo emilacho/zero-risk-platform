@@ -12,7 +12,7 @@ export const VELOCIDAD_DE_LA_VOZ = { min: 0.7, max: 1.3 } as const
 
 /** la fila → el perfil, o por qué no sirve */
 export function aPerfilDeVoz(f: Fila): PerfilDeVoz | { error: string } {
-  if (f.motor !== 'kokoro') return { error: `motor de voz desconocido: ${String(f.motor).slice(0, 40)}` }
+  if (f.motor !== 'kokoro') return { error: `motor de voz desconocido: ${String(f.motor)}` }
   if (typeof f.voz !== 'string' || !/^[a-z]{2}_[a-z]+$/.test(f.voz)) return { error: 'la voz del perfil no es un nombre de voz válido' }
   const v = Number(f.velocidad)
   if (!Number.isFinite(v) || v < VELOCIDAD_DE_LA_VOZ.min || v > VELOCIDAD_DE_LA_VOZ.max) return { error: `la velocidad del perfil va de ${VELOCIDAD_DE_LA_VOZ.min} a ${VELOCIDAD_DE_LA_VOZ.max}` }
@@ -22,7 +22,7 @@ export function aPerfilDeVoz(f: Fila): PerfilDeVoz | { error: string } {
 
 export async function leerPerfilDeVoz(db: Db, clientId: string): Promise<PerfilDeVoz | null | { error: string }> {
   const r = await db.from('oficina_perfiles_de_voz').select('motor, voz, velocidad, aprobado_por, aprobado_en').eq('client_id', clientId).eq('activo', true).limit(2)
-  if (r.error) return { error: r.error.message.slice(0, 300) }
+  if (r.error) return { error: r.error.message }
   const filas = (Array.isArray(r.data) ? r.data : []) as Fila[]
   if (!filas.length) return null
   if (filas.length > 1) return { error: 'el cliente tiene más de una voz activa' }
