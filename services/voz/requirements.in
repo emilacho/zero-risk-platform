@@ -1,0 +1,7 @@
+# Servicio de voz · lo que se instala (versión fija). El lock con hashes es requirements.txt (uv pip compile, Linux, Python 3.12, torch de CPU).
+kokoro==0.9.4
+misaki[en]==0.9.4
+espeakng-loader==0.2.4
+phonemizer-fork==3.3.2
+torch==2.15.0
+numpy==2.5.5
