@@ -46,6 +46,8 @@ export interface PedidoDePlano {
   referencias?: string[]
   /** 17-nov · Sprint 3 · T2 · los personajes que salen en el plano (ids de la hoja) */
   personajes?: string[]
+  /** 29-nov · M1 · el texto no entraba entero en el tope del modelo: se dejó fuera, ENTERO, lo de la pieza (lo que no cambia y, si hizo falta, la ficha técnica) para que el texto del plano llegue completo */
+  fuera_del_texto?: Array<'lo_que_no_cambia' | 'ficha_tecnica'>
 }
 
 /** la huella del contenido de un clip (ver `PedidoDePlano.huella`) · el cliente no entra: la búsqueda en el libro ya filtra por cliente */
@@ -92,16 +94,35 @@ export function buscadorDeFotos(fotos: FotoEtiquetada[]): (id: string) => string
 }
 
 /**
- * 29-nov · Sprint 3 · M1 · la ficha técnica arriba del texto del clip (reels 10 y 25: el modelo lee primero qué es la toma) y lo que no cambia en la pieza,
- * idéntico en todos los planos. El estilo y la acción siguen siendo del plano (su «Prompt de video»): aquí no se agrega ningún adjetivo.
+ * 29-nov · Sprint 3 · M1 · la ficha técnica del plano (reels 10 y 25: el modelo lee qué es la toma) y lo que no cambia en la pieza, idéntico en todos los planos.
+ * El estilo y la acción siguen siendo del plano (su «Prompt de video»): aquí no se agrega ningún adjetivo. Nada se recorta (G9): si no entra, sale entero (ver `textoDelClip`).
  */
-export const MAX_LO_QUE_NO_CAMBIA = 800
+export const fichaTecnicaDelClip = (p: Pick<Plano, 'n'>, o: { total: number; segundos: number }): string =>
+  `Shot ${p.n} of ${o.total} · ${o.segundos} s · one continuous take, no cuts inside this shot.`
+export const loQueNoCambiaDelClip = (noCambia: string | undefined): string => {
+  const t = typeof noCambia === 'string' ? noCambia.trim() : ''
+  return t ? `Fixed for every shot of this piece (keep it identical): ${t}` : ''
+}
 export function cabeceraDelClip(p: Pick<Plano, 'n'>, o: { total: number; segundos: number; no_cambia?: string }): string {
-  const fijo = typeof o.no_cambia === 'string' ? o.no_cambia.trim().slice(0, MAX_LO_QUE_NO_CAMBIA) : ''
-  return [
-    `Shot ${p.n} of ${o.total} · ${o.segundos} s · one continuous take, no cuts inside this shot.`,
-    fijo ? `Fixed for every shot of this piece (keep it identical): ${fijo}` : '',
-  ].filter(Boolean).join('\n')
+  return [fichaTecnicaDelClip(p, o), loQueNoCambiaDelClip(o.no_cambia)].filter(Boolean).join('\n')
+}
+
+/** el tope de texto del modelo de video (lo valida `armarPedidoDePlano` en video/parametros.ts: de 10 a 4000 caracteres) */
+export const TOPE_DEL_TEXTO_DEL_CLIP = 4000
+/**
+ * 29-nov · M1 (🔴 de CC6 a #1295) · el texto del plano por prioridad, sin cortar nada: el texto del plano SIEMPRE va entero; delante, la ficha técnica y lo que no cambia
+ * si caben con la ficha de personajes. Si no caben, sale primero lo que no cambia (entero) y después la ficha técnica; el pedido dice qué quedó fuera.
+ */
+export function textoDelClip(o: { plano: string; ficha_tecnica: string; no_cambia: string; personajes: string }): { texto: string; fuera: Array<'lo_que_no_cambia' | 'ficha_tecnica'> } {
+  const junto = (xs: string[]) => xs.filter(Boolean).join('\n\n')
+  const cabe = (cab: string) => junto([o.personajes, cab, o.plano]).length <= TOPE_DEL_TEXTO_DEL_CLIP
+  const opciones: Array<{ cab: string; fuera: Array<'lo_que_no_cambia' | 'ficha_tecnica'> }> = [
+    { cab: [o.ficha_tecnica, o.no_cambia].filter(Boolean).join('\n'), fuera: [] },
+    { cab: o.ficha_tecnica, fuera: o.no_cambia ? ['lo_que_no_cambia'] : [] },
+    { cab: '', fuera: [...(o.no_cambia ? ['lo_que_no_cambia' as const] : []), 'ficha_tecnica'] },
+  ]
+  const elegida = opciones.find((x) => cabe(x.cab)) ?? opciones[2]
+  return { texto: junto([elegida.cab, o.plano]), fuera: elegida.fuera }
 }
 
 export function pedidosPorPlano(o: {
@@ -135,12 +156,13 @@ export function pedidosPorPlano(o: {
     const primer_cuadro: PedidoDePlano['primer_cuadro'] = ic ? 'imagen_clave' : url ? 'foto_propia' : 'texto'
     // Sprint 3 · T2 · cuántas imágenes admite el modelo que se va a usar: la ficha del catálogo del encargo (el mismo que valida la ruta · CC7 sobre #1108)
     const ref = referenciasDelPlano(p, fichas, url, ficha.referencias_max)
-    const delClip = ic ? promptDelClip(p, o.guion.audio) : promptDelPlano(p, o.guion.audio)
-    const cabecera = cabeceraDelClip(p, { total: planos.length, segundos: dura, no_cambia: o.guion.no_cambia })
-    const v = armarPedidoDePlano({ prompt: [cabecera, ref.texto, delClip].filter(Boolean).join('\n\n').slice(0, 4000), formato, segundos: Math.max(ficha.segundos_min, dura), resolucion: o.resolucion ?? RESOLUCION_APROBADA, ...(o.relacion ? { relacion: o.relacion } : {}), audio: true, fotos: url ? [url] : [], ...(ref.urls.length ? { referencias: ref.urls } : {}) }, o.catalogo)
+    // 29-nov · M1 · la ficha técnica y lo que no cambia van delante del texto del plano, sin desplazarlo (`textoDelClip`)
+    const conLaPieza = textoDelClip({ plano: ic ? promptDelClip(p, o.guion.audio) : promptDelPlano(p, o.guion.audio), ficha_tecnica: fichaTecnicaDelClip(p, { total: planos.length, segundos: dura }), no_cambia: loQueNoCambiaDelClip(o.guion.no_cambia), personajes: ref.texto })
+    const delClip = conLaPieza.texto
+    const v = armarPedidoDePlano({ prompt: ref.texto ? `${ref.texto}\n\n${delClip}`.slice(0, 4000) : delClip, formato, segundos: Math.max(ficha.segundos_min, dura), resolucion: o.resolucion ?? RESOLUCION_APROBADA, ...(o.relacion ? { relacion: o.relacion } : {}), audio: true, fotos: url ? [url] : [], ...(ref.urls.length ? { referencias: ref.urls } : {}) }, o.catalogo)
     if (!v.ok) { errores.push(...v.errores.map((e) => `plano ${p.n}: ${e}`)); continue }
     const referencias = v.pedido.referencias ?? []
-    pedidos.push({ n: p.n, prompt: v.pedido.prompt, formato: v.pedido.formato, segundos: v.pedido.segundos, cortar_a_s: dura, resolucion: v.pedido.resolucion, relacion: v.pedido.relacion, audio: true, fotos: v.pedido.fotos, foto_no_hallada: p.foto_id && !url && !ic ? p.foto_id : null, plano: true, clave: `${o.clave}:p${p.n}`, primer_cuadro, huella: huellaDelClip({ fuente: url, prompt: v.pedido.prompt, formato: v.pedido.formato, segundos: v.pedido.segundos, resolucion: v.pedido.resolucion, relacion: v.pedido.relacion, audio: v.pedido.audio === true, referencias, modelo: v.pedido.modelo }), modelo: v.pedido.modelo, ...(referencias.length ? { referencias } : {}), ...(p.personajes?.length ? { personajes: p.personajes } : {}) })
+    pedidos.push({ n: p.n, prompt: v.pedido.prompt, formato: v.pedido.formato, segundos: v.pedido.segundos, cortar_a_s: dura, resolucion: v.pedido.resolucion, relacion: v.pedido.relacion, audio: true, fotos: v.pedido.fotos, foto_no_hallada: p.foto_id && !url && !ic ? p.foto_id : null, plano: true, clave: `${o.clave}:p${p.n}`, primer_cuadro, huella: huellaDelClip({ fuente: url, prompt: v.pedido.prompt, formato: v.pedido.formato, segundos: v.pedido.segundos, resolucion: v.pedido.resolucion, relacion: v.pedido.relacion, audio: v.pedido.audio === true, referencias, modelo: v.pedido.modelo }), modelo: v.pedido.modelo, ...(referencias.length ? { referencias } : {}), ...(p.personajes?.length ? { personajes: p.personajes } : {}), ...(conLaPieza.fuera.length ? { fuera_del_texto: conLaPieza.fuera } : {}) })
   }
   if (errores.length) return { ok: false, errores }
   return { ok: true, pedidos, fichas }
