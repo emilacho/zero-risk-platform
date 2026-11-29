@@ -25,6 +25,7 @@ import { reglasDeInvencion } from './prompts-sin-invencion'
 import { CORRECCIONES_DE_LARGO } from './salida'
 import type { Estado, Ficha, Paso, Plantilla } from './tipos'
 import { fotoPorId } from './id-de-foto'
+import { TODAS_LAS_IMAGENES } from './imagenes-de-la-pieza'
 
 export type FamiliaDeLaminas = 'carrusel' | 'kit'
 /** la plantilla es de varias láminas si su clase (dato de la plantilla · fila #19) dibuja láminas (el resto de las familias las atiende el orquestador de la sala 1) */
@@ -218,7 +219,8 @@ function chequearPromptsRef(e: Estado, pl: Plantilla, esRe = false): SalidaCodig
 async function imagenRef(P: Puertos, enc: Encargo, pl: Plantilla, esRe = false): Promise<SalidaCodigoL> {
   const e = enc.estado_del_motor
   const porRef = (datos(e, 'prompts_validos')?.por_ref ?? {}) as Record<string, { prompts: Array<{ prompt: string; foto_de_referencia?: string; otras_fotos_de_referencia?: string[] }> }>
-  const maxRefs = Number(pl.limites.imagenes_generadas_max ?? 2)
+  // 29-nov · GO Lenovo + Emilio 10:17Z · todas las imágenes que pide la pieza: sin número fijo que las corte
+  const maxRefs = TODAS_LAS_IMAGENES
   const versiones = Number(pl.limites.versiones_por_ref ?? 2)
   const previo = arr<Record<string, unknown>>(datos(e, 'imagenes')?.items)
   const intento = ((datos(e, 'imagenes')?.ultimo_intento as number | undefined) ?? 0) + 1
@@ -556,7 +558,8 @@ function direccionVisual(v: Record<string, unknown>, b: BaseL, e: Estado, pl: Pl
   imgs = imgs.filter((i, k) => (b.familia !== 'kit' || validos!.includes(i.ref)) && imgs.findIndex((y) => y.ref === i.ref) === k)
   const cand = arr<{ id: string }>(datos(e, 'candidatas_foto')?.candidatas)
   const politica = String(pl.limites.politica_imagen_generada ?? 'permitida')
-  const maxGen = Number(pl.limites.imagenes_generadas_max ?? 2)
+  // 29-nov · GO Lenovo + Emilio 10:17Z · ninguna lámina queda sin imagen por un número fijo: la pieza pide las que lleva
+  const maxGen = TODAS_LAS_IMAGENES
   let generadas = 0
   const generarSiFalta = pl.limites.generar_cuando_no_hay_foto === true
   const sinImagen = new Set<string>(rolesSinImagen(pl.limites))
@@ -617,7 +620,8 @@ function mirar(v: Record<string, unknown>, b: BaseL, e: Estado, pl: Plantilla, e
 export function decisionDeReImagenL(e: Estado, pl: Plantilla, tomada: { razon: string } | null, rehacer: string[] = []): Record<string, unknown> {
   const gen = refsGeneradas(e)
   const pedidas = rehacer.filter((r) => gen.includes(r))
-  const refs = (pedidas.length ? pedidas : gen).slice(0, Number(pl.limites.imagenes_generadas_max ?? 2))
+  // 29-nov · GO Lenovo + Emilio 10:17Z · se rehacen todas las que hay que rehacer: sin número fijo que las corte
+  const refs = pedidas.length ? pedidas : gen
   const tope = Number(pl.pasos.find((p) => p.clave === 'mirar')?.vuelve_a?.max ?? 0)
   const motivo = !tomada ? null : !refs.length ? 'no hay imágenes generadas que rehacer (son fotos reales o no hay): no se puede re-imaginar' : (e.vueltas['mirar'] ?? 0) >= tope ? 'el encargo ya usó su tope de regeneraciones de imagen' : null
   const si = !!tomada && motivo === null

@@ -350,12 +350,21 @@ describe('SALA 2 · las imágenes por rol y los 3 controles', () => {
     expect(arte(M, id, 'imagenes_elegidas').por_ref.hook.origen).toBe('generada')
     expect(fichas(M, id).filter((f) => f.gravedad === 'bloquea' && f.estado === 'abierta')).toEqual([])
   })
-  it('el curador pide más imágenes generadas que el máximo: el código las baja a «ninguna» con ficha', async () => {
+  // 29-nov · GO Lenovo + Emilio 10:17Z · antes el código bajaba a «ninguna» las que pasaban el máximo: ahora la pieza lleva TODAS las que pide
+  it('el curador pide más imágenes generadas que el máximo de la plantilla: se quedan todas, sin ficha de tope', async () => {
     const { M, id } = await abiertoC()
     const tres = j({ resumen: 'x', imagenes: ['hook', 'proof', 'cta'].map((ref) => ({ ref, modo: 'generada', motivo: 'm' })), reglas_de_imagen: REGLAS })
     await correr(M, id, guionCarrusel({ direccion_visual: () => ({ texto: tres }), prompts: () => ({ texto: promptsDe(['hook', 'proof']) }) }))
-    expect(arte(M, id, 'visual_direction').refs_generadas).toEqual(['hook', 'proof'])
-    expect(fichas(M, id).some((f) => /más de 2 imágenes generadas/.test(f.que ?? ''))).toBe(true)
+    expect(arte(M, id, 'visual_direction').refs_generadas).toEqual(['hook', 'proof', 'cta'])
+    expect(fichas(M, id).some((f) => /imágenes generadas: «/.test(f.que ?? ''))).toBe(false)
+  })
+  it('29-nov · la imagen FINAL también dibuja todas las que pide la pieza: 3 generadas con prompt, más que el máximo (2) de la plantilla, y las 3 tienen imagen', async () => {
+    const { M, id } = await abiertoC()
+    const tres = j({ resumen: 'x', imagenes: ['hook', 'proof', 'cta'].map((ref) => ({ ref, modo: 'generada', motivo: 'm' })), reglas_de_imagen: REGLAS })
+    await correr(M, id, guionCarrusel({ direccion_visual: () => ({ texto: tres }), prompts: () => ({ texto: promptsDe(['hook', 'proof', 'cta']) }) }))
+    // en el PRIMER intento: antes las que pasaban el máximo esperaban a la regeneración (o no llegaban)
+    const refs = [...new Set((arte(M, id, 'imagenes').items as Array<{ ref: string; intento: number }>).filter((x) => x.intento === 1).map((x) => x.ref))]
+    expect(refs.sort()).toEqual(['cta', 'hook', 'proof'])
   })
   it('🔴 quitar rejas, filas 5 y 11 · sin lista de roles en la plantilla, el curador nombra el rol («portada»): ni vuelta ni ficha, y la imagen se queda', async () => {
     const { M, id } = await abiertoC()

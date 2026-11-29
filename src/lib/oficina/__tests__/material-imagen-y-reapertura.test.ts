@@ -69,13 +69,14 @@ describe('(d) «ninguna» ya no deja una lámina vacía', () => {
     const { vd } = await hastaLaDireccion({ generar_cuando_no_hay_foto: true, imagenes_generadas_max: 8, roles_sin_imagen: ['hook'] }, ['hook', 'cta'])
     expect(vd.refs_generadas).toEqual(['cta'])
   })
-  it('el TOPE de imágenes generadas es dato: con 8 se generan las 5; con el tope viejo (2) las demás salen declaradas', async () => {
+  // 29-nov · GO Lenovo + Emilio 10:17Z · el número de la plantilla ya no corta: con 8 o con 2, las 5 que pide la pieza se generan
+  it('ningún número fijo corta las imágenes generadas: con 8 o con 2 en la plantilla se generan las 5 que pide la pieza', async () => {
     const cinco = ['hook', 'problem', 'reframe', 'proof', 'benefit']
     const alto = await hastaLaDireccion({ generar_cuando_no_hay_foto: true, imagenes_generadas_max: 8 }, cinco)
     expect(alto.vd.refs_generadas).toEqual(cinco)
     const bajo = await hastaLaDireccion({ generar_cuando_no_hay_foto: true, imagenes_generadas_max: 2 }, cinco)
-    expect(bajo.vd.refs_generadas).toEqual(['hook', 'problem'])
-    expect(bajo.fichas.some((f) => /más de 2 imágenes generadas/.test(f.que ?? ''))).toBe(true)
+    expect(bajo.vd.refs_generadas).toEqual(cinco)
+    expect(bajo.fichas.some((f) => /imágenes generadas: «/.test(f.que ?? ''))).toBe(false)
   })
   it('si la política del cliente PROHÍBE generar, no se genera aunque falte la foto', async () => {
     const { vd } = await hastaLaDireccion({ generar_cuando_no_hay_foto: true, politica_imagen_generada: 'prohibida' }, ['hook'])
