@@ -33,4 +33,4 @@ Piper salió con 4–15 % de error.
 ```
 cd services/voz && python -m unittest discover -s pruebas -p "test_*.py"
 ```
-El CI las corre en cada revisión. La prueba con el motor real es manual (`pruebas/motor_real.py`).
+Hoy se corren a mano: el job de CI para ellas está escrito pero no se pudo subir, porque la llave de GitHub de esta máquina no tiene permiso para tocar los workflows. La prueba con el motor real es manual (`pruebas/motor_real.py`).
