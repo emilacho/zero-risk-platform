@@ -204,10 +204,24 @@ const SIN_VOZ = /^(ninguna?|no|nada|sin voz|sin locucion|vacio|silencio|n\/a|-+|
 export function locucionDelPlano(v: string | undefined): { texto: string | null; nota: boolean; notas: string[] } {
   if (v === undefined) return { texto: null, nota: false, notas: [] }
   const notas = notasEnCursiva(v)
-  const t = limpiarTexto(v).replace(/^[«"“'‘]+\s*/, '').replace(/\s*[»"”'’]+$/, '').trim()
+  // 29-nov · 🟡 de CC6 (#1300) · en la voz, una indicación se DICE: también la cursiva sin paréntesis («*tono cálido, pausa*», «_más lento_») es del director
+  const limpio = limpiarTexto(v).replace(CURSIVA_SIN_PARENTESIS, (m) => { notas.push(m.trim()); return ' ' }).replace(/\s{2,}/g, ' ').trim()
+  const t = sinComillasDeAlrededor(limpio)
   if (!t || SIN_VOZ.test(sinTildes(t).replace(/[.()]/g, '').trim())) return { texto: null, nota: false, notas }
-  if (esNotaDelDirector(t)) return { texto: null, nota: true, notas }
+  if (esNotaDelDirector(t) || VARIANTES_DE_LOCUCION.test(t)) return { texto: null, nota: true, notas }
   return { texto: t, nota: false, notas }
+}
+
+/** un tramo en cursiva de un solo asterisco o guion bajo (las negritas `**` ya las quitó `limpiarTexto`) */
+const CURSIVA_SIN_PARENTESIS = /(?<![*\w])[*_](?=\S)[^*_\n]+?(?<=\S)[*_](?![*\w])/g
+/** «Opción A: … / Opción B: …», «Versión 1: …», «Alternativa B) …»: la mesa no decidió; no se lee ninguna */
+const VARIANTES_DE_LOCUCION = /\b(opci[oó]n|alternativa|versi[oó]n)\s+[a-z0-9]\b\s*[:.)–-]/i
+const PAREJA_DE_COMILLAS: Record<string, string> = { '«': '»', '"': '"', '“': '”', "'": "'", '‘': '’' }
+/** 29-nov · 🟡 de CC6 (#1300) · quita las comillas de alrededor SOLO si son pareja y no hay otra comilla de esa pareja adentro («Ven» y «prueba» queda igual) */
+function sinComillasDeAlrededor(t: string): string {
+  const m = /^(["'«“‘])([\s\S]*)(["'»”’])$/.exec(t)
+  if (!m || PAREJA_DE_COMILLAS[m[1]] !== m[3] || m[2].includes(m[1]) || m[2].includes(m[3])) return t
+  return m[2].trim()
 }
 
 function campos(lineas: string[]): Record<string, string> {

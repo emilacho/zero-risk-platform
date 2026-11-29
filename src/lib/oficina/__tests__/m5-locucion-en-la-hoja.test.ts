@@ -66,6 +66,36 @@ describe('el traductor lee la locución tal cual', () => {
       expect(g.avisos.join(' | '), l).toMatch(/plano 1: la locución traía una nota del director y no se lee en voz alta/)
     }
   })
+  it('🟡 CC6 · las comillas se quitan solo si son pareja y no hay otra adentro', () => {
+    const casos: Array<[string, string]> = [
+      ['«Ven» y «prueba»', '«Ven» y «prueba»'],
+      ['"Hola", dijo Ana', '"Hola", dijo Ana'],
+      ['Dijo "hola"', 'Dijo "hola"'],
+      ['«Ven a conocernos.»', 'Ven a conocernos.'],
+      ['“Ven.”', 'Ven.'],
+      ['«Ven."', '«Ven."'],
+      ['"Dijo \'hola\' y se fue."', 'Dijo \'hola\' y se fue.'],
+    ]
+    for (const [entra, sale] of casos) expect(locucionDelPlano(entra).texto, entra).toBe(sale)
+  })
+  it('🟡 CC6 · la cursiva sin paréntesis es del director: se quita y se avisa, nunca se dice', () => {
+    const g = traducirGuion(hoja('Locución: «Ven a conocernos.» *tono cálido, pausa*'))
+    expect(g.planos[0].locucion).toBe('Ven a conocernos.')
+    expect(g.avisos.join(' | ')).toMatch(/plano 1: la locución traía la nota «\*tono cálido, pausa\*» del director y no se lee/)
+    expect(locucionDelPlano('_más lento_ Te esperamos.')).toEqual({ texto: 'Te esperamos.', nota: false, notas: ['_más lento_'] })
+    const sola = traducirGuion(hoja('Locución: «*tono cálido, pausa*»'))
+    expect(sola.planos[0].locucion).toBeUndefined()
+    expect(sola.avisos.join(' | ')).toMatch(/la nota «\*tono cálido, pausa\*» del director/)
+    // un guion bajo dentro de una palabra no es cursiva
+    expect(locucionDelPlano('Escribe a hola_mundo hoy.').texto).toBe('Escribe a hola_mundo hoy.')
+    expect(locucionDelPlano('Escríbenos a ventas_ec_.').texto).toBe('Escríbenos a ventas_ec_.')
+  })
+  it('🟡 CC6 · «Opción A / Opción B» son variantes: la mesa no decidió y no se lee ninguna', () => {
+    for (const l of ['Opción A: Ven / Opción B: Llega', 'Versión 1: «Ven» · Versión 2: «Llega»', 'Alternativa B) Llega hoy']) {
+      expect(locucionDelPlano(l), l).toMatchObject({ texto: null, nota: true })
+    }
+    expect(locucionDelPlano('Tienes una opción: venir hoy.').texto).toBe('Tienes una opción: venir hoy.')
+  })
   it('una locución en varias líneas se junta en una', () => {
     expect(traducirGuion(hoja('Locución: Ven a conocernos,', 'te esperamos.')).planos[0].locucion).toBe('Ven a conocernos, te esperamos.')
   })
