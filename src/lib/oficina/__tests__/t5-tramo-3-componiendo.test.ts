@@ -8,7 +8,9 @@ import { describe, expect, it } from 'vitest'
 import { escribirHoja } from '@/lib/cadena/hoja'
 import { datos } from '../ayudas'
 import { VOZ_DEL_GANCHO } from '../mesa/pedidos'
-import { abrirEncargo } from '../orquestador'
+import { abrirEncargo, avanzar } from '../orquestador'
+import { estadoParaRearmar, lineaGuardada } from '../rearmar'
+import { revisarLineaEditada } from '../video/linea-editada'
 import { sondearPlanos, sondearVideos } from '../orquestador-video'
 import { TARGET_STEP_PRODUCIR } from '../sobre'
 import type { PuertoDeComposicionDeVideo, EstadoDelTrabajoDeRender } from '../puertos'
@@ -382,5 +384,47 @@ describe('7 · los borradores nunca llaman al servicio · 8 · el libro no suma 
     const nuevos = x.M.gastos.slice(antes)
     expect(nuevos.map((g) => [g.concepto, g.cost_usd])).toEqual([['video', 1.06], ['video', 1.06], ['video', 1.06]])
     expect(x.video()?.costo_usd).toBeCloseTo(3.18, 6)
+  })
+})
+
+// ───────── Sprint 3 · M11a (CC4) · «Rearmar» por el camino entero: la versión nueva arranca en `video`, NO llama al proveedor (US$ 0),
+// une los clips pagados en el orden del dueño y compone SUS textos y SU cierre
+describe('M11a · rearmar una pieza compuesta, por el camino entero', () => {
+  it('🔴 la versión rearmada: sin cotizar ni enviar ni preguntar al proveedor, unida en el orden del dueño, con sus textos; el video cuesta US$ 0', async () => {
+    const s = servicio()
+    const x = await hastaElBrazo({ servicio: s.S })
+    await x.vuelta(1); await x.vuelta(2)
+    const original = lineaGuardada(x.enc().estado_del_motor)!
+    expect(original.clips.map((c) => c.n)).toEqual([1, 2, 3])
+    const rev = revisarLineaEditada(original, { ...original, clips: [original.clips[2], { ...original.clips[0], cortar_a_s: 3 }], textos: [{ desde: 0, hasta: 2, texto: 'La puerta abierta' }], cierre: { ...original.cierre!, titular: 'Ven hoy', desde: 5 } })
+    if (!rev.ok) throw new Error(rev.errores.join('; '))
+    const sem = estadoParaRearmar(PLANTILLA_C, x.enc().estado_del_motor, rev.linea, x.id)
+    if (!sem.ok) throw new Error(sem.error)
+    // lo de `video` en adelante no se hereda; el envío viejo (con su composición) tampoco
+    expect(sem.estado.artefactos.video).toBeUndefined()
+    expect(sem.estado.artefactos.pedido_video.datos.envio).toBeUndefined()
+    const antes = { enviados: x.b.reg.enviados.length, cotizados: x.b.reg.cotizados.length, preguntados: x.b.reg.preguntados.length, rendir: s.reg.rendir.length }
+    const e0 = x.enc()
+    const c = await x.M.P.almacen.crearEncargo({ client_id: e0.client_id, parte_id: e0.parte_id, brief_id: e0.brief_id, tipo_de_grupo: e0.tipo_de_grupo, familia: e0.familia, tope_usd: e0.tope_usd, dry_run: false, prueba: false, sala_ref: null, estado_del_motor: sem.estado, rearmado: { desde_encargo: x.id, desde_hitl: 'h', pedido_por: 'emilio' } })
+    if (!c.ok) throw new Error(c.error)
+    const id2 = c.encargo.id
+    expect(id2).not.toBe(x.id)
+    const r = await avanzar(x.M.P, id2)
+    expect(r.cuerpo).toMatchObject({ accion: 'esperar_brazo', video: { costo_estimado_usd: 0, rearmado: true } })
+    const n2 = Number((r.cuerpo.turno as { n: number }).n)
+    await sondearVideos(x.M.P, [{ encargo_id: id2, n: n2, paso: 'video', inicio: '2026-11-18T04:00:00Z' }], new Date('2026-11-18T04:01:00Z'))
+    await sondearVideos(x.M.P, [{ encargo_id: id2, n: n2, paso: 'video', inicio: '2026-11-18T04:00:00Z' }], new Date('2026-11-18T04:02:00Z'))
+    // el proveedor no se tocó: ni cotizar, ni enviar, ni preguntar
+    expect({ enviados: x.b.reg.enviados.length, cotizados: x.b.reg.cotizados.length, preguntados: x.b.reg.preguntados.length }).toEqual({ enviados: antes.enviados, cotizados: antes.cotizados, preguntados: antes.preguntados })
+    // unido en el orden del dueño, con los clips pagados
+    expect(x.b.reg.unidos.at(-1)).toEqual([original.clips[2].url, original.clips[0].url])
+    // compuesto con lo del dueño
+    const p = s.reg.rendir[antes.rendir]
+    expect(p).toMatchObject({ segundos: 7, textos: [{ desde: 0, hasta: 2, texto: 'La puerta abierta' }], cierre: { titular: 'Ven hoy', desde: 5 } })
+    const v2 = datos(x.M.encargos.get(id2)!.estado_del_motor, 'video') as unknown as { costo_usd: number; compuesto?: InfoDelCompuesto }
+    expect(v2.costo_usd).toBe(0)
+    expect(v2.compuesto).toMatchObject({ compuesto: true, linea: { clips: [{ n: 3, cortar_a_s: 4 }, { n: 1, cortar_a_s: 3 }] } })
+    // la versión original queda intacta
+    expect(lineaGuardada(x.enc().estado_del_motor)).toEqual(original)
   })
 })
