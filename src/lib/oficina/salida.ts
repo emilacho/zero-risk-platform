@@ -142,7 +142,8 @@ ESQUEMAS['mirada_video.v1'] = {
   props: {
     coincide: { t: 'bool' },
     orden_respetado: { t: 'bool' },
-    faltantes: { t: 'arr', max: 20, de: { t: 'obj', req: ['que_falta'], props: { plano: { t: 'num', min: 0, max: 60 }, que_falta: str(1, 600) } } },
+    // 29-nov · Sprint 3 · M9 · A6 · la devolución puede decir el campo de la hoja y el límite medible (opcionales: lo de antes sigue valiendo)
+    faltantes: { t: 'arr', max: 20, de: { t: 'obj', req: ['que_falta'], props: { plano: { t: 'num', min: 0, max: 60 }, que_falta: str(1, 600), campo: str(0, 80), limite: str(0, 300) } } },
     por_plano: { t: 'arr', max: 40, de: { t: 'obj', req: ['plano', 'se_ve'], props: { plano: { t: 'num', min: 0, max: 60 }, se_ve: str(1, 600) } } },
     para_la_mesa: str(0, 2000),
   },

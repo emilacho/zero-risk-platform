@@ -105,7 +105,7 @@ describe('los cuadros: inicio, medio y final de cada plano (S2-7)', () => {
 })
 
 describe('la mirada: juzga el agente', () => {
-  it('🔴 el pedido lleva la fila, los planos y cada cuadro con su plano y su segundo, en orden; no trae una lista de cosas que buscar', () => {
+  it('🔴 el pedido lleva la fila, los planos y cada cuadro con su plano y su segundo, en orden; trae la lista fija de críticas (M9) y lo importante lo decide el agente', () => {
     const t = tareaDeLaMirada({ cuadros: [{ plano: 1, segundo: 1.5, url: 'https://c/1.jpg' }, { plano: 2, segundo: 6, url: 'https://c/2.jpg' }], planos: PLANOS, segundos: 12, brief_texto: 'FILA: el reel cuenta la fachada, el producto y el cierre', red: 'instagram', formato: 'reel', contrato: CONTRATOS_EN_TEXTO['mirada_video.v1'] })
     expect(t.images).toEqual(['https://c/1.jpg', 'https://c/2.jpg'])
     expect(t.task).toContain('FILA: el reel cuenta la fachada, el producto y el cierre')
