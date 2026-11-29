@@ -54,6 +54,11 @@ describe('la dirección recibe el pedido de N propuestas también en imagen (ant
       expect(convencionConPropuestas(tipo, undefined, 1)).toBe(CONVENCION_DE_LA_PIEZA(tipo))
       expect(convencionConPropuestas(tipo, undefined, undefined)).toBe(CONVENCION_DE_LA_PIEZA(tipo))
     }
+    // 🟡 CC6 p8 · el número sale de la plantilla, no es siempre 3
+    const dos = convencionDePropuestasDeImagen('kit', 2)
+    expect(dos).toContain('Escribe 2 PROPUESTAS COMPLETAS y DISTINTAS')
+    expect(dos).toContain('(…lo mismo, hasta la Propuesta 2)')
+    expect(dos).not.toContain('Escribe 3 PROPUESTAS')
     expect(convencionConPropuestas('video', undefined, 3)).toBe(CONVENCION_DE_LA_PIEZA('video'))
     expect(CONVENCION_DE_LA_PIEZA('kit')).toContain('## Pie')
   })
@@ -98,6 +103,8 @@ describe('la lámina es una IMAGEN CLAVE de su propuesta: la foto propia es base
     const md = (img: string) => `## Lámina 1 · hook\nTítulo: Hoy\nQué se ve: la barra\nImagen: ${img}\n## Lámina 2 · cta\nTítulo: Pide\nImagen: ninguna\n## Pie\nPie.`
     expect(traducirPieza(md(`generar: el plato sobre la barra · base: foto:${FOTO}`), 'carrusel').imagenes[0]).toMatchObject({ modo: 'generada', descripcion: 'el plato sobre la barra', referencia: FOTO })
     expect(traducirPieza(md(`generar: el plato sobre la barra (referencia: foto:${FOTO})`), 'carrusel').imagenes[0]).toMatchObject({ descripcion: 'el plato sobre la barra', referencia: FOTO })
+    // 🟡 CC6 b7 · «sobre: foto:…» también es base, y no queda en la descripción
+    expect(traducirPieza(md(`generar: el plato humeante · sobre: foto:${FOTO}`), 'carrusel').imagenes[0]).toMatchObject({ modo: 'generada', descripcion: 'el plato humeante', referencia: FOTO })
     expect(traducirPieza(md(`base: foto:${FOTO}`), 'carrusel').imagenes[0]).toMatchObject({ modo: 'generada', descripcion: 'la barra', referencia: FOTO })
     const sinBase = traducirPieza(md('generar: el plato sobre la barra'), 'carrusel').imagenes[0] as { referencia?: string }
     expect(sinBase.referencia).toBeUndefined()
@@ -119,5 +126,13 @@ describe('la lámina es una IMAGEN CLAVE de su propuesta: la foto propia es base
       const hook = (q.artefactos!.prompts_validos.por_ref as Record<string, { prompts: Array<{ foto_de_referencia?: string }> }>).hook
       expect(hook.prompts[0].foto_de_referencia).toBe(FOTO)
     }
+  })
+  it('🟡 CC6 r6 · si el ingeniero nombra OTRA foto en «Referencia:», esa manda: la base de la dirección no la pisa', async () => {
+    const OTRA = '1e201f00' // otra foto propia del mismo juego de 16
+    const { M, a, id } = await montar(conPropuestas(3))
+    const ing = `## P1-hook\nPrompt: prompt uno\nReferencia: foto:${OTRA}\n## P2-hook\nprompt dos\n## P3-hook\nprompt tres`
+    await jugar(M, id, a, (t) => (t.tipo === 'integrar' || t.tipo === 'devolver_citas' ? { texto: TRES } : t.tipo === 'redactar_prompts' ? { texto: ing } : undefined))
+    const base = (k: number) => (pi(M, id).propuestas[k].artefactos!.prompts_validos.por_ref as Record<string, { prompts: Array<{ foto_de_referencia?: string }> }>).hook.prompts[0].foto_de_referencia
+    expect([base(0), base(1), base(2)]).toEqual([OTRA, FOTO, FOTO])
   })
 })
