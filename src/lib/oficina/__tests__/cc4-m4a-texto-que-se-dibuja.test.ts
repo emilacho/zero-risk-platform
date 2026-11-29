@@ -12,6 +12,7 @@ import { disenoDeAnuncio } from '../composicion'
 import { traducirGuion } from '../video/guion'
 import { agruparPalabras, PALABRAS_MAX_EN_VERTICAL, type PalabraConTiempo } from '../video/subtitulos'
 import { esVertical } from '../video/motor-composicion'
+import { planosParaComponer } from '../orquestador-video'
 import { htmlDeVideo } from '../../../../packages/carousel-engine/src/video-html'
 
 const DIRECTOR_1 = 'Playa. · Caveat Regular · turquesa #51d4b4 · 56 px · centrado en ambos ejes · zona segura Reels (fuera de los 200 px superiores y 250 px inferiores donde la app pone sus controles)'
@@ -87,6 +88,15 @@ describe('M4a · leer el texto en pantalla: solo las palabras', () => {
     expect(l.descartado).toEqual([])
     expect(avisoDeDiseno(1, l)).toBeNull()
   })
+  // 🟡 t6 de CC6 · un porcentaje es texto de anuncio, nunca una medida
+  it('«Hasta 50% off» llega entero, y junto a una medida solo se quita la medida', () => {
+    expect(leerTextoEnPantalla('Hasta 50% off', { desde: 0, hasta: 4 })).toMatchObject({ texto: 'Hasta 50% off', descartado: [] })
+    expect(leerTextoEnPantalla('50%', { desde: 0, hasta: 4 }).texto).toBe('50%')
+    // pegado a una letra («50%OFF») el «%» con límite de palabra sí haría de medida: debe llegar entero
+    expect(leerTextoEnPantalla('50%OFF', { desde: 0, hasta: 4 })).toMatchObject({ texto: '50%OFF', descartado: [] })
+    expect(leerTextoEnPantalla('Hasta 50% off · 48 px', { desde: 0, hasta: 4 })).toMatchObject({ texto: 'Hasta 50% off', descartado: ['48 px'] })
+    expect(leerTextoEnPantalla('-30% · #ff0000', { desde: 0, hasta: 4 })).toMatchObject({ texto: '-30%', descartado: ['#ff0000'] })
+  })
   it('una palabra dudosa solo se descarta en una línea con marca inequívoca, y nunca si es el primer tramo', () => {
     // con marca (#hex): «Black» como peso se descarta; la frase del primer tramo queda aunque diga «Black»
     expect(leerTextoEnPantalla('Black Friday · Inter Black · #000000').texto).toBe('Black Friday')
@@ -125,6 +135,20 @@ describe('M4a · el traductor del guion guarda solo las palabras y sus tiempos',
     expect(avisos).toMatch(/plano 1: el texto en pantalla traía indicaciones de diseño/)
     expect(avisos).toMatch(/plano 4: el texto en pantalla traía indicaciones de diseño/)
     expect(avisos).not.toMatch(/plano 3: el texto/)
+  })
+  // 🟡 c4 de CC6 · el camino REAL: guion de la mesa → traductor → lo que el orquestador pasa a la composición → el pedido del render
+  it('por el orquestador: los segundos del texto llegan a la composición (no se dibuja todo el plano)', () => {
+    const g = traducirGuion([
+      '## Plano 1 · 0–5 s', 'Rol: captar', 'Se ve: la playa', 'Texto en pantalla: Playa.',
+      '## Plano 2 · 5–9 s', 'Rol: informar', 'Se ve: el plato', `Texto en pantalla: ${DIRECTOR_3}`,
+    ].join('\n'))
+    expect(g.ok).toBe(true)
+    const planos = planosParaComponer(g)
+    expect(planos[1]).toMatchObject({ n: 2, desde: 5, hasta: 9, texto_entra_s: 2, texto_sale_s: 4, texto_en_pantalla: 'del día.' })
+    const a = armarVideoCompuesto(base({ planos, clips: [{ n: 1, cortar_a_s: 5 }, { n: 2, cortar_a_s: 4 }] }))
+    if (!a.ok) throw new Error(a.motivo)
+    expect(a.pedido.textos).toEqual([{ desde: 0, hasta: 5, texto: 'Playa.' }, { desde: 7, hasta: 9, texto: 'del día.' }])
+    expect(planosParaComponer(undefined)).toEqual([])
   })
 })
 
@@ -182,6 +206,22 @@ describe('M4a · la composición dibuja solo las palabras, en sus segundos', () 
     const a = armarVideoCompuesto(base({ clips: [{ n: 1, cortar_a_s: 5 }, { n: 2, cortar_a_s: 3 }, { n: 3, cortar_a_s: 3 }, { n: 4, cortar_a_s: 4 }] }))
     if (!a.ok) throw new Error(a.motivo)
     expect(a.pedido.textos[1]).toEqual({ desde: 7, hasta: 8, texto: 'del día.' })
+  })
+  // 🟡 v3 de CC6 · el tamaño de letra sale de la línea MÁS LARGA, no del texto entero: dos líneas cortas no achican la letra
+  it('con varias líneas, la letra tiene el tamaño de su línea más larga (igual que esa línea sola)', () => {
+    const letra = (texto: string) => {
+      const a = armarVideoCompuesto(base({ planos: [{ n: 1, texto_en_pantalla: texto, desde: 0, hasta: 5 }] }))
+      if (!a.ok) throw new Error(a.motivo)
+      const html = htmlDeVideo(a.pedido, [])
+      const m = /id="texto-1"[^>]*style="[^"]*font-size:(\d+)px/.exec(html) ?? /font-size:(\d+)px[^"]*"[^>]*id="texto-1"/.exec(html)
+      if (!m) throw new Error('no hallé la capa texto-1')
+      return Number(m[1])
+    }
+    expect(letra('Ven hoy\nAbierto 24 h')).toBe(letra('Abierto 24 h'))
+    // dos líneas de 30 letras: juntas (61) achicarían la letra; cada línea sola cabe en el tamaño mayor
+    expect(letra('Abierto todos los días del año\nPide en la tienda de tu barrio')).toBe(letra('Abierto todos los días del año'))
+    // y una sola línea larga sí la achica (la medida no es fija)
+    expect(letra('Abierto todos los días del año de 9 a 18 h')).toBeLessThan(letra('Abierto 24 h'))
   })
   it('un texto de varias líneas sobre un plano se dibuja con sus saltos, escapado', () => {
     const a = armarVideoCompuesto(base({ planos: [{ n: 1, texto_en_pantalla: 'Línea 1: <b>uno</b> · 40 px / Línea 2: dos & tres', desde: 0, hasta: 5 }] }))

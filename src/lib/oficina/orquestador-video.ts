@@ -43,6 +43,7 @@ import { ARTEFACTO_PEDIDO_BORRADOR, avisoDeBorradorIncompleto, borradorActivo, b
 import { pedidosPorPlano, type PedidoDePlano } from './video/planos'
 import { cotizarYEnviar, encuadrarFotos, leerPlanos, separarPagados, textoDeLoCobrado, unirClips, type ClipCobrado, type PlanoEnviado } from './video/motor-planos'
 import { empezarComposicion, pasoDeComposicion, type ComposicionGuardada, type ContextoDeComposicion, type InfoDelCompuesto, type VideoUnido } from './video/motor-composicion'
+import type { PlanoParaComponer } from './video/composicion-del-video'
 import { comoDataUri, disenoDeAnuncio } from './composicion'
 
 /** 17-nov · DECISIÓN de Emilio: el rótulo de la entrega dice que el video y su audio son GENERADOS; ya no afirma «sin voces» (la voz la decide la mesa) */
@@ -915,6 +916,14 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   return seguirComponiendo(P, enc, empezarComposicion(unido, l.clips, !!g?.subtitulos, ahora), ahora)
 }
 
+/**
+ * M4a · los planos que la composición dibuja, desde el guion GUARDADO: el texto con sus segundos en la pieza (`desde`/`hasta`) y en el plano (`texto_entra_s`/`texto_sale_s`).
+ * Sin estos tiempos, «entra en s2» se dibujaría todo el plano (🟡 c4 de CC6): este es el camino real guion → composición
+ */
+export function planosParaComponer(g: Pick<GuionDeLaMesa, 'planos'> | undefined): PlanoParaComponer[] {
+  return (g?.planos ?? []).map((p) => ({ n: p.n, texto_en_pantalla: p.texto_en_pantalla, rol: p.rol, desde: p.desde, hasta: p.hasta, texto_entra_s: p.texto_entra_s, texto_sale_s: p.texto_sale_s }))
+}
+
 /** 18-nov · T5 tramo 3 · UNA vuelta de la composición: si sigue, se guarda en el envío (el turno del brazo sigue `corriendo`) y null; si terminó, el video (compuesto o el unido con su aviso) */
 async function seguirComponiendo(P: Puertos, enc: Encargo, c: ComposicionGuardada, ahora: Date): Promise<ResultadoDelBrazo | null> {
   const e = enc.estado_del_motor
@@ -922,7 +931,7 @@ async function seguirComponiendo(P: Puertos, enc: Encargo, c: ComposicionGuardad
   const ped = datos(e, 'pedido_video')?.pedido as PedidoDeVideoDeLaOficina | undefined
   const b = baseV(e)
   const ctx: ContextoDeComposicion = {
-    planos: (g?.planos ?? []).map((p) => ({ n: p.n, texto_en_pantalla: p.texto_en_pantalla, rol: p.rol, desde: p.desde, hasta: p.hasta, texto_entra_s: p.texto_entra_s, texto_sale_s: p.texto_sale_s })),
+    planos: planosParaComponer(g),
     relacion: ped?.relacion ?? '9:16', resolucion: ped?.resolucion ?? '720p',
     subtitulos: g?.subtitulos?.energia ?? null,
     // la plataforma es agnóstica: el idioma de la voz lo escribe la mesa en «## Subtítulos»; si no lo dijo, español y se avisa
