@@ -125,7 +125,7 @@ export function fichasDeLasMedidas(o: { medidas: MedidasDelVideo | null; planos:
   if (m?.arranque?.negro) f.push({ que: `el cuadro 0 del video es negro (brillo ${m.arranque.yavg}): en redes el primer cuadro es la portada y el gancho`, contra: 'el cuadro 0', propuesta: 'que el plano 1 arranque ya en su imagen (sin negro ni fundido)' })
   else if (m?.arranque?.fundido) f.push({ que: `el video arranca con un fundido (brillo ${m.arranque.yavg} en el cuadro 0): el primer cuadro sale oscuro`, contra: 'el cuadro 0', propuesta: 'que el plano 1 arranque ya en su imagen (sin negro ni fundido)' })
   for (const s of m?.saltos_por_plano ?? []) {
-    if (s.saltos.length >= SALTOS_PARA_AVISAR) f.push({ que: `el plano ${s.plano} tiene ${s.saltos.length} saltos de brillo sin corte (s ${s.saltos.slice(0, 6).join(', ')}): parpadeo, algo que salta o imagen que «hierve»`, contra: `el plano ${s.plano} cuadro a cuadro`, propuesta: 'mirar esos segundos; si se nota, rehacer ese plano' })
+    if (s.saltos.length >= SALTOS_PARA_AVISAR) f.push({ que: `el plano ${s.plano} tiene ${s.saltos.length} saltos de brillo sin corte (s ${s.saltos.join(', ')}): parpadeo, algo que salta o imagen que «hierve»`, contra: `el plano ${s.plano} cuadro a cuadro`, propuesta: 'mirar esos segundos; si se nota, rehacer ese plano' })
   }
   const a = m?.audio
   if (a && !a.hay_audio) f.push({ que: 'el video no tiene pista de audio', contra: 'el audio del video', propuesta: 'publicar con sonido (la hoja dice qué suena)' })
@@ -154,7 +154,7 @@ export function medidasLegibles(m: MedidasDelVideo | null | undefined): string {
   if (!m) return ''
   const l: string[] = []
   if (m.arranque) l.push(`- cuadro 0: brillo ${m.arranque.yavg}${m.arranque.negro ? ' · NEGRO' : m.arranque.fundido ? ' · arranca con fundido' : ' · arranca en imagen'}`)
-  for (const s of m.saltos_por_plano) if (s.saltos.length) l.push(`- plano ${s.plano}: ${s.saltos.length} salto(s) de brillo sin corte (s ${s.saltos.slice(0, 6).join(', ')})`)
+  for (const s of m.saltos_por_plano) if (s.saltos.length) l.push(`- plano ${s.plano}: ${s.saltos.length} salto(s) de brillo sin corte (s ${s.saltos.join(', ')})`)
   if (m.audio) {
     if (!m.audio.hay_audio) l.push('- audio: el video no trae pista de audio')
     else {
