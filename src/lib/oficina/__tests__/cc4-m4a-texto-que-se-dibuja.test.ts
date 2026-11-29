@@ -26,7 +26,7 @@ describe('M4a · leer el texto en pantalla: solo las palabras', () => {
     expect(l.entra_s).toBeNull()
     expect(l.sale_s).toBeNull()
     expect(l.descartado).toEqual(['Caveat Regular', 'turquesa #51d4b4', '56 px', 'centrado en ambos ejes', 'zona segura Reels'])
-    expect(avisoDeDiseno(1, l)).toMatch(/^plano 1: el texto en pantalla traía indicaciones de diseño \(«Caveat Regular · turquesa #51d4b4 · 56 px · …»\) que no se dibujan: .*manual/)
+    expect(avisoDeDiseno(1, l)).toMatch(/^plano 1: el texto en pantalla traía indicaciones de diseño \(«Caveat Regular · turquesa #51d4b4 · 56 px · centrado en ambos ejes · zona segura Reels»\) que no se dibujan: .*manual/)
   })
   it('«ninguno», «nada», «sin texto», «—» = el plano no lleva texto (sin aviso)', () => {
     for (const v of ['ninguno', 'Ninguna.', 'nada', 'sin texto', 'no lleva texto', '—', '', null, undefined]) {

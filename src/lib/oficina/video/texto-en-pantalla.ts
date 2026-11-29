@@ -93,6 +93,6 @@ export function leerTextoEnPantalla(crudo: string | null | undefined, plano: { d
 /** el aviso de un plano cuyo texto traía notas de diseño (null = no traía) */
 export function avisoDeDiseno(n: number, l: TextoLeido): string | null {
   if (!l.descartado.length) return null
-  const muestra = l.descartado.slice(0, 3).join(' · ').slice(0, 120)
-  return `plano ${n}: el texto en pantalla traía indicaciones de diseño («${muestra}${l.descartado.length > 3 ? ' · …' : ''}») que no se dibujan: tipografía, color y lugar los pone el manual de la marca`
+  // nada se recorta: el aviso nombra TODO lo descartado (son pocas notas por plano)
+  return `plano ${n}: el texto en pantalla traía indicaciones de diseño («${l.descartado.join(' · ')}») que no se dibujan: tipografía, color y lugar los pone el manual de la marca`
 }
