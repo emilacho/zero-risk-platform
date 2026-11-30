@@ -29,6 +29,14 @@ describe('M17a · la forma de la ficha', () => {
     expect(problemasDeLaFicha({ ...BASE, ejemplos: [] })).toEqual(['«Dato sobre la acción»: falta ejemplos'])
     expect(problemasDeLaFicha({ ...BASE, pide: undefined as never })).toEqual(['«Dato sobre la acción»: «qué pide» va con duro y ayuda (pueden ir vacíos)'])
     expect(problemasDeLaFicha({ ...BASE, fuente: '' })).toEqual(['«Dato sobre la acción»: falta la fuente'])
+    // 🟡 de CC6 (i1, i2): el id va en minúsculas y con guion bajo simple, nunca al borde
+    const idMalo = '«Dato sobre la acción»: el id va en minúsculas con guion bajo'
+    for (const id of ['Motion_de_producto', 'motion__producto', '_motion', 'motion_']) expect(problemasDeLaFicha({ ...BASE, id }), id).toEqual([idMalo])
+    expect(problemasDeLaFicha({ ...BASE, id: 'motion_de_producto_2' })).toEqual([])
+    // 🟡 de CC6 (c5): «qué pide» sin una de sus dos listas no entra
+    const pideMalo = '«Dato sobre la acción»: «qué pide» va con duro y ayuda (pueden ir vacíos)'
+    expect(problemasDeLaFicha({ ...BASE, pide: { duro: [] } as unknown as FichaDelEstudio['pide'] })).toEqual([pideMalo])
+    expect(problemasDeLaFicha({ ...BASE, pide: { ayuda: [] } as unknown as FichaDelEstudio['pide'] })).toEqual([pideMalo])
     // «qué pide» puede ir vacío: una ficha sin límites duros también entra
     expect(problemasDeLaFicha({ ...BASE, pide: { duro: [], ayuda: [] } })).toEqual([])
   })
@@ -41,6 +49,9 @@ describe('M17a · la forma de la ficha', () => {
     expect(problemasDeLaFicha({ ...BASE, ejemplos: ['se usa cuando hay cifra'] })).toEqual([reglamento])
     expect(problemasDeLaFicha({ ...BASE, pide: { duro: [], ayuda: ['es obligatoria una foto'] } })).toEqual([reglamento])
     expect(problemasDeLaFicha({ ...BASE, ritmo: 'cuando sí / cuando no hay música' })).toEqual([reglamento])
+    // 🟡 de CC6 (r4): la palabra entera; «obligatoriamente» no es el rótulo «obligatorio»
+    expect(problemasDeLaFicha({ ...BASE, riesgos: ['se recomienda, no obligatoriamente'] })).toEqual([])
+    expect(problemasDeLaFicha({ ...BASE, riesgos: ['son obligatorios'] })).toEqual([reglamento])
   })
   it('🔴 la biblioteca: ids repetidos y parientes que no existen se dicen', () => {
     expect(problemasDeLaBiblioteca([BASE, { ...BASE, nombre: 'Otra' }])).toEqual(['el id «dato_sobre_la_accion» está repetido'])
