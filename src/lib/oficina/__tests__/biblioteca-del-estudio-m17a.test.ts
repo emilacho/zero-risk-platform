@@ -45,7 +45,7 @@ describe('M17a · la forma de la ficha', () => {
   it('🔴 la biblioteca: ids repetidos y parientes que no existen se dicen', () => {
     expect(problemasDeLaBiblioteca([BASE, { ...BASE, nombre: 'Otra' }])).toEqual(['el id «dato_sobre_la_accion» está repetido'])
     expect(problemasDeLaBiblioteca([{ ...BASE, parientes: ['billete'] }])).toEqual(['«Dato sobre la acción»: el pariente «billete» no está en la biblioteca'])
-    expect(problemasDeLaBiblioteca([{ ...BASE, parientes: ['motion_de_producto'] }, ...FICHAS_DEL_ESTUDIO])).toEqual([])
+    expect(problemasDeLaBiblioteca([{ ...BASE, id: 'ficha_de_prueba', parientes: ['motion_de_producto'] }, ...FICHAS_DEL_ESTUDIO])).toEqual([])
   })
 })
 
@@ -70,10 +70,11 @@ describe('M17a · cómo se lee', () => {
     expect(sin).not.toContain('Parientes')
   })
   it('🔴 por id (para el director, pedido de CC1): la ficha entera del id citado; null si no está en la biblioteca', () => {
-    expect(fichaLegiblePorId('motion_de_producto')).toBe(fichaLegible(FICHAS_DEL_ESTUDIO[0]))
-    expect(fichaLegiblePorId(' motion_de_producto ')).toBe(fichaLegible(FICHAS_DEL_ESTUDIO[0]))
-    expect(fichaLegiblePorId('dato_sobre_la_accion', [BASE])).toBe(fichaLegible(BASE))
-    expect(fichaLegiblePorId('dato_sobre_la_accion')).toBeNull()
+    const motion = FICHAS_DEL_ESTUDIO.find((f) => f.id === 'motion_de_producto')!
+    expect(fichaLegiblePorId('motion_de_producto')).toBe(fichaLegible(motion))
+    expect(fichaLegiblePorId(' motion_de_producto ')).toBe(fichaLegible(motion))
+    expect(fichaLegiblePorId('ficha_de_prueba', [{ ...BASE, id: 'ficha_de_prueba' }])).toBe(fichaLegible({ ...BASE, id: 'ficha_de_prueba' }))
+    expect(fichaLegiblePorId('no_esta_en_la_biblioteca')).toBeNull()
     expect(fichaLegiblePorId('')).toBeNull()
   })
   it('🔴 una línea del índice: id, nombre, clase, lo primero que logra y los ⛔', () => {
@@ -82,13 +83,17 @@ describe('M17a · cómo se lee', () => {
   })
   it('🔴 el índice agrupa por clase, en el orden de las clases; sin fichas, vacío', () => {
     const efecto: FichaDelEstudio = { ...BASE, id: 'billete', nombre: 'Billete', clase: 'efecto' }
-    const t = indiceDeLaBiblioteca([efecto, BASE, ...FICHAS_DEL_ESTUDIO])
-    expect(t.split('\n\n')[0]).toBe('### Tipo de pieza\n' + lineaDelIndice(FICHAS_DEL_ESTUDIO[0]))
+    const MOTION = FICHAS_DEL_ESTUDIO.find((f) => f.id === 'motion_de_producto')!
+    const t = indiceDeLaBiblioteca([efecto, BASE, MOTION])
+    expect(t.split('\n\n')[0]).toBe('### Tipo de pieza\n' + lineaDelIndice(MOTION))
     expect(t.indexOf('### Recurso')).toBeLessThan(t.indexOf('### Efecto'))
     expect(indiceDeLaBiblioteca([])).toBe('')
     // la biblioteca ordena por clase aunque las fichas lleguen mezcladas (el efecto primero, otra pieza al final)
-    const otraPieza: FichaDelEstudio = { ...BASE, id: 'reto_con_numero', nombre: 'Reto con número', clase: 'tipo_de_pieza' }
-    expect(bibliotecaDelEstudio([efecto, otraPieza]).map((f) => f.id)).toEqual(['motion_de_producto', 'reto_con_numero', 'billete'])
+    const otraPieza: FichaDelEstudio = { ...BASE, id: 'pieza_de_prueba', nombre: 'Pieza de prueba', clase: 'tipo_de_pieza' }
+    const orden = bibliotecaDelEstudio([efecto, otraPieza])
+    expect(orden.map((f) => f.id).filter((id) => ['motion_de_producto', 'pieza_de_prueba', 'billete'].includes(id))).toEqual(['motion_de_producto', 'pieza_de_prueba', 'billete'])
+    const rangos = orden.map((f) => CLASES_DE_FICHA.indexOf(f.clase))
+    expect(rangos).toEqual([...rangos].sort((a, b) => a - b))
   })
 })
 
