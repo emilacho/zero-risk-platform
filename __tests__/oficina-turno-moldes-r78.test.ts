@@ -61,7 +61,8 @@ describe('turno de la oficina · moldes del modelo simulado (modo seco)', () => 
     // 16-nov · S2-3 · revision_imagenes_clave.v1 tampoco: en ensayo las imágenes clave son simuladas (`hay_imagenes: false`) y la revisión no corre
     //   (`video-imagen-clave.test.ts` · «en ensayo las imágenes son simuladas … NO se llama al revisor»)
     // 20-nov · punto 3 · correccion_imagen.v1 tampoco: en ensayo las imágenes son simuladas y la corrección se salta sin llamar al creativo (`saltoDeLaCorreccion` con dry_run · `correccion-imagen.test.ts`)
-    const SIN_MOLDE_EN_ENSAYO = ['opinion_libre.v1', 'mirada_video.v1', 'revision_imagenes_clave.v1', 'correccion_imagen.v1']
+    // 30-nov · M14 · director_planos.v1 tampoco: en ensayo los clips son simulados, `cuadros_de_los_clips` no saca cuadros y el paso del director se salta (`m14-director-cableado.test.ts` · «en ensayo el director no corre»)
+    const SIN_MOLDE_EN_ENSAYO = ['opinion_libre.v1', 'mirada_video.v1', 'revision_imagenes_clave.v1', 'correccion_imagen.v1', 'director_planos.v1']
     const sinMolde = Object.keys(ESQUEMAS).filter((k) => !SIN_MOLDE_EN_ENSAYO.includes(k) && !DESPUES.includes(`'${k}'`))
     expect(sinMolde).toEqual([])
   })

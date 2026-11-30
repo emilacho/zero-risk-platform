@@ -3,7 +3,7 @@
  * APAGADO por dato (`limites.video.director`): el paso `video` une como hoy y la cuenta del motor no cambia. Sin red y a US$ 0: el brazo es falso.
  */
 import { describe, expect, it } from 'vitest'
-import { armarPedidoV, dictamenVigente, enviarVideo, procesarValorV, sinLecturaDelDirectorV, sondearPlanos } from '../orquestador-video'
+import { armarPedidoV, dictamenVigente, ejecutarCodigoV, enviarVideo, procesarValorV, sinLecturaDelDirectorV, sondearPlanos } from '../orquestador-video'
 import { evaluar, siguientePaso } from '../motor'
 import { VIDEO_MESA, VIDEO_MESA_ENCENDIDA, VIDEO_MESA_POR_SEGUNDO } from '../plantillas/video-mesa'
 import { aplicarTopesPorDuracion, costoDeVolver, coberturaDelTope } from '../topes-por-duracion'
@@ -184,6 +184,17 @@ describe('🔴 unir_dirigido: solo lo marcado se vuelve a pedir; lo aprobado ent
     expect(r.res?.artefacto).toMatchObject({ simulado: true, video_url: 'https://dry.invalid/video-unido.mp4' })
     expect((r.res?.artefacto as { planos: Array<{ video_url: string }> }).planos.map((x) => x.video_url)).toEqual(clipsSueltos.map((c) => c.video_url))
     expect((r.res?.artefacto as Record<string, unknown>).por_unir).toBeUndefined()
+  })
+})
+
+describe('🔴 en ensayo el director no corre (por eso su formato no necesita molde simulado)', () => {
+  it('los cuadros de los clips salen vacíos en seco y el motor salta al director: después sigue `unir_dirigido`', async () => {
+    const p = pl(true)
+    const r = await ejecutarCodigoV(brazo().P as never, enc(true, videoSuelto()) as never, p, paso(p, PASO_CUADROS_DE_LOS_CLIPS))
+    expect(r.res.artefacto).toMatchObject({ hay_cuadros: false, simulado: true })
+    const e = { ...estado({ ...videoSuelto(), [PASO_CUADROS_DE_LOS_CLIPS]: { version: 1, version_consumida: 0, datos: r.res.artefacto } }), ultimo: p.pasos.findIndex((x) => x.clave === PASO_CUADROS_DE_LOS_CLIPS) } as unknown as Estado
+    const s = siguientePaso(e, p)
+    expect(s.accion === 'ejecutar' && s.paso.clave).toBe(PASO_UNIR_DIRIGIDO)
   })
 })
 
