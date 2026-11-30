@@ -41,6 +41,8 @@ export const ESQUEMAS_REGISTRADOS = [
   'direccion_imagenes.v1', 'prompts_por_ref.v1', 'observacion_imagenes.v1', 'opinion_libre.v1', 'copy_base.v1', 'laminas.v1', 'estructura.v1', 'copy_kit.v1',
   'resolucion_copy_base.v1', 'resolucion_laminas.v1', 'resolucion_copy_kit.v1', 'resolucion_estructura.v1', 'resolucion_solo.v1', 'autorevision.v1', 'mirada_video.v1',
   'revision_imagenes_clave.v1',
+  // 30-nov · M14 · el director plano por plano
+  'director_planos.v1',
   // 20-nov · punto 3 · el creativo pide cambios sobre la imagen final
   'correccion_imagen.v1',
 ] as const
