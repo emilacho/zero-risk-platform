@@ -10,11 +10,12 @@ import { porteroDe } from './directorio'
 import { huellaDePedido, idasYVueltas } from './libro'
 import { fichasEnTexto, leerEntrega, numerosPedidos } from './indice-del-cerebro'
 import { piezaDeLaMesa } from './pieza-de-la-mesa'
+import { bibliotecaDelEstudio, respuestaDelEstudio } from '../biblioteca-del-estudio'
 import { COTAS, COTAS_DE_LA_GRAN_IDEA, esFamiliaMesa, profundidadMaximaDe, type EstadoMesa, type TipoDeAporte } from './tipos'
 import { TOPE_DE_LO_ESCRITO } from '../../limites-de-tamano'
 
 const r = (status: number, cuerpo: Record<string, unknown>): Respuesta => ({ status, cuerpo })
-const HERRAMIENTAS = ['mesa_pedir', 'mesa_devolver', 'pedir_material', 'pedir_fichas'] as const
+const HERRAMIENTAS = ['mesa_pedir', 'mesa_devolver', 'pedir_material', 'pedir_fichas', 'pedir_estudio'] as const
 type Herramienta = (typeof HERRAMIENTAS)[number]
 /** máximo de pedidos/devoluciones que un mismo agente puede anotar en una pieza (el planificador además acota por pareja y profundidad) */
 export const MAX_PEDIDOS_POR_AGENTE = 6
@@ -56,6 +57,14 @@ export async function registrarHerramienta(P: Puertos, cuerpo: unknown): Promise
     if (!e.ok) return r(200, { ok: false, motivo: `el cerebro no respondió (${e.error}); sigue con lo que tienes y no des por sabido lo que no leíste` })
     const fichas = leerEntrega(e.body, numeros)
     return r(200, { ok: true, fichas: fichasEnTexto(fichas) })
+  }
+
+  // 30-nov · M17e · visto de Emilio (Lenovo 22:20Z) · `pedir_estudio`: el resto de la paleta del estudio (por clase el índice, por id la ficha entera), DENTRO del mismo turno.
+  //   Es código, no base: no escribe el tablero, no cuenta como pedido y no cuesta. Solo en la mesa de VIDEO, con el catálogo de estilos de la plantilla (el mismo que lee el traductor)
+  if (herramienta === 'pedir_estudio') {
+    if (est.tipo !== 'video') return r(200, { ok: false, motivo: 'la biblioteca del estudio es de la mesa de video' })
+    const resp = respuestaDelEstudio({ clases: b.clases, ids: b.ids }, bibliotecaDelEstudio([], est.video?.estilos))
+    return resp.ok ? r(200, { ok: true, fichas: resp.texto }) : r(200, { ok: false, motivo: resp.motivo })
   }
 
   const libro = await P.mesa.libro(encargoId)

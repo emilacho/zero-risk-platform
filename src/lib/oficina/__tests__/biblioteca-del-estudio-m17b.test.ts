@@ -87,7 +87,9 @@ describe('M17b · la paleta que recibe la mesa de video', () => {
   it('🔴 título, cómo se usa (paleta, no menú; solo los ⛔ son límites; citar por id en el «Por qué») y el índice', () => {
     const s = seccionDeLaBibliotecaDelEstudio()
     expect(s.split('\n').slice(0, 3)).toEqual(['## Biblioteca del estudio (paleta, no menú)', COMO_SE_USA_LA_BIBLIOTECA, ''])
-    expect(s.endsWith(indiceDeLaBiblioteca())).toBe(true)
+    // M17e · la paleta ya no termina con el índice entero: lleva el de siempre y, del resto, «A pedido» (lo prueba biblioteca-del-estudio-m17e)
+    expect(s).toContain('### A pedido')
+    expect(indiceDeLaBiblioteca()).toContain('### Estilo')
     expect(COMO_SE_USA_LA_BIBLIOTECA).toMatch(/no un menú ni un reglamento/)
     expect(COMO_SE_USA_LA_BIBLIOTECA).toMatch(/Solo los ⛔ son límites/)
     expect(COMO_SE_USA_LA_BIBLIOTECA).toMatch(/nómbrala por su id en el «Por qué»/)
