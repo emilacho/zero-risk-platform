@@ -12,6 +12,7 @@
  */
 import { NOMBRE_DE_VIDEO, SEGUNDOS_DE_CIERRE, type CierreDelVideo, type GrupoDeSubtitulo, type PedidoDeVideoCompuesto, type TextoDelPlano } from '../../../../packages/carousel-engine/src/video-html'
 import type { DisenoDeAnuncio, TextoDeAnuncio } from '../../../../packages/carousel-engine/src/anuncio'
+import { avisoDeDiseno, leerTextoEnPantalla } from './texto-en-pantalla'
 
 /** el lado corto del video según su resolución (el mismo que usa el unidor) */
 export const LADO_CORTO: Record<string, number> = { '480p': 480, '720p': 720, '1080p': 1080 }
@@ -29,7 +30,13 @@ export function medidasDelVideo(relacion: string, resolucion: string): { ancho: 
 /** los roles del plano que son el remate: su texto va en el cierre con la marca */
 const ROLES_DEL_CIERRE = new Set(['llamado', 'conclusion'])
 
-export interface PlanoParaComponer { n: number; texto_en_pantalla?: string; rol?: string }
+export interface PlanoParaComponer {
+  n: number; texto_en_pantalla?: string; rol?: string
+  /** M4a · los segundos del plano en la pieza SEGÚN EL GUION (para leer «entra en s7» contado desde la pieza) */
+  desde?: number; hasta?: number
+  /** M4a · cuándo entra y sale el texto, en segundos desde el inicio del plano (ya leídos por el traductor del guion) */
+  texto_entra_s?: number; texto_sale_s?: number
+}
 export interface ClipParaComponer { n: number; cortar_a_s: number }
 
 export interface EntradaDelVideoCompuesto {
@@ -64,9 +71,16 @@ export function armarVideoCompuesto(x: EntradaDelVideoCompuesto): VideoCompuesto
   if (!clips.length) return { ok: false, motivo: 'no hay clips con segundos para componer' }
   const segundos = redondo(clips.reduce((s, c) => s + c.cortar_a_s, 0))
   const avisos: string[] = []
-  const porN = new Map(x.planos.map((p) => [p.n, p]))
-  const ultimo = porN.get(clips[clips.length - 1].n)
-  const textoDelUltimo = (ultimo?.texto_en_pantalla ?? '').trim()
+  // M4a · 29-nov · se dibujan SOLO las palabras: las notas de diseño del director se descartan con su aviso (lo limpio no cambia: idempotente)
+  const leidos = new Map(x.planos.map((p) => {
+    const g = Number.isFinite(p.desde) && Number.isFinite(p.hasta) && (p.desde as number) >= 0 ? { desde: p.desde as number, hasta: p.hasta as number } : null
+    const l = leerTextoEnPantalla(p.texto_en_pantalla, g)
+    const a = avisoDeDiseno(p.n, l)
+    if (a) avisos.push(a)
+    return [p.n, { rol: p.rol, texto: l.texto ?? '', entra: p.texto_entra_s ?? l.entra_s, sale: p.texto_sale_s ?? l.sale_s }] as const
+  }))
+  const ultimo = leidos.get(clips[clips.length - 1].n)
+  const textoDelUltimo = ultimo?.texto ?? ''
   const remateEnElCierre = !!textoDelUltimo && ROLES_DEL_CIERRE.has((ultimo?.rol ?? '').trim().toLowerCase())
   const marca = !!(x.logo || (x.firma ?? '').trim())
   const textos: TextoDelPlano[] = []
@@ -74,15 +88,20 @@ export function armarVideoCompuesto(x: EntradaDelVideoCompuesto): VideoCompuesto
   for (const [i, c] of clips.entries()) {
     const desde = redondo(t)
     t += c.cortar_a_s
-    const p = porN.get(c.n)
-    const texto = (p?.texto_en_pantalla ?? '').trim()
+    const p = leidos.get(c.n)
+    const texto = p?.texto ?? ''
     // el remate va una sola vez: en el cierre (si hay cierre)
     if (!texto || (marca && remateEnElCierre && i === clips.length - 1)) continue
-    textos.push({ desde, hasta: redondo(t), texto })
+    // M4a · «entra en / sale en» dentro del plano, recortado al corte REAL del clip
+    const entra = Math.min(Math.max(0, p?.entra ?? 0), c.cortar_a_s)
+    const sale = p?.sale != null && p.sale > entra ? Math.min(p.sale, c.cortar_a_s) : c.cortar_a_s
+    textos.push({ desde: redondo(desde + entra), hasta: redondo(desde + sale), texto })
   }
   let cierre: CierreDelVideo | null = null
   if (marca) {
-    const texto: TextoDeAnuncio = remateEnElCierre ? { titular: textoDelUltimo } : {}
+    // M4a · un remate de varias líneas: la primera es el titular y las demás la bajada
+    const [titular, ...resto] = textoDelUltimo.split('\n')
+    const texto: TextoDeAnuncio = remateEnElCierre ? { titular, ...(resto.length ? { bajada: resto.join('\n') } : {}) } : {}
     cierre = { ...texto, desde: redondo(Math.max(0, segundos - SEGUNDOS_DE_CIERRE)) }
   } else avisos.push('el manual no trae logo ni nombre de la marca: el video sale sin cierre de marca')
   const subtitulos = x.subtitulos?.length ? x.subtitulos : null

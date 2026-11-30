@@ -18,6 +18,7 @@ import { esNotaDelDirector, limpiarPie, limpiarTexto, notasEnCursiva } from '../
 // 17-nov · la lista es UNA: la de la biblioteca de planos de CC4 (S2-2); aquí solo se re-exporta para quien la importaba del guion
 import { ROLES_DEL_PLANO } from './biblioteca'
 import type { TipoDeElemento } from './kit'
+import { avisoDeDiseno, leerTextoEnPantalla } from './texto-en-pantalla'
 export { ROLES_DEL_PLANO }
 
 /** lo que escribió la dirección → la clave del rol (la misma de la biblioteca de planos de CC4, S2-2) si coincide; si no, el texto tal cual (guía, no lista cerrada) */
@@ -45,6 +46,9 @@ export interface Plano {
   movimiento?: string
   /** el texto que se COMPONE en edición sobre el plano (Sprint 2 · S2-5: lo dibuja el código con la plantilla de marca; la IA no escribe letras) */
   texto_en_pantalla?: string
+  /** M4a · 29-nov · cuándo entra y sale el texto, en segundos desde el inicio del plano («entra en s7, sale en s9»); sin esto, todo el plano */
+  texto_entra_s?: number
+  texto_sale_s?: number
   /** id de una foto PROPIA del cliente que sirve de referencia para este plano */
   foto_id?: string
   /** 18-nov · las OTRAS fotos que nombra el plano («Foto: foto:a, foto:b»): viajan como referencia detrás de la primera */
@@ -366,7 +370,17 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
     for (const n of notasEnCursiva(c.texto_en_pantalla ?? '')) avisos.push(`plano ${i + 1}: el texto en pantalla traía la nota «${n}» del director y no se compone`)
     // 28-nov · GO Lenovo · una ficha o nota del director no se compone sobre el video
     if (txt && esNotaDelDirector(txt)) avisos.push(`plano ${i + 1}: el texto en pantalla traía una nota del director y no se compone`)
-    else if (txt) p.texto_en_pantalla = txt
+    else if (txt) {
+      // M4a · 29-nov · solo las palabras: tipografía, color, tamaño y lugar los pone el manual («ninguno» = sin texto; «Línea N» = varias líneas)
+      const l = leerTextoEnPantalla(txt, t)
+      const a = avisoDeDiseno(i + 1, l)
+      if (a) avisos.push(a)
+      if (l.texto) {
+        p.texto_en_pantalla = l.texto
+        if (l.entra_s !== null) p.texto_entra_s = l.entra_s
+        if (l.sale_s !== null) p.texto_sale_s = l.sale_s
+      }
+    }
     // 18-nov · el plano puede nombrar varias fotos: la primera es la del plano; las demás viajan como referencia
     const fotosDelPlano = /\bfoto:/i.test(String(c.foto ?? '')) ? leerFotos(c.foto) : [leerFoto(c.foto)].filter((x): x is string => !!x)
     if (fotosDelPlano[0]) p.foto_id = fotosDelPlano[0]
