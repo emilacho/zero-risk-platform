@@ -39,6 +39,20 @@ describe('el cliente del servicio de voz', () => {
     expect(duracionDelWav(Buffer.from('no es un wav, es una página de error de algún lado'))).toBeNull()
     expect(duracionDelWav(Buffer.alloc(10))).toBeNull()
   })
+  it('v4 de CC5 · un «data» que declara más de lo que llegó (wav cortado o de flujo, 0xFFFFFFFF) cuenta solo lo que llegó', () => {
+    const cortado = wav(2).subarray(0, 44 + 24000 * 2) // la cabecera dice 2 s; llegó 1 s
+    expect(duracionDelWav(cortado)).toBe(1)
+    const deFlujo = wav(1)
+    deFlujo.writeUInt32LE(0xffffffff, 40)
+    expect(duracionDelWav(deFlujo)).toBe(1)
+  })
+  it('v9 de CC5 · sin «RIFF» al principio no es un wav, aunque diga «WAVE» en su lugar', () => {
+    for (const cabeza of ['RIFX', 'RIFF'.toLowerCase(), 'xxxx']) {
+      const w = wav(1)
+      w.write(cabeza, 0, 'ascii')
+      expect(duracionDelWav(w), cabeza).toBeNull()
+    }
+  })
   it('pide /hablar con la llave en x-voz-key y el cuerpo exacto; devuelve el wav y su duración', async () => {
     let visto: { url: string; init: RequestInit } | null = null
     const f = (async (url: string, init: RequestInit) => { visto = { url, init }; return new Response(new Uint8Array(wav(2.25)), { status: 200, headers: { 'content-type': 'audio/wav' } }) }) as unknown as typeof fetch
