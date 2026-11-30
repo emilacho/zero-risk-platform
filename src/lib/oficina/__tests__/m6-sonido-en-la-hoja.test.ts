@@ -89,6 +89,27 @@ describe('el traductor lee y verifica los efectos', () => {
     expect(largo.planos[0].hasta - largo.planos[0].desde).toBeLessThan(35)
     expect(largo.planos[0].sonido).toBeUndefined()
   })
+  it('el segundo es DENTRO del plano: en un plano que no empieza en 0 se mide contra lo que dura, no contra el reloj del video', () => {
+    // plano 2 va de 3 a 8 s (dura 5): «pop en 6 s» cae fuera; «hit en 4 s» entra (sería el segundo 7 del video)
+    const g = traducirGuion(['## Plano 1 · 0–3 s', 'Se ve: el bowl', '## Plano 2 · 3–8 s', 'Se ve: la terraza', 'Sonido: pop en 6 s; hit en 4 s'].join('\n'))
+    expect([g.planos[1].desde, g.planos[1].hasta]).toEqual([3, 8])
+    expect(g.planos[1].sonido).toEqual([{ papel: 'hit', en_s: 4 }])
+    expect(g.avisos.join(' | ')).toContain('plano 2: el sonido «pop en 6 s» cae en 6 s, fuera del plano (dura 5 s), y no se usa')
+  })
+  it('el momento se lee solo del papel; un número en el «para» no lo mueve', () => {
+    expect(efectosDelPlano('pop · aparece a los 2 s el precio', 4, 1).efectos).toEqual([{ papel: 'pop', en_s: 0, para: 'aparece a los 2 s el precio' }])
+    expect(traducirGuion(hoja('Sonido: pop — sale en 3 s el logo')).planos[0].sonido).toEqual([{ papel: 'pop', en_s: 0, para: 'sale en 3 s el logo' }])
+  })
+  it('la separación mínima es 0,25 s: a 0,2 s el segundo no entra; a 0,25 s justos entran los dos', () => {
+    expect(SEPARACION_MINIMA_S).toBe(0.25)
+    expect(efectosDelPlano('hit en 1 s; pop en 1,2 s', 4, 1).efectos.map((e) => e.papel)).toEqual(['hit'])
+    expect(efectosDelPlano('hit en 1 s; pop en 1,25 s', 4, 1).efectos.map((e) => [e.papel, e.en_s])).toEqual([['hit', 1], ['pop', 1.25]])
+  })
+  it('la función sola también parte por renglón, no solo por «;»', () => {
+    const r = efectosDelPlano('hit en 0 s\npop en 2 s', 4, 1)
+    expect(r.efectos.map((e) => e.papel)).toEqual(['hit', 'pop'])
+    expect(r.avisos).toEqual([])
+  })
   it('dos efectos encimados: el segundo no entra y se avisa', () => {
     const r = efectosDelPlano(`hit en 1 s; pop en ${1 + SEPARACION_MINIMA_S / 2} s; tick en ${1 + SEPARACION_MINIMA_S} s`, 4, 1)
     expect(r.efectos.map((e) => e.papel)).toEqual(['hit', 'tick'])
