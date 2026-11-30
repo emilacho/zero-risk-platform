@@ -104,3 +104,21 @@ describe('M4c · el guion lee el efecto de cada plano', () => {
     expect(t.avisos.some((a) => /efecto|M12/.test(a))).toBe(false)
   })
 })
+
+// ───── 🟡 de CC5 (30-nov · f17, f11, g4): cada guarda con su prueba
+describe('M4c · lo que faltaba probar (🟡 CC5)', () => {
+  it('🔴 (f17) los miles se juntan: «1.200» está en «1200 clientes», pero NO en «1 local y 200 empleados»', () => {
+    expect(datoEnElMaterial('1.200 clientes', [{ texto: 'Ya son 1200 clientes' }])).toMatchObject({ ok: true, hecho: 'Ya son 1200 clientes' })
+    expect(datoEnElMaterial('1.200 clientes', [{ texto: 'Tenemos 1 local y 200 empleados' }])).toEqual({ ok: false })
+  })
+  it('🔴 (f11) se encuentra por su id aunque difiera del nombre (el id compuesto, con guion bajo)', () => {
+    expect(efectoPorNombre('corte_de_navaja')?.id).toBe('corte_de_navaja')
+    expect(efectoPorNombre('teclas_que_predicen')?.id).toBe('teclas_que_predicen')
+    expect(efectoPorNombre('fila_de_clones')?.id).toBe('fila_de_clones')
+  })
+  it('🔴 (g4) la línea «Efecto:» se limpia de markdown: el dato queda sin asteriscos', () => {
+    const t = traducirGuion(['## Plano 1 · 0–3 s', 'Se ve: el dueño sonríe', 'Efecto: Billete · dato: **1.200** clientes', '## Pie', 'Ven hoy', '## Etiquetas', '#local'].join('\n'))
+    expect(t.ok).toBe(true)
+    expect(t.planos[0].efecto).toEqual({ id: 'billete', dato: '1.200 clientes' })
+  })
+})
