@@ -80,3 +80,38 @@ describe('POST /api/oficina/rearmar', () => {
     expect(db.tablas['oficina_encargos']).toHaveLength(1)
   })
 })
+
+// ───── 🟡 de CC5 (30-nov · r3, r4, r8): las guardas de la bandeja y de la versión, cada una con su prueba
+describe('POST /api/oficina/rearmar · lo que nunca se rearma (🟡 CC5)', () => {
+  const hermano = (o: Record<string, unknown>) => ({ id: 'e2', hitl_queue_id: null, client_id: 'c1', parte_id: 'p1', brief_id: 'b1', tipo_de_grupo: 'video', familia: 'video_mesa', estado: 'cerrado', estado_del_motor: conLinea, ...o })
+  it.each([['approved'], ['rejected']])('🔴 (r4) una pieza ya decidida (%s) → 409 `ya_decidida` y no abre nada', async (status) => {
+    const { POST } = await import('@/app/api/oficina/rearmar/route')
+    const db = pieza(conLinea); db.tablas['hitl_queue'][0].status = status; mocks.db = db
+    const r = await POST(peticion({ hitl_id: HITL, linea: LINEA }))
+    expect(r.status).toBe(409); expect(await r.json()).toMatchObject({ error: 'ya_decidida', estado: status })
+    expect(db.tablas['oficina_encargos']).toHaveLength(1)
+  })
+  it('🔴 (r8) otra cosa de la bandeja (no una pieza de la oficina) → 409 y no abre nada', async () => {
+    const { POST } = await import('@/app/api/oficina/rearmar/route')
+    const db = pieza(conLinea); db.tablas['hitl_queue'][0].type = 'otra_cosa'; mocks.db = db
+    const r = await POST(peticion({ hitl_id: HITL, linea: LINEA }))
+    expect(r.status).toBe(409); expect(await r.json()).toMatchObject({ error: 'no_es_una_pieza_de_la_oficina', tipo: 'otra_cosa' })
+    expect(db.tablas['oficina_encargos']).toHaveLength(1)
+  })
+  it('🔴 (r3) ya hay una versión MÁS NUEVA de la pieza → 409 `ya_hay_una_version_mas_nueva` y no abre nada', async () => {
+    const { POST } = await import('@/app/api/oficina/rearmar/route')
+    const db = pieza(conLinea); db.tablas['oficina_encargos'].push(hermano({ version_encargo: 2, dry_run: false })); mocks.db = db
+    const r = await POST(peticion({ hitl_id: HITL, linea: LINEA }))
+    expect(r.status).toBe(409); expect(await r.json()).toMatchObject({ error: 'ya_hay_una_version_mas_nueva', version: 2, encargo_id: 'e2' })
+    expect(db.tablas['oficina_encargos']).toHaveLength(2)
+  })
+  it('(r3) un ENSAYO más nuevo, o una versión igual o anterior, NO bloquea', async () => {
+    const { POST } = await import('@/app/api/oficina/rearmar/route')
+    for (const o of [{ version_encargo: 3, dry_run: true }, { version_encargo: 1, dry_run: false, id: 'e0' }]) {
+      const db = pieza(conLinea); db.tablas['oficina_encargos'].push(hermano(o)); mocks.db = db
+      const r = await POST(peticion({ hitl_id: HITL, linea: LINEA, solo_revisar: true }))
+      expect(r.status, JSON.stringify(o)).toBe(200)
+      expect((await r.json()).accion).toBe('revisado')
+    }
+  })
+})

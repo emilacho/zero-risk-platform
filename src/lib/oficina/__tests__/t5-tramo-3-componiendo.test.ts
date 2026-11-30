@@ -15,7 +15,7 @@ import { sondearPlanos, sondearVideos } from '../orquestador-video'
 import { TARGET_STEP_PRODUCIR } from '../sobre'
 import type { PuertoDeComposicionDeVideo, EstadoDelTrabajoDeRender } from '../puertos'
 import type { Plantilla } from '../tipos'
-import { MINUTOS_PARA_RENDIR, NOMBRE_DEL_UNIDO, PEDIDOS_DE_RENDER_MAX, type InfoDelCompuesto } from '../video/motor-composicion'
+import { MINUTOS_PARA_RENDIR, NOMBRE_DEL_UNIDO, PEDIDOS_DE_RENDER_MAX, type InfoDelCompuesto, type LineaDeLaPieza } from '../video/motor-composicion'
 import type { PedidoDeVideoCompuesto } from '../../../../packages/carousel-engine/src/video-html'
 import { SEGUNDOS_DE_CIERRE } from '../../../../packages/carousel-engine/src/video-html'
 import { CLIENTE, PARTE, crearMemoria } from './memoria'
@@ -439,5 +439,54 @@ describe('M11a · rearmar una pieza compuesta, por el camino entero', () => {
     expect(x.M.llamadas.avisos.slice(avisosAntes)).toEqual([])
     // en este banco el mp4 es falso (mide 1024×1024): la regla dura del formato frena la entrega igual que a la original, así que no llega a la bandeja
     expect(x.M.llamadas.bandeja.length).toBe(bandejaAntes)
+  })
+})
+
+// ───── 🟡 de CC5 (30-nov · o2, o4, o6): la versión rearmada, cada promesa con su prueba
+describe('M11a · la versión rearmada (🟡 CC5)', () => {
+  /** compone la original, revisa la línea editada y abre la versión rearmada; `tocar` cambia la línea YA revisada (lo que guardaría el estado) */
+  async function rearmada(tocar: (l: LineaDeLaPieza) => void = () => undefined) {
+    const s = servicio()
+    const x = await hastaElBrazo({ servicio: s.S })
+    await x.vuelta(1); await x.vuelta(2)
+    const original = lineaGuardada(x.enc().estado_del_motor)!
+    const rev = revisarLineaEditada(original, { ...original, clips: [original.clips[2], original.clips[0]], cierre: { ...original.cierre!, desde: 5 } })
+    if (!rev.ok) throw new Error(rev.errores.join('; '))
+    tocar(rev.linea)
+    const sem = estadoParaRearmar(PLANTILLA_C, x.enc().estado_del_motor, rev.linea, x.id)
+    if (!sem.ok) throw new Error(sem.error)
+    const e0 = x.enc()
+    const c = await x.M.P.almacen.crearEncargo({ client_id: e0.client_id, parte_id: e0.parte_id, brief_id: e0.brief_id, tipo_de_grupo: e0.tipo_de_grupo, familia: e0.familia, tope_usd: e0.tope_usd, dry_run: false, prueba: false, sala_ref: null, estado_del_motor: sem.estado, rearmado: { desde_encargo: x.id, desde_hitl: 'h', pedido_por: 'emilio' } })
+    if (!c.ok) throw new Error(c.error)
+    const id2 = c.encargo.id
+    const relaciones: string[] = []
+    const unir = x.M.P.video!.unir!
+    x.M.P.video!.unir = async (p) => { relaciones.push(p.relacion); return unir(p) }
+    const turnosAntes = x.M.turnos.get(id2)?.size ?? 0
+    const r = await avanzar(x.M.P, id2)
+    return { x, s, id2, r, relaciones, turnosAntes }
+  }
+  it('🔴 (o2) cada clip rearmado cuesta US$ 0: por plano, no solo el envío', async () => {
+    const { x, id2, r } = await rearmada()
+    expect(r.cuerpo).toMatchObject({ accion: 'esperar_brazo', video: { costo_estimado_usd: 0, rearmado: true } })
+    const envio = (datos(x.M.encargos.get(id2)!.estado_del_motor, 'pedido_video') as { envio: { costo_estimado_usd: number; planos: Array<{ costo_estimado_usd: number; reutilizado?: { costo_pagado_usd: number } }> } }).envio
+    expect(envio.costo_estimado_usd).toBe(0)
+    expect(envio.planos).toHaveLength(2)
+    expect(envio.planos.every((p) => p.costo_estimado_usd === 0 && p.reutilizado?.costo_pagado_usd === 0)).toBe(true)
+  })
+  it('🔴 (o4) se une con la relación de la LÍNEA, no con la del pedido viejo', async () => {
+    const { x, id2, r, relaciones } = await rearmada((l) => { l.relacion = '1:1' })
+    expect((datos(x.M.encargos.get(id2)!.estado_del_motor, 'pedido_video') as { pedido: { relacion: string } }).pedido.relacion).toBe('9:16')
+    const n2 = Number((r.cuerpo.turno as { n: number }).n)
+    await sondearVideos(x.M.P, [{ encargo_id: id2, n: n2, paso: 'video', inicio: '2026-11-18T04:00:00Z' }], new Date('2026-11-18T04:01:00Z'))
+    expect(relaciones).toEqual(['1:1'])
+  })
+  it('🔴 (o6) un clip de la línea sin dirección: la versión rearmada falla y NO deja turno esperando', async () => {
+    const { x, id2, r, turnosAntes } = await rearmada((l) => { l.clips[1] = { ...l.clips[1], url: null } })
+    expect(r.cuerpo.accion).not.toBe('esperar_brazo')
+    expect(JSON.stringify(r.cuerpo)).toMatch(/clip sin dirección guardada/)
+    const corriendo = [...(x.M.turnos.get(id2)?.values() ?? [])].filter((t) => t.tipo === 'brazo' && t.estado === 'corriendo')
+    expect(corriendo).toHaveLength(0)
+    expect(x.M.turnos.get(id2)?.size ?? 0).toBeGreaterThanOrEqual(turnosAntes)
   })
 })

@@ -208,3 +208,33 @@ describe('M11a · el motor con una versión rearmada', () => {
     expect(recorrido(true)).toEqual(['video', 'chequeos', 'entrega'])
   })
 })
+
+// ───── 🟡 de CC5 (30-nov · e9, e12, d2): cada guarda con su prueba
+describe('M11a · lo que faltaba probar (🟡 CC5)', () => {
+  it('🔴 (e9) acortar un clip SIN reordenar también cambia los clips: los subtítulos viejos ya no calzan y se vuelven a sacar', () => {
+    const e = igual(); e.clips = [e.clips[0], { ...e.clips[1], cortar_a_s: 3 }, e.clips[2]]; e.cierre = { titular: 'Reserva hoy', desde: 8.5 }
+    const r = revisarLineaEditada(ORIGINAL, e)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.linea.clips.map((c) => [c.n, c.cortar_a_s])).toEqual([[1, 4], [2, 3], [3, 4]])
+    expect(r.cambian_los_clips).toBe(true)
+    expect(r.linea.subtitulos).toBeNull()
+    expect(r.avisos).toEqual([expect.stringMatching(/subtítulos se vuelven a sacar/)])
+  })
+  it('🔴 (e12) un texto que empieza antes del segundo 0: no', () => {
+    const e = igual(); e.textos = [{ desde: -1, hasta: 2, texto: 'Antes de tiempo' }]
+    const r = revisarLineaEditada(ORIGINAL, e)
+    expect(r.ok).toBe(false)
+    expect(!r.ok && r.errores).toEqual([expect.stringMatching(/«Antes de tiempo».*no tiene un tramo válido/)])
+  })
+  it('🔴 (d2) el dueño deja el cierre pero el manual no trae logo ni nombre: el pedido va SIN cierre y lo avisa', async () => {
+    const r = revisarLineaEditada(ORIGINAL, igual())
+    if (!r.ok) throw new Error('debía pasar')
+    const { S, reg } = servicioFalso()
+    const sinMarca: ContextoDeComposicion = { ...ctx(), async marca() { return { logo: null, firma: null, diseno: DISENO, avisos: [] } } }
+    const p1 = await pasoDeComposicion(P(S), { id: 'enc', client_id: 'cli' }, empezarRearmado(unido('https://almacen.test/r.mp4'), r.linea, false, AHORA), sinMarca, AHORA)
+    expect(reg.rendir).toHaveLength(1)
+    expect(reg.rendir[0].cierre).toBeNull()
+    expect(JSON.stringify(p1)).toMatch(/sale sin cierre de marca/)
+  })
+})
