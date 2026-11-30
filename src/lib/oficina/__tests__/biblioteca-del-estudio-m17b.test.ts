@@ -91,6 +91,8 @@ describe('M17b · la paleta que recibe la mesa de video', () => {
     expect(COMO_SE_USA_LA_BIBLIOTECA).toMatch(/no un menú ni un reglamento/)
     expect(COMO_SE_USA_LA_BIBLIOTECA).toMatch(/Solo los ⛔ son límites/)
     expect(COMO_SE_USA_LA_BIBLIOTECA).toMatch(/nómbrala por su id en el «Por qué»/)
+    // 🟡 de CC6 (21:53Z) · lo fijo del manual o de la guía de la campaña (M15) gana a la paleta
+    expect(COMO_SE_USA_LA_BIBLIOTECA).toMatch(/Lo que el manual del cliente o la guía de la campaña dejan fijo manda sobre la paleta\./)
     expect(seccionDeLaBibliotecaDelEstudio([])).toBe('')
   })
 })

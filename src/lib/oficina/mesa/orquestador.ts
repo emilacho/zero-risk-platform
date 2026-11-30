@@ -43,7 +43,7 @@ import { modoDeLaPlantilla } from './un-autor'
 import type { FuentesCompletas } from '../puertos'
 import { avisoDeFotoQueNoSirve, fotoPorId, fuenteDeLaFoto, idEnteroDeFoto } from '../id-de-foto'
 import { CAUSA_LEGIBLE, causaExterna, cerroPorCausaExterna, PREFIJO_TURNO_EN_PAUSA, type PausaExterna } from './causa-externa'
-import { seccionDeLaBibliotecaDelEstudio } from '../biblioteca-del-estudio'
+import { bibliotecaDelEstudio, seccionDeLaBibliotecaDelEstudio } from '../biblioteca-del-estudio'
 
 /** 19-nov · ADENDA 1 · P2b: el perfil del público de la mesa de piezas: el mismo bloque que leen la jefatura y los pedidos de la oficina (vigente, sin leer o ninguno, DICHO) */
 const perfilDeLaMesa = (F: Pick<FuentesCompletas, 'perfil_del_publico'>): { perfil_texto?: string } => { const b = F.perfil_del_publico ? bloqueDelPerfil(F.perfil_del_publico) : ''; return b ? { perfil_texto: b } : {} }
@@ -198,7 +198,8 @@ export async function pedidoDelTurno(P: Puertos, enc: Encargo, est: EstadoMesa, 
   const biblioteca = await bibliotecaDelTurno(P, enc, est)
   const referencias = await referenciasDelTurno(P, enc, est)
   // 30-nov · Sprint 3 · M17b · la biblioteca del estudio (paleta, no menú) en cada turno de la mesa de VIDEO: es código, no base; no frena nada
-  const estudio = est.tipo === 'video' ? seccionDeLaBibliotecaDelEstudio() || undefined : undefined
+  // 🟡 de CC6 (21:53Z) · los estilos de la paleta son los de la plantilla (los mismos que acepta el traductor), no siempre los del estudio
+  const estudio = est.tipo === 'video' ? seccionDeLaBibliotecaDelEstudio(bibliotecaDelEstudio([], est.video?.estilos)) || undefined : undefined
   const metodo = [await metodoDelAsiento(P, t.agente), biblioteca, estudio, referencias].filter(Boolean).join('\n\n') || undefined
   const imagenesARedactar = tipo === 'redactar_prompts' ? imagenesAGenerarDe(enc, est) : undefined
   const relleno = tipo === 'rellenar_banco' ? rellenoPendiente(marcoDe(enc.estado_del_motor), libro) ?? undefined : undefined
