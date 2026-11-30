@@ -5,3 +5,9 @@ espeakng-loader==0.2.4
 phonemizer-fork==3.3.2
 torch==2.15.0
 numpy==2.5.5
+# M6b · 30-nov · lo que necesita earshot v1.0.0 `7a7f7c5` (instalación base, sin modelos): earshot NO se instala de PyPI (ese nombre es otro
+# proyecto, pykeio/earshot); llega copiado del repo fijado al commit (Dockerfile, etapa `earshot`)
+scipy==1.18.1
+soundfile==0.14.0
+soxr==1.2.0
+numba==0.68.1

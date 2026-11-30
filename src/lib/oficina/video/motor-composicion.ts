@@ -13,7 +13,7 @@
  */
 import type { Puertos } from '../puertos'
 import type { DisenoDeAnuncio } from '../../../../packages/carousel-engine/src/anuncio'
-import type { GrupoDeSubtitulo } from '../../../../packages/carousel-engine/src/video-html'
+import type { CierreDelVideo, GrupoDeSubtitulo, TextoDelPlano } from '../../../../packages/carousel-engine/src/video-html'
 // el armado se carga solo al rendir: la plantilla del video arrastra el motor de dibujo (satori), que no debe cargarse con el orquestador
 import type { PlanoParaComponer } from './composicion-del-video'
 import { agruparPalabras, leerPalabras, type EnergiaDeSubtitulos } from './subtitulos'
@@ -30,9 +30,25 @@ export interface VideoUnido {
   copia: 'bucket' | 'solo_proveedor'; aviso: string | null; planos?: Array<{ n: number; request_id: string; costo_usd: number; video_url: string }>
 }
 
+/**
+ * Sprint 3 · M11a (CC4 · OK de Emilio al boceto 29-nov 14:07Z) · LA LÍNEA DE LA PIEZA: lo que se compuso, en el orden y con los segundos con que se dibujó.
+ * Es lo que la línea de tiempo editable muestra y lo que «Rearmar» vuelve a componer sin pagar clips nuevos:
+ *  · `clips`: cada clip PAGADO, con su dirección (la copia en nuestro almacén) y su corte · null si el unidor no dejó la del plano;
+ *  · `textos`, `cierre` y `subtitulos`: tal cual los dibujó el render (los segundos ya son de la pieza).
+ */
+export interface LineaDeLaPieza {
+  version: 1
+  relacion: string
+  resolucion: string
+  clips: Array<{ n: number; url: string | null; cortar_a_s: number }>
+  textos: TextoDelPlano[]
+  cierre: CierreDelVideo | null
+  subtitulos: GrupoDeSubtitulo[] | null
+}
+
 /** lo que el artefacto `video` cuenta de la composición (lo lee la tarjeta y la auditoría) */
 export type InfoDelCompuesto =
-  | { compuesto: true; de: string; textos: number; con_cierre: boolean; subtitulos: number | null; segundos_de_render: number | null; pedidos_de_render: number; avisos: string[] }
+  | { compuesto: true; de: string; textos: number; con_cierre: boolean; subtitulos: number | null; segundos_de_render: number | null; pedidos_de_render: number; avisos: string[]; /** M11a */ linea?: LineaDeLaPieza }
   | { compuesto: false; motivo: string; pedidos_de_render: number; avisos: string[] }
 
 /** lo que se guarda en el envío entre vueltas */
@@ -52,6 +68,10 @@ export interface ComposicionGuardada {
   textos: number
   con_cierre: boolean
   avisos: string[]
+  /** M11a · lo que se pidió dibujar (textos y cierre del último pedido de render) */
+  dibujado?: { textos: TextoDelPlano[]; cierre: CierreDelVideo | null }
+  /** M11a · «Rearmar»: los textos y el cierre que dejó el dueño (van tal cual; el guion no se vuelve a leer) */
+  editado?: { textos: TextoDelPlano[]; cierre: CierreDelVideo | null }
 }
 
 export interface MarcaDelVideo { logo: string | null; firma: string | null; diseno: DisenoDeAnuncio | null; avisos: string[] }
@@ -79,6 +99,16 @@ export const esVertical = (relacion: string): boolean => { const m = /^(\d{1,2})
 const juntar = (...xs: Array<string | null | undefined>) => xs.filter((x): x is string => !!x && !!x.trim()).join(' · ') || null
 const sinRepetir = (xs: string[]) => [...new Set(xs)]
 
+/** M11a · la línea de la pieza que acaba de componerse (cada clip con la dirección que dejó el unidor por plano) */
+export function lineaDeLaPieza(c: Pick<ComposicionGuardada, 'clips' | 'unido' | 'subtitulos' | 'dibujado'>, ctx: Pick<ContextoDeComposicion, 'relacion' | 'resolucion'>): LineaDeLaPieza {
+  const porPlano = new Map((c.unido.planos ?? []).map((p) => [p.n, p.video_url]))
+  return {
+    version: 1, relacion: ctx.relacion, resolucion: ctx.resolucion,
+    clips: c.clips.map((x) => ({ n: x.n, url: porPlano.get(x.n) ?? null, cortar_a_s: x.cortar_a_s })),
+    textos: c.dibujado?.textos ?? [], cierre: c.dibujado?.cierre ?? null, subtitulos: c.subtitulos,
+  }
+}
+
 /** la composición arranca: la primera fase según lo que pidió la mesa */
 export function empezarComposicion(unido: VideoUnido, clips: Array<{ n: number; cortar_a_s: number }>, pideSubtitulos: boolean, ahora: Date): ComposicionGuardada {
   const iso = ahora.toISOString()
@@ -87,6 +117,15 @@ export function empezarComposicion(unido: VideoUnido, clips: Array<{ n: number; 
     clips: clips.map((c) => ({ n: c.n, cortar_a_s: c.cortar_a_s })),
     analisis_id: null, render_id: null, subtitulos: null, pedidos_de_render: 0, textos: 0, con_cierre: false, avisos: [],
   }
+}
+
+/**
+ * M11a · «Rearmar»: la composición arranca desde la línea que revisó `revisarLineaEditada` (clips en SU orden y corte, textos y cierre del dueño).
+ * Si la línea conserva los subtítulos (los clips no cambiaron), se dibujan esos y no se vuelve a transcribir; si no y la pieza los pide, se sacan de nuevo de la voz.
+ */
+export function empezarRearmado(unido: VideoUnido, linea: LineaDeLaPieza, pideSubtitulos: boolean, ahora: Date): ComposicionGuardada {
+  const c = empezarComposicion(unido, linea.clips, pideSubtitulos && !linea.subtitulos, ahora)
+  return { ...c, subtitulos: linea.subtitulos, editado: { textos: linea.textos, cierre: linea.cierre } }
 }
 
 /** el video unido sale tal cual, con el motivo; `alarma` = el texto para #alertas (null = solo aviso en la pieza) */
@@ -140,12 +179,12 @@ async function paso(P: PuertosDeComposicion, enc: { id: string; client_id: strin
     if (c.pedidos_de_render >= PEDIDOS_DE_RENDER_MAX) return sinComponer(c, `el render falló ${c.pedidos_de_render} veces`, true)
     const m = await ctx.marca()
     const { armarVideoCompuesto } = await import('./composicion-del-video')
-    const arm = armarVideoCompuesto({ planos: ctx.planos, clips: c.clips, relacion: ctx.relacion, resolucion: ctx.resolucion, nombre_del_video: NOMBRE_DEL_UNIDO, logo: m.logo, firma: m.firma, diseno: m.diseno, subtitulos: c.subtitulos })
+    const arm = armarVideoCompuesto({ planos: ctx.planos, clips: c.clips, relacion: ctx.relacion, resolucion: ctx.resolucion, nombre_del_video: NOMBRE_DEL_UNIDO, logo: m.logo, firma: m.firma, diseno: m.diseno, subtitulos: c.subtitulos, ...(c.editado ? { editado: c.editado } : {}) })
     if (!arm.ok) return sinComponer({ ...c, avisos: sinRepetir([...c.avisos, ...m.avisos]) }, arm.motivo, false)
     const r = await S.rendir({ pedido: arm.pedido, archivos: [{ nombre: NOMBRE_DEL_UNIDO, url: c.unido.video_url }] })
     const pedidos = c.pedidos_de_render + 1
     const avisos = sinRepetir([...c.avisos, ...m.avisos, ...arm.avisos, ...(r.ok && r.fonts_faltantes.length ? [`tipografías del manual que no se pudieron cargar (se dibujó con la de reserva): ${r.fonts_faltantes.join(', ')}`] : [])])
-    const conPedido: ComposicionGuardada = { ...c, pedidos_de_render: pedidos, desde: iso, textos: arm.textos, con_cierre: arm.con_cierre, avisos }
+    const conPedido: ComposicionGuardada = { ...c, pedidos_de_render: pedidos, desde: iso, textos: arm.textos, con_cierre: arm.con_cierre, avisos, dibujado: { textos: arm.pedido.textos, cierre: arm.pedido.cierre } }
     if (r.ok) return { sigue: { ...conPedido, render_id: r.id } }
     // el pedido no entró: cuenta como pedido; si quedan y es pasajero, se pide otra vez en la vuelta siguiente
     if (r.reintentar && pedidos < PEDIDOS_DE_RENDER_MAX) return { sigue: { ...conPedido, avisos: [...avisos, `el servicio de render no aceptó el pedido ${pedidos} (${r.error}): se pide otra vez`] } }
@@ -170,7 +209,7 @@ async function paso(P: PuertosDeComposicion, enc: { id: string; client_id: strin
   return {
     fin: {
       ...c.unido, video_url: g.urls[nombre], aviso: juntar(c.unido.aviso, ...c.avisos),
-      compuesto: { compuesto: true, de: c.unido.video_url, textos: c.textos, con_cierre: c.con_cierre, subtitulos: c.subtitulos?.length ?? null, segundos_de_render: st.segundos_de_render, pedidos_de_render: c.pedidos_de_render, avisos: c.avisos },
+      compuesto: { compuesto: true, de: c.unido.video_url, textos: c.textos, con_cierre: c.con_cierre, subtitulos: c.subtitulos?.length ?? null, segundos_de_render: st.segundos_de_render, pedidos_de_render: c.pedidos_de_render, avisos: c.avisos, linea: lineaDeLaPieza(c, ctx) },
     },
     alarma: null,
   }

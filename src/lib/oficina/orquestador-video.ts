@@ -42,8 +42,10 @@ import { propuestasDe } from './video/aprobacion'
 import { ARTEFACTO_PEDIDO_BORRADOR, avisoDeBorradorIncompleto, borradorActivo, borradoresOmitidos, OMITIDO_APAGADO, FUNCION_BORRADOR_VIDEO, pedidosDeLosBorradores, RESOLUCION_DEL_BORRADOR_POR_OMISION, resolucionDelBorrador, type BorradorDeLaPropuesta, type BorradoresDeVideo } from './video/borradores'
 import { pedidosPorPlano, type PedidoDePlano } from './video/planos'
 import { cotizarElFinal, type CotizacionFinal } from './video/cotizacion-final'
+import { FUNCION_LOCUCION, pasoDeLocucion } from './video/locucion'
 import { cotizarYEnviar, encuadrarFotos, leerPlanos, separarPagados, textoDeLoCobrado, unirClips, type ClipCobrado, type PlanoEnviado } from './video/motor-planos'
-import { empezarComposicion, pasoDeComposicion, type ComposicionGuardada, type ContextoDeComposicion, type InfoDelCompuesto, type VideoUnido } from './video/motor-composicion'
+import { ARTEFACTO_REARMADO } from './video/linea-editada'
+import { empezarComposicion, empezarRearmado, pasoDeComposicion, type LineaDeLaPieza, type ComposicionGuardada, type ContextoDeComposicion, type InfoDelCompuesto, type VideoUnido } from './video/motor-composicion'
 import type { PlanoParaComponer } from './video/composicion-del-video'
 import { comoDataUri, disenoDeAnuncio } from './composicion'
 
@@ -116,6 +118,7 @@ export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, p
     case 'cuadros_video': return cuadrosDelVideo(P, enc)
     case 'imagenes_clave': return imagenesClave(P, enc, pl, paso)
     case 'empaquetar_entrega_video': return empaquetar(P, enc)
+    case FUNCION_LOCUCION: return pasoDeLocucion(P, enc)
     default: return { res: { costo_usd: 0 }, fallido: `función de código «${paso.funcion}» sin implementar` }
   }
 }
@@ -698,6 +701,9 @@ export const envioDe = (e: Estado): EnvioGuardado | null => {
 export async function enviarVideo(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso): Promise<{ fallido?: string; esperar?: Record<string, unknown>; res?: ResultadoDePaso }> {
   if (paso.funcion === FUNCION_BORRADOR_VIDEO) return enviarBorradores(P, enc, pl, paso)
   const e = enc.estado_del_motor
+  // M11a · la versión rearmada: los clips ya pagados, en el orden del dueño · no se llama al proveedor
+  const rea = lineaRearmada(e)
+  if (rea) return enviarRearmado(P, enc, paso, e, rea)
   const pv = datos(e, 'pedido_video')
   const ped = pv?.pedido as PedidoDeVideoDeLaOficina | undefined
   if (!ped) return { fallido: 'no hay pedido de video que enviar' }
@@ -772,6 +778,32 @@ async function cotizacionDelFinal(P: Puertos, enc: Encargo, pl: Plantilla): Prom
 function borradoresDe(ids: string[], resolucion: string, hechos: BorradorDeLaPropuesta[], errores: Array<{ id: string; error: string }>, simulado = false): BorradoresDeVideo {
   const propuestas = ids.map((id) => hechos.find((h) => h.id === id) ?? { id, url: null, costo_usd: 0, planos: 0, error: errores.find((x) => x.id === id)?.error ?? 'sin planos' })
   return { fase: 'borrador', resolucion, propuestas, costo_usd: +propuestas.reduce((s, x) => s + x.costo_usd, 0).toFixed(4), ...(simulado ? { simulado: true } : {}) }
+}
+
+/** M11a · la línea de la versión rearmada (null = es un encargo de siempre) */
+export function lineaRearmada(e: Estado): LineaDeLaPieza | null {
+  const l = (datos(e, ARTEFACTO_REARMADO) as { linea?: LineaDeLaPieza } | undefined)?.linea
+  return l && Array.isArray(l.clips) && l.clips.length ? l : null
+}
+
+/**
+ * M11a · «Rearmar»: cada clip va como REUTILIZADO (su copia en nuestro almacén, US$ 0), en el orden y con el corte de la línea; no se encuadra, no se cotiza, no se envía.
+ * El turno `brazo` queda corriendo como siempre y el vigía lo une y lo compone en la vuelta siguiente (`sondearPlanos`).
+ */
+async function enviarRearmado(P: Puertos, enc: Encargo, paso: Paso, e: Estado, linea: LineaDeLaPieza): Promise<{ fallido?: string; esperar?: Record<string, unknown>; res?: ResultadoDePaso }> {
+  if (linea.clips.some((c) => !c.url)) return { fallido: 'la línea rearmada trae un clip sin dirección guardada: no se puede volver a unir' }
+  if (!e.artefactos['pedido_video']) return { fallido: 'la versión rearmada no heredó el pedido de video' }
+  const n = turnoDe(e)
+  const iso = P.ahora().toISOString()
+  const planos: PlanoEnviado[] = linea.clips.map((c) => ({ n: c.n, request_id: `rearmado-p${c.n}`, costo_estimado_usd: 0, segundos: c.cortar_a_s, cortar_a_s: c.cortar_a_s, reutilizado: { video_url: c.url!, costo_pagado_usd: 0 } }))
+  const e2 = conEnvio(e, { request_id: planos[0].request_id, status: 'queued', costo_estimado_usd: 0, enviado_en: iso, n, planos })
+  const dispatch_key = `${enc.id}:${n}`
+  await P.almacen.guardar({
+    encargo_id: enc.id, estado_del_motor: e2, gasto_usd: e2.gasto_usd, estado: 'en_paso',
+    turno: { n, paso: paso.clave, tipo: 'brazo', agente: null, estado: 'corriendo', dispatch_key, cost_usd: 0 },
+    artefacto: { tipo: 'pedido_video', version: e2.artefactos['pedido_video'].version, contenido: e2.artefactos['pedido_video'].datos, sha256: sha(e2.artefactos['pedido_video'].datos), autor: 'sala' },
+  })
+  return { esperar: { accion: 'esperar_brazo', turno: { n, paso: paso.clave, tipo: 'brazo', dispatch_key, request_id: planos[0].request_id }, video: { costo_estimado_usd: 0, planos: planos.length, rearmado: true, plazo_min: MINUTOS_PARA_ESPERAR_AL_BRAZO } } }
 }
 
 /** 11-nov · camino B · encuadra, cotiza la suma, envía cada plano y deja el turno `brazo` esperando a TODOS (en seco: todo simulado, sin red) */
@@ -923,7 +955,10 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   if (incompleto) return { ok: false, status: 'lote_incompleto', error: incompleto, cobrado: l.ok ? cobradosDe(l.clips) : l.cobrados }
   if (!l.ok) return { ok: false, status: l.status, error: l.error, cobrado: l.cobrados }
   const ped = datos(enc.estado_del_motor, 'pedido_video')?.pedido as PedidoDeVideoDeLaOficina | undefined
-  const u = await unirClips(P, enc, l.clips, ped?.relacion ?? '9:16', ped?.resolucion ?? '720p', ahora.getTime())
+  // M11a · rearmado: el orden es el de la línea del dueño (`leerPlanos` los devuelve por número de plano)
+  const rea = lineaRearmada(enc.estado_del_motor)
+  if (rea) l.clips = rea.clips.map((c) => l.clips.find((x) => x.n === c.n)!).filter(Boolean)
+  const u = await unirClips(P, enc, l.clips, rea?.relacion ?? ped?.relacion ?? '9:16', rea?.resolucion ?? ped?.resolucion ?? '720p', ahora.getTime())
   if (!u.ok) return { ok: false, status: 'no_se_unio', error: u.error, cobrado: cobradosDe(l.clips) }
   const costo = +l.clips.reduce((s, c) => s + c.costo_usd, 0).toFixed(4)
   const vence = l.clips.map((c) => c.expires_at).filter((x): x is string => !!x).sort()[0] ?? null
@@ -935,7 +970,7 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   if (!pl || !componerEncendido(pl)) return unido
   if (!P.componerVideo) return { ...unido, aviso: 'el video sale sin textos ni cierre de marca: el servicio de render no está configurado', compuesto: { compuesto: false, motivo: 'el servicio de render no está configurado', pedidos_de_render: 0, avisos: [] } }
   const g = datos(enc.estado_del_motor, 'guion') as unknown as GuionDeLaMesa | undefined
-  return seguirComponiendo(P, enc, empezarComposicion(unido, l.clips, !!g?.subtitulos, ahora), ahora)
+  return seguirComponiendo(P, enc, rea ? empezarRearmado(unido, rea, !!g?.subtitulos, ahora) : empezarComposicion(unido, l.clips, !!g?.subtitulos, ahora), ahora)
 }
 
 /**

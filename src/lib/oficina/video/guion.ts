@@ -20,6 +20,7 @@ import { ROLES_DEL_PLANO } from './biblioteca'
 import type { TipoDeElemento } from './kit'
 import { avisoDeDiseno, leerTextoEnPantalla } from './texto-en-pantalla'
 import { leerEfecto, type EfectoDelPlano } from './efectos'
+import { avisosDelEstilo, leerEstilo, leerSello, type EstiloDeLaHoja } from './estilos'
 export { ROLES_DEL_PLANO }
 
 /** lo que escribió la dirección → la clave del rol (la misma de la biblioteca de planos de CC4, S2-2) si coincide; si no, el texto tal cual (guía, no lista cerrada) */
@@ -124,6 +125,8 @@ export interface TraduccionDeGuion {
   no_cambia?: string
   /** 29-nov · Sprint 3 · M8 · el arco de la pieza (sección «## Estructura»), tal cual lo escribió la mesa */
   estructura?: string
+  /** 29-nov · Sprint 3 · M3 · el estilo que eligió la mesa del catálogo (sección «## Estilo»): su clave, su recurso distintivo y en qué planos va */
+  estilo?: EstiloDeLaHoja
 }
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -147,6 +150,8 @@ const esEtiquetas = (t: string) => /^(etiquetas|hashtags)\b/i.test(t.trim())
 const esPersonajes = (t: string) => /^(personajes?|reparto|elenco)\b/.test(sinTildes(t).trim())
 const esSubtitulos = (t: string) => /^(subtitulos?|captions?)\b/.test(sinTildes(t).trim())
 /** 29-nov · Sprint 3 · M1 · «## Lo que no cambia»: lo invariable de la pieza (lugar, luz, paleta, rasgos fijos del producto, la regla general). El código lo copia igual en cada imagen y cada clip */
+/** 29-nov · Sprint 3 · M3 · «## Estilo»: la receta del catálogo que eligió la mesa (o «manual») */
+const esEstilo = (t: string) => /^(estilo|estilo visual)\b/.test(sinTildes(t).trim())
 const esLoQueNoCambia = (t: string) => /^(lo que no cambia|lo fijo|constantes)\b/.test(sinTildes(t).trim())
 /** 29-nov · Sprint 3 · M8 · «## Estructura»: los bloques con sus segundos, la apertura, el momento clave, el cierre y el sello. Se guarda tal cual. Hoy sirve para que la mesa piense el arco; nadie la lee después (revisarla contra los planos es trabajo aparte · obs. de CC6 a #1299) */
 const esEstructura = (t: string) => /^(estructura|arco)\b/.test(sinTildes(t).trim())
@@ -357,13 +362,14 @@ function personajesDelPlano(texto: string | undefined, declarados: PersonajeDeLa
   return { ids, no_hallados }
 }
 
-export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreguntas?: number; /** Sprint 2 · S2-1 · la duración aprobada es DATO de la plantilla (`limites.video.segundos_min/max`); sin ella, la de siempre (8–15 s) */ segundosMin?: number; segundosMax?: number } = {}): TraduccionDeGuion {
+export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreguntas?: number; /** Sprint 2 · S2-1 · la duración aprobada es DATO de la plantilla (`limites.video.segundos_min/max`); sin ella, la de siempre (8–15 s) */ segundosMin?: number; segundosMax?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente: con ellas se revisa «## Estilo» (sin ellas, se lee pero no se avisa) */ estilos?: readonly string[] } = {}): TraduccionDeGuion {
   const maxP = o.maxPreguntas ?? 1
   const MIN = Number.isFinite(o.segundosMin) && (o.segundosMin as number) > 0 ? Math.round(o.segundosMin as number) : fichaPorOmision().segundos_min
   const MAX = Number.isFinite(o.segundosMax) && (o.segundosMax as number) >= MIN ? Math.round(o.segundosMax as number) : Math.max(MIN, fichaPorOmision().segundos_max)
   const todas = secciones(md)
   const avisos: string[] = []
   let pie = '', audio = '', noCambia = '', estructura = ''
+  let estilo: EstiloDeLaHoja | null = null
   let subtitulos: TraduccionDeGuion['subtitulos']
   let tags: string[] = []
   const bloques: Seccion[] = []
@@ -373,6 +379,7 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
     else if (esEtiquetas(s.titulo)) tags = hashtagsDe(s.lineas)
     else if (esPersonajes(s.titulo)) continue // Sprint 3 · T2 · se leen aparte (`leerPersonajes`)
     else if (esSubtitulos(s.titulo)) subtitulos = leerSubtitulos(s.lineas)
+    else if (esEstilo(s.titulo)) estilo = leerEstilo(s.lineas)
     else if (esLoQueNoCambia(s.titulo)) noCambia = limpiarTexto(s.lineas.join('\n'), true)
     else if (esEstructura(s.titulo)) estructura = limpiarTexto(s.lineas.join('\n'), true)
     else if (esPlano(s.titulo)) bloques.push(s)
@@ -481,7 +488,11 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
   if (!audio) avisos.push('el guion no dice nada del audio: el modelo pone música o ambiente a su criterio')
   // Sprint 3 · T2 · un nombre que un plano cita y no está en «## Personajes» sale sin ficha (se avisa; no se adivina)
   if (nombradosSinFicha.size) avisos.push(`${[...nombradosSinFicha].map((x) => `«${x}»`).join(', ')} sale${nombradosSinFicha.size === 1 ? '' : 'n'} en un plano pero no está${nombradosSinFicha.size === 1 ? '' : 'n'} en «## Personajes»: sin ficha`)
-  return { ok: true, planos, segundos: total, audio, pie_de_foto: pie, hashtags: tags, fotos_ids: fotos, avisos, ...(personajes.length ? { personajes } : {}), ...(subtitulos ? { subtitulos } : {}), ...(noCambia ? { no_cambia: noCambia } : {}), ...(estructura ? { estructura } : {}) }
+  // 29-nov · Sprint 3 · M3 · lo exacto del estilo (sin sección, clave fuera del catálogo, recurso en demasiados planos, el mismo comienzo pegado en todos)
+  //   el recurso distintivo es el «Sello» de «## Estructura» (M8): si la línea del estilo no lo trae, se toma de ahí (una sola instrucción para la mesa)
+  if (estilo && !estilo.recurso && !estilo.planos_del_recurso && estructura) estilo = { ...estilo, ...leerSello(estructura.split('\n')) }
+  if (o.estilos) avisos.push(...avisosDelEstilo({ estilo, planos, claves: o.estilos }))
+  return { ok: true, planos, segundos: total, audio, pie_de_foto: pie, hashtags: tags, fotos_ids: fotos, avisos, ...(estilo ? { estilo } : {}), ...(personajes.length ? { personajes } : {}), ...(subtitulos ? { subtitulos } : {}), ...(noCambia ? { no_cambia: noCambia } : {}), ...(estructura ? { estructura } : {}) }
 }
 
 /**

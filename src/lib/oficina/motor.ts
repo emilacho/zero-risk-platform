@@ -5,6 +5,7 @@
  *  · tope duro de pasos = pasos de la plantilla + `limites.margen`; freno: `gasto + tope del paso > tope del encargo` ⇒ no arranca.
  */
 import type { Artefacto, Condicion, Estado, Ficha, Plantilla, Siguiente } from './tipos'
+import { ARTEFACTO_REARMADO, PASOS_QUE_SALTA_EL_REARMADO } from './tipos'
 
 function leer(obj: unknown, ruta: string): unknown {
   let cur: unknown = obj
@@ -43,7 +44,10 @@ export function siguientePaso(e: Estado, p: Plantilla): Siguiente {
     }
   }
   let indice = -1
+  // M11a · una versión rearmada salta los pasos de agente y de jefatura (US$ 0, directo a la bandeja del dueño · decisión de Emilio 29-nov)
+  const rearmado = !!e.artefactos[ARTEFACTO_REARMADO]
   for (let i = Math.max(desde, 0); i < p.pasos.length; i++) {
+    if (rearmado && PASOS_QUE_SALTA_EL_REARMADO.has(p.pasos[i].tipo)) continue
     if (evaluar(p.pasos[i].condicion, e)) { indice = i; break }
   }
   if (indice < 0) return { accion: 'fin' }
