@@ -43,6 +43,7 @@ import { modoDeLaPlantilla } from './un-autor'
 import type { FuentesCompletas } from '../puertos'
 import { avisoDeFotoQueNoSirve, fotoPorId, fuenteDeLaFoto, idEnteroDeFoto } from '../id-de-foto'
 import { CAUSA_LEGIBLE, causaExterna, cerroPorCausaExterna, PREFIJO_TURNO_EN_PAUSA, type PausaExterna } from './causa-externa'
+import { seccionDeLaBibliotecaDelEstudio } from '../biblioteca-del-estudio'
 
 /** 19-nov · ADENDA 1 · P2b: el perfil del público de la mesa de piezas: el mismo bloque que leen la jefatura y los pedidos de la oficina (vigente, sin leer o ninguno, DICHO) */
 const perfilDeLaMesa = (F: Pick<FuentesCompletas, 'perfil_del_publico'>): { perfil_texto?: string } => { const b = F.perfil_del_publico ? bloqueDelPerfil(F.perfil_del_publico) : ''; return b ? { perfil_texto: b } : {} }
@@ -196,7 +197,9 @@ export async function pedidoDelTurno(P: Puertos, enc: Encargo, est: EstadoMesa, 
   if (tipo === 'devolver_citas') faltanCitas = t.faltan_citas ? textoDeLoQueFalta(t.faltan_citas) : '- algunas especialidades del equipo no están citadas (revisa cada aporte del tablero)'
   const biblioteca = await bibliotecaDelTurno(P, enc, est)
   const referencias = await referenciasDelTurno(P, enc, est)
-  const metodo = [await metodoDelAsiento(P, t.agente), biblioteca, referencias].filter(Boolean).join('\n\n') || undefined
+  // 30-nov · Sprint 3 · M17b · la biblioteca del estudio (paleta, no menú) en cada turno de la mesa de VIDEO: es código, no base; no frena nada
+  const estudio = est.tipo === 'video' ? seccionDeLaBibliotecaDelEstudio() || undefined : undefined
+  const metodo = [await metodoDelAsiento(P, t.agente), biblioteca, estudio, referencias].filter(Boolean).join('\n\n') || undefined
   const imagenesARedactar = tipo === 'redactar_prompts' ? imagenesAGenerarDe(enc, est) : undefined
   const relleno = tipo === 'rellenar_banco' ? rellenoPendiente(marcoDe(enc.estado_del_motor), libro) ?? undefined : undefined
   const task = armarTarea({ tipo, agente: t.agente, tarjeta, est, libro, c, pedido: pedidoAporte, faltanCitas, metodo, ...(imagenesARedactar ? { imagenesARedactar } : {}), ...(relleno ? { relleno } : {}) }) + seccionDeCambiosDelDueno(enc.sala_ref) + seccionDeNotasDelDueno(t.notas_del_dueno, t.tipo) + cierreConElObjetivo(c, tipo)

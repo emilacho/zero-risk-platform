@@ -379,6 +379,9 @@ describe('ENSAYO EN SECO · la hoja real → la mesa de video → el brazo simul
     expect(new Set(pedidos)).toEqual(new Set([CLIENTE]))
     for (const t of turnos) {
       expect(t.task.includes('## Biblioteca de planos y ritmos de la oficina'), `${t.tipo}:${t.agente}`).toBe(modo === 'ok')
+      // 30-nov · M17b · la biblioteca del estudio es código, no base: llega a cada turno de video también con la tabla caída
+      expect(t.task, `${t.tipo}:${t.agente}`).toContain('## Biblioteca del estudio (paleta, no menú)')
+      expect(t.task, `${t.tipo}:${t.agente}`).toContain('`micro_trama` · Micro-trama')
       if (modo === 'ok') {
         expect(t.task).toContain('**vapor-y-servido**')
         expect(t.task).not.toContain('**desempaque**')
