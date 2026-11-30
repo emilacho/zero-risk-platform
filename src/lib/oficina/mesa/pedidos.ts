@@ -12,6 +12,7 @@ import { AGENTE_GANCHO_DE_VIDEO, METODO_GANCHO_POR_OMISION, fichasEnTexto, leerF
 import { BRIEF_GUIA_NO_REGLA } from '../brief'
 import { TITULOS_DEL_BRIEF, TITULOS_OBLIGATORIOS_DEL_BRIEF } from '../../cadena/brief-creativo'
 import { fichaPorOmision } from '../../video/parametros'
+import { lineaDeSonidoDeLaHoja } from '../video/sonido'
 import { tareaDelIngeniero, type ImagenARedactar } from './prompts'
 import { lineaDeLaCriticaAlDirigir, seccionDeLaCriticaParaLaDireccion, tareaDeLaCritica } from './critica'
 import { fotosALaVista, fotosDeLaLista, REGLA_DE_LOS_ELEMENTOS_REALES, rotuloDeLaFoto } from './fotos-a-la-vista'
@@ -181,16 +182,20 @@ export interface ParametrosDelVideo {
   locucion?: boolean
   /** 29-nov · Sprint 3 · M3 · el catálogo de estilos de la plantilla (`limites.video.estilos`); sin él, el del estudio */
   estilos?: EstiloDelCatalogo[]
+  /** 30-nov · Sprint 3 · M6 (CC3) · la pieza lleva efectos propios (`limites.video.sonido: true`): solo entonces cada plano pide su «Sonido» (papeles del kit) */
+  sonido?: boolean
 }
 export const VIDEO_POR_OMISION: ParametrosDelVideo = { segundos_min: fichaPorOmision().segundos_min, segundos_max: fichaPorOmision().segundos_max, propuestas: 1 }
 
 /** el plano de la HOJA (Sprint 2 · S2-1): lo que se pide por plano; el traductor tolera lo que falte y lo avisa */
-const PLANO_DE_LA_HOJA = (n: number, tiempos: string, extra = '', locucion = false) => [
+const PLANO_DE_LA_HOJA = (n: number, tiempos: string, extra = '', locucion = false, sonido = false) => [
   `## Plano ${n} · ${tiempos}${extra}`,
   'Rol: captar | situar | informar | prueba | giro | conclusion | llamado | ambiente   (guía: si es otro, nómbralo)',
   'Dice: … (la información NUEVA que da este plano; si no da nada nuevo, sobra)',
   // 29-nov · Sprint 3 · M5 · solo con `limites.video.locucion`: la voz propia del cliente lee esto tal cual («Dice» no se lee)
   ...(locucion ? ['Locución: «…» (las palabras EXACTAS que dice la voz en off en este plano, como se pronuncian, sin notas; ninguna si el plano no lleva voz)'] : []),
+  // 30-nov · Sprint 3 · M6 · solo con `limites.video.sonido`: los efectos del plano, de la lista cerrada del kit sonoro (el código verifica papel y momento)
+  ...(sonido ? [lineaDeSonidoDeLaHoja()] : []),
   'Intención: … (lo que logra en quien mira)',
   'Se ve: … (qué muestra la cámara: producto, lugar, acción, personas)',
   'Producto: sí | no   (¿sale el producto en cuadro?)',
@@ -282,12 +287,12 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
         ...LO_QUE_NO_CAMBIA,
         ...ESTRUCTURA_DE_LA_PIEZA,
         ...ESTILO_DE_LA_PIEZA,
-        PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true),
+        PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true),
         '## Plano 2 · 3–8 s   (…una sección por plano)',
         ...cierreDeLaPieza(v),
         ...cierreDeLasPropuestas(v.propuestas),
       ]
-    : [...PERSONAJES_DE_LA_PIEZA, ...LO_QUE_NO_CAMBIA, ...ESTRUCTURA_DE_LA_PIEZA, ...ESTILO_DE_LA_PIEZA, PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(v), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
+    : [...PERSONAJES_DE_LA_PIEZA, ...LO_QUE_NO_CAMBIA, ...ESTRUCTURA_DE_LA_PIEZA, ...ESTILO_DE_LA_PIEZA, PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(v), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
   return [
     variasPropuestas
       ? pedidoDePropuestas(v.propuestas, 'del video', 'concepto, duración, red, objetivo y su hoja de planos')
