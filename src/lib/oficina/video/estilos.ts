@@ -193,12 +193,14 @@ export function largoDelComienzoComun(textos: string[]): number {
  * los avisos del estilo de una hoja (no frenan: van con los avisos del guion a la ficha) · US$ 0, por código (lo exacto); juzgar si el estilo es el
  * adecuado es de la JEFATURA, no de aquí.
  */
-export function avisosDelEstilo(o: { estilo: EstiloDeLaHoja | null; planos: Array<{ n: number; prompt_imagen?: string }>; claves: readonly string[] }): string[] {
+export function avisosDelEstilo(o: { estilo: EstiloDeLaHoja | null; planos: Array<{ n: number; prompt_imagen?: string }>; claves: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña (clave) */ deLaCampana?: string }): string[] {
   const av: string[] = []
   if (!o.planos.length) return av
-  if (!o.estilo) av.push('la hoja no dice su estilo («## Estilo»): cada plano se genera con el estilo que traiga su prompt')
+  if (!o.estilo) av.push(`la hoja no dice su estilo («## Estilo»): cada plano se genera con el estilo que traiga su prompt${o.deLaCampana ? ` (la guía de la campaña fija «${o.deLaCampana}»)` : ''}`)
   else {
     if (o.estilo.clave !== ESTILO_DEL_MANUAL && !o.claves.includes(o.estilo.clave)) av.push(`el estilo «${o.estilo.clave}» no está en el catálogo del estudio: se usa lo que la mesa escribió en cada plano`)
+    // 30-nov · M15 · la pieza se sale de la guía de su campaña: se ve distinta de las demás piezas (avisa; elegir otro a propósito es de la mesa y lo juzga la JEFATURA)
+    if (o.deLaCampana && o.estilo.clave !== o.deLaCampana) av.push(`la guía de estilo de la campaña fija «${o.deLaCampana}» y esta hoja usa «${o.estilo.clave}»: la pieza se verá distinta del resto de la campaña`)
     const enPlanos = o.estilo.planos_del_recurso ?? []
     if (enPlanos.length > MAX_PLANOS_DEL_RECURSO) av.push(`el sello (recurso distintivo) va en ${enPlanos.length} planos (${enPlanos.join(', ')}): rinde en 1 o 2 momentos, no en todos`)
     const existen = new Set(o.planos.map((p) => p.n))
@@ -212,3 +214,43 @@ export function avisosDelEstilo(o: { estilo: EstiloDeLaHoja | null; planos: Arra
   }
   return av
 }
+
+/**
+ * 30-nov · Sprint 3 · M15 · UNA GUÍA DE ESTILO POR CAMPAÑA (GO Lenovo a CC2 · Emilio 29-nov 16:45Z · reel 01 «Write a shared style bible» · REPASO §6).
+ * La gran idea escribe en «## Cómo se ve», una vez para toda la campaña, el estilo (una clave de este catálogo o `manual`), la paleta, la lente, la textura y el ritmo.
+ * La hoja de cada pieza los lleva en LO DECIDIDO como «FIJO · <parte>: <qué> · PORQUÉ: …» (`cadena/hoja.ts` `loDecidido`), y aquí se leen: la mesa de la pieza
+ * hereda el estilo en vez de elegirlo, y el traductor avisa si la hoja se va a otro. Puro: sin red, sin base, sin modelo. US$ 0.
+ */
+export interface GuiaDeLaCampana {
+  /** la clave del catálogo (o `manual`) que fijó la campaña; solo si la reconoce el catálogo vigente */
+  estilo?: string
+  /** lo que la guía dijo del estilo, tal cual, cuando no es una clave del catálogo (una gran idea que lo describió con palabras) */
+  estilo_texto?: string
+  paleta?: string
+  lente?: string
+  textura?: string
+  ritmo?: string
+}
+export const PARTES_DE_LA_GUIA = ['paleta', 'lente', 'textura', 'ritmo'] as const
+const RE_FIJO_DE_LA_GUIA = /^\s*FIJO\s*·\s*(estilo|paleta|lente|textura|ritmo)\s*:\s*(.*?)\s*(?:·\s*PORQU[EÉ]\s*:.*)?$/i
+
+/** la guía de la campaña que trae LO DECIDIDO del brief de la pieza; `null` si no trae ninguna parte (una gran idea vieja) */
+export function guiaDeLaCampana(loDecidido: readonly string[] | null | undefined, claves: readonly string[]): GuiaDeLaCampana | null {
+  const g: GuiaDeLaCampana = {}
+  for (const linea of loDecidido ?? []) {
+    const m = RE_FIJO_DE_LA_GUIA.exec(String(linea))
+    if (!m || !esTexto(m[2])) continue
+    const parte = sinTildes(m[1]) as 'estilo' | (typeof PARTES_DE_LA_GUIA)[number]
+    const valor = m[2].replace(/[`*]/g, '').trim()
+    if (parte === 'estilo') {
+      if (g.estilo || g.estilo_texto) continue
+      const clave = normalizarClave(valor.split(/\s*[|(—–·]\s*|\s+-\s+/)[0])
+      if (clave === ESTILO_DEL_MANUAL || claves.includes(clave)) g.estilo = clave
+      else g.estilo_texto = valor
+    } else if (!g[parte]) g[parte] = valor
+  }
+  return Object.keys(g).length ? g : null
+}
+
+/** las partes de la guía que no son el estilo, en una línea («paleta: … · lente: …»); vacío si no hay */
+export const textoDeLaGuia = (g: GuiaDeLaCampana | null | undefined): string => PARTES_DE_LA_GUIA.filter((p) => g?.[p]).map((p) => `${p}: ${g![p]}`).join(' · ')

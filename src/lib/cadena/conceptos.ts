@@ -61,14 +61,19 @@ export interface CapituloDelConcepto {
  * cada pieza: luz, encuadre, fotos propias y lo que nunca se muestra. Se escriben como líneas «- luz: …» dentro de «## Cómo se ve»; una gran idea vieja sin esas líneas no trae
  * partes (nada se inventa) y su texto libre sigue como siempre.
  */
-export interface ComoSeVe { luz?: string; encuadre?: string; fotos_propias?: string; nunca_se_muestra?: string }
+export interface ComoSeVe {
+  luz?: string; encuadre?: string; fotos_propias?: string; nunca_se_muestra?: string
+  /** 30-nov · Sprint 3 · M15 · la GUÍA DE ESTILO de la campaña (GO Lenovo a CC2 · Emilio 29-nov 16:45Z): el estilo (clave del catálogo del estudio o «manual»), la paleta, la lente, la textura y el ritmo, una vez para todas las piezas */
+  estilo?: string; paleta?: string; lente?: string; textura?: string; ritmo?: string
+}
 export const PARTES_DE_COMO_SE_VE: ReadonlyArray<{ clave: keyof ComoSeVe; etiqueta: string }> = [
   { clave: 'luz', etiqueta: 'luz' }, { clave: 'encuadre', etiqueta: 'encuadre' }, { clave: 'fotos_propias', etiqueta: 'fotos propias' }, { clave: 'nunca_se_muestra', etiqueta: 'nunca se muestra' },
+  { clave: 'estilo', etiqueta: 'estilo' }, { clave: 'paleta', etiqueta: 'paleta' }, { clave: 'lente', etiqueta: 'lente' }, { clave: 'textura', etiqueta: 'textura' }, { clave: 'ritmo', etiqueta: 'ritmo' },
 ]
-const RE_PARTE_DE_COMO_SE_VE = /^\s*(?:[-*•]\s+)?(?:\*\*|__)?(luz|encuadre|fotos? propias?|(?:lo que )?nunca se muestra)(?:\*\*|__)?\s*:\s*(?:\*\*|__)?\s*(.*\S)\s*$/iu
+const RE_PARTE_DE_COMO_SE_VE = /^\s*(?:[-*•]\s+)?(?:\*\*|__)?(luz|encuadre|fotos? propias?|(?:lo que )?nunca se muestra|estilo|paleta|lente|textura|ritmo)(?:\*\*|__)?\s*:\s*(?:\*\*|__)?\s*(.*\S)\s*$/iu
 const claveDeParte = (etiqueta: string): keyof ComoSeVe => {
   const e = etiqueta.toLowerCase()
-  return e.startsWith('luz') ? 'luz' : e.startsWith('encuadre') ? 'encuadre' : e.startsWith('foto') ? 'fotos_propias' : 'nunca_se_muestra'
+  return e.startsWith('luz') ? 'luz' : e.startsWith('encuadre') ? 'encuadre' : e.startsWith('foto') ? 'fotos_propias' : e === 'estilo' || e === 'paleta' || e === 'lente' || e === 'textura' || e === 'ritmo' ? e : 'nunca_se_muestra'
 }
 /** las partes que el texto de «Cómo se ve» trae como líneas «- <parte>: …» (la primera de cada una manda); `null` si no trae ninguna · puro */
 export function partesDeComoSeVe(texto: string | null | undefined): ComoSeVe | null {
