@@ -30,7 +30,7 @@ import { resolverTopeUsd, resolverRazonamiento } from './lib/tope-por-corrida.js
 import { resolverModelo } from './lib/modelo-por-corrida.js'
 import { resolverEsquema } from './lib/salida-estructurada.js'
 import { limitesDelPedido, ecoDeLimites, CAPACIDADES_DEL_CORREDOR } from './lib/mirar-afuera-pedido.js'
-import { anfitrionDelAlmacen, direccionPermitida, encuadrar, medidas, unir, validarUnir } from './lib/video-unir.js'
+import { anfitrionDelAlmacen, atenderUnir, direccionPermitida, encuadrar, medidas } from './lib/video-unir.js'
 
 // SDK 0.3.x (relevo 26) · desde la 0.3.142 los servidores MCP se conectan EN SEGUNDO PLANO: la sesión arranca antes de que estén listos y la primera vuelta podría quedarse sin las herramientas del cerebro.
 // Con `0` el SDK espera como antes (registro de cambios del SDK, 0.3.142). Solo si nadie lo fijó ya.
@@ -107,6 +107,7 @@ app.get('/health', (_req, res) => {
 // ── El unidor de video (11-nov · camino B · OK Lenovo 16:58) ───────────
 // POST /video/encuadrar { url, relacion, corto? } → image/jpeg · la foto propia recortada al centro a la proporción de la red
 // POST /video/unir { clips: [{ url, segundos }], relacion, corto? } → video/mp4 · los clips en orden, cada uno cortado a su plano, con el sonido fundido entre planos
+//   30-nov · M6c · mezcla? { voz: [{ url, en_s }], musica?: { url, volumen_db? }, efectos: [{ url, en_s, volumen_db? }] } · sin ella, lo de siempre
 // Solo bajan de nuestro almacén; uno a la vez; sin base ni gasto.
 app.post('/video/encuadrar', async (req: Request, res: Response) => {
   if (!isAuthed(req)) { res.status(401).json({ error: 'unauthorized' }); return }
@@ -124,14 +125,9 @@ app.post('/video/encuadrar', async (req: Request, res: Response) => {
 
 app.post('/video/unir', async (req: Request, res: Response) => {
   if (!isAuthed(req)) { res.status(401).json({ error: 'unauthorized' }); return }
-  const v = validarUnir((req.body ?? {}) as Record<string, unknown>, anfitrionDelAlmacen())
-  if (!v.ok) { res.status(400).json({ error: 'pedido_invalido', errores: v.errores }); return }
-  try {
-    const bytes = await unir(v.clips, v.ancho, v.alto)
-    res.status(200).set({ 'Content-Type': 'video/mp4', 'X-Ancho': String(v.ancho), 'X-Alto': String(v.alto), 'X-Segundos': String(v.clips.reduce((s, c) => s + c.segundos, 0)) }).send(bytes)
-  } catch (e) {
-    res.status(502).json({ error: 'no_se_pudo_unir', detail: (e instanceof Error ? e.message : String(e)).slice(0, 800) })
-  }
+  const r = await atenderUnir(req.body, anfitrionDelAlmacen())
+  if (r.codigo === 200) res.status(200).set(r.cabeceras).send(r.bytes)
+  else res.status(r.codigo).json(r.json)
 })
 
 // Sprint 8D Fase 1 · body accepts both camelCase (Vercel proxy convention ·

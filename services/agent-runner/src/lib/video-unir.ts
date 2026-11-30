@@ -52,8 +52,81 @@ export function direccionPermitida(url: unknown, anfitrionDelAlmacen: string | n
 
 export interface ClipParaUnir { url: string; /** lo que dura el plano en el guion: el clip se corta a esto */ segundos: number }
 
+/**
+ * 30-nov · Sprint 3 · M6c (CC3) · LA MEZCLA DE 4 PISTAS, opcional: el ambiente de los clips (pista 1, la de siempre) + la voz (M5) + la música + los efectos (kit M6b).
+ * Sin mezcla (o vacía) el unidor hace EXACTAMENTE lo de antes. Diseño: zr-vault raw/evidencia/2026-11-30-m6-sonido/M6-DISENO-sonido.md §4.
+ *  · voz: cada tramo entra en su segundo (`en_s`); mientras suena, el ambiente y la música BAJAN solos (ducking por la voz) y vuelven después.
+ *  · música: UNA sola vez sobre el video unido (nunca dentro de cada clip: se reiniciaría en cada corte), en bucle si es más corta, debajo de todo.
+ *  · efectos: cada uno en su segundo, con su volumen; quien pide ya sumó el adelanto del kit (`offset_ms`) al `en_s`.
+ *  · todo lo baja SOLO de nuestro almacén, como los clips. Después de mezclar: el mismo apagado final y el mismo volumen parejo (-14 LUFS).
+ */
+export interface TramoParaMezclar { url: string; /** el segundo del video unido en que entra */ en_s: number }
+export interface EfectoParaMezclar extends TramoParaMezclar { /** volumen del efecto en dB (0 = como viene) */ volumen_db: number }
+export interface MusicaParaMezclar { url: string; /** volumen de la cama musical en dB (por omisión MUSICA_DB) */ volumen_db: number }
+export interface Mezcla { voz: TramoParaMezclar[]; musica: MusicaParaMezclar | null; efectos: EfectoParaMezclar[] }
+export const SIN_MEZCLA: Mezcla = { voz: [], musica: null, efectos: [] }
+export const MAX_TRAMOS_DE_VOZ = MAX_CLIPS
+/** 3 efectos por plano como máximo (la hoja, `video/sonido.ts`) × los planos */
+export const MAX_EFECTOS = 3 * MAX_CLIPS
+/** la cama musical va bastante debajo: el volumen parejo del final la sube con todo lo demás */
+export const MUSICA_DB = -14
+export const EFECTO_DB = -6
+export const VOLUMEN_DB_MIN = -40
+export const VOLUMEN_DB_MAX = 6
+/** cuánto bajan el ambiente y la música mientras habla la voz (compresor con la voz de llave: ~8–10 dB con voz plena) */
+export const BAJAR_POR_LA_VOZ = 'sidechaincompress=threshold=0.03:ratio=8:attack=15:release=350:makeup=1'
+
+const hayMezcla = (m: Mezcla | null | undefined): m is Mezcla => !!m && (m.voz.length > 0 || m.musica !== null || m.efectos.length > 0)
+
+/** valida la mezcla del pedido (opcional) contra lo que dura el video · errores vacíos = válida */
+export function validarMezcla(m: unknown, total: number, anfitrion: string | null): { mezcla: Mezcla; errores: string[] } {
+  const errores: string[] = []
+  const mezcla: Mezcla = { voz: [], musica: null, efectos: [] }
+  if (m === undefined || m === null) return { mezcla, errores }
+  if (typeof m !== 'object' || Array.isArray(m)) return { mezcla, errores: ['`mezcla` es un objeto { voz, musica, efectos }'] }
+  const o = m as Record<string, unknown>
+  const momento = (v: unknown, donde: string): number | null => {
+    const s = Number(v)
+    if (typeof v !== 'number' || !Number.isFinite(s) || s < 0 || s >= total) { errores.push(`${donde}: \`en_s\` de 0 a menos de ${total} (lo que dura el video)`); return null }
+    return s
+  }
+  const volumen = (v: unknown, omision: number, donde: string): number | null => {
+    if (v === undefined) return omision
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < VOLUMEN_DB_MIN || v > VOLUMEN_DB_MAX) { errores.push(`${donde}: \`volumen_db\` de ${VOLUMEN_DB_MIN} a ${VOLUMEN_DB_MAX}`); return null }
+    return v
+  }
+  const lista = (v: unknown, nombre: string, max: number): Array<Record<string, unknown>> => {
+    if (v === undefined) return []
+    if (!Array.isArray(v) || v.length > max) { errores.push(`\`mezcla.${nombre}\` es una lista de hasta ${max}`); return [] }
+    return v.map((x) => (x && typeof x === 'object' ? x : {}) as Record<string, unknown>)
+  }
+  for (const [i, t] of lista(o.voz, 'voz', MAX_TRAMOS_DE_VOZ).entries()) {
+    const donde = `voz ${i + 1}`
+    const mal = direccionPermitida(t.url, anfitrion)
+    if (mal) errores.push(`${donde}: ${mal}`)
+    const en = momento(t.en_s, donde)
+    if (!mal && en !== null) mezcla.voz.push({ url: String(t.url), en_s: en })
+  }
+  if (o.musica !== undefined && o.musica !== null) {
+    const mu = (typeof o.musica === 'object' && !Array.isArray(o.musica) ? o.musica : {}) as Record<string, unknown>
+    const mal = direccionPermitida(mu.url, anfitrion)
+    if (mal) errores.push(`música: ${mal}`)
+    const vol = volumen(mu.volumen_db, MUSICA_DB, 'música')
+    if (!mal && vol !== null) mezcla.musica = { url: String(mu.url), volumen_db: vol }
+  }
+  for (const [i, e] of lista(o.efectos, 'efectos', MAX_EFECTOS).entries()) {
+    const donde = `efecto ${i + 1}`
+    const mal = direccionPermitida(e.url, anfitrion)
+    if (mal) errores.push(`${donde}: ${mal}`)
+    const en = momento(e.en_s, donde)
+    const vol = volumen(e.volumen_db, EFECTO_DB, donde)
+    if (!mal && en !== null && vol !== null) mezcla.efectos.push({ url: String(e.url), en_s: en, volumen_db: vol })
+  }
+  return { mezcla, errores }
+}
+
 /** valida el pedido de unir · devuelve los errores (vacío = válido) */
-export function validarUnir(b: { clips?: unknown; relacion?: unknown; corto?: unknown }, anfitrion: string | null): { ok: true; clips: ClipParaUnir[]; ancho: number; alto: number } | { ok: false; errores: string[] } {
+export function validarUnir(b: { clips?: unknown; relacion?: unknown; corto?: unknown; mezcla?: unknown }, anfitrion: string | null): { ok: true; clips: ClipParaUnir[]; ancho: number; alto: number; mezcla: Mezcla } | { ok: false; errores: string[] } {
   const errores: string[] = []
   const clips = Array.isArray(b.clips) ? b.clips : null
   if (!clips || !clips.length || clips.length > MAX_CLIPS) errores.push(`\`clips\` es una lista de 1 a ${MAX_CLIPS}`)
@@ -68,8 +141,11 @@ export function validarUnir(b: { clips?: unknown; relacion?: unknown; corto?: un
     if (!Number.isFinite(s) || s < 1 || s > MAX_SEGUNDOS_POR_CLIP) errores.push(`clip ${i + 1}: \`segundos\` de 1 a ${MAX_SEGUNDOS_POR_CLIP}`)
     if (!mal && Number.isFinite(s)) salida.push({ url: String(o.url), segundos: s })
   }
+  const total = salida.reduce((s, c) => s + c.segundos, 0)
+  const m = validarMezcla(b.mezcla, total, anfitrion)
+  errores.push(...m.errores)
   if (errores.length || !med) return { ok: false, errores }
-  return { ok: true, clips: salida, ...med }
+  return { ok: true, clips: salida, ...med, mezcla: m.mezcla }
 }
 
 /**
@@ -77,7 +153,7 @@ export function validarUnir(b: { clips?: unknown; relacion?: unknown; corto?: un
  * Imagen: cada clip se corta a su plano, se lleva a ancho × alto (llena y recorta al centro), 30 cuadros, y se encadenan con corte limpio.
  * Sonido: cada plano (salvo el último) se toma con 0,4 s de cola y se funde con el siguiente: el total vuelve a ser la suma de los planos, en sincronía.
  */
-export function argumentosDeUnir(entradas: string[], clips: ClipParaUnir[], conAudio: boolean[], ancho: number, alto: number, salida: string): string[] {
+export function argumentosDeUnir(entradas: string[], clips: ClipParaUnir[], conAudio: boolean[], ancho: number, alto: number, salida: string, mezcla?: { m: Mezcla; voz: string[]; musica: string | null; efectos: string[] }): string[] {
   const n = clips.length
   const D = FUNDIDO_DE_AUDIO_S
   const total = clips.reduce((s, c) => s + c.segundos, 0)
@@ -96,6 +172,7 @@ export function argumentosDeUnir(entradas: string[], clips: ClipParaUnir[], conA
   f.push(`${Array.from({ length: n }, (_, i) => `[v${i}]`).join('')}concat=n=${n}:v=1:a=0[v]`)
   let actual = '[a0]'
   for (let i = 1; i < n; i++) { f.push(`${actual}[a${i}]acrossfade=d=${D}:c1=tri:c2=tri[x${i}]`); actual = `[x${i}]` }
+  if (mezcla && hayMezcla(mezcla.m)) actual = mezclar(args, f, actual, extra, total, mezcla)
   const apagado = Math.min(APAGADO_FINAL_S, total / 2)
   f.push(`${actual}afade=t=out:st=${Math.max(0, +(total - apagado).toFixed(3))}:d=${apagado},${VOLUMEN},atrim=duration=${total}[a]`)
   args.push('-filter_complex', f.join(';'), '-map', '[v]', '-map', '[a]',
@@ -105,6 +182,54 @@ export function argumentosDeUnir(entradas: string[], clips: ClipParaUnir[], conA
 }
 
 /** los argumentos para encuadrar una foto a ancho × alto (llena y recorta al centro) en un jpg de calidad alta */
+/** a 48 kHz estéreo, desde el segundo `en_s` del video (con silencio antes), del largo del video · el retraso va por canal (`ms|ms`): `all=1` no existe en ffmpeg 4 */
+const ubicar = (en_s: number, total: number): string => {
+  const ms = Math.round(en_s * 1000)
+  return `aformat=sample_rates=48000:channel_layouts=stereo,adelay=${ms}|${ms},apad,atrim=duration=${total},asetpts=PTS-STARTPTS`
+}
+
+/**
+ * suma pistas del MISMO largo (todas van rellenas y recortadas al video) sin achicarlas: `amix` las divide por la cantidad y `volume` lo devuelve.
+ * (`normalize=0` haría lo mismo, pero no existe en el ffmpeg 4 de las pruebas; el del contenedor es el 5 de Debian.) Una sola pista: pasa tal cual.
+ */
+const sumar = (entradas: string[], salida: string, despues = ''): string => {
+  const cola = despues ? `,${despues}` : ''
+  return entradas.length > 1 ? `${entradas.join('')}amix=inputs=${entradas.length}:duration=first,volume=${entradas.length}${cola}${salida}` : `${entradas[0]}anull${cola}${salida}`
+}
+
+/** las pistas 2–4 sobre el ambiente ya fundido (`ambiente`): agrega sus entradas a `args` y sus filtros a `f`; devuelve la etiqueta del sonido mezclado */
+function mezclar(args: string[], f: string[], ambiente: string, primera: number, total: number, z: { m: Mezcla; voz: string[]; musica: string | null; efectos: string[] }): string {
+  let k = primera
+  const pistas: string[] = []
+  // voz: los tramos juntos en una pista; si hay voz, es la llave que baja al ambiente y a la música
+  let llaves: string[] = []
+  if (z.m.voz.length) {
+    const tramos: string[] = []
+    for (const [i, t] of z.m.voz.entries()) { args.push('-i', z.voz[i]); f.push(`[${k++}:a]${ubicar(t.en_s, total)}[vz${i}]`); tramos.push(`[vz${i}]`) }
+    f.push(sumar(tramos, '[voz]'))
+    f.push(`[voz]asplit=3[voz_a][llave_amb][llave_mus]`)
+    llaves = ['[llave_amb]', '[llave_mus]']
+    f.push(`${ambiente}${llaves[0]}${BAJAR_POR_LA_VOZ}[amb]`)
+  } else f.push(`${ambiente}anull[amb]`)
+  pistas.push('[amb]')
+  if (z.m.voz.length) pistas.push('[voz_a]')
+  if (z.m.musica && z.musica) {
+    args.push('-stream_loop', '-1', '-i', z.musica)
+    f.push(`[${k++}:a]aformat=sample_rates=48000:channel_layouts=stereo,atrim=duration=${total},asetpts=PTS-STARTPTS,volume=${z.m.musica.volumen_db}dB[cama]`)
+    if (llaves.length) f.push(`[cama]${llaves[1]}${BAJAR_POR_LA_VOZ}[mus]`)
+    else f.push(`[cama]anull[mus]`)
+    pistas.push('[mus]')
+  } else if (llaves.length) f.push(`${llaves[1]}anullsink`) // la llave de la música sin música: se descarta
+  if (z.m.efectos.length) {
+    const fx: string[] = []
+    for (const [i, e] of z.m.efectos.entries()) { args.push('-i', z.efectos[i]); f.push(`[${k++}:a]volume=${e.volumen_db}dB,${ubicar(e.en_s, total)}[fx${i}]`); fx.push(`[fx${i}]`) }
+    f.push(sumar(fx, '[efectos]'))
+    pistas.push('[efectos]')
+  }
+  f.push(sumar(pistas, '[mezcla]', `atrim=duration=${total}`))
+  return '[mezcla]'
+}
+
 export function argumentosDeEncuadrar(entrada: string, ancho: number, alto: number, salida: string): string[] {
   return ['-hide_banner', '-nostdin', '-y', '-i', entrada, '-frames:v', '1', '-vf', `scale=${ancho}:${alto}:force_original_aspect_ratio=increase,crop=${ancho}:${alto},setsar=1`, '-q:v', '2', salida]
 }
@@ -166,14 +291,42 @@ async function enCarpeta<T>(trabajo: (dir: string) => Promise<T>): Promise<T> {
   try { return await trabajo(dir) } finally { await rm(dir, { recursive: true, force: true }) }
 }
 
-export async function unir(clips: ClipParaUnir[], ancho: number, alto: number, f: typeof fetch = fetch): Promise<Buffer> {
+/** baja cada pista de la mezcla con `guardar(url, nombre)` y devuelve sus archivos EN EL MISMO ORDEN que la mezcla (el tramo i de voz ↔ su archivo i) */
+export async function bajarPistas(mezcla: Mezcla, guardar: (url: string, nombre: string) => Promise<string>): Promise<{ m: Mezcla; voz: string[]; musica: string | null; efectos: string[] }> {
+  return {
+    m: mezcla,
+    voz: await Promise.all(mezcla.voz.map((t, i) => guardar(t.url, `voz${i}`))),
+    musica: mezcla.musica ? await guardar(mezcla.musica.url, 'musica') : null,
+    efectos: await Promise.all(mezcla.efectos.map((e, i) => guardar(e.url, `fx${i}`))),
+  }
+}
+
+export type RespuestaDeUnir =
+  | { codigo: 200; bytes: Buffer; cabeceras: Record<string, string> }
+  | { codigo: 400 | 502; json: Record<string, unknown> }
+
+/** lo que hace la ruta POST /video/unir (la llave la mira la ruta): valida, une (con la mezcla, si vino) y arma la respuesta */
+export async function atenderUnir(cuerpo: unknown, anfitrion: string | null, hacer: typeof unir = unir): Promise<RespuestaDeUnir> {
+  const v = validarUnir((cuerpo && typeof cuerpo === 'object' ? cuerpo : {}) as Record<string, unknown>, anfitrion)
+  if (!v.ok) return { codigo: 400, json: { error: 'pedido_invalido', errores: v.errores } }
+  try {
+    const bytes = await hacer(v.clips, v.ancho, v.alto, fetch, v.mezcla)
+    return { codigo: 200, bytes, cabeceras: { 'Content-Type': 'video/mp4', 'X-Ancho': String(v.ancho), 'X-Alto': String(v.alto), 'X-Segundos': String(v.clips.reduce((s, c) => s + c.segundos, 0)) } }
+  } catch (e) {
+    return { codigo: 502, json: { error: 'no_se_pudo_unir', detail: (e instanceof Error ? e.message : String(e)).slice(0, 800) } }
+  }
+}
+
+export async function unir(clips: ClipParaUnir[], ancho: number, alto: number, f: typeof fetch = fetch, mezcla: Mezcla = SIN_MEZCLA): Promise<Buffer> {
   return enFila(() => enCarpeta(async (dir) => {
     const entradas: string[] = []
     for (const [i, c] of clips.entries()) { const ruta = join(dir, `c${i}.mp4`); await writeFile(ruta, await bajar(c.url, f)); entradas.push(ruta) }
     const conAudio: boolean[] = []
     for (const e of entradas) conAudio.push(await tieneAudio(e))
+    const guardar = async (url: string, nombre: string): Promise<string> => { const ruta = join(dir, nombre); await writeFile(ruta, await bajar(url, f)); return ruta }
+    const pistas = hayMezcla(mezcla) ? await bajarPistas(mezcla, guardar) : undefined
     const salida = join(dir, 'unido.mp4')
-    const r = await ejecutar(binarioDeFfmpeg(), argumentosDeUnir(entradas, clips, conAudio, ancho, alto, salida))
+    const r = await ejecutar(binarioDeFfmpeg(), argumentosDeUnir(entradas, clips, conAudio, ancho, alto, salida, pistas))
     if (r.codigo !== 0) throw new Error(`ffmpeg no pudo unir (${r.codigo}): ${r.err.slice(-600)}`)
     return readFile(salida)
   }))
