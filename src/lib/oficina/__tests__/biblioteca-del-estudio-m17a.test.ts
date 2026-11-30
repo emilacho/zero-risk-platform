@@ -3,7 +3,7 @@
  * no ordena; solo ⛔ dato real / no inventar). Puro.
  */
 import { describe, expect, it } from 'vitest'
-import { CLASES_DE_FICHA, FICHAS_DEL_ESTUDIO, bibliotecaDelEstudio, fichaLegible, indiceDeLaBiblioteca, lineaDelIndice, problemasDeLaBiblioteca, problemasDeLaFicha, type FichaDelEstudio } from '../biblioteca-del-estudio'
+import { CLASES_DE_FICHA, FICHAS_DEL_ESTUDIO, bibliotecaDelEstudio, fichaLegible, fichaLegiblePorId, indiceDeLaBiblioteca, lineaDelIndice, problemasDeLaBiblioteca, problemasDeLaFicha, type FichaDelEstudio } from '../biblioteca-del-estudio'
 
 const BASE: FichaDelEstudio = {
   id: 'dato_sobre_la_accion', nombre: 'Dato sobre la acción', clase: 'recurso',
@@ -68,6 +68,13 @@ describe('M17a · cómo se lee', () => {
     expect(sin).toContain('- **Qué pide:**\n  - nada en particular')
     expect(sin).not.toContain('Ritmo')
     expect(sin).not.toContain('Parientes')
+  })
+  it('🔴 por id (para el director, pedido de CC1): la ficha entera del id citado; null si no está en la biblioteca', () => {
+    expect(fichaLegiblePorId('motion_de_producto')).toBe(fichaLegible(FICHAS_DEL_ESTUDIO[0]))
+    expect(fichaLegiblePorId(' motion_de_producto ')).toBe(fichaLegible(FICHAS_DEL_ESTUDIO[0]))
+    expect(fichaLegiblePorId('dato_sobre_la_accion', [BASE])).toBe(fichaLegible(BASE))
+    expect(fichaLegiblePorId('dato_sobre_la_accion')).toBeNull()
+    expect(fichaLegiblePorId('')).toBeNull()
   })
   it('🔴 una línea del índice: id, nombre, clase, lo primero que logra y los ⛔', () => {
     expect(lineaDelIndice(BASE)).toBe('- `dato_sobre_la_accion` · Dato sobre la acción (recurso): la emoción se vuelve medible · ⛔ la cifra real, del material del cliente')
