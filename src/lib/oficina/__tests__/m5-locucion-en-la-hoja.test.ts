@@ -53,6 +53,8 @@ describe('el traductor lee la locución tal cual', () => {
   })
   it('una frase que empieza con «No» sí se lee (solo el «no» suelto es «sin voz»)', () => {
     expect(traducirGuion(hoja('Locución: No te lo pierdas.')).planos[0].locucion).toBe('No te lo pierdas.')
+    // g17 de CC5 · la que TERMINA en una palabra de «sin voz» también se lee
+    for (const l of ['Di que no', 'Esto no es nada', 'Llena tu plato vacío']) expect(traducirGuion(hoja(`Locución: ${l}`)).planos[0].locucion, l).toBe(l)
   })
   it('una nota en cursiva del director se quita, se avisa y no se lee', () => {
     const g = traducirGuion(hoja('Locución: «Ven a conocernos.» *(si el cliente aprueba el horario)*'))
@@ -95,6 +97,8 @@ describe('el traductor lee la locución tal cual', () => {
       expect(locucionDelPlano(l), l).toMatchObject({ texto: null, nota: true })
     }
     expect(locucionDelPlano('Tienes una opción: venir hoy.').texto).toBe('Tienes una opción: venir hoy.')
+    // g27 de CC5 · sin el separador después de la letra o el número, no es una variante
+    for (const l of ['Tienes una opción a elegir.', 'Prueba la versión 2 del combo.']) expect(locucionDelPlano(l).texto, l).toBe(l)
   })
   it('una locución en varias líneas se junta en una', () => {
     expect(traducirGuion(hoja('Locución: Ven a conocernos,', 'te esperamos.')).planos[0].locucion).toBe('Ven a conocernos, te esperamos.')
