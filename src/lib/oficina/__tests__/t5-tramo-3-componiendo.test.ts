@@ -426,5 +426,18 @@ describe('M11a · rearmar una pieza compuesta, por el camino entero', () => {
     expect(v2.compuesto).toMatchObject({ compuesto: true, linea: { clips: [{ n: 3, cortar_a_s: 4 }, { n: 1, cortar_a_s: 3 }] } })
     // la versión original queda intacta
     expect(lineaGuardada(x.enc().estado_del_motor)).toEqual(original)
+    // decisión de Emilio 29-nov (opción A): sigue sola hasta el final SIN agentes ni jefatura y sin gastar
+    const bandejaAntes = x.M.llamadas.bandeja.length
+    const avisosAntes = x.M.llamadas.avisos.length
+    const fin = await avanzar(x.M.P, id2)
+    expect(fin.cuerpo).toMatchObject({ accion: 'cerrado', estado: 'cerrado' })
+    const pasos = [...(x.M.turnos.get(id2)?.values() ?? [])].map((t) => `${t.paso}:${t.tipo}`)
+    expect(pasos).toEqual(['video:brazo', 'cuadros_video:codigo', 'chequeos:codigo', 'entrega:codigo', 'cierre:codigo'])
+    expect(x.M.encargos.get(id2)!.gasto_usd).toBe(0)
+    // la original SÍ pasó por la jefatura (en este banco, sin conectar: su alarma «no revisó»); la rearmada no dispara ninguna alarma
+    expect([...(x.M.turnos.get(x.id)?.values() ?? [])].map((t) => t.tipo)).toContain('jefatura')
+    expect(x.M.llamadas.avisos.slice(avisosAntes)).toEqual([])
+    // en este banco el mp4 es falso (mide 1024×1024): la regla dura del formato frena la entrega igual que a la original, así que no llega a la bandeja
+    expect(x.M.llamadas.bandeja.length).toBe(bandejaAntes)
   })
 })

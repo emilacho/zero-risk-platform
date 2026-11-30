@@ -4,6 +4,8 @@
  */
 import { describe, expect, it } from 'vitest'
 import { disenoDeAnuncio } from '../composicion'
+import { siguientePaso } from '../motor'
+import { ARTEFACTO_REARMADO, estadoInicial, type Estado, type Plantilla } from '../tipos'
 import type { PuertoDeComposicionDeVideo } from '../puertos'
 import { empezarRearmado, lineaDeLaPieza, pasoDeComposicion, type ContextoDeComposicion, type LineaDeLaPieza, type VideoUnido } from '../video/motor-composicion'
 import { revisarLineaEditada, SEGUNDOS_MINIMOS_DEL_CLIP } from '../video/linea-editada'
@@ -181,5 +183,28 @@ describe('M11a · el rearmado por el motor de la composición', () => {
     const u = unido('https://almacen.test/u.mp4'); u.planos = u.planos!.filter((p) => p.n !== 2)
     const l = lineaDeLaPieza({ clips: ORIGINAL.clips.map(({ n, cortar_a_s }) => ({ n, cortar_a_s })), unido: u, subtitulos: null, dibujado: { textos: [], cierre: null } }, { relacion: '9:16', resolucion: '720p' })
     expect(l.clips.map((c) => c.url)).toEqual([U(1), null, U(3)])
+  })
+})
+
+// ── decisión de Emilio 29-nov 16:25Z (opción A): el rearmado salta agentes y jefatura; lo de código sigue
+describe('M11a · el motor con una versión rearmada', () => {
+  const paso = (clave: string, tipo: string) => ({ clave, tipo, quien: 'x', condicion: { tipo: 'siempre' as const }, entrada: [], salida_artefacto: clave, tope_usd: 0 })
+  const PL = { pasos: [paso('video', 'codigo'), paso('mirar_video', 'agente'), paso('chequeos', 'codigo'), paso('jefatura', 'jefatura'), paso('entrega', 'codigo')], limites: { tope_encargo_usd: 5, margen: 10 } } as unknown as Plantilla
+  const recorrido = (rearmado: boolean) => {
+    let e: Estado = { ...estadoInicial(), artefactos: rearmado ? { [ARTEFACTO_REARMADO]: { version: 1, version_consumida: 0, datos: {} } } : {} }
+    const claves: string[] = []
+    for (let i = 0; i < 10; i++) {
+      const s = siguientePaso(e, PL)
+      if (s.accion !== 'ejecutar') break
+      claves.push(s.paso.clave)
+      e = { ...e, ultimo: s.indice, pasos_ejecutados: e.pasos_ejecutados + 1 }
+    }
+    return claves
+  }
+  it('🔴 sin rearmado: todos los pasos, como siempre', () => {
+    expect(recorrido(false)).toEqual(['video', 'mirar_video', 'chequeos', 'jefatura', 'entrega'])
+  })
+  it('🔴 rearmado: sin agentes ni jefatura (US$ 0); los de código siguen', () => {
+    expect(recorrido(true)).toEqual(['video', 'chequeos', 'entrega'])
   })
 })

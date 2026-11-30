@@ -13,8 +13,8 @@
 import type { LineaDeLaPieza } from './motor-composicion'
 
 export const SEGUNDOS_MINIMOS_DEL_CLIP = 1
-/** el artefacto de la versión rearmada: `{ linea: LineaDeLaPieza, desde_encargo }` · con él, el paso `video` no llama al proveedor (todo es reutilizado, US$ 0) */
-export const ARTEFACTO_REARMADO = 'rearmado'
+/** el artefacto de la versión rearmada: `{ linea: LineaDeLaPieza, desde_encargo }` · con él, el paso `video` no llama al proveedor (todo es reutilizado, US$ 0) y el motor salta agentes y jefatura */
+export { ARTEFACTO_REARMADO } from '../tipos'
 
 export type LineaRevisada =
   | { ok: true; linea: LineaDeLaPieza; segundos: number; cambian_los_clips: boolean; avisos: string[] }
