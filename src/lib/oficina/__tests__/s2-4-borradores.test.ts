@@ -307,7 +307,17 @@ describe('R3 · el interruptor del borrador en video (limites.video.borrador.act
     expect(b.reg.enviados).toHaveLength(0)
     // lo único que habla con el brazo es la cotización AL ABRIR (estimación gratis en `dry_run`, de siempre, no es un clip): nada del borrador se cotiza
     expect(b.reg.cotizados.length).toBeGreaterThan(0)
-    expect(b.reg.cotizados.every((c) => c.includes(':cotizar') && !c.includes(':borrador'))).toBe(true)
+    // nada del BORRADOR se cotiza. Sprint 3 · M7 (OK Emilio 29-nov 14:07Z): además de la de AL ABRIR, se cotiza GRATIS el FINAL de cada plano de cada propuesta
+    // (3 propuestas × 2 planos, clave «…:Pn:final:pN»), para que la tarjeta diga «Final ≈ US$ X». Sigue sin envíos, sin libro y sin gasto (abajo)
+    expect(b.reg.cotizados.some((c) => c.includes(':borrador'))).toBe(false)
+    const finales = b.reg.cotizados.filter((c) => /:P\d:final:p\d+$/.test(c))
+    expect(finales).toHaveLength(6)
+    expect(b.reg.cotizados.filter((c) => !finales.includes(c)).every((c) => c.includes(':cotizar'))).toBe(true)
+    expect(borradores(T.M, T.id)?.cotizacion_final).toMatchObject({ propuestas: [{ id: 'P1', final_usd: 2.12, planos: 2 }, { id: 'P2', final_usd: 2.12, planos: 2 }, { id: 'P3', final_usd: 2.12, planos: 2 }] })
+    // 🟡 s4 de CC5 · el final se cotiza a la resolución del FINAL (720p), nunca a la del borrador (480p): si no, el dueño vería una cifra de borrador como si fuera la del final
+    expect(borradores(T.M, T.id)?.resolucion).toBe('480p')
+    expect(borradores(T.M, T.id)?.cotizacion_final?.resolucion).toBe('720p')
+    expect(b.reg.resoluciones.filter((r) => finales.includes(r.clave)).map((r) => r.resolucion)).toEqual(Array(6).fill('720p'))
     expect(b.reg.uniones).toBe(0)
     expect(T.M.gastos.filter((g) => g.concepto === 'video')).toHaveLength(0)
     expect(borradores(T.M, T.id)).toMatchObject({ omitido: OMITIDO_APAGADO, costo_usd: 0, propuestas: [] })
@@ -336,6 +346,24 @@ describe('R3 · el interruptor del borrador en video (limites.video.borrador.act
     expect(out.res?.costo_usd).toBe(0)
     expect(out.esperar).toBeUndefined()
     expect(b.reg.enviados).toHaveLength(0)
+    // M7 · este encargo suelto no trae brief: no se puede armar el pedido del final y no se cotiza nada (el camino entero, arriba, sí cotiza)
+    expect(b.reg.cotizados).toHaveLength(0)
+  })
+  it('M7 · apagado y en seco: no se cotiza el final (en seco no se habla con el proveedor)', async () => {
+    const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
+    const T = await montar(b, { dry_run: true, borrador: { activo: false } })
+    expect(await T.M.P.almacen.turnoAbierto(T.id)).toMatchObject({ tipo: 'dueno', paso: 'aprobar_propuestas' })
+    expect(b.reg.cotizados.filter((c) => /:final:/.test(c))).toHaveLength(0)
+    expect(borradores(T.M, T.id)?.cotizacion_final).toBeUndefined()
+  })
+  it('M7 · apagado con la propuesta ya aprobada: no se vuelve a cotizar el final', async () => {
+    const T = await montar(brazo({ estados: (id) => hecho(Number(id.slice(4))) }), { borrador: { activo: false } })
+    const enc = T.M.encargos.get(T.id)!
+    const aprobada = { ...enc, estado_del_motor: { ...enc.estado_del_motor, artefactos: { ...enc.estado_del_motor.artefactos, aprobacion_propuestas: { version: 1, version_consumida: 0, datos: { estado: 'aprobada', propuesta_id: 'P1' } } } } }
+    const b = brazo({ estados: () => hecho(1) })
+    const out = await enviarVideo({ video: b.v } as never, aprobada as never, T.pl, PASO_BORRADOR)
+    expect(out.res?.artefacto).toMatchObject({ omitido: 'apagado' })
+    expect((out.res?.artefacto as { cotizacion_final?: unknown }).cotizacion_final).toBeUndefined()
     expect(b.reg.cotizados).toHaveLength(0)
   })
   it('🔴 encendido explícito (activo: true) hace lo mismo que hoy: el lote de 6 clips sale', async () => {

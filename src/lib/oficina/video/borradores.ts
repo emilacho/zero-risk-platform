@@ -17,6 +17,7 @@ import { propuestasDe } from './aprobacion'
 import type { ImagenesClave } from './imagen-clave'
 import { pedidosPorPlano, type PedidoDePlano } from './planos'
 import { kitsDeLaHoja } from './kit'
+import type { CotizacionFinal } from './cotizacion-final'
 
 /** la función del paso de código y su artefacto (el nombre lo lee la fila de la dirección: no cambiarlo sin avisar a CC5) */
 export const FUNCION_BORRADOR_VIDEO = 'borrador_video'
@@ -43,6 +44,8 @@ export interface BorradoresDeVideo {
   costo_usd: number
   /** el paso pasó de largo sin gastar: por qué */
   omitido?: string
+  /** Sprint 3 · M7 · cuánto costará el video FINAL de cada propuesta (cotizado gratis, `video/cotizacion-final.ts`) · lo lee la tarjeta del dueño */
+  cotizacion_final?: CotizacionFinal
   simulado?: boolean
 }
 
@@ -81,7 +84,7 @@ export function resolucionDelBorrador(limites: Record<string, unknown> | null | 
  * los pedidos de los borradores: todos los planos de todas las propuestas, cada uno rotulado con su propuesta, en UN lote (se espera a todos y se une por propuesta).
  * La clave de cada clip es `<encargo>:<brief>:r<ronda>:<propuesta>:borrador:p<n>`; la huella (contenido) decide qué se reutiliza.
  */
-export function pedidosDeLosBorradores(o: { e: Pick<Estado, 'artefactos'>; enc: { id: string; brief_id: string }; brief: BriefLeido; fotos: FotoEtiquetada[]; relacion: string; resolucion: string; /** 17-nov · T1 · el catálogo que leyó el encargo al abrir */ catalogo?: CatalogoDeModelos }): { pedidos: PedidoDePlano[]; errores: Array<{ id: string; error: string }>; ids: string[] } {
+export function pedidosDeLosBorradores(o: { e: Pick<Estado, 'artefactos'>; enc: { id: string; brief_id: string }; brief: BriefLeido; fotos: FotoEtiquetada[]; relacion: string; resolucion: string; /** 17-nov · T1 · el catálogo que leyó el encargo al abrir */ catalogo?: CatalogoDeModelos; /** M7 · «final» = los mismos planos para cotizar el video final (la clave lo dice) */ fase?: 'borrador' | 'final' }): { pedidos: PedidoDePlano[]; errores: Array<{ id: string; error: string }>; ids: string[] } {
   const pv = propuestasDe(o.e)
   const icb = o.e.artefactos?.imagenes_clave?.datos as unknown as ImagenesClave | undefined
   const ik = icb?.propuestas ?? []
@@ -92,7 +95,7 @@ export function pedidosDeLosBorradores(o: { e: Pick<Estado, 'artefactos'>; enc: 
     ids.push(p.id)
     if (!p.guion || !Array.isArray(p.guion.planos) || !p.guion.planos.length) { errores.push({ id: p.id, error: 'la propuesta no trae planos' }); continue }
     const imagenesClave = (ik.find((x) => x.id === p.id)?.planos ?? []).map((x) => ({ n: x.n, url: x.url }))
-    const pp = pedidosPorPlano({ guion: p.guion, brief: o.brief, fotos: o.fotos, clave: `${o.enc.id}:${o.enc.brief_id}:r${pv?.ronda ?? 1}:${p.id}:borrador`, relacion: o.relacion, resolucion: o.resolucion, imagenesClave, ...(o.catalogo ? { catalogo: o.catalogo } : {}), ...kitsDeLaHoja(icb?.kits, p.id) })
+    const pp = pedidosPorPlano({ guion: p.guion, brief: o.brief, fotos: o.fotos, clave: `${o.enc.id}:${o.enc.brief_id}:r${pv?.ronda ?? 1}:${p.id}:${o.fase ?? 'borrador'}`, relacion: o.relacion, resolucion: o.resolucion, imagenesClave, ...(o.catalogo ? { catalogo: o.catalogo } : {}), ...kitsDeLaHoja(icb?.kits, p.id) })
     if (!pp.ok) { errores.push({ id: p.id, error: `los planos no forman un pedido válido: ${pp.errores.join(' · ')}` }); continue }
     pedidos.push(...pp.pedidos.map((x) => ({ ...x, propuesta: p.id })))
   }

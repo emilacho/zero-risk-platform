@@ -23,7 +23,7 @@ import { FUNCION_DEL_TABLERO } from './pedidos-laminas'
 import type { Cambios, Encargo, EstadoDelBrazo, FuentesCompletas, Puertos } from './puertos'
 import { fotosPropiasConPersonas, type PermisoDePersonaReal } from './video/permisos'
 import type { Estado, Ficha, Paso, Plantilla } from './tipos'
-import { CATALOGO_POR_OMISION, RELACIONES_PERMITIDAS, RELACION_POR_FORMATO, fichaPorOmision, type CatalogoDeModelos } from '../video/parametros'
+import { CATALOGO_POR_OMISION, RELACIONES_PERMITIDAS, RELACION_POR_FORMATO, RESOLUCION_APROBADA, fichaPorOmision, type CatalogoDeModelos } from '../video/parametros'
 import { sessionIdDeVideo } from '../video/libro'
 import { guionLegible, type PersonajeDeLaHoja, type TraduccionDeGuion } from './video/guion'
 import { LISTA_DE_FOTOS } from './mesa/pedidos'
@@ -41,6 +41,7 @@ import { avisoDeLaRevisionALaMesa, calidadDeLaFase, faseDeProduccion, imagenesCl
 import { propuestasDe } from './video/aprobacion'
 import { ARTEFACTO_PEDIDO_BORRADOR, avisoDeBorradorIncompleto, borradorActivo, borradoresOmitidos, OMITIDO_APAGADO, FUNCION_BORRADOR_VIDEO, pedidosDeLosBorradores, RESOLUCION_DEL_BORRADOR_POR_OMISION, resolucionDelBorrador, type BorradorDeLaPropuesta, type BorradoresDeVideo } from './video/borradores'
 import { pedidosPorPlano, type PedidoDePlano } from './video/planos'
+import { cotizarElFinal, type CotizacionFinal } from './video/cotizacion-final'
 import { cotizarYEnviar, encuadrarFotos, leerPlanos, separarPagados, textoDeLoCobrado, unirClips, type ClipCobrado, type PlanoEnviado } from './video/motor-planos'
 import { empezarComposicion, pasoDeComposicion, type ComposicionGuardada, type ContextoDeComposicion, type InfoDelCompuesto, type VideoUnido } from './video/motor-composicion'
 import type { PlanoParaComponer } from './video/composicion-del-video'
@@ -731,8 +732,12 @@ async function enviarBorradores(P: Puertos, enc: Encargo, pl: Plantilla, paso: P
   const e = enc.estado_del_motor
   const resolucion = resolucionDelBorrador(pl.limites)
   const pasa = (motivo: string) => ({ res: { costo_usd: 0, artefacto: borradoresOmitidos(resolucion, motivo) as unknown as Record<string, unknown> } })
-  // 18-nov · R3 · el interruptor va PRIMERO: apagado no arma pedidos ni toca el brazo (`borradorActivo`)
-  if (!borradorActivo(pl.limites)) return pasa(OMITIDO_APAGADO)
+  // 18-nov · R3 · el interruptor va PRIMERO: apagado no filma nada (`borradorActivo`).
+  // Sprint 3 · M7 · lo único que hace apagado es COTIZAR GRATIS el final de cada propuesta (dry_run: no envía ni anota el libro) para la tarjeta del dueño
+  if (!borradorActivo(pl.limites)) {
+    const cot = await cotizacionDelFinal(P, enc, pl)
+    return { res: { costo_usd: 0, artefacto: { ...borradoresOmitidos(resolucion, OMITIDO_APAGADO), ...(cot ? { cotizacion_final: cot } : {}) } satisfies BorradoresDeVideo as unknown as Record<string, unknown> } }
+  }
   if (!propuestasDe(e)?.propuestas?.length) return pasa('sin_propuestas')
   if (faseDeProduccion(e) !== 'borrador') return pasa('propuesta_aprobada')
   const b = baseV(e)
@@ -744,6 +749,23 @@ async function enviarBorradores(P: Puertos, enc: Encargo, pl: Plantilla, paso: P
   const antes = e.artefactos[ARTEFACTO_PEDIDO_BORRADOR]
   const conPedido: Estado = { ...e, artefactos: { ...e.artefactos, [ARTEFACTO_PEDIDO_BORRADOR]: { version: (antes?.version ?? 0) + 1, version_consumida: antes?.version_consumida ?? 0, datos: { planos: arm.pedidos, resolucion, errores: arm.errores, ids: arm.ids } } } }
   return enviarPlanos(P, enc, paso, conPedido, arm.pedidos, tope, n, ARTEFACTO_PEDIDO_BORRADOR)
+}
+
+/**
+ * Sprint 3 · M7 · el final de cada propuesta, cotizado gratis a la resolución del video final. null = no hay qué cotizar (encargo en seco, sin propuestas o con la
+ * propuesta ya aprobada). Nunca lanza ni frena el encargo (ver `video/cotizacion-final.ts`).
+ */
+async function cotizacionDelFinal(P: Puertos, enc: Encargo, pl: Plantilla): Promise<CotizacionFinal | null> {
+  const e = enc.estado_del_motor
+  if (enc.dry_run || !propuestasDe(e)?.propuestas?.length || faseDeProduccion(e) !== 'borrador') return null
+  try {
+    const b = baseV(e)
+    const resolucion = ((pl.limites.video ?? {}) as { resolucion?: string }).resolucion ?? RESOLUCION_APROBADA
+    const arm = pedidosDeLosBorradores({ e, enc, brief: b.brief, fotos: b.F.fotos, relacion: b.proporcion, resolucion, catalogo: catalogoDelEncargo(b), fase: 'final' })
+    return await cotizarElFinal(P, enc, { ids: arm.ids, pedidos: arm.pedidos, errores: arm.errores, resolucion, tope_usd: topeDeLaCotizacion(pl) })
+  } catch {
+    return null
+  }
 }
 
 /** el artefacto del borrador a partir de lo que volvió: una entrada por propuesta, en el orden de la mesa */
