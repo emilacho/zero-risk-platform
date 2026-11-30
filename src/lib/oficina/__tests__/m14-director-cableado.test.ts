@@ -176,6 +176,14 @@ describe('🔴 unir_dirigido: solo lo marcado se vuelve a pedir; lo aprobado ent
     expect(envio.planos.map((p) => p.reutilizado?.video_url)).toEqual(clipsSueltos.map((c) => c.video_url))
     expect(envio.director?.sin_rehacer).toEqual([{ n: 2, porque: expect.stringMatching(/^no se pudo pedir de nuevo: .*rechazado/) }])
   })
+  it('🔴 sin nada que rehacer no se cotiza ni se envía: une aunque el proveedor no sepa cotizar', async () => {
+    const { P, guardados } = brazo()
+    delete (P.video as Partial<PuertoDeVideo>).cotizar
+    const r = await enviarVideo(P as never, enc(false, { ...videoSuelto(), ...dictamen({ por_plano: [], rehacer: [] }) }) as never, pl(true, 5), paso(pl(true, 5), PASO_UNIR_DIRIGIDO))
+    expect(r.fallido).toBeUndefined()
+    expect(r.esperar).toMatchObject({ accion: 'esperar_brazo' })
+    expect(envioGuardado(guardados).planos.map((p) => p.reutilizado?.video_url)).toEqual(clipsSueltos.map((c) => c.video_url))
+  })
   it('sin clips sueltos no hay qué unir (falla visible, no inventa)', async () => {
     expect((await enviarVideo(brazo().P as never, enc(false) as never, pl(true, 5), paso(pl(true, 5), PASO_UNIR_DIRIGIDO))).fallido).toBe('no hay clips sueltos que unir')
   })
