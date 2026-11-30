@@ -14,7 +14,12 @@ import { avisosDelEstilo, CATALOGO_DE_ESTILOS, clavesDelCatalogo, guiaDeLaCampan
 import { traducirGuion } from '../video/guion'
 import { traducirPropuestas } from '../video/propuestas'
 import { VIDEO_MESA } from '../plantillas/video-mesa'
-import type { Encargo } from '../tipos'
+import type { Encargo } from '../puertos'
+import type { Tarjeta } from '../mesa/tipos'
+import { abrirEncargo, recibirResultado } from '../orquestador'
+import { TARGET_STEP_PRODUCIR } from '../sobre'
+import { CLIENTE, PARTE, crearMemoria } from './memoria'
+import { crearMesaEnMemoria } from './mesa-memoria'
 import { leerBriefCreativo } from '@/lib/cadena/brief-creativo'
 import { leerConcepto, partesDeComoSeVe, type InsumosDelConcepto } from '@/lib/cadena/conceptos'
 import { escribirHoja, type FilaDeHoja, type InsumosDeLaHoja } from '@/lib/cadena/hoja'
@@ -220,5 +225,49 @@ describe('M15 · el traductor avisa si la pieza se sale de la guía (nunca frena
     const [p1, p2] = tp.resultado.propuestas
     expect(p1.guion.avisos.some((a) => a.includes('fija «foto_natural» y esta hoja usa «cine»'))).toBe(true)
     expect(p2.guion.avisos.some((a) => a.includes('guía de estilo de la campaña'))).toBe(false)
+  })
+})
+
+describe('M15 · por la puerta y la mesa reales (memoria, en seco)', () => {
+  const tj = (agente: string, rol: Tarjeta['rol'], pertinente_en: string[]): Tarjeta => ({ agente, rol, especialidad: agente, sabe_hacer: [], necesita: [], entrega: [], pertinente_en, indicacion: [], activo: true, version: 1 })
+  const DIRECTORIO_VIDEO: Tarjeta[] = [tj('creative-director-mesa', 'direccion', ['video:dirige']), tj('video-editor', 'miembro', ['video']), tj('portero', 'portero', [])]
+  const parte = (guia: string[]) => ['## Briefs', '', '### BRF-M15 · Instagram · reel', '- QUÉ ES: un reel del local', '- MENSAJE: venir hoy', ...(guia.length ? ['- LO DECIDIDO:', ...guia.map((l) => `  - ${l}`)] : []), ''].join('\n')
+  const GUIA_EN_LA_HOJA = ['FIJO · estilo: foto_natural · PORQUÉ: lo real del barrio', 'FIJO · paleta: ocres y crema · PORQUÉ: madera y pan']
+  const correr = async (guia: string[], estiloDeLaHoja: string) => {
+    const M = crearMemoria({ plantilla: VIDEO_MESA, parte: parte(guia) })
+    const MS = crearMesaEnMemoria(DIRECTORIO_VIDEO)
+    M.P.mesa = MS
+    let r = await abrirEncargo(M.P, { cuerpo: { parte_id: PARTE, brief_id: 'BRF-M15', dry_run: true, familia: VIDEO_MESA.familia }, client_id: CLIENTE, target_step_id: TARGET_STEP_PRODUCIR })
+    expect(r.status, JSON.stringify(r.cuerpo).slice(0, 300)).toBeLessThan(300)
+    const id = String(r.cuerpo.encargo_id)
+    const tareas: string[] = []
+    for (let i = 0; i < 12 && r.cuerpo.accion === 'esperar'; i++) {
+      const t = r.cuerpo.turno as { n: number; paso: string; agente: string; pedido?: { task?: string } }
+      tareas.push(String(t.pedido?.task ?? ''))
+      if (t.paso.split(':')[1] === 'integrar') {
+        const citas = MS.filas.filter((x) => x.encargo_id === id && x.tipo === 'aporta').map((x) => `A${x.n} usé: lo que aportó ${x.de} sobre el local`).join('\n')
+        r = await recibirResultado(M.P, id, t.n, { texto: `${HOJA(estiloDeLaHoja)}\n## Citas\n${citas || 'A1 usé: la idea'}`, costo_usd: 0, workflow_execution_id: `t-${t.n}` })
+        const g = M.encargos.get(id)!.estado_del_motor.artefactos.guion?.datos as { avisos?: string[] } | undefined
+        return { tareas, avisos: g?.avisos ?? null, est: M.encargos.get(id)!.estado_del_motor }
+      }
+      r = await recibirResultado(M.P, id, t.n, { texto: `(${t.agente}) aporte breve`, costo_usd: 0, workflow_execution_id: `t-${t.n}` })
+    }
+    throw new Error('la mesa no llegó a integrar')
+  }
+  it('🔴 con guía: el pedido de la mesa trae el estilo heredado y la paleta; el guion que se va a otro estilo sale con el aviso', async () => {
+    const { tareas, avisos } = await correr(GUIA_EN_LA_HOJA, 'cine')
+    const conLaHoja = tareas.find((t) => t.includes('## Estilo'))
+    expect(conLaHoja, 'ningún pedido trajo la hoja de planos').toBeDefined()
+    expect(conLaHoja).toContain('Estilo: foto_natural   (no lo cambies')
+    expect(conLaHoja).toContain('paleta: ocres y crema')
+    expect(avisos, 'no se guardó el guion').not.toBeNull()
+    expect(avisos).toContain('la guía de estilo de la campaña fija «foto_natural» y esta hoja usa «cine»: la pieza se verá distinta del resto de la campaña')
+  })
+  it('🔴 sin guía (control): la mesa elige del catálogo y no hay aviso de la guía', async () => {
+    const { tareas, avisos } = await correr([], 'cine')
+    const conLaHoja = tareas.find((t) => t.includes('## Estilo'))
+    expect(conLaHoja).toContain('Estilo: <clave del catálogo> | manual')
+    expect(avisos).not.toBeNull()
+    expect(avisos!.some((a) => a.includes('guía de estilo de la campaña'))).toBe(false)
   })
 })
