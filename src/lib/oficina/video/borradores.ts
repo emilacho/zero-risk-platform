@@ -84,7 +84,7 @@ export function resolucionDelBorrador(limites: Record<string, unknown> | null | 
  * los pedidos de los borradores: todos los planos de todas las propuestas, cada uno rotulado con su propuesta, en UN lote (se espera a todos y se une por propuesta).
  * La clave de cada clip es `<encargo>:<brief>:r<ronda>:<propuesta>:borrador:p<n>`; la huella (contenido) decide qué se reutiliza.
  */
-export function pedidosDeLosBorradores(o: { e: Pick<Estado, 'artefactos'>; enc: { id: string; brief_id: string }; brief: BriefLeido; fotos: FotoEtiquetada[]; relacion: string; resolucion: string; /** 17-nov · T1 · el catálogo que leyó el encargo al abrir */ catalogo?: CatalogoDeModelos; /** M7 · «final» = los mismos planos para cotizar el video final (la clave lo dice) */ fase?: 'borrador' | 'final' }): { pedidos: PedidoDePlano[]; errores: Array<{ id: string; error: string }>; ids: string[] } {
+export function pedidosDeLosBorradores(o: { e: Pick<Estado, 'artefactos'>; enc: { id: string; brief_id: string }; brief: BriefLeido; fotos: FotoEtiquetada[]; relacion: string; resolucion: string; /** 17-nov · T1 · el catálogo que leyó el encargo al abrir */ catalogo?: CatalogoDeModelos; /** M7 · «final» = los mismos planos para cotizar el video final (la clave lo dice) */ fase?: 'borrador' | 'final'; /** 30-nov · M6 · la pieza trae música propia (ver `pedidosPorPlano`) */ musica_propia?: boolean }): { pedidos: PedidoDePlano[]; errores: Array<{ id: string; error: string }>; ids: string[] } {
   const pv = propuestasDe(o.e)
   const icb = o.e.artefactos?.imagenes_clave?.datos as unknown as ImagenesClave | undefined
   const ik = icb?.propuestas ?? []
@@ -95,7 +95,7 @@ export function pedidosDeLosBorradores(o: { e: Pick<Estado, 'artefactos'>; enc: 
     ids.push(p.id)
     if (!p.guion || !Array.isArray(p.guion.planos) || !p.guion.planos.length) { errores.push({ id: p.id, error: 'la propuesta no trae planos' }); continue }
     const imagenesClave = (ik.find((x) => x.id === p.id)?.planos ?? []).map((x) => ({ n: x.n, url: x.url }))
-    const pp = pedidosPorPlano({ guion: p.guion, brief: o.brief, fotos: o.fotos, clave: `${o.enc.id}:${o.enc.brief_id}:r${pv?.ronda ?? 1}:${p.id}:${o.fase ?? 'borrador'}`, relacion: o.relacion, resolucion: o.resolucion, imagenesClave, ...(o.catalogo ? { catalogo: o.catalogo } : {}), ...kitsDeLaHoja(icb?.kits, p.id) })
+    const pp = pedidosPorPlano({ guion: p.guion, brief: o.brief, fotos: o.fotos, clave: `${o.enc.id}:${o.enc.brief_id}:r${pv?.ronda ?? 1}:${p.id}:${o.fase ?? 'borrador'}`, relacion: o.relacion, resolucion: o.resolucion, imagenesClave, ...(o.catalogo ? { catalogo: o.catalogo } : {}), ...kitsDeLaHoja(icb?.kits, p.id), ...(o.musica_propia === true ? { musica_propia: true } : {}) })
     if (!pp.ok) { errores.push({ id: p.id, error: `los planos no forman un pedido válido: ${pp.errores.join(' · ')}` }); continue }
     pedidos.push(...pp.pedidos.map((x) => ({ ...x, propuesta: p.id })))
   }

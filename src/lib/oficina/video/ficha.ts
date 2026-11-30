@@ -108,5 +108,15 @@ export function referenciasDelPlano(plano: Pick<Plano, 'n' | 'personajes'>, fich
   }
   if (!lineas.length) return { urls: [], texto: '', sin_imagen }
   const inicio = urls.length && primerCuadro ? 'Image 1 is the opening frame of this shot: start from it (same composition, framing and light). ' : ''
-  return { urls, texto: `${inicio}${lineas.join(' ')}`, sin_imagen }
+  return { urls, texto: `${inicio}${lineas.join(' ')}${soloReferencia(urls.length, primerCuadro ? 2 : 1)}`, sin_imagen }
+}
+
+/**
+ * 30-nov · añadido a M1 (decisión de Emilio 29-nov 16:40Z · REPASO §5, reel 10): las imágenes de referencia NO son
+ * ni el primer ni el último cuadro del clip. Solo el primer cuadro del plano (su imagen clave o su foto) abre el clip.
+ */
+export function soloReferencia(cuantas: number, primera: number): string {
+  if (cuantas < 1) return ''
+  const cuales = cuantas === 1 ? `Image ${primera} is a reference` : `Images ${primera}-${primera + cuantas - 1} are references`
+  return ` ${cuales} only: never the first or last frame of this shot.`
 }

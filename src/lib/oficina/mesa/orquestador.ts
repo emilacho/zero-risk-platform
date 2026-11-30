@@ -31,6 +31,7 @@ import { siguienteDeLaMesa, techoDe, type ContextoDeLaMesa } from './planificado
 import { traducirPieza, hayImagenesAGenerar, pedidoDeImagen, type ConceptoDeImagen, type OpcionesDeTraduccion, type Traduccion } from './traductor'
 import { traducirGuion, type TraduccionDeGuion } from '../video/guion'
 import { parametrosDelVideo, traducirPropuestas, type PropuestasDelVideo } from '../video/propuestas'
+import { catalogoDeEstilos, clavesDelCatalogo } from '../video/estilos'
 import { avisoDeLaParadaUnica, PREFIJO_AVISO_DE_CONCEPTO, propuestaAprobada, propuestaDeImagenAprobada, ROTULO_AVISO_DE_CONCEPTO, textosDeConcepto } from '../video/aprobacion'
 import { ARTEFACTO_PROPUESTAS_IMAGEN, avisoDeLaParadaUnicaDeImagen, esDeImagen, propuestasDeLaPlantilla, refDelIngeniero, traducirPropuestasDeImagen } from './propuestas-imagen'
 import { avisosDeRitmo, bibliotecaDelCliente, seccionDeLaBiblioteca, type RitmoDeVideo } from '../video/biblioteca'
@@ -458,7 +459,7 @@ async function cerrarLaMesa(P: Puertos, enc: Encargo, pl: Plantilla, indice: num
   // (la elegida pasa a `guion` al aprobarse). Lo que no se entiende ni en una propuesta va como texto a la jefatura, como siempre.
   if (est.tipo === 'video' && (est.video?.propuestas ?? 1) > 1) {
     const rondaAnterior = Number((enc.estado_del_motor.artefactos.propuestas_video?.datos as { ronda?: number } | undefined)?.ronda ?? 0)
-    const tp = traducirPropuestas(textoPieza, { objetivo: est.video!.propuestas, segundosMin: est.video!.segundos_min, segundosMax: est.video!.segundos_max, ronda: rondaAnterior + 1 })
+    const tp = traducirPropuestas(textoPieza, { objetivo: est.video!.propuestas, segundosMin: est.video!.segundos_min, segundosMax: est.video!.segundos_max, ronda: rondaAnterior + 1, estilos: clavesDelCatalogo(catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>)) })
     if (!tp.ok) return aTextoParaLaJefatura(P, enc, est, textoPieza, tp.motivo)
     // 17-nov · los avisos de ritmo de la biblioteca, en el guion de CADA propuesta y, con su id (`P1 · …`), en los avisos de las propuestas: la tarjeta
     // «Propuestas» de Tu oficina lee solo esos (CC6 + CC5), y Emilio elige con ellos
@@ -499,7 +500,7 @@ async function cerrarLaMesa(P: Puertos, enc: Encargo, pl: Plantilla, indice: num
   }
   // el VIDEO (parte 2 · 31-oct): la pieza es un GUION; el traductor de láminas no aplica (sin imágenes que generar: el brazo filma)
   const tr: Traduccion | TraduccionDeGuion = est.tipo === 'video'
-    ? traducirGuion(textoPieza, { ...opcionesDelTraductor, ...(est.video ? { segundosMin: est.video.segundos_min, segundosMax: est.video.segundos_max } : {}) })
+    ? traducirGuion(textoPieza, { ...opcionesDelTraductor, ...(est.video ? { segundosMin: est.video.segundos_min, segundosMax: est.video.segundos_max } : {}), estilos: clavesDelCatalogo(catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>)) })
     : traducirPieza(textoPieza, est.tipo, opcionesDeImagen)
   if (!tr.ok && tr.pregunta) {
     await P.mesa!.aportar(aporteNuevo(enc, 'traductor', est.direccion, 'devuelve', tr.pregunta, { responde_a: null, profundidad: 0 }))
