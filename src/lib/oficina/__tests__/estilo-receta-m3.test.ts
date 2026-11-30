@@ -174,3 +174,37 @@ describe('M3 sobre M8 · el recurso distintivo es el «Sello» de «## Estructur
     expect(t.split('Sello:').length - 1).toBe(1)
   })
 })
+
+describe('M3 · las 4 pruebas que pidió CC6 (🟡 30-nov 15:49Z: a7, a8, c3, r1)', () => {
+  const ps = (prefijo: string, n: number) => Array.from({ length: n }, (_, i) => ({ n: i + 1, prompt_imagen: `${prefijo}${['A loaf', 'Hands slicing', 'The open door', 'The street'][i]}` }))
+  it('a7 · 🔴 con un plano SIN prompt no hay aviso de prefijo, aunque los otros 3 compartan el comienzo', () => {
+    const pegado = 'Hand-painted watercolor illustration, soft bleeding edges, visible paper texture: '
+    const cuatro = [...ps(pegado, 3), { n: 4, prompt_imagen: '' }]
+    expect(avisosDelEstilo({ estilo: { clave: 'acuarela' }, planos: cuatro, claves: CLAVES })).toEqual([])
+    // control: los cuatro con prompt sí avisan
+    expect(avisosDelEstilo({ estilo: { clave: 'acuarela' }, planos: ps(pegado, 4), claves: CLAVES })).toEqual([expect.stringContaining('empiezan con las mismas')])
+  })
+  it('a8 · 🔴 el umbral es de 60 letras: 40 o 59 en común no avisan; 60 sí', () => {
+    const de = (n: number) => 'x'.repeat(n - 1) + ' '
+    expect(de(60).length).toBe(60)
+    expect(avisosDelEstilo({ estilo: { clave: 'acuarela' }, planos: ps(de(40), 3), claves: CLAVES })).toEqual([])
+    expect(avisosDelEstilo({ estilo: { clave: 'acuarela' }, planos: ps(de(59), 3), claves: CLAVES })).toEqual([])
+    expect(avisosDelEstilo({ estilo: { clave: 'acuarela' }, planos: ps(de(60), 3), claves: CLAVES })).toEqual(['todos los «Prompt de imagen» empiezan con las mismas 60 letras: el estilo se destila en cada plano, no se pega igual (vuelve iguales las escenas)'])
+  })
+  it('c3 · 🔴 reemplazar un estilo con solo nombre y receta hereda del estudio cuándo, aspecto, luz, recursos, ritmo y ancla', () => {
+    const base = CATALOGO_DE_ESTILOS.find((e) => e.clave === 'foto_natural')!
+    const nuevo = catalogoDeEstilos({ video: { estilos: [{ clave: 'foto_natural', nombre: 'Luz de la casa', receta: 'house light' }] } }).find((e) => e.clave === 'foto_natural')!
+    expect(nuevo).toEqual({ ...base, nombre: 'Luz de la casa', receta: 'house light' })
+    for (const k of ['cuando', 'aspecto', 'luz', 'ritmo', 'ancla'] as const) expect(nuevo[k], k).toBe(base[k])
+    expect(nuevo.recursos).toEqual(base.recursos)
+  })
+  it('r1 · 🔴 las propuestas pasan las claves a su guion: una clave fuera del catálogo sale avisada en ESA propuesta', () => {
+    const con = (n: number, nombre: string, estilo: string) => PROPUESTA(n, nombre, 12).replace(PLANO_COMPLETO, `## Estilo\nEstilo: ${estilo}\n${PLANO_COMPLETO}`)
+    const r = traducirPropuestas([con(1, 'El vapor', 'foto_natural'), con(2, 'La mesa', 'vaporwave')].join('\n'), { objetivo: 2, estilos: CLAVES })
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const [p1, p2] = r.resultado.propuestas
+    expect(p2.guion.avisos).toContain('el estilo «vaporwave» no está en el catálogo del estudio: se usa lo que la mesa escribió en cada plano')
+    expect(p1.guion.avisos.some((a) => a.includes('no está en el catálogo'))).toBe(false)
+  })
+})
