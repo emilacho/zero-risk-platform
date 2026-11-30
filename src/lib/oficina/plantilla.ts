@@ -27,6 +27,8 @@ export const FUNCIONES_REGISTRADAS = [
   'segunda_mirada',
   // 20-nov · punto 3 · la corrección de la imagen final: editar sobre la elegida y la mirada de otro proveedor que decide (`mesa/correccion-imagen.ts`)
   'editar_imagen', 'mirar_correccion',
+  // 29-nov · Sprint 3 · M5 (CC3) · la voz en off con la voz aprobada del cliente (`video/locucion.ts`; US$ 0: servicio propio, no un proveedor que cobra por audio)
+  'locucion',
 ] as const
 /** funciones de código que SÍ gastan (un proveedor de imágenes o de video, no un modelo de texto): su tope puede ser mayor que 0 */
 /** 20-nov · `segunda_mirada` gasta en OTRO proveedor (GPT), no en un modelo de texto de la sala: su tope también es mayor que 0 */
