@@ -102,4 +102,28 @@ describe('un video de referencia dice para qué sirve, qué no dibujar y qué tr
     expect(instante(10.2)).toBe('0:10.2')
     expect(instante(75)).toBe('1:15.0')
   })
+  it('🔴 (CC6 sobre #1305) se redondea antes de partir en minutos: nunca «0:60.0»', () => {
+    expect(instante(59.96)).toBe('1:00.0')
+    expect(instante(119.96)).toBe('2:00.0')
+    expect(instante(59.94)).toBe('0:59.9')
+    expect(instante(0)).toBe('0:00.0')
+  })
+  it('🔴 (CC6 v10) el tramo usa el número del video, no «Video 1» fijo', () => {
+    const r = textoDelVideoDeReferencia({ ...PREVIS, indice: 2 })
+    expect(r.ok && r.texto).toContain('In Video 2, from 0:08.4 to 0:10.2,')
+    expect(r.ok && r.texto).not.toContain('Video 1')
+  })
+  it('🔴 (CC6) un tramo que ya termina en punto no deja «..»; uno que es solo «.» se rechaza', () => {
+    const r = textoDelVideoDeReferencia({ ...PREVIS, no_copiar: [{ desde_s: 1, hasta_s: 2, que: 'the camera sees only the back of the head.' }] })
+    expect(r.ok && r.texto).toContain('the back of the head. Do not copy that.')
+    expect(r.ok && r.texto).not.toContain('..')
+    expect(textoDelVideoDeReferencia({ ...PREVIS, no_copiar: [{ desde_s: 1, hasta_s: 2, que: ' . ' }] }).ok).toBe(false)
+  })
+  it('🔴 (CC6 v3) un número de video con decimales se rechaza', () => {
+    expect(textoDelVideoDeReferencia({ ...PREVIS, indice: 1.5 }).ok).toBe(false)
+  })
+  it('🔴 (CC6 v6) un uso repetido se nombra una sola vez', () => {
+    const r = textoDelVideoDeReferencia({ ...PREVIS, usos: ['camara', 'camara', 'tiempos'] })
+    expect(r.ok && r.texto).toContain('Use it only for the camera path and timing.')
+  })
 })
