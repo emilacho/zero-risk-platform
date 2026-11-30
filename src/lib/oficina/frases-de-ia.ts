@@ -96,7 +96,8 @@ export function formasDeIA(texto: string, o: { corto: boolean }): FormaDeIA[] {
   const t = sinTildes(texto)
   const halladas: FormaDeIA[] = []
   // 1 · contraste: «no es X, es Y» · «no porque X, sino porque Y» · «no solo X, sino Y» · «menos X, más Y»
-  if (/\bno es\b[^.!?\n]{1,60}?[,.;:]\s*(es|sino)\b/.test(t) || /\bno porque\b[^!?\n]{1,80}?[,.;]\s*(sino )?porque\b/.test(t) || /\bno (solo|solamente)\b[^.!?\n]{1,60}?\bsino\b/.test(t) || /\bmenos\s+\S+[^.!?\n]{0,30}?,\s*mas\s+\S+/.test(t))
+  // 30-nov · obs. de CC6: «si no es hoy, es mañana» es una condición, no un contraste (no cuenta con el «si» delante)
+  if (/(?<!\bsi )\bno es\b[^.!?\n]{1,60}?[,.;:]\s*(es|sino)\b/.test(t) || /\bno porque\b[^!?\n]{1,80}?[,.;]\s*(sino )?porque\b/.test(t) || /\bno (solo|solamente)\b[^.!?\n]{1,60}?\bsino\b/.test(t) || /\bmenos\s+\S+[^.!?\n]{0,30}?,\s*mas\s+\S+/.test(t))
     halladas.push({ forma: 'contraste', que: 'arma un contraste («no es X, es Y»): dice lo que no es para revelar lo que es; mejor decir Y directo, con su razón' })
   // 2 · lista de negaciones: tres o más «sin…» / «no…» / «cero…» seguidos
   if (/(?:^|[\s.,;:¡!])(sin|no|cero)\s+[^,.;\n]{1,40}?(?:[,.;]\s*(?:y\s+)?|\s+y\s+)(sin|no|cero)\s+[^,.;\n]{1,40}?(?:[,.;]\s*(?:y\s+)?|\s+y\s+)(sin|no|cero)\s+\S/.test(t))
@@ -108,7 +109,8 @@ export function formasDeIA(texto: string, o: { corto: boolean }): FormaDeIA[] {
   if (/(?:^|[\s.¡!])(lo mejor|el secreto|la clave|la verdad|una palabra|el truco|la diferencia)\s*:\s*\S/.test(t))
     halladas.push({ forma: 'revelacion_con_dos_puntos', que: 'revela con dos puntos («Lo mejor: …»): mejor una frase normal' })
   // 5 · raya en el texto corto (pie, texto en pantalla): ahí se usa punto, coma o dos puntos
-  if (o.corto && /\s[—–]\s|—/.test(texto))
+  // 30-nov · obs. de CC6: un rango entre números («8 – 17h») no es la raya que delata
+  if (o.corto && /\s[—–]\s|—/.test(texto.replace(/\d\s*[—–]\s*\d/g, '')))
     halladas.push({ forma: 'raya', que: 'usa raya (—) en un texto corto: ahí va punto, coma o dos puntos' })
   return halladas
 }

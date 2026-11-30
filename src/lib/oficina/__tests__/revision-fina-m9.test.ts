@@ -224,3 +224,27 @@ describe('M9 · las formas llegan a la revisión por el camino real (paso cheque
     expect(await correr('Pan de masa madre, horneado a las 6.', 'Desde las 6', 'Voz: abrimos a las 6.')).toEqual([])
   })
 })
+
+describe('M9 · 🟡 de CC6 (adelanto 30-nov 15:55Z): los avisos no dicen lo contrario de la hoja', () => {
+  it('🔴 «sin voz» no pide voz: la negación en el mismo trozo manda (los casos de CC6 y los de nuestras hojas de prueba)', () => {
+    for (const a of ['Música ambiente, sin voz', 'Sin locución: solo música', 'Ambiente de la cocina, sin diálogo', 'Música suave (no lleva voz en off)', 'ambiente, sin voz', 'No hay narración; solo el ruido del local', 'ningún diálogo'])
+      expect(laHojaPideVoz(a), a).toBe(false)
+  })
+  it('🔴 la voz pedida sigue contando, también junto a una negación de OTRA cosa', () => {
+    for (const a of ['Voz en off del dueño', 'Locución cálida, sin música de fondo', 'Música baja; el cocinero habla a cámara', 'Sin música: solo la voz del cliente', 'diálogo entre dos meseros'])
+      expect(laHojaPideVoz(a), a).toBe(true)
+  })
+  it('🔴 «ninguno», «nada», «no», «—» y «n/a» no son movimiento; «fija», «estático» y «sin movimiento» tampoco; un movimiento real sí', () => {
+    for (const m of ['ninguno', 'Ninguno.', 'ningún movimiento', 'nada', 'no', 'No.', '—', '-', 'n/a', 'N/A', 'fija', 'Estático', 'sin movimiento', '', undefined])
+      expect(pideMovimiento(m), String(m)).toBe(false)
+    for (const m of ['paneo lento a la derecha', 'acercamiento', 'cámara en mano', 'travelling lateral'])
+      expect(pideMovimiento(m), m).toBe(true)
+  })
+  it('🔴 obs. de CC6: un rango de horas no es raya, y «si no es hoy, es mañana» no es contraste; la raya y el contraste de verdad siguen', () => {
+    expect(formasDeIA('Horario 8 – 17h', { corto: true })).toEqual([])
+    expect(formasDeIA('Abrimos de 7—15 h', { corto: true })).toEqual([])
+    expect(formasDeIA('Si no es hoy, es mañana', { corto: true })).toEqual([])
+    expect(formasDeIA('El pan — recién salido', { corto: true }).map((f) => f.forma)).toEqual(['raya'])
+    expect(formasDeIA('No es un café, es un ritual', { corto: true }).map((f) => f.forma)).toEqual(['contraste'])
+  })
+})

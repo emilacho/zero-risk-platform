@@ -108,10 +108,17 @@ export function audioDeLaSalida(salida: string, planos: Array<Pick<Plano, 'n' | 
 /** la salida de `ffmpeg -i` dice si el archivo trae pista de audio */
 export const hayPistaDeAudio = (salidaDeLaEntrada: string): boolean => /Stream #\d+:\d+[^\n]*:\s*Audio:/.test(salidaDeLaEntrada)
 
-/** la hoja pide voz (locución, diálogo, narración) en su «## Audio» */
-export const laHojaPideVoz = (audio: string): boolean => /\b(voz|voces|locuci[oó]n|locutor|narra|narraci[oó]n|di[aá]logo|habla|dice a c[aá]mara|testimonio|voice ?over)\b/i.test(audio)
-/** el plano pidió movimiento de cámara (no «fija», «estática», «quieta» ni «sin movimiento») */
-export const pideMovimiento = (movimiento: string | undefined): boolean => !!movimiento && movimiento.trim() !== '' && !/\b(fij[ao]|est[aá]tic[ao]|quiet[ao]|sin movimiento|tr[ií]pode)\b/i.test(movimiento)
+const sinTildesM = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+const VOZ = /\b(voz|voces|locucion|locutor|narra|narracion|dialogo|habla|dice a camara|testimonio|voice ?over)\b/
+/** 30-nov · 🟡 de CC6 (adelanto #1304): la palabra de voz NEGADA antes en su mismo trozo («sin voz», «no lleva voz en off», «sin locución: solo música») no pide voz */
+const VOZ_NEGADA = new RegExp(String.raw`\b(sin|no lleva|no hay|no tiene|no va|ningun[ao]?|nada de|cero)\b.*` + VOZ.source)
+/** la hoja pide voz (locución, diálogo, narración) en su «## Audio»: se mira por trozos (entre comas, puntos, dos puntos o paréntesis) */
+export const laHojaPideVoz = (audio: string): boolean => sinTildesM(audio).split(/[,.;:()·/\n]+/).some((trozo) => VOZ.test(trozo) && !VOZ_NEGADA.test(trozo))
+/** el plano pidió movimiento de cámara (no «fija», «estática», «quieta», «sin movimiento», «ninguno», «nada», «no», «—» ni «n/a») */
+export const pideMovimiento = (movimiento: string | undefined): boolean => {
+  const m = sinTildesM(movimiento ?? '').trim()
+  return m !== '' && !/\b(fij[ao]|estatic[ao]|quiet[ao]|sin movimiento|tripode|ningun[oa]?|nada)\b/.test(m) && !/^(no|n\/?a|[—–-]+)\s*\.?$/.test(m)
+}
 
 export interface FichaDeMedida { que: string; contra: string; propuesta: string }
 
