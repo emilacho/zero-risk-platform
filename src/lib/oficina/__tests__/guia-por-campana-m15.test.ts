@@ -271,3 +271,43 @@ describe('M15 · por la puerta y la mesa reales (memoria, en seco)', () => {
     expect(avisos!.some((a) => a.includes('guía de estilo de la campaña'))).toBe(false)
   })
 })
+
+// ───────────── 30-nov · 🟡 de CC6 sobre `6c14e38` (raw/tasks/2026-11-30-CERTIFICACION-CC6-1307-M15-guia-por-campana.md): o1 y g1
+describe('M15 · 🟡 de CC6 · los 2 que sobrevivían', () => {
+  it('🔴 g1 · con dos líneas «FIJO · estilo», manda la primera (también si la segunda es texto o la primera es texto)', () => {
+    expect(guiaDeLaCampana(['FIJO · estilo: foto_natural · PORQUÉ: a', 'FIJO · estilo: cine · PORQUÉ: b'], CLAVES)).toEqual({ estilo: 'foto_natural' })
+    expect(guiaDeLaCampana(['FIJO · estilo: foto_natural', 'FIJO · estilo: cálido y artesanal'], CLAVES)).toEqual({ estilo: 'foto_natural' })
+    expect(guiaDeLaCampana(['FIJO · estilo: cálido y artesanal', 'FIJO · estilo: cine'], CLAVES)).toEqual({ estilo_texto: 'cálido y artesanal' })
+  })
+
+  const tj = (agente: string, rol: Tarjeta['rol'], pertinente_en: string[]): Tarjeta => ({ agente, rol, especialidad: agente, sabe_hacer: [], necesita: [], entrega: [], pertinente_en, indicacion: [], activo: true, version: 1 })
+  const DIRECTORIO: Tarjeta[] = [tj('creative-director-mesa', 'direccion', ['video:dirige']), tj('video-editor', 'miembro', ['video']), tj('portero', 'portero', [])]
+  const PARTE_CON_GUIA = ['## Briefs', '', '### BRF-M15P · Instagram · reel', '- QUÉ ES: un reel del local', '- MENSAJE: venir hoy', '- LO DECIDIDO:', '  - FIJO · estilo: foto_natural · PORQUÉ: lo real del barrio', ''].join('\n')
+  const DOS_PROPUESTAS = ['# Propuesta 1 · Pan', 'Concepto: pan', 'Duración: 8 s · Red: instagram · Objetivo: x', HOJA('cine'), '# Propuesta 2 · Puerta', 'Concepto: puerta', 'Duración: 8 s · Red: instagram · Objetivo: x', HOJA('foto_natural')].join('\n')
+
+  it('🔴 o1 · por la puerta real con varias propuestas: el orquestador pasa la campaña a las propuestas y la que se sale avisa', async () => {
+    const lim = VIDEO_MESA.limites as unknown as Record<string, unknown>
+    const plantilla = { ...VIDEO_MESA, limites: { ...lim, video: { ...((lim.video as Record<string, unknown>) ?? {}), propuestas: 2 } } } as unknown as typeof VIDEO_MESA
+    const M = crearMemoria({ plantilla, parte: PARTE_CON_GUIA })
+    const MS = crearMesaEnMemoria(DIRECTORIO)
+    M.P.mesa = MS
+    let r = await abrirEncargo(M.P, { cuerpo: { parte_id: PARTE, brief_id: 'BRF-M15P', dry_run: true, familia: VIDEO_MESA.familia }, client_id: CLIENTE, target_step_id: TARGET_STEP_PRODUCIR })
+    expect(r.status, JSON.stringify(r.cuerpo).slice(0, 300)).toBeLessThan(300)
+    const id = String(r.cuerpo.encargo_id)
+    let datos: { propuestas?: Array<{ id: string; guion: { avisos: string[] } }> } | undefined
+    for (let i = 0; i < 12 && r.cuerpo.accion === 'esperar' && !datos; i++) {
+      const t = r.cuerpo.turno as { n: number; paso: string; agente: string }
+      if (t.paso.split(':')[1] === 'integrar') {
+        const citas = MS.filas.filter((x) => x.encargo_id === id && x.tipo === 'aporta').map((x) => `A${x.n} usé: lo que aportó ${x.de} sobre el local`).join('\n')
+        r = await recibirResultado(M.P, id, t.n, { texto: `${DOS_PROPUESTAS}\n## Citas\n${citas || 'A1 usé: la idea'}`, costo_usd: 0, workflow_execution_id: `t-${t.n}` })
+        datos = M.encargos.get(id)!.estado_del_motor.artefactos.propuestas_video?.datos as unknown as typeof datos
+        break
+      }
+      r = await recibirResultado(M.P, id, t.n, { texto: `(${t.agente}) aporte breve`, costo_usd: 0, workflow_execution_id: `t-${t.n}` })
+    }
+    expect(datos?.propuestas, 'la mesa no guardó las propuestas').toHaveLength(2)
+    const [p1, p2] = datos!.propuestas!
+    expect(p1.guion.avisos).toContain('la guía de estilo de la campaña fija «foto_natural» y esta hoja usa «cine»: la pieza se verá distinta del resto de la campaña')
+    expect(p2.guion.avisos.some((a) => a.includes('guía de estilo de la campaña'))).toBe(false)
+  })
+})
