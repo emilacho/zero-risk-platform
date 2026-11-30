@@ -171,6 +171,31 @@ describe('los efectos (Emilio 30-nov 17:15Z + decisión 17:32Z): sin número fij
   })
 })
 
+describe('lo que el director observa de la pieza entera (DALE de Emilio 30-nov 20:05Z): criterios, no reglas', () => {
+  const { task } = tareaDelDirector({ planos: PLANOS, clips: CLIPS, red: 'Instagram', formato: 'reel', contrato: CONTRATOS_EN_TEXTO[ESQUEMA_DIRECTOR], vuelta: 0 })
+  it('🔴 el pedido nombra los tres criterios y dice que no deciden nada', () => {
+    expect(task).toContain('no decide nada: ni aprueba, ni rechaza, ni rehace')
+    expect(task).toContain('si la pieza cuenta con imágenes o se apoya en texto')
+    expect(task).toContain('si el estilo y el ritmo son parejos de principio a fin (si chocan, puedes sugerir partirla en dos piezas)')
+    expect(task).toContain('si la idea visual tiene una analogía o una imagen fuerte')
+    expect(CONTRATOS_EN_TEXTO[ESQUEMA_DIRECTOR]).toContain('"observaciones"')
+  })
+  it('🔴 se leen y se muestran, pero nunca hacen rehacer un plano ni quitar un efecto', () => {
+    const d = leerDirector({ por_plano: [{ plano: 1, veredicto: 'aprobado' }, { plano: 2, veredicto: 'aprobado' }], observaciones: 'se apoya en texto; el ritmo se corta a la mitad: podría ser dos piezas' }, [1, 2])
+    expect(d.observaciones).toBe('se apoya en texto; el ritmo se corta a la mitad: podría ser dos piezas')
+    expect(d.rehacer).toEqual([])
+    expect(d.quitar_efecto).toEqual([])
+    expect(planosARehacer(d, 0)).toEqual([])
+    expect(dictamenLegible(d, 0)).toContain('Lo que observa de la pieza entera: se apoya en texto')
+  })
+  it('sin observaciones queda vacío y el legible no las menciona; el esquema las acepta', () => {
+    const d = leerDirector({ por_plano: [{ plano: 1, veredicto: 'aprobado' }] }, [1])
+    expect(d.observaciones).toBe('')
+    expect(dictamenLegible(d, 0)).not.toContain('Lo que observa')
+    expect(validar(ESQUEMAS[ESQUEMA_DIRECTOR], { por_plano: [{ plano: 1, veredicto: 'aprobado' }], observaciones: 'x' })).toEqual([])
+  })
+})
+
 describe('los cuadros de un clip suelto', () => {
   it('inicio, medio y final dentro del clip, con la regla de la mirada', () => {
     expect(instantesDelClip(1, 4)).toEqual([{ parte: 'inicio', segundo: 0.3 }, { parte: 'medio', segundo: 2 }, { parte: 'final', segundo: 3.7 }])

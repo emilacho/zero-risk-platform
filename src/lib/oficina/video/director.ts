@@ -45,6 +45,8 @@ export interface DictamenDelDirector {
   /** los planos del guion sin un dictamen que se pueda usar (sin veredicto, o «rehacer» sin motivo): no se rehacen a ciegas; la ficha los muestra */
   sin_veredicto: number[]
   para_la_ficha: string
+  /** 30-nov · DALE de Emilio 20:05Z · lo que el director OBSERVA de la pieza entera (imágenes o texto, estilo y ritmo parejos, idea visual fuerte). Nunca decide nada */
+  observaciones: string
 }
 
 /** los instantes de un clip suelto (de 0 a lo que dura): inicio y final un poco hacia adentro y el medio, con la misma regla que la mirada */
@@ -79,7 +81,7 @@ export function leerDirector(v: Record<string, unknown>, planos: number[], /** l
   const rehacer = por_plano.filter((d) => d.veredicto === 'rehacer' && d.motivo).map((d) => d.plano)
   const quitar_efecto = por_plano.flatMap((d) => (d.efectos ?? []).filter((e) => e.veredicto === 'quitar' && e.motivo).map((e) => ({ plano: d.plano, id: e.id, motivo: e.motivo })))
   const sin_veredicto = planos.filter((n) => !vistos.has(n) || (vistos.get(n)!.veredicto === 'rehacer' && !vistos.get(n)!.motivo))
-  return { por_plano, rehacer, quitar_efecto, sin_veredicto, para_la_ficha: txt(v.para_la_ficha) }
+  return { por_plano, rehacer, quitar_efecto, sin_veredicto, para_la_ficha: txt(v.para_la_ficha), observaciones: txt(v.observaciones) }
 }
 
 /**
@@ -147,6 +149,8 @@ export function tareaDelDirector(o: {
     `## Los planos del guion (en orden)\n${planosTxt || '- (sin planos)'}`,
     `## Las imágenes que te muestro (por plano: su lámina aprobada si la hubo y los cuadros de inicio, medio y final de su clip)\n${lineas.join('\n') || '- (ninguna)'}`,
     '## Tu trabajo\nRevisa los planos EN ORDEN, uno por uno, como un director antes del montaje: termina el plano 1 antes de mirar el 2. Para cada uno decide tú si el clip cuenta lo que pide su plano y lo que muestra su lámina (el sujeto, el producto, el encuadre, la acción y cómo termina), y si deja al siguiente donde lo necesita. Responde «aprobado», o «rehacer» con el motivo concreto que el creador pueda corregir en el pedido del clip (qué está mal y cómo debe verse). Un plano que ya cuenta lo suyo se aprueba aunque se pudiera pulir: no pidas rehacer por gusto.',
+    // 30-nov · DALE de Emilio 20:05Z (manual del equipo de video de una marca de relojes, sección 63): criterios para OBSERVAR, no reglas; no deciden nada
+    '## Lo que observas de la pieza entera (no decide nada: ni aprueba, ni rechaza, ni rehace)\nCuando aplique, dilo en `observaciones`: si la pieza cuenta con imágenes o se apoya en texto; si el estilo y el ritmo son parejos de principio a fin (si chocan, puedes sugerir partirla en dos piezas); y si la idea visual tiene una analogía o una imagen fuerte. Si nada de esto aplica, déjalo vacío.',
     ...(efectos.length ? [`## Los efectos que propuso la mesa (se dibujan ENCIMA del clip al componer; no están en los cuadros)\n${efectosTxt}${juzga.length ? `\nEn los planos ${juzga.join(', ')}, decide tú, efecto por efecto, si está bien usado para lo que cuenta ese plano según su ficha de uso, y si en el plano hay efectos de más o uno estorba a otro (no hay un número fijo: lo juzgas tú y lo explicas). Responde en \`efectos\` cada uno con \`"bien"\` o \`"quitar"\` y su motivo. Quitar un efecto NO rehace el clip: el veredicto del clip es aparte.` : ''}`] : []),
     ...(o.errorDeFormato ? [`## Corrige el formato\n${o.errorDeFormato}`] : []),
     `## Formato de tu respuesta\nSolo este JSON:\n${o.contrato}`,
@@ -161,5 +165,6 @@ export function dictamenLegible(d: DictamenDelDirector, vuelta: number): string 
     ...d.por_plano.map((x) => `- plano ${x.plano}: ${x.veredicto}${x.motivo ? ` · ${x.motivo}` : ''}${(x.efectos ?? []).map((e) => ` · efecto «${e.id}»: ${e.veredicto}${e.motivo ? ` (${e.motivo})` : ''}`).join('')}`),
     ...(d.sin_veredicto.length ? [`- sin dictamen usable: ${d.sin_veredicto.map((n) => `plano ${n}`).join(', ')}`] : []),
     ...(d.para_la_ficha ? [`Nota del director: ${d.para_la_ficha}`] : []),
+    ...(d.observaciones ? [`Lo que observa de la pieza entera: ${d.observaciones}`] : []),
   ].join('\n')
 }
