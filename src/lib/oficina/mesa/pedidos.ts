@@ -267,9 +267,9 @@ const PERSONAJES_DE_LA_PIEZA = [
 ]
 
 const CIERRE_DE_LA_PIEZA = ['## Audio', '<lo que suena: música, ambiente, voz, diálogo o locución, lo que pida la pieza>', '## Pie', '<el pie de foto de la publicación>', '## Etiquetas', '#una #otra']
-/** 18-nov · T5 tramo 3 · la sección de subtítulos se ofrece SOLO si la plantilla compone el video (`limites.video.componer`): apagado, la hoja es la de siempre, letra por letra */
+/** 18-nov · T5 tramo 3 · la sección de subtítulos se ofrece SOLO si el video PUEDE componerse: la plantilla lo enciende (`limites.video.componer`) o, 30-nov, hay propuestas y el dueño puede elegir «con texto animado» al aprobar. Si no, la hoja es la de siempre */
 const SUBTITULOS_DE_LA_PIEZA = ['## Subtítulos   (opcional: solo si la pieza tiene voz y los quieres; si no, no escribas esta sección)', 'sí · Energía: alta | conversacion | calma · Idioma: <el de la voz, en dos letras: es, en, pt…>']
-const cierreDeLaPieza = (v: ParametrosDelVideo) => [...CIERRE_DE_LA_PIEZA.slice(0, 2), ...(v.componer ? SUBTITULOS_DE_LA_PIEZA : []), ...CIERRE_DE_LA_PIEZA.slice(2)]
+const cierreDeLaPieza = (v: ParametrosDelVideo) => [...CIERRE_DE_LA_PIEZA.slice(0, 2), ...(v.componer || v.propuestas > 1 ? SUBTITULOS_DE_LA_PIEZA : []), ...CIERRE_DE_LA_PIEZA.slice(2)]
 
 /** T8 · 31-oct · el GUION del video corto (la mesa lo escribe; el brazo lo filma tal cual) · Sprint 2 · S2-1: la HOJA DE PLANOS y, si la plantilla lo pide, N propuestas */
 export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): string {

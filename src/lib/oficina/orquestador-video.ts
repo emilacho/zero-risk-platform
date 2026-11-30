@@ -38,7 +38,7 @@ import { fotosDeReferencia, type FotoDeReferencia } from './foto-de-referencia'
 import { fotoPorId } from './id-de-foto'
 import { configDelKit,elementosConKit, kitDe, kitsDeLaHoja, promptDelKit, promptDelKitFinal, tipoDe, type KitDelElemento } from './video/kit'
 import { avisoDeLaRevisionALaMesa, calidadDeLaFase, faseDeProduccion, imagenesClaveVigentes, leerRevisionDeImagenesClave, pedidosDeImagenClave, PASO_IMAGENES_CLAVE, PASO_REVISAR_IMAGENES_CLAVE, SEGUNDOS_PARA_DOS_CUADROS, tareaDeLaRevisionDeImagenesClave, type ImagenClaveDelPlano, type ImagenesClave, type PlanoDeLaHoja } from './video/imagen-clave'
-import { propuestasDe } from './video/aprobacion'
+import { aprobacionDe, propuestasDe } from './video/aprobacion'
 import { ARTEFACTO_PEDIDO_BORRADOR, avisoDeBorradorIncompleto, borradorActivo, borradoresOmitidos, OMITIDO_APAGADO, FUNCION_BORRADOR_VIDEO, pedidosDeLosBorradores, RESOLUCION_DEL_BORRADOR_POR_OMISION, resolucionDelBorrador, type BorradorDeLaPropuesta, type BorradoresDeVideo } from './video/borradores'
 import { pedidosPorPlano, type PedidoDePlano } from './video/planos'
 import { cotizarElFinal, type CotizacionFinal } from './video/cotizacion-final'
@@ -103,6 +103,15 @@ interface EnvioGuardado { request_id: string; status: string; costo_estimado_usd
 
 /** 18-nov · T5 tramo 3 · se enciende por la plantilla (`limites.video.componer: true`); apagado => el video unido sale como hoy */
 export const componerEncendido = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { componer?: unknown }).componer === true
+/**
+ * 30-nov · decisión de Emilio («no se enciende para todos: una opción a elegir en cada propuesta») · ¿se compone ESTA pieza?
+ * Manda lo que el dueño eligió al aprobar (`texto_animado`); sin elección guardada (aprobaciones de antes, o un solo guion sin propuestas), manda la plantilla.
+ */
+export function componerLaPieza(pl: Plantilla, e: Pick<Estado, 'artefactos'>): boolean {
+  const a = aprobacionDe(e)
+  if (a?.estado === 'aprobada' && typeof a.texto_animado === 'boolean') return a.texto_animado
+  return componerEncendido(pl)
+}
 
 /** 11-nov · camino B (GO Lenovo 16:43) · se enciende por la plantilla (`limites.video.plano_por_plano: true`); apagado => camino A (una toma), como hoy */
 export const planoPorPlanoEncendido = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { plano_por_plano?: unknown }).plano_por_plano === true
@@ -967,7 +976,7 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   if (unido.video_url.startsWith(PREFIJO_DRY)) return unido
   // la plantilla ya se leyó al abrir; si ahora no se puede leer, el unido sale como hoy (nunca se pierde el video por esto)
   const pl = await plantillaDe(P, enc).catch(() => null)
-  if (!pl || !componerEncendido(pl)) return unido
+  if (!pl || !componerLaPieza(pl, enc.estado_del_motor)) return unido
   if (!P.componerVideo) return { ...unido, aviso: 'el video sale sin textos ni cierre de marca: el servicio de render no está configurado', compuesto: { compuesto: false, motivo: 'el servicio de render no está configurado', pedidos_de_render: 0, avisos: [] } }
   const g = datos(enc.estado_del_motor, 'guion') as unknown as GuionDeLaMesa | undefined
   return seguirComponiendo(P, enc, rea ? empezarRearmado(unido, rea, !!g?.subtitulos, ahora) : empezarComposicion(unido, l.clips, !!g?.subtitulos, ahora), ahora)
