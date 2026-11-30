@@ -125,9 +125,13 @@ app.post('/video/encuadrar', async (req: Request, res: Response) => {
 
 app.post('/video/unir', async (req: Request, res: Response) => {
   if (!isAuthed(req)) { res.status(401).json({ error: 'unauthorized' }); return }
-  const r = await atenderUnir(req.body, anfitrionDelAlmacen())
-  if (r.codigo === 200) res.status(200).set(r.cabeceras).send(r.bytes)
-  else res.status(r.codigo).json(r.json)
+  try {
+    const r = await atenderUnir(req.body, anfitrionDelAlmacen())
+    if (r.codigo === 200) res.status(200).set(r.cabeceras).send(r.bytes)
+    else res.status(r.codigo).json(r.json)
+  } catch (e) {
+    res.status(502).json({ error: 'no_se_pudo_unir', detail: (e instanceof Error ? e.message : String(e)).slice(0, 800) })
+  }
 })
 
 // Sprint 8D Fase 1 · body accepts both camelCase (Vercel proxy convention ·

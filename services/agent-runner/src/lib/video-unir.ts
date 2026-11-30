@@ -303,18 +303,15 @@ export async function bajarPistas(mezcla: Mezcla, guardar: (url: string, nombre:
 
 export type RespuestaDeUnir =
   | { codigo: 200; bytes: Buffer; cabeceras: Record<string, string> }
-  | { codigo: 400 | 502; json: Record<string, unknown> }
+  | { codigo: 400; json: Record<string, unknown> }
 
-/** lo que hace la ruta POST /video/unir (la llave la mira la ruta): valida, une (con la mezcla, si vino) y arma la respuesta */
+/** lo que hace la ruta POST /video/unir (la llave la mira la ruta): valida, une (con la mezcla, si vino) y arma la respuesta.
+ *  Si el unidor falla, el error SUBE: la ruta responde el 502 (con su recorte de siempre del detalle). */
 export async function atenderUnir(cuerpo: unknown, anfitrion: string | null, hacer: typeof unir = unir): Promise<RespuestaDeUnir> {
   const v = validarUnir((cuerpo && typeof cuerpo === 'object' ? cuerpo : {}) as Record<string, unknown>, anfitrion)
   if (!v.ok) return { codigo: 400, json: { error: 'pedido_invalido', errores: v.errores } }
-  try {
-    const bytes = await hacer(v.clips, v.ancho, v.alto, fetch, v.mezcla)
-    return { codigo: 200, bytes, cabeceras: { 'Content-Type': 'video/mp4', 'X-Ancho': String(v.ancho), 'X-Alto': String(v.alto), 'X-Segundos': String(v.clips.reduce((s, c) => s + c.segundos, 0)) } }
-  } catch (e) {
-    return { codigo: 502, json: { error: 'no_se_pudo_unir', detail: (e instanceof Error ? e.message : String(e)).slice(0, 800) } }
-  }
+  const bytes = await hacer(v.clips, v.ancho, v.alto, fetch, v.mezcla)
+  return { codigo: 200, bytes, cabeceras: { 'Content-Type': 'video/mp4', 'X-Ancho': String(v.ancho), 'X-Alto': String(v.alto), 'X-Segundos': String(v.clips.reduce((s, c) => s + c.segundos, 0)) } }
 }
 
 export async function unir(clips: ClipParaUnir[], ancho: number, alto: number, f: typeof fetch = fetch, mezcla: Mezcla = SIN_MEZCLA): Promise<Buffer> {

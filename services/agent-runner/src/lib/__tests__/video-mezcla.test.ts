@@ -157,7 +157,7 @@ describe('bajar las pistas y atender el pedido de unir', () => {
     expect([ancho, alto]).toEqual([720, 1280])
     expect(mezcla).toEqual({ voz: [{ url: url('v'), en_s: 3 }], musica: { url: url('m'), volumen_db: MUSICA_DB }, efectos: [] })
   })
-  it('la ruta: pedido malo → 400 sin unir; el unidor falla → 502 con el detalle', async () => {
+  it('la ruta: pedido malo → 400 sin unir; si el unidor falla, el error sube (la ruta responde el 502)', async () => {
     let unidos = 0
     const hacer = (async () => { unidos++; throw new Error('ffmpeg no pudo unir (1): boom') }) as unknown as Parameters<typeof atenderUnir>[2]
     const malo = await atenderUnir({ clips: CLIPS, relacion: '9:16', mezcla: { voz: [{ url: url('v'), en_s: 99 }] } }, ALMACEN, hacer)
@@ -165,9 +165,8 @@ describe('bajar las pistas y atender el pedido de unir', () => {
     expect(unidos).toBe(0)
     expect(malo.codigo !== 200 && malo.json.error).toBe('pedido_invalido')
     expect((await atenderUnir(null, ALMACEN, hacer)).codigo).toBe(400)
-    const falla = await atenderUnir({ clips: CLIPS, relacion: '9:16' }, ALMACEN, hacer)
-    expect(falla.codigo).toBe(502)
-    expect(falla.codigo !== 200 && falla.json).toEqual({ error: 'no_se_pudo_unir', detail: 'ffmpeg no pudo unir (1): boom' })
+    await expect(atenderUnir({ clips: CLIPS, relacion: '9:16' }, ALMACEN, hacer)).rejects.toThrow('ffmpeg no pudo unir (1): boom')
+    expect(unidos).toBe(1)
   })
 })
 
