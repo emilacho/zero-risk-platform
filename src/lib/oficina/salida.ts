@@ -151,7 +151,7 @@ ESQUEMAS['mirada_video.v1'] = {
 ESQUEMAS['director_planos.v1'] = {
   t: 'obj', req: ['por_plano'],
   props: {
-    por_plano: { t: 'arr', max: 40, de: { t: 'obj', req: ['plano', 'veredicto'], props: { plano: { t: 'num', min: 0, max: 60 }, veredicto: { t: 'enum', v: ['aprobado', 'rehacer'] }, motivo: str(0, 800) } } },
+    por_plano: { t: 'arr', max: 40, de: { t: 'obj', req: ['plano', 'veredicto'], props: { plano: { t: 'num', min: 0, max: 60 }, veredicto: { t: 'enum', v: ['aprobado', 'rehacer'] }, motivo: str(0, 800), efecto: { t: 'enum', v: ['bien', 'quitar'] }, motivo_efecto: str(0, 600) } } },
     para_la_ficha: str(0, 2000),
   },
 }

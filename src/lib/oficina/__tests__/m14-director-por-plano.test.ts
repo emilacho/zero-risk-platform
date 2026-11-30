@@ -3,7 +3,7 @@
  * Piezas puras: el pedido al director, la lectura de su dictamen y qué planos se rehacen. Juzga el agente; el código solo lee. US$ 0.
  */
 import { describe, expect, it } from 'vitest'
-import { dictamenLegible, ESQUEMA_DIRECTOR, instantesDelClip, leerDirector, notaDelDirector, planosARehacer, tareaDelDirector, VUELTAS_DEL_DIRECTOR, type ClipParaElDirector } from '../video/director'
+import { dictamenLegible, efectosQueQuedan, ESQUEMA_DIRECTOR, instantesDelClip, planosConEfectoParaElDirector, leerDirector, notaDelDirector, planosARehacer, tareaDelDirector, VUELTAS_DEL_DIRECTOR, type ClipParaElDirector } from '../video/director'
 import { ESQUEMAS, validar } from '../salida'
 import { CONTRATOS_EN_TEXTO } from '../pedidos'
 import { ESQUEMAS_REGISTRADOS } from '../plantilla'
@@ -99,6 +99,60 @@ describe('el pedido al director', () => {
     const r = tareaDelDirector({ planos: PLANOS, clips: CLIPS, red: 'Instagram', formato: 'reel', contrato: '{}', vuelta: 0, max: 3 })
     expect(r.images).toHaveLength(3)
     expect(r.task).toContain('el pedido admite 3 imágenes')
+  })
+})
+
+describe('los efectos (suma de Emilio 30-nov 17:15Z): lo exacto lo quita el código; si está bien usado lo juzga el director', () => {
+  const EFECTOS = [
+    { plano: 2, id: 'rack-focus', ficha_de_uso: 'para separar al sujeto del fondo; sí en una revelación; no sobre texto' },
+    { plano: 1, id: 'orbit-ring', ficha_de_uso: 'texto que gira alrededor de una cabeza; sí con un rostro; no en planos de producto' },
+  ]
+  const FICHAS = [{ plano: 1, regla: 'fuera_de_corte', motivo: 'no cae en un corte ni en una palabra clave' }]
+  const contrato = CONTRATOS_EN_TEXTO[ESQUEMA_DIRECTOR]
+
+  it('🔴 el pedido muestra cada efecto con su ficha de uso; el que quitó el código va marcado y NO se juzga', () => {
+    const { task } = tareaDelDirector({ planos: PLANOS, clips: CLIPS, red: 'Instagram', formato: 'reel', contrato, vuelta: 0, efectos: EFECTOS, fichas_de_efectos: FICHAS })
+    expect(task).toContain('- Plano 1 · efecto «orbit-ring»: YA QUITADO por una regla exacta (no cae en un corte ni en una palabra clave). No lo juzgues.')
+    expect(task).toContain('- Plano 2 · efecto «rack-focus»: para separar al sujeto del fondo')
+    expect(task).toContain('En los planos 2, decide tú si el efecto está bien usado')
+    expect(task).toContain('Quitar un efecto NO rehace el clip')
+    expect(task.indexOf('- Plano 1 · efecto')).toBeLessThan(task.indexOf('- Plano 2 · efecto'))
+  })
+  it('sin efectos, el pedido es el de siempre', () => {
+    expect(tareaDelDirector({ planos: PLANOS, clips: CLIPS, red: 'Instagram', formato: 'reel', contrato, vuelta: 0 }).task).not.toContain('Los efectos que propuso la mesa')
+  })
+  it('🔴 «quitar» con motivo quita el efecto; un «quitar» sin motivo no; y NUNCA rehace el clip', () => {
+    const d = leerDirector({ por_plano: [{ plano: 1, veredicto: 'aprobado' }, { plano: 2, veredicto: 'aprobado', efecto: 'quitar', motivo_efecto: 'tapa el producto' }] }, [1, 2], [2])
+    expect(d.quitar_efecto).toEqual([2])
+    expect(d.rehacer).toEqual([])
+    const sinMotivo = leerDirector({ por_plano: [{ plano: 2, veredicto: 'aprobado', efecto: 'quitar' }] }, [1, 2], [2])
+    expect(sinMotivo.quitar_efecto).toEqual([])
+  })
+  it('🔴 un «efecto» en un plano que no se le pidió juzgar se ignora', () => {
+    const d = leerDirector({ por_plano: [{ plano: 1, veredicto: 'aprobado', efecto: 'quitar', motivo_efecto: 'x' }] }, [1, 2], [2])
+    expect(d.quitar_efecto).toEqual([])
+    expect(d.por_plano[0].efecto).toBeUndefined()
+  })
+  it('🔴 los que quedan: menos los del código y menos los que el director quitó, cada uno con su motivo', () => {
+    const d = leerDirector({ por_plano: [{ plano: 2, veredicto: 'aprobado', efecto: 'quitar', motivo_efecto: 'tapa el producto' }] }, [1, 2], planosConEfectoParaElDirector(EFECTOS, FICHAS))
+    const r = efectosQueQuedan(EFECTOS, FICHAS, d)
+    expect(r.quedan).toEqual([])
+    expect(r.quitados).toEqual([
+      { plano: 2, id: 'rack-focus', por: 'director', motivo: 'tapa el producto' },
+      { plano: 1, id: 'orbit-ring', por: 'codigo', motivo: 'no cae en un corte ni en una palabra clave' },
+    ])
+    const bien = leerDirector({ por_plano: [{ plano: 2, veredicto: 'aprobado', efecto: 'bien' }] }, [1, 2], [2])
+    expect(efectosQueQuedan(EFECTOS, FICHAS, bien).quedan).toEqual([EFECTOS[0]])
+  })
+  it('el esquema acepta efecto y motivo_efecto y rechaza otro valor', () => {
+    const e = ESQUEMAS[ESQUEMA_DIRECTOR]
+    expect(validar(e, { por_plano: [{ plano: 2, veredicto: 'aprobado', efecto: 'quitar', motivo_efecto: 'x' }] })).toEqual([])
+    expect(validar(e, { por_plano: [{ plano: 2, veredicto: 'aprobado', efecto: 'cambiar' }] }).length).toBeGreaterThan(0)
+    expect(contrato).toContain('"motivo_efecto"')
+  })
+  it('el dictamen legible dice qué pasó con el efecto', () => {
+    const d = leerDirector({ por_plano: [{ plano: 2, veredicto: 'aprobado', efecto: 'quitar', motivo_efecto: 'tapa el producto' }] }, [1, 2], [2])
+    expect(dictamenLegible(d, 0)).toContain('- plano 2: aprobado · efecto: quitar (tapa el producto)')
   })
 })
 
