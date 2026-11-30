@@ -7,7 +7,7 @@
  *  · la PROMESA cumplida: si el plano pidió movimiento de cámara, que no haya quedado quieto (OpenMontage: no caer a una foto sin aprobación).
  * Cada medida es un DATO para el agente y una ficha de SUGERENCIA (nunca frena: sin rejas). Puro salvo los filtros, que corre `cuadros.ts`.
  */
-import type { Plano } from './guion'
+import { SIN_VOZ, type Plano } from './guion'
 
 /** la pasada de luz: brillo medio (YAVG) y cambio de brillo contra el cuadro anterior (YDIF) de CADA cuadro */
 export const FILTROS_DE_LUZ = 'signalstats,metadata=mode=print:key=lavfi.signalstats.YAVG,metadata=mode=print:key=lavfi.signalstats.YDIF'
@@ -67,7 +67,8 @@ export function arranqueDelVideo(luz: CuadroDeLuz[]): MedidasDelVideo['arranque'
   if (!c0 || typeof c0.yavg !== 'number') return null
   const despues = luz.find((c) => c.t >= c0.t + 0.5 && typeof c.yavg === 'number')?.yavg
   const negro = c0.yavg < YAVG_NEGRO
-  const fundido = !negro && typeof despues === 'number' && despues > 40 && c0.yavg < despues * 0.5
+  // 30-nov · 🟡 de CC6 (m10): sin `despues > 40`, que nunca decidía nada; como el cuadro 0 no es negro (brillo ≥ 24), ser menos de la mitad ya exige después > 48
+  const fundido = !negro && typeof despues === 'number' && c0.yavg < despues * 0.5
   return { yavg: redondo(c0.yavg), negro, fundido }
 }
 
@@ -112,8 +113,13 @@ const sinTildesM = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 const VOZ = /\b(voz|voces|locucion|locutor|narra|narracion|dialogo|habla|dice a camara|testimonio|voice ?over)\b/
 /** 30-nov · 🟡 de CC6 (adelanto #1304): la palabra de voz NEGADA antes en su mismo trozo («sin voz», «no lleva voz en off», «sin locución: solo música») no pide voz */
 const VOZ_NEGADA = new RegExp(String.raw`\b(sin|no lleva|no hay|no tiene|no va|ningun[ao]?|nada de|cero)\b.*` + VOZ.source)
+/** 30-nov · 🟡 de CC6 (#1304 `ba8deaf`): «Voz: no», «Locución: ninguna», «Voz en off: no lleva», «Locución: —» o el campo vacío dicen que NO hay voz.
+ *  El valor se mide con `SIN_VOZ` de la locución (M5), la misma lista que decide qué no se lee en voz alta, más «no lleva / no hay / no va / no tiene» */
+const ETIQUETA_DE_VOZ = /\b(voz(?: en off)?|voces|locucion|locutor|narracion|dialogo|voice ?over)\s*:\s*([^,.;·\n()]*)/g
+const valorSinVoz = (v: string) => v === '' || SIN_VOZ.test(v) || /^no (lleva|hay|va|tiene)$/.test(v)
+const sinEtiquetasVacias = (t: string) => t.replace(ETIQUETA_DE_VOZ, (todo, _e: string, valor: string) => (valorSinVoz(valor.trim()) ? ' ' : todo))
 /** la hoja pide voz (locución, diálogo, narración) en su «## Audio»: se mira por trozos (entre comas, puntos, dos puntos o paréntesis) */
-export const laHojaPideVoz = (audio: string): boolean => sinTildesM(audio).split(/[,.;:()·/\n]+/).some((trozo) => VOZ.test(trozo) && !VOZ_NEGADA.test(trozo))
+export const laHojaPideVoz = (audio: string): boolean => sinEtiquetasVacias(sinTildesM(audio)).split(/[,.;:()·/\n]+/).some((trozo) => VOZ.test(trozo) && !VOZ_NEGADA.test(trozo))
 /** el plano pidió movimiento de cámara (no «fija», «estática», «quieta», «sin movimiento», «ninguno», «nada», «no», «—» ni «n/a») */
 export const pideMovimiento = (movimiento: string | undefined): boolean => {
   const m = sinTildesM(movimiento ?? '').trim()

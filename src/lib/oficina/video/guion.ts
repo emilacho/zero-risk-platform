@@ -205,7 +205,7 @@ function partirCamposEnLinea(l: string): string[] {
 }
 
 /** 29-nov · Sprint 3 · M5 · lo que se dice que el plano NO lleva voz (no se lee en voz alta) */
-const SIN_VOZ = /^(ninguna?|no|nada|sin voz|sin locucion|vacio|silencio|n\/a|-+|—|–)$/
+export const SIN_VOZ = /^(ninguna?|no|nada|sin voz|sin locucion|vacio|silencio|n\/a|-+|—|–)$/
 /** la locución de un plano, lista para leer: sin comillas alrededor, en una línea. Como el texto en pantalla (28-nov): las notas en cursiva se quitan
  *  y se avisan (`notas`); si el campo entero es una nota del director, no se lee (`nota`) */
 export function locucionDelPlano(v: string | undefined): { texto: string | null; nota: boolean; notas: string[] } {

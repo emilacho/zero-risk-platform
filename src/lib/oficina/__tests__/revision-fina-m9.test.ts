@@ -7,6 +7,8 @@
  */
 import { describe, expect, it } from 'vitest'
 import { arranqueDelVideo, audioDeLaSalida, fichasDeLasMedidas, hayPistaDeAudio, laHojaPideVoz, luzDeLaSalida, medidasLegibles, pideMovimiento, saltosPorPlano, type MedidasDelVideo } from '../video/medidas'
+import { medirElVideo } from '../video/cuadros'
+import { FILTROS_DE_LUZ as FILTROS_DE_LUZ_M9 } from '../video/medidas'
 import { CRITICAS_FIJAS, leerMirada, lineaDeLaDevolucion, avisoDeLaMiradaALaMesa, tareaDeLaMirada } from '../video/mirada'
 import { FRASES_QUE_SUENAN_A_IA, formasDeIA, frasesDeIA, frasesEncontradas } from '../frases-de-ia'
 import { ejecutarCodigoV, queQuedoImperfecto } from '../orquestador-video'
@@ -246,5 +248,129 @@ describe('M9 · 🟡 de CC6 (adelanto 30-nov 15:55Z): los avisos no dicen lo con
     expect(formasDeIA('Si no es hoy, es mañana', { corto: true })).toEqual([])
     expect(formasDeIA('El pan — recién salido', { corto: true }).map((f) => f.forma)).toEqual(['raya'])
     expect(formasDeIA('No es un café, es un ritual', { corto: true }).map((f) => f.forma)).toEqual(['contraste'])
+  })
+})
+
+// ───────────── 30-nov · 🟡 de CC6 sobre `ba8deaf` (raw/tasks/2026-11-30-CERTIFICACION-CC6-1304-M9-revision-fina.md): los 12 que sobrevivían y «Voz: no»
+describe('M9 · 🟡 de CC6 · los bordes de las medidas', () => {
+  const sano: MedidasDelVideo = { arranque: { yavg: 120, negro: false, fundido: false }, saltos_por_plano: [], audio: { hay_audio: true, lufs: -14, pico_dbfs: -2, por_plano: [{ plano: 1, silencio_s: 0 }, { plano: 2, silencio_s: 0 }] } }
+  const fichas = (m: Partial<MedidasDelVideo>, audio = 'música', congelado: Array<{ plano: number; congelado_s: number }> = []) =>
+    fichasDeLasMedidas({ medidas: { ...sano, ...m }, planos: PLANOS, audio_de_la_hoja: audio, congelado_por_plano: congelado }).map((f) => f.que)
+  it('🔴 m1 · el margen de volumen es ±2: −16 no avisa, −17 sí', () => {
+    expect(fichas({ audio: { ...sano.audio!, lufs: -16 } })).toEqual([])
+    expect(fichas({ audio: { ...sano.audio!, lufs: -12 } })).toEqual([])
+    expect(fichas({ audio: { ...sano.audio!, lufs: -17 } })).toEqual([expect.stringContaining('-17 LUFS')])
+    expect(fichas({ audio: { ...sano.audio!, lufs: -11 } })).toEqual([expect.stringContaining('-11 LUFS')])
+  })
+  it('🔴 m5 · un pico de −1,0 dBFS exacto ya satura; −1,1 no', () => {
+    expect(fichas({ audio: { ...sano.audio!, pico_dbfs: -1 } })).toEqual([expect.stringContaining('satura')])
+    expect(fichas({ audio: { ...sano.audio!, pico_dbfs: -1.1 } })).toEqual([])
+  })
+  it('🔴 m13 · silencio donde la hoja pide voz: desde el 80 % del plano; la mitad no avisa', () => {
+    const conSilencio = (s: number) => fichas({ audio: { ...sano.audio!, por_plano: [{ plano: 1, silencio_s: 0 }, { plano: 2, silencio_s: s }] } }, 'locución de la dueña')
+    expect(conSilencio(1.5)).toEqual([])
+    expect(conSilencio(2.3)).toEqual([])
+    expect(conSilencio(2.5)).toEqual([expect.stringContaining('el plano 2 está en silencio')])
+  })
+  it('🔴 m14 · la promesa de movimiento: quieto desde el 60 % del plano; un 30 % no avisa', () => {
+    expect(fichas({}, 'música', [{ plano: 1, congelado_s: 0.9 }])).toEqual([])
+    expect(fichas({}, 'música', [{ plano: 1, congelado_s: 1.7 }])).toEqual([])
+    expect(fichas({}, 'música', [{ plano: 1, congelado_s: 1.8 }])).toEqual([expect.stringContaining('quedó quieto')])
+  })
+  it('🔴 m10 · un video oscuro parejo no es negro ni fundido; el fundido pide que después haya imagen', () => {
+    expect(arranqueDelVideo(luzDeLaSalida(luzFfmpeg([[0, 30, 0], ...parejo(0.1, 2, 40)])))).toMatchObject({ negro: false, fundido: false })
+    expect(arranqueDelVideo(luzDeLaSalida(luzFfmpeg([[0, 30, 0], ...parejo(0.1, 2, 70)])))).toMatchObject({ negro: false, fundido: true })
+    // y sin cuadro medio segundo después no se puede decir fundido
+    expect(arranqueDelVideo(luzDeLaSalida(luzFfmpeg([[0, 30, 0], [0.2, 200, 1]])))).toMatchObject({ negro: false, fundido: false })
+  })
+  it('🔴 m8 · un salto a 0,1 s del inicio o del fin del plano es la transición: no cuenta; adentro sí', () => {
+    const cuadros = [...parejo(0, 6)]
+    for (const t of [3.1, 5.9]) cuadros[cuadros.findIndex((c) => c[0] === t)][2] = 30
+    expect(saltosPorPlano(luzDeLaSalida(luzFfmpeg(cuadros)), PLANOS)).toEqual([{ plano: 1, saltos: [] }, { plano: 2, saltos: [] }])
+    for (const t of [4, 5]) cuadros[cuadros.findIndex((c) => c[0] === t)][2] = 30
+    expect(saltosPorPlano(luzDeLaSalida(luzFfmpeg(cuadros)), PLANOS)).toEqual([{ plano: 1, saltos: [] }, { plano: 2, saltos: [4, 5] }])
+  })
+  it('🔴 m16 · un plano movido de punta a punta (YDIF parejo alto) no tiene saltos: el umbral es 4 veces lo habitual del plano', () => {
+    expect(saltosPorPlano(luzDeLaSalida(luzFfmpeg(parejo(0, 6, 120, 10))), PLANOS)).toEqual([{ plano: 1, saltos: [] }, { plano: 2, saltos: [] }])
+    const cuadros = parejo(0, 6, 120, 10)
+    for (const t of [1, 2]) cuadros[cuadros.findIndex((c) => c[0] === t)][2] = 45
+    expect(saltosPorPlano(luzDeLaSalida(luzFfmpeg(cuadros)), PLANOS)[0]).toEqual({ plano: 1, saltos: [1, 2] })
+  })
+  it('🔴 m15 · el volumen y el pico se leen del «Summary:», no de las líneas por cuadro que trae ebur128 antes', () => {
+    const salida = [
+      '[Parsed_ebur128_0 @ 0000] t: 0.4    TARGET:-23 LUFS    M: -30.2 S:-120.7     I: -30.2 LUFS       LRA:   0.0 LU  FTPK: -9.1 dBFS  TPK: -9.1 dBFS',
+      '[Parsed_ebur128_0 @ 0000] t: 0.5    TARGET:-23 LUFS    M: -25.0 S:-120.7     I: -27.8 LUFS       LRA:   0.0 LU  FTPK: -3.0 dBFS  TPK: -3.0 dBFS',
+      '[Parsed_ebur128_0 @ 0000] Summary:',
+      '  Integrated loudness:', '    I:         -13.6 LUFS', '    Threshold: -24.0 LUFS',
+      '  True peak:', '    Peak:       -0.4 dBFS',
+    ].join('\n')
+    expect(audioDeLaSalida(salida, PLANOS, 6, true)).toMatchObject({ lufs: -13.6, pico_dbfs: -0.4 })
+  })
+})
+
+describe('M9 · 🟡 de CC6 · «Voz: no» y sus formas no piden voz', () => {
+  it('🔴 la etiqueta de voz con un valor que dice que no hay voz (la lista SIN_VOZ de la locución + «no lleva»)', () => {
+    for (const a of ['Locución: ninguna', 'Locución: no', 'Voz: no', 'Voz en off: no lleva', 'Música de fondo · Voz: ninguna', 'Locución: —', 'Locución: -', 'Locución:', 'Voz: n/a', 'Música suave. Locución: ninguna.', 'Diálogo: nada'])
+      expect(laHojaPideVoz(a), a).toBe(false)
+  })
+  it('🔴 la etiqueta con voz de verdad sigue pidiendo voz, también si el texto que se dice empieza con «no»', () => {
+    for (const a of ['Voz: la dueña cuenta la receta', 'Locución: «el pan de siempre»', 'Voz: no es un café, es un ritual', 'Música baja · Voz en off: el cocinero', 'Locución: ninguna. Voz: la dueña al final'])
+      expect(laHojaPideVoz(a), a).toBe(true)
+  })
+})
+
+describe('M9 · 🟡 de CC6 · el camino real de las medidas', () => {
+  it('🔴 k3 · `medirElVideo` le pasa los cortes de las señales a los saltos: un salto justo en un corte no cuenta', async () => {
+    const cuadros = parejo(0, 6)
+    for (const t of [1, 2]) cuadros[cuadros.findIndex((c) => c[0] === t)][2] = 30
+    const correr = async (_cmd: string, args: string[]) => ({ ok: true, salida: args.includes(FILTROS_DE_LUZ_M9) ? luzFfmpeg(cuadros) : '' })
+    const senales = (cortes: number[]) => ({ duracion_s: 6, por_plano: [{ plano: 1, cortes }, { plano: 2, cortes: [] }] }) as never
+    const conCortes = await medirElVideo(correr, 'ffmpeg', 'v.mp4', PLANOS, 6, false, senales([1, 2]))
+    expect(conCortes?.saltos_por_plano).toEqual([{ plano: 1, saltos: [] }, { plano: 2, saltos: [] }])
+    const sinCortes = await medirElVideo(correr, 'ffmpeg', 'v.mp4', PLANOS, 6, false, senales([]))
+    expect(sinCortes?.saltos_por_plano).toEqual([{ plano: 1, saltos: [1, 2] }, { plano: 2, saltos: [] }])
+  })
+
+  const BRIEF_V = { id: 'F1-S1-ig-r9', red: 'Instagram', formato: 'reel', prohibido: [], aprueba: '', texto: 'brief' }
+  const encDelVideo = (extra: Record<string, unknown> = {}, fichas: unknown[] = []) => ({
+    id: 'enc-m9-real', client_id: CLIENTE, parte_id: PARTE, brief_id: BRIEF_V.id, familia: VIDEO_MESA.familia, tope_usd: 100, dry_run: false,
+    estado_del_motor: { ...estadoInicial(), fichas, artefactos: {
+      encargo: { version: 1, version_consumida: 1, datos: { brief: BRIEF_V, proporcion: '9:16', F: FUENTES, familia: 'video', plataforma: 'instagram', elementos: [], formato_video: 'reel' } },
+      copy_video: { version: 1, version_consumida: 0, datos: { pie_de_foto: 'Pan de masa madre, horneado a las 6.', hashtags: ['#pan'] } },
+      guion: { version: 1, version_consumida: 0, datos: { planos: PLANOS, audio: 'música', segundos: 6 } },
+      video: { version: 1, version_consumida: 0, datos: { video_url: 'https://brazo.test/v.mp4' } },
+      ...extra,
+    } },
+  })
+  const pasoDe = (funcion: string) => VIDEO_MESA.pasos.find((p) => p.funcion === funcion)!
+  const medidasNegras: MedidasDelVideo = { arranque: { yavg: 12, negro: true, fundido: false }, saltos_por_plano: [], audio: null }
+
+  it('🔴 o2 · el paso de cuadros convierte las medidas en fichas `medida-*` (donde «medidas», sugerencia) y reemplaza mirada + medidas', async () => {
+    const M = crearMemoria({ plantilla: VIDEO_MESA })
+    M.P.sacarCuadros = async (_b, planos) => ({ duracion_s: 6, cuadros: planos.map((p) => ({ plano: p.n, segundo: Number(p.desde) + 1, bytes: Buffer.from(`jpg-${p.n}`) })), senales: { duracion_s: 6, por_plano: [], medidas: medidasNegras } as never })
+    const s = await ejecutarCodigoV(M.P, encDelVideo() as never, VIDEO_MESA, pasoDe('cuadros_video'))
+    const fichas = s.res.fichas ?? []
+    expect(fichas).toEqual([expect.objectContaining({ donde: 'medidas', gravedad: 'sugerencia', que: expect.stringContaining('el cuadro 0 del video es negro') })])
+    expect(String(fichas[0].id)).toMatch(/^medida-/)
+    expect(s.res.reemplazar_fichas).toEqual({ origen: 'chequeo', donde: ['mirada', 'medidas'] })
+    // sin medidas (ffmpeg no pudo medir): ninguna ficha de medida, y la mirada sigue
+    M.P.sacarCuadros = async (_b, planos) => ({ duracion_s: 6, cuadros: planos.map((p) => ({ plano: p.n, segundo: Number(p.desde) + 1, bytes: Buffer.from(`jpg-${p.n}`) })), senales: { duracion_s: 6, por_plano: [] } as never })
+    expect((await ejecutarCodigoV(M.P, encDelVideo() as never, VIDEO_MESA, pasoDe('cuadros_video'))).res.fichas ?? []).toEqual([])
+  })
+  it('🔴 o1 · sin cuadros («sin mirar»), la salida también reemplaza las fichas de medidas viejas', async () => {
+    const M = crearMemoria({ plantilla: VIDEO_MESA })
+    M.P.sacarCuadros = async () => ({ duracion_s: null, cuadros: [], causa: 'ffmpeg no está disponible en este servidor' })
+    const s = await ejecutarCodigoV(M.P, encDelVideo() as never, VIDEO_MESA, pasoDe('cuadros_video'))
+    expect(s.res.reemplazar_fichas).toEqual({ origen: 'chequeo', donde: ['mirada', 'medidas'] })
+    expect((s.res.fichas ?? []).map((f) => f.donde)).toEqual(['mirada'])
+  })
+  it('🔴 o5 · la entrega trae «Qué quedó imperfecto» con las fichas abiertas (en su guion)', async () => {
+    const M = crearMemoria({ plantilla: VIDEO_MESA })
+    const abierta = fichaNueva('medida-7-0', 'chequeo', 'medidas', 'sugerencia', 'el plano 2 tiene 3 saltos de brillo sin corte', 'x', 'y')
+    const tomada = { ...fichaNueva('m-1', 'chequeo', 'texto', 'sugerencia', 'ya resuelta', 'x', 'y'), estado: 'tomada' as const }
+    await ejecutarCodigoV(M.P, encDelVideo({}, [abierta, tomada]) as never, VIDEO_MESA, pasoDe('empaquetar_entrega_video'))
+    const guion = Object.entries(M.llamadas.contenidos).find(([n]) => n.endsWith('_guion.md'))?.[1] ?? ''
+    expect(guion).toContain('## Qué quedó imperfecto\n- [sugerencia] medidas: el plano 2 tiene 3 saltos de brillo sin corte')
+    expect(guion).not.toContain('ya resuelta')
   })
 })
