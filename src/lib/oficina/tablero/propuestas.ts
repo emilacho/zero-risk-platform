@@ -1,7 +1,8 @@
 /**
  * Acciones del tablero · 16-nov · Sprint 2 · S2-1 parte B (CC1) · la tarjeta «Propuestas» (CC5): el dueño aprueba una propuesta del video o pide cambios.
  * Contrato: ADENDA 1 de `2026-11-16-RESPUESTA-CC1-a-CC2-CC3-CC5-sprint2-hoja-fase-y-propuestas.md`.
- *  · `propuestas-aprobar` `{ encargo_id, ronda, propuesta_id }` → la elegida pasa a ser el guion y el encargo sigue solo (imagen final, clips y lo demás, sin otra parada);
+ *  · `propuestas-aprobar` `{ encargo_id, ronda, propuesta_id, texto_animado? }` → la elegida pasa a ser el guion y el encargo sigue solo (imagen final, clips y lo demás, sin otra parada);
+ *    `texto_animado` (30-nov, decisión de Emilio): el dueño elige si el video lleva texto animado; sin el dato, manda la plantilla (hoy: sin);
  *  · `propuestas-cambios` `{ encargo_id, ronda, observaciones }` → la mesa corrige y vuelve a presentar con la ronda siguiente.
  * Ninguna pide confirmación de gasto aparte: el encargo ya tiene su tope fijado al abrirse y la aprobación es el «dale» de esa pieza (lo que se fabrica no pasa de ese tope).
  */
@@ -35,7 +36,8 @@ export const propuestasAprobar: Manejador = async (c, { cuerpo }) => {
   if (!e.ok) return e.salida
   const toca = { encargo_id: e.encargo_id }
   if (typeof cuerpo.propuesta_id !== 'string' || !RE_PROPUESTA.test(cuerpo.propuesta_id)) return rechazo(400, 'entrada_invalida', '`propuesta_id` debe ser «P1», «P2»… (el de la tarjeta)', toca)
-  return decidirDesdeElTablero(c, e.encargo_id, { decision: 'aprobar', ronda: e.ronda, propuesta_id: cuerpo.propuesta_id }, toca)
+  if (cuerpo.texto_animado !== undefined && typeof cuerpo.texto_animado !== 'boolean') return rechazo(400, 'entrada_invalida', '`texto_animado` debe ser verdadero o falso', toca)
+  return decidirDesdeElTablero(c, e.encargo_id, { decision: 'aprobar', ronda: e.ronda, propuesta_id: cuerpo.propuesta_id, ...(typeof cuerpo.texto_animado === 'boolean' ? { texto_animado: cuerpo.texto_animado } : {}) }, toca)
 }
 
 // ───────────────────────── propuestas-cambios (la mesa corrige y vuelve a presentar)

@@ -490,3 +490,55 @@ describe('M11a · la versión rearmada (🟡 CC5)', () => {
     expect(x.M.turnos.get(id2)?.size ?? 0).toBeGreaterThanOrEqual(turnosAntes)
   })
 })
+
+describe('10 · 30-nov · decisión de Emilio · la composición la elige el dueño en CADA pieza (no un interruptor general)', () => {
+  /** lo que guarda la aprobación de la propuesta (tablero «Aprobar»), antes de que el vigía una los clips */
+  const aprobo = (x: Awaited<ReturnType<typeof hastaElBrazo>>, texto_animado?: boolean) => {
+    const e = x.enc().estado_del_motor as { artefactos: Record<string, unknown> }
+    e.artefactos.aprobacion_propuestas = { version: 1, version_consumida: 1, datos: { estado: 'aprobada', propuesta_id: 'P1', ronda: 1, ...(texto_animado === undefined ? {} : { texto_animado }) } }
+  }
+  it('🔴 plantilla SIN `componer` y el dueño eligió «con texto animado»: se compone ESA pieza', async () => {
+    const s = servicio()
+    const x = await hastaElBrazo({ plantilla: PLANTILLA_B, servicio: s.S })
+    aprobo(x, true)
+    await x.vuelta(1)
+    expect(s.reg.rendir).toHaveLength(1)
+    expect(s.reg.rendir[0].textos).toEqual([{ desde: 0, hasta: 4, texto: 'Pan del día' }])
+    await x.vuelta(2)
+    expect(x.video()?.video_url).toMatch(/video-compuesto-/)
+    expect(x.video()?.compuesto).toMatchObject({ compuesto: true, textos: 1, con_cierre: true, pedidos_de_render: 1 })
+    expect(x.alarmas()).toHaveLength(0)
+  })
+  it('🔴 plantilla CON `componer` y el dueño eligió «sin texto animado»: el unido como hoy y el servicio no se llama', async () => {
+    const s = servicio()
+    const x = await hastaElBrazo({ plantilla: PLANTILLA_C, servicio: s.S })
+    aprobo(x, false)
+    await x.vuelta(1)
+    expect(x.video()?.video_url).toMatch(/video-unido-/)
+    expect(x.video()?.compuesto).toBeUndefined()
+    expect(s.reg).toMatchObject({ analizar: [], rendir: [], render: 0, bajar: 0 })
+  })
+  it.each([['sin `componer`', false], ['con `componer`', true]])('🔴 aprobada SIN elección guardada (aprobaciones de antes), plantilla %s: manda la plantilla', async (_n, enc) => {
+    const s = servicio()
+    const x = await hastaElBrazo({ plantilla: enc ? PLANTILLA_C : PLANTILLA_B, servicio: s.S })
+    aprobo(x)
+    await x.vuelta(1)
+    expect(s.reg.rendir).toHaveLength(enc ? 1 : 0)
+  })
+  it('🔴 una aprobación que NO es «aprobada» (pidió cambios) no enciende nada aunque traiga el dato', async () => {
+    const s = servicio()
+    const x = await hastaElBrazo({ plantilla: PLANTILLA_B, servicio: s.S })
+    const e = x.enc().estado_del_motor as { artefactos: Record<string, unknown> }
+    e.artefactos.aprobacion_propuestas = { version: 1, version_consumida: 1, datos: { estado: 'observaciones', observaciones: 'x', ronda: 1, texto_animado: true } }
+    await x.vuelta(1)
+    expect(s.reg.rendir).toHaveLength(0)
+  })
+  it('🔴 «con texto animado» y SIN servicio de render: el unido con el aviso de siempre, sin alarmas', async () => {
+    const x = await hastaElBrazo({ plantilla: PLANTILLA_B, servicio: null })
+    aprobo(x, true)
+    await x.vuelta(1)
+    expect(x.video()?.video_url).toMatch(/video-unido-/)
+    expect(x.video()?.aviso).toMatch(/servicio de render no está configurado/)
+    expect(x.alarmas()).toHaveLength(0)
+  })
+})
