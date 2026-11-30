@@ -106,3 +106,59 @@ export function datoEnElMaterial(dato: string, hechos: ReadonlyArray<{ texto: st
   }
   return { ok: false }
 }
+
+// ───────────────────────── M4c-2 · varios efectos por plano y los frenos exactos (decisión de Emilio 30-nov 17:32Z: sin tope por plano)
+
+/**
+ * Lee la línea `Efecto:` con VARIOS efectos: «Corte de navaja; Palabra a lápiz», «Billete · dato: 35 años + Papel que se rasga». Puro.
+ * Se separan con «;», «·» o «+» (la coma no separa: puede ir dentro de un dato, «12, 15 dólares»); un tramo que empieza con «dato:» es del efecto anterior.
+ * No hay tope por plano: si hay exceso, lo juzga el director (M14). Un efecto repetido en el mismo plano se cuenta una vez.
+ */
+export function leerEfectos(n: number, crudo: string | undefined): { efectos: EfectoDelPlano[]; avisos: string[] } {
+  const tramos: string[] = []
+  for (const t of String(crudo ?? '').split(/\s*(?:;|·|\s\+\s)\s*/)) {
+    const x = t.trim()
+    if (!x) continue
+    if (/^dato\s*:/i.test(x) && tramos.length) tramos[tramos.length - 1] += ` · ${x}`
+    else tramos.push(x)
+  }
+  const efectos: EfectoDelPlano[] = []
+  const avisos: string[] = []
+  for (const t of tramos) {
+    const l = leerEfecto(n, t)
+    if (l.aviso) avisos.push(l.aviso)
+    if (l.efecto && !efectos.some((e) => e.id === l.efecto!.id)) efectos.push(l.efecto)
+  }
+  return { efectos, avisos }
+}
+
+/** lo que el código frena de un efecto (CC1 · M14: `{ plano, regla, motivo }`; lo demás es criterio del director y no se recalcula aquí) */
+export type ReglaDelEfecto = 'dato_no_real' | 'no_se_puede'
+export interface FrenoDelEfecto { plano: number; efecto: string; regla: ReglaDelEfecto; motivo: string }
+
+/**
+ * Los frenos EXACTOS de los efectos de una pieza (solo los dos límites duros de Emilio, 17:31Z): el dato real y lo que hoy no se puede dibujar. Puro.
+ *  - `no_se_puede`: fuera del catálogo, espera a M12, o muestra un dato de la cuenta del cliente y no hay datos de la cuenta;
+ *  - `dato_no_real`: muestra una cifra del material y el plano no la trae, o no está en un mismo hecho del portero (`datoEnElMaterial`).
+ * Un dato que sale de la propia pieza (`la_pieza`) se arma al dibujar, desde la pieza: aquí no frena.
+ */
+export function frenosDeLosEfectos(
+  planos: ReadonlyArray<{ n: number; efectos?: ReadonlyArray<EfectoDelPlano> }>,
+  material: { hechos: ReadonlyArray<{ texto: string; fuente?: string }>; hay_datos_de_la_cuenta?: boolean },
+): FrenoDelEfecto[] {
+  const frenos: FrenoDelEfecto[] = []
+  for (const p of planos) {
+    for (const e of p.efectos ?? []) {
+      const r = efectoPorNombre(e.id)
+      const f = (regla: ReglaDelEfecto, motivo: string) => frenos.push({ plano: p.n, efecto: e.id, regla, motivo })
+      if (!r) { f('no_se_puede', `«${e.id}» no está en el catálogo de efectos`); continue }
+      if (esperaAM12(r)) { f('no_se_puede', `«${r.nombre}» necesita ${r.necesita === 'separar_persona' ? 'separar a la persona del fondo' : 'ubicar la cara'}: hoy no se puede (M12)`); continue }
+      if (!r.dato) continue
+      if (r.dato.fuente === 'cuenta_del_cliente' && !material.hay_datos_de_la_cuenta) { f('no_se_puede', `«${r.nombre}» muestra ${r.dato.que} y no hay datos de la cuenta del cliente`); continue }
+      if (r.dato.fuente !== 'material') continue
+      if (!e.dato?.trim()) { f('dato_no_real', `«${r.nombre}» muestra ${r.dato.que} y el plano no trae el dato`); continue }
+      if (!datoEnElMaterial(e.dato, material.hechos).ok) f('dato_no_real', `«${r.nombre}»: «${e.dato.trim()}» no está en el material del cliente`)
+    }
+  }
+  return frenos
+}

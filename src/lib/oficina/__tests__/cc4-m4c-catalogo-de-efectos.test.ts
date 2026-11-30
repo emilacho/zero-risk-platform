@@ -92,7 +92,7 @@ describe('M4c · el guion lee el efecto de cada plano', () => {
   it('🔴 lo que va queda en el plano; lo que no, como aviso; el video no cambia', () => {
     const t = traducirGuion(hoja)
     expect(t.ok).toBe(true)
-    expect(t.planos.map((p) => p.efecto ?? null)).toEqual([{ id: 'corte_de_navaja' }, null, { id: 'billete', dato: '35 años' }, null])
+    expect(t.planos.map((p) => p.efectos ?? null)).toEqual([[{ id: 'corte_de_navaja' }], null, [{ id: 'billete', dato: '35 años' }], null])
     expect(t.avisos).toEqual(expect.arrayContaining([
       'plano 2: «Anillo que gira» necesita separar a la persona del fondo (M12): no se dibuja todavía',
       'plano 4: el efecto «Glitch» no está en el catálogo y no se adivina',
@@ -100,7 +100,7 @@ describe('M4c · el guion lee el efecto de cada plano', () => {
   })
   it('sin la línea «Efecto:» los planos salen como siempre', () => {
     const t = traducirGuion(hoja.replace(/\nEfecto: [^\n]+/g, ''))
-    expect(t.planos.every((p) => p.efecto === undefined)).toBe(true)
+    expect(t.planos.every((p) => p.efectos === undefined)).toBe(true)
     expect(t.avisos.some((a) => /efecto|M12/.test(a))).toBe(false)
   })
 })
@@ -119,6 +119,6 @@ describe('M4c · lo que faltaba probar (🟡 CC5)', () => {
   it('🔴 (g4) la línea «Efecto:» se limpia de markdown: el dato queda sin asteriscos', () => {
     const t = traducirGuion(['## Plano 1 · 0–3 s', 'Se ve: el dueño sonríe', 'Efecto: Billete · dato: **1.200** clientes', '## Pie', 'Ven hoy', '## Etiquetas', '#local'].join('\n'))
     expect(t.ok).toBe(true)
-    expect(t.planos[0].efecto).toEqual({ id: 'billete', dato: '1.200 clientes' })
+    expect(t.planos[0].efectos).toEqual([{ id: 'billete', dato: '1.200 clientes' }])
   })
 })
