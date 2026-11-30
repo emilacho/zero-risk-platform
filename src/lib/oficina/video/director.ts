@@ -6,12 +6,71 @@
  * se rehacen (solo los marcados, con motivo, y solo en la primera vuelta). Puro: sin red, sin base, sin ffmpeg. Genérico: cualquier cliente, cualquier rubro.
  */
 import { MAX_IMAGENES } from '../../imagenes-del-pedido'
+import type { Paso, Plantilla } from '../tipos'
 import type { Plano } from './guion'
 import { elegirImagenes, instantesPorPlano, type CuadroDelVideo, type ParteDelPlano } from './mirada'
+import { TOPE_DEL_TEXTO_DEL_CLIP, type PedidoDePlano } from './planos'
 
 export const ESQUEMA_DIRECTOR = 'director_planos.v1'
 /** el paso de la plantilla que dirige (una sola clave: la conocen el orquestador y la plantilla) */
 export const PASO_DIRIGIR_PLANOS = 'dirigir_planos'
+
+// ───────────────────────── 30-nov · OK de Emilio (Lenovo 21:20Z) al orden del plan de las 15:18Z: generar → cuadros por clip → director → rehacer lo marcado (1 vez) → unir → la mirada
+/** el paso que saca los cuadros de cada clip suelto (y el artefacto que deja) */
+export const PASO_CUADROS_DE_LOS_CLIPS = 'cuadros_de_los_clips'
+/** el artefacto del dictamen */
+export const ARTEFACTO_DEL_DIRECTOR = 'director_planos'
+/** el paso que rehace lo marcado y une: es un paso `video` (la misma máquina del brazo: lo pagado se reusa por su huella; solo lo marcado se vuelve a pedir) */
+export const PASO_UNIR_DIRIGIDO = 'unir_dirigido'
+/** quién dirige (DATO: se cambia aquí y en la migración). El director de la mesa: es quien sabe qué quería contar cada plano */
+export const AGENTE_DEL_DIRECTOR = 'creative-director-mesa'
+
+/** se enciende por dato (`limites.video.director: true`); apagado => el paso `video` une como hoy y los 3 pasos del director se saltan */
+export const directorEncendido = (pl: Pick<Plantilla, 'limites'>): boolean => ((pl.limites.video ?? {}) as { director?: unknown }).director === true
+
+const porUnir = { tipo: 'si_artefacto', artefacto: 'video', campo: 'por_unir', igual: true } as const
+/**
+ * los 3 pasos del director, que van justo después de `video`. Con tope 0: así, APAGADO, la cuenta del motor (lo requerido al abrir, lo que cuesta volver) es
+ * la misma de hoy. Encenderlo es otra decisión de Emilio, con su costo: esa migración pone la llave y los topes del director y del rehacer.
+ */
+export function pasosDelDirector(): Paso[] {
+  return [
+    { clave: PASO_CUADROS_DE_LOS_CLIPS, tipo: 'codigo', quien: 'sala', funcion: PASO_CUADROS_DE_LOS_CLIPS, condicion: porUnir, entrada: ['video', 'guion'], salida_artefacto: PASO_CUADROS_DE_LOS_CLIPS, tope_usd: 0 },
+    { clave: PASO_DIRIGIR_PLANOS, tipo: 'agente', quien: AGENTE_DEL_DIRECTOR, condicion: { tipo: 'si_artefacto', artefacto: PASO_CUADROS_DE_LOS_CLIPS, campo: 'hay_cuadros', igual: true }, entrada: [PASO_CUADROS_DE_LOS_CLIPS, 'guion'], salida_artefacto: ARTEFACTO_DEL_DIRECTOR, tope_usd: 0, salida: { esquema: ESQUEMA_DIRECTOR, reintento_formato: 1 } },
+    { clave: PASO_UNIR_DIRIGIDO, tipo: 'codigo', quien: 'sala', funcion: 'video', condicion: porUnir, entrada: ['pedido_video', ARTEFACTO_DEL_DIRECTOR], salida_artefacto: 'video', tope_usd: 0 },
+  ]
+}
+
+/**
+ * la plantilla con los pasos del director justo después de `video` (sin `video`, o si ya los tiene, igual). El margen baja en 3: el freno del motor por pasos
+ * (pasos de la plantilla + margen) queda IGUAL que hoy. Encender sube el margen con lo que gaste el director (es la otra migración).
+ */
+export function conDirector(pl: Plantilla): Plantilla {
+  if (!pl.pasos.some((p) => p.clave === 'video') || pl.pasos.some((p) => p.clave === PASO_DIRIGIR_PLANOS)) return pl
+  const nuevos = pasosDelDirector()
+  return { ...pl, pasos: pl.pasos.flatMap((p) => (p.clave === 'video' ? [p, ...nuevos] : [p])), limites: { ...pl.limites, margen: pl.limites.margen - nuevos.length } }
+}
+
+/**
+ * los planos que se envían al unir: los aprobados tal cual (su huella no cambia: se reusan pagados, US$ 0); los marcados «rehacer» llevan la nota del director
+ * al final de su texto (huella nueva: se vuelven a pedir). No se rehace si no cabe el dinero (`cabe`), si ya fue la vuelta, o si la nota no entra en el texto del clip:
+ * esos se unen como salieron y quedan anotados con el porqué, para la ficha. Puro.
+ */
+export function planosDirigidos(planos: PedidoDePlano[], d: DictamenDelDirector | null, vuelta: number, cabe: boolean): { planos: PedidoDePlano[]; rehechos: number[]; sin_rehacer: Array<{ n: number; porque: string }> } {
+  const marcados = d ? planosARehacer(d, vuelta) : []
+  const rehechos: number[] = []
+  const sin_rehacer: Array<{ n: number; porque: string }> = []
+  const salida = planos.map((p) => {
+    if (!marcados.includes(p.n)) return p
+    if (!cabe) { sin_rehacer.push({ n: p.n, porque: 'rehacerlo no cabe en el tope del encargo' }); return p }
+    const motivo = d!.por_plano.find((x) => x.plano === p.n)?.motivo ?? ''
+    const prompt = `${p.prompt}\n\n${notaDelDirector(motivo)}`
+    if (prompt.length > TOPE_DEL_TEXTO_DEL_CLIP) { sin_rehacer.push({ n: p.n, porque: `la nota del director no entra en el texto del clip (${prompt.length} de ${TOPE_DEL_TEXTO_DEL_CLIP} caracteres)` }); return p }
+    rehechos.push(p.n)
+    return { ...p, prompt }
+  })
+  return { planos: salida, rehechos, sin_rehacer }
+}
 /** cuántas veces se rehace un plano marcado: una (tope central v1 de la Jefatura). A la segunda, se une el mejor clip y la ficha lo dice */
 export const VUELTAS_DEL_DIRECTOR = 1
 
