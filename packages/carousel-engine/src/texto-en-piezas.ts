@@ -56,10 +56,11 @@ export function cifraDeLaPalabra(palabra: string): { valor: number; formato: For
     else if (seps.length > 1 || num.length - num.lastIndexOf(seps) - 1 === 3) miles = seps[0]
     else decimal = seps[0]
   }
-  const i = decimal ? num.lastIndexOf(decimal) : -1
-  const conSep = i >= 0 ? num.slice(0, i) : num
+  // la parte entera y la decimal (un decimal que se repite no es cifra)
+  const partes = decimal ? num.split(decimal) : [num]
+  if (partes.length > 2) return null
+  const [conSep, dec = ''] = partes
   const entero = miles ? conSep.split(miles).join('') : conSep
-  const dec = i >= 0 ? num.slice(i + 1) : ''
   if (!/^\d+$/.test(entero) || (decimal && !/^\d+$/.test(dec)) || dec.length > 4) return null
   const valor = Number(`${entero}${dec ? '.' + dec : ''}`)
   if (!Number.isFinite(valor) || valor > CIFRA_MAXIMA) return null
