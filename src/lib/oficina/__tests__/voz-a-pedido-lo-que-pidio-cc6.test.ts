@@ -2,7 +2,7 @@
  * 01-dic · 🟡 de CC6 a #1335 (voz a pedido V2): el tope de la voz de pago (a), lo pagado cuando el almacén no devuelve una dirección (m8),
  * el tiempo que espera cada servicio (n4, n5) y un wav sin muestras (o4, f6). US$ 0: servicios falsos.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { hablarPorMotor, type ServiciosDeVoz } from '../../voz/enrutar'
 import { hablarConOpenAI } from '../../voz/openai'
 import { hablarConVozFija } from '../../voz/voz-fija'
@@ -142,6 +142,14 @@ describe('n4 · n5 · cada servicio espera solo lo que queda del turno', () => {
     expect(Date.now() - t0).toBeLessThan(3000)
     expect(senales).toHaveLength(1)
   }, 8000)
+  it.each([['kokoro', 'em_alex'], ['openai', 'oa_ash']] as const)('🔴 n4 · %s con un límite grande (690 s) espera como mucho 120 s por llamada', async (motor, voz) => {
+    const espera = vi.spyOn(AbortSignal, 'timeout')
+    try {
+      const f = (async () => new Response('caído', { status: 503 })) as unknown as typeof fetch
+      await hablarPorMotor(servicios, { texto: 'Hola', voz, velocidad: 1, motor, limite_ms: 690_000 }, f)
+      expect(espera.mock.calls.map((c) => c[0])).toEqual([120_000])
+    } finally { espera.mockRestore() }
+  })
   it('🔴 la voz fija con 5 s de límite no se queda a sondear (el sondeo es cada 10 s): contesta enseguida que no estuvo a tiempo', async () => {
     let llamadas = 0
     const f = (async () => { llamadas++; return new Response(JSON.stringify({ estado: 'en_cola' }), { status: 202 }) }) as unknown as typeof fetch
