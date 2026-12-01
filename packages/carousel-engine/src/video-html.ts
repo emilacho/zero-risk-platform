@@ -15,6 +15,7 @@ import type { FontEntry } from './fonts'
 import { tamanoDeTitular, type DisenoDeAnuncio, type TextoDeAnuncio } from './anuncio'
 import { caraDeFuentes, color, escaparHtml, familia, imagenEmbebida, limpio } from './anuncio-html'
 import { cuantasPiezas, htmlEnPiezas, idDePieza, piezasConCifra, type ModoDePiezas } from './texto-en-piezas'
+import { fondoIlustradoValido, lienzoDelFondo, scriptDelFondo, type FondoIlustrado } from './fondo-ilustrado'
 import { animacionesValidas, scriptDeLaLinea, type AnimacionDeCapa } from './linea-de-animacion'
 
 /** el texto de un plano, en sus segundos del video unido */
@@ -25,7 +26,7 @@ export interface PedidoDeVideoCompuesto {
   ancho: number
   alto: number
   segundos: number
-  /** el video unido, por su nombre en la carpeta del render (el servicio lo baja con ese nombre) */
+  /** el video unido, por su nombre en la carpeta del render (el servicio lo baja con ese nombre) · '' = sin video: solo con `fondo_ilustrado` (parte 3) */
   video: string
   logo: string | null
   firma: string | null
@@ -42,6 +43,11 @@ export interface PedidoDeVideoCompuesto {
    * Sin ellas (o si ninguna cuadra), la composición sale idéntica a la de siempre.
    */
   animaciones?: AnimacionDeCapa[]
+  /**
+   * 1-dic · «súmale todo» parte 3 (CC4 · opción A de LENOVO: solo el motor) · el fondo ilustrado de una pieza SIN video (`video: ''`).
+   * Con video se ignora. Nada de la oficina lo pide todavía (espera la firma de Emilio).
+   */
+  fondo_ilustrado?: FondoIlustrado
 }
 
 /** Sprint 3 · T5 · una palabra dicha, con sus segundos en el video unido */
@@ -135,7 +141,11 @@ export function cierreEfectivo(p: Pick<PedidoDeVideoCompuesto, 'segundos' | 'cie
 
 /** el documento de la composición (puro: mismo pedido + mismas fuentes ⇒ mismo documento) */
 export function htmlDeVideo(p: PedidoDeVideoCompuesto, fonts: FontEntry[]): string {
-  if (!NOMBRE_DE_VIDEO.test(p.video)) throw new Error(`nombre de video no válido: «${p.video.slice(0, 90)}»`)
+  // «súmale todo» parte 3 · una pieza SIN video con un fondo ilustrado válido; con video, el fondo se ignora
+  const fondo = p.video === '' ? fondoIlustradoValido(p.fondo_ilustrado) : null
+  if (!fondo) {
+    if (!NOMBRE_DE_VIDEO.test(p.video)) throw new Error(`nombre de video no válido: «${p.video.slice(0, 90)}»`)
+  }
   if (!(p.segundos > 0)) throw new Error('el video no tiene duración')
   const { ancho: W, alto: H, diseno: d } = p
   const m = Math.round(W * 0.065)
@@ -211,9 +221,10 @@ body{font-family:'${fCuerpo}',sans-serif;-webkit-font-smoothing:antialiased}
   const modos = capas.map((_, i) => { const m = candidatos[i]; return m && animaciones.some((a) => a.capa.startsWith(`texto-${i + 1}-${m === 'letras' ? 'l' : 'p'}-`)) ? m : null })
   const textos = capas.map((t, i) => { const m = modos[i]; return capa(`texto-${i + 1}`, 'texto', t.desde, t.hasta, 1, m ? htmlEnPiezas(`texto-${i + 1}`, t.texto, m) : htmlConLineas(t.texto), `font-size:${tamTexto(lineaMasLarga(t.texto))}px`) }).join('')
   const cssPiezas = modos.some(Boolean) ? '.pz{display:inline-block}.grupo{display:inline-block;white-space:nowrap}' : ''
-  const video = `<video id="base" class="clip base" src="${p.video}" data-start="0" data-duration="${s(p.segundos)}" data-track-index="0"${p.con_audio === false ? ' muted' : ' data-has-audio="true"'} playsinline></video>`
+  const video = fondo ? lienzoDelFondo(W, H) : `<video id="base" class="clip base" src="${p.video}" data-start="0" data-duration="${s(p.segundos)}" data-track-index="0"${p.con_audio === false ? ' muted' : ' data-has-audio="true"'} playsinline></video>`
   // la cámara mueve un marco con el video adentro (el render cambia el <video> por sus cuadros como <img> hermana: el marco mueve a las dos)
   const base = animaciones.some((a) => a.capa === 'camara') ? `<div id="camara" class="base">${video}</div>` : video
-  const linea = animaciones.length ? scriptDeLaLinea(animaciones, p.segundos, W, H) : ''
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>${css}${cssPiezas}</style></head><body><div id="raiz" data-composition-id="main" data-start="0" data-duration="${s(p.segundos)}" data-width="${W}" data-height="${H}"${animaciones.length ? '' : ' data-no-timeline'}>${base}${textos}${subs}${cierre}</div>${linea}</body></html>`
+  // el fondo pinta en cada seek de la línea: con fondo, la línea va siempre (aunque no haya animaciones)
+  const linea = animaciones.length || fondo ? `${fondo ? scriptDelFondo(fondo, W, H) : ''}${scriptDeLaLinea(animaciones, p.segundos, W, H)}` : ''
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>${css}${cssPiezas}</style></head><body><div id="raiz" data-composition-id="main" data-start="0" data-duration="${s(p.segundos)}" data-width="${W}" data-height="${H}"${linea ? '' : ' data-no-timeline'}>${base}${textos}${subs}${cierre}</div>${linea}</body></html>`
 }
