@@ -164,7 +164,8 @@ describe('el paso de locución', () => {
     const x = puertos()
     const s = await pasoDeLocucion(x.P, encargo())
     expect(s.res.costo_usd).toBe(0)
-    expect(x.pedidos).toEqual([{ texto: 'En Olón, frente al mar.', voz: 'ef_dora', velocidad: 0.95 }, { texto: 'Ven a conocernos.', voz: 'ef_dora', velocidad: 0.95 }])
+    // 01-dic · voz a pedido: además van el motor del perfil y lo que puede esperar cada tramo
+    expect(x.pedidos).toEqual([{ texto: 'En Olón, frente al mar.', voz: 'ef_dora', velocidad: 0.95, motor: 'kokoro', limite_ms: expect.any(Number) }, { texto: 'Ven a conocernos.', voz: 'ef_dora', velocidad: 0.95, motor: 'kokoro', limite_ms: expect.any(Number) }])
     expect(x.guardados).toEqual([{ ruta: 'oficina/cli-1/enc-1/locucion-7', nombres: ['locucion-plano-1.wav', 'locucion-plano-3.wav'], tipos: ['audio/wav', 'audio/wav'] }])
     expect(art(s)).toEqual({
       hay_locucion: true, avisos: [],
@@ -228,9 +229,9 @@ describe('el paso de locución', () => {
 })
 
 describe('registro', () => {
-  it('«locucion» es una función de código registrada, sin gasto de proveedor, y el orquestador del video la ejecuta', async () => {
+  it('«locucion» es una función de código registrada que PUEDE gastar (01-dic: voz de pago por uso) y el orquestador del video la ejecuta', async () => {
     expect(FUNCIONES_REGISTRADAS).toContain('locucion')
-    expect(FUNCIONES_CON_GASTO as readonly string[]).not.toContain('locucion')
+    expect(FUNCIONES_CON_GASTO as readonly string[]).toContain('locucion')
     const x = puertos()
     const s = await ejecutarCodigoV(x.P, encargo(), {} as Plantilla, { clave: 'locucion', tipo: 'codigo', quien: 'sala', funcion: 'locucion' } as unknown as Paso)
     expect((s.res.artefacto as Record<string, unknown>).hay_locucion).toBe(true)

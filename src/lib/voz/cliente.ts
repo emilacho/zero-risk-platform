@@ -6,7 +6,7 @@
  */
 export interface ServicioDeVoz { url: string; llave: string }
 type Fetch = typeof fetch
-export type ResultadoDeVoz = { ok: true; wav: Buffer; duracion_s: number } | { ok: false; error: string; /** 429 / 5xx / red: vale la pena reintentar más tarde */ reintentar: boolean }
+export type ResultadoDeVoz = { ok: true; wav: Buffer; duracion_s: number; /** 01-dic · lo que costó (solo las voces de pago por uso; sin el campo = US$ 0) */ costo_usd?: number } |{ ok: false; error: string; /** 429 / 5xx / red: vale la pena reintentar más tarde */ reintentar: boolean }
 
 /** el servicio, si está configurado entero (dirección + llave); con una sola de las dos, no hay servicio */
 export function servicioDeVoz(env: { VOZ_URL?: string; VOZ_KEY?: string }): ServicioDeVoz | null {
