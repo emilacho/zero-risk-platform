@@ -31,8 +31,6 @@ export const TOPES_DE_ANIMACION: Record<PropiedadAnimada, readonly [number, numb
 }
 /** un tramo más corto que esto no alcanza a verse (menos de un cuadro a 60 fps) */
 export const SEGUNDOS_MINIMOS_DE_ANIMACION = 1 / 60
-/** cuántos cambios caben en una pieza (cada uno se calcula en cada cuadro) */
-export const MAXIMO_DE_ANIMACIONES = 400
 
 const finito = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const acotar = (x: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, x))
@@ -68,7 +66,7 @@ export function animacionesValidas(lista: unknown, capas: ReadonlySet<string>, s
     if (prev && prev.capa === a.capa && prev.propiedad === a.propiedad && a.desde < prev.hasta) continue
     sinEncimar.push(a)
   }
-  return sinEncimar.slice(0, MAXIMO_DE_ANIMACIONES)
+  return sinEncimar
 }
 
 /**

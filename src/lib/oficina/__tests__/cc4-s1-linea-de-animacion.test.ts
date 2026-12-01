@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { disenoDeAnuncio } from '../composicion'
 import { htmlDeVideo, type PedidoDeVideoCompuesto } from '../../../../packages/carousel-engine/src/video-html'
-import { animacionesValidas, MAXIMO_DE_ANIMACIONES, MOTOR_DE_LA_LINEA, scriptDeLaLinea, type AnimacionDeCapa } from '../../../../packages/carousel-engine/src/linea-de-animacion'
+import { animacionesValidas, MOTOR_DE_LA_LINEA, scriptDeLaLinea, type AnimacionDeCapa } from '../../../../packages/carousel-engine/src/linea-de-animacion'
 import type { FontEntry } from '../../../../packages/carousel-engine/src'
 
 const FUENTES: FontEntry[] = [{ name: 'Inter', data: new Uint8Array([1, 2, 3]).buffer, weight: 400, style: 'normal' }]
@@ -134,8 +134,8 @@ describe('«súmale todo» parte 1 · lo que no cuadra se descarta', () => {
     const r = animacionesValidas([anim({ desde: 6, hasta: 9 }), anim({ capa: 'texto-1', propiedad: 'opacidad', desde: 0, hasta: 1 }), anim({ desde: 0, hasta: 4 }), anim({ desde: 3, hasta: 5 }), anim({ propiedad: 'girar', desde: 3, hasta: 5 })], CAPAS, 12)
     expect(r.map((a) => `${a.capa}:${a.propiedad}:${a.desde}-${a.hasta}`)).toEqual(['camara:escala:0-4', 'camara:escala:6-9', 'camara:girar:3-5', 'texto-1:opacidad:0-1'])
   })
-  it('🔴 tope de cambios por pieza', () => {
-    const muchas = Array.from({ length: MAXIMO_DE_ANIMACIONES + 50 }, (_, i) => anim({ desde: i * 0.02, hasta: i * 0.02 + 0.02 }))
-    expect(animacionesValidas(muchas, CAPAS, 12)).toHaveLength(MAXIMO_DE_ANIMACIONES)
+  it('🔴 sin recortes: todas las que cuadran pasan, aunque sean muchas', () => {
+    const muchas = Array.from({ length: 450 }, (_, i) => anim({ desde: i * 0.02, hasta: i * 0.02 + 0.02 }))
+    expect(animacionesValidas(muchas, CAPAS, 12)).toHaveLength(450)
   })
 })
