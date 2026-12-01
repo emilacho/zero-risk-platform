@@ -36,6 +36,41 @@ describe('M17f · lo que trae la fuente', () => {
     for (const f of CAMARAS) expect(enElPedido(f.id), f.id).toMatch(/^en el pedido de imagen: «shot on a /)
     for (const f of LENTES) expect(enElPedido(f.id), f.id).toMatch(/^en el pedido de imagen: «using an? /)
   })
+  // 01-dic · c12 de CC5 (#1323, vivo aceptado): solo 10 de los 26 textos estaban fijados palabra por palabra. Aquí van los 26, copiados de
+  // `CAMERA_MAP`, `LENS_MAP`, `FOCAL_PERSPECTIVE` y `APERTURE_EFFECT` de la fuente (commit 3364a34), con «an» delante de vocal
+  it('🔴 los 26 textos para la imagen, palabra por palabra, tal como los arma la fuente', () => {
+    const EXACTOS: Record<string, string> = {
+      camara_digital_modular_8k: 'shot on a modular 8K digital cinema camera',
+      camara_digital_full_frame: 'shot on a full-frame digital cinema camera',
+      camara_pelicula_70mm: 'shot on a grand format 70mm film camera',
+      camara_digital_s35_estudio: 'shot on a Super 35 studio digital camera',
+      camara_pelicula_16mm: 'shot on a classic 16mm film camera',
+      camara_digital_gran_formato: 'shot on a premium large-format digital cinema camera',
+      lente_basculante_creativo: 'using a creative tilt lens effect',
+      lente_anamorfico_compacto: 'using a compact anamorphic lens',
+      lente_macro_extremo: 'using an extreme macro lens',
+      lente_prime_cine_70s: 'using a 1970s cinema prime lens',
+      lente_anamorfico_clasico: 'using a classic anamorphic lens',
+      lente_prime_moderno_premium: 'using a premium modern prime lens',
+      lente_prime_calido: 'using a warm-toned cinema prime lens',
+      lente_bokeh_en_remolino: 'using a swirl bokeh portrait lens',
+      lente_prime_vintage: 'using a vintage prime lens',
+      lente_filtro_halation: 'using a halation diffusion filter',
+      lente_prime_nitido_clinico: 'using an ultra-sharp clinical prime lens',
+      focal_8mm: 'at 8mm (ultra-wide perspective)',
+      focal_14mm: 'at 14mm (wide-angle perspective)',
+      focal_24mm: 'at 24mm (wide-angle dynamic perspective)',
+      focal_35mm: 'at 35mm (natural cinematic perspective)',
+      focal_50mm: 'at 50mm (standard portrait perspective)',
+      focal_85mm: 'at 85mm (classic portrait perspective)',
+      diafragma_f1_4: 'aperture f/1.4, shallow depth of field, creamy bokeh',
+      diafragma_f4: 'aperture f/4, balanced depth of field',
+      diafragma_f11: 'aperture f/11, deep focus clarity, sharp foreground to background',
+    }
+    expect(Object.fromEntries(FICHAS_DE_CAMARA.map((f) => [f.id, enElPedido(f.id)]))).toEqual(
+      Object.fromEntries(Object.entries(EXACTOS).map(([id, t]) => [id, `en el pedido de imagen: «${t}»`])),
+    )
+  })
   it('🔴 cada ficha avisa que el modelo interpreta las palabras (look, no física exacta)', () => {
     for (const f of FICHAS_DE_CAMARA) expect(f.riesgos.at(-1), f.id).toBe('el modelo de imagen interpreta las palabras: da el look, no la física exacta de esa cámara o lente')
   })
