@@ -73,6 +73,12 @@ describe('«súmale todo» 2a · de la receta al movimiento', () => {
     expect(sin.animaciones).toEqual([])
     expect(sin.avisos).toEqual(['plano 3: «Palabra gigante» no se dibuja: el plano no tiene texto en pantalla'])
   })
+  it('🔴 🟡 de CC5 (m7) · palabra gigante con un texto que solo roza el plano (menos de un cuadro): no se dibuja (sería un destello) y se avisa', () => {
+    const roza = movimientosDeLaPieza([plano(2, 4, 8, 'palabra_gigante')], [{ desde: 0, hasta: 4.01 }])
+    expect(roza.animaciones).toEqual([])
+    expect(roza.dibujados).toEqual([])
+    expect(roza.avisos).toEqual(['plano 2: «Palabra gigante» no se dibuja: el texto del plano dura demasiado poco'])
+  })
   it('🔴 el texto del plano es la capa que más tiempo comparte con él', () => {
     expect(textoDelPlano({ desde: 4, hasta: 8 }, [{ desde: 0, hasta: 4.5 }, { desde: 4.5, hasta: 8 }])).toEqual({ capa: 'texto-2', desde: 4.5, hasta: 8 })
     expect(textoDelPlano({ desde: 4, hasta: 8 }, [{ desde: 0, hasta: 4 }])).toBeNull()
