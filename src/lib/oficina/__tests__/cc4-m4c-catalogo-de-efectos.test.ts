@@ -2,7 +2,7 @@
  * 30-nov · Sprint 3 · M4c (CC4) · el catálogo de efectos con nombre (las 20 recetas del reel 17) y cómo lo pide el guion. US$ 0, puro.
  */
 import { describe, expect, it } from 'vitest'
-import { CATALOGO_DE_EFECTOS, DEL_REEL_17, EFECTOS_QUE_SE_DIBUJAN, datoEnElMaterial, efectoPorNombre, esperaAM12, leerEfecto } from '../video/efectos'
+import { CATALOGO_DE_EFECTOS, DE_BANG_MOTION, DEL_REEL_08, DEL_REEL_17, EFECTOS_QUE_SE_DIBUJAN, datoEnElMaterial, efectoPorNombre, esperaAM12, leerEfecto } from '../video/efectos'
 import { traducirGuion } from '../video/guion'
 
 describe('M4c · el catálogo', () => {
@@ -22,8 +22,9 @@ describe('M4c · el catálogo', () => {
     const conDato = Object.fromEntries(DEL_REEL_17.filter((r) => r.dato).map((r) => [r.nombre_del_reel, r.dato!.fuente]))
     expect(conDato).toEqual({ 'Running list': 'la_pieza', 'Predict keys': 'material', 'Code body': 'la_pieza', 'Post wall': 'cuenta_del_cliente', Banknote: 'material' })
   })
-  it('todavía no se dibuja ninguno: el dibujo espera el boceto aprobado', () => {
-    expect(EFECTOS_QUE_SE_DIBUJAN.size).toBe(0)
+  it('los de los reels todavía no se dibujan (esperan su boceto); «súmale todo» parte 2a: solo las recetas de cámara de Bang Motion', () => {
+    expect([...DEL_REEL_17, ...DEL_REEL_08].filter((r) => EFECTOS_QUE_SE_DIBUJAN.has(r.id))).toEqual([])
+    expect([...EFECTOS_QUE_SE_DIBUJAN]).toEqual(DE_BANG_MOTION.map((r) => r.id))
   })
   it('se encuentra por nuestro nombre, por el del reel o por su id, sin importar tildes ni mayúsculas; lo demás no se adivina', () => {
     expect(efectoPorNombre('Corte de navaja')?.id).toBe('corte_de_navaja')

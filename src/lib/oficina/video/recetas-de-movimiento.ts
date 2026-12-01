@@ -1,0 +1,122 @@
+/**
+ * «súmale todo» parte 2a · DE LA RECETA AL MOVIMIENTO (CC4 · DALE de Emilio 1-dic 08:07Z · US$ 0). Puro: sin base, sin red, sin modelo.
+ *
+ * Cada plano que pidió una receta de cámara de Bang Motion (`DE_BANG_MOTION` en `efectos.ts`) recibe sus cambios en la línea de animación
+ * (`packages/carousel-engine/src/linea-de-animacion.ts`), en los segundos REALES del plano (los cortes del video unido, no los del guion).
+ * Reglas:
+ *  · la cámara es una sola: en un plano va UNA receta de cámara (la primera que pidió); las demás no se dibujan y se avisa;
+ *  · «empuje motivado» va una vez por pieza (el primero); los demás se avisan;
+ *  · al terminar el plano, la cámara vuelve a su lugar (el plano siguiente empieza limpio);
+ *  · «palabra gigante» mueve el texto del plano: sin texto en pantalla no va y se avisa;
+ *  · ningún movimiento deja ver el borde del video (siempre hay acercamiento suficiente para lo que se desliza).
+ * Los efectos del catálogo que todavía no se dibujan (los de los reels) se ignoran aquí: no son de esta parte.
+ */
+import type { AnimacionDeCapa } from '../../../../packages/carousel-engine/src/linea-de-animacion'
+import { efectoPorNombre, EFECTOS_QUE_SE_DIBUJAN, type EfectoDelPlano } from './efectos'
+
+/** un plano en la pieza unida: sus segundos reales y los efectos que pidió */
+export interface PlanoConMovimiento { n: number; desde: number; hasta: number; efectos?: readonly EfectoDelPlano[] }
+/** una capa de texto ya dibujada en la pieza (la `n`-ésima es `texto-n`) */
+export interface CapaDeTextoDibujada { desde: number; hasta: number }
+
+/** las recetas que mueven la cámara (el video entero); «palabra gigante» también la mueve */
+const DE_CAMARA = new Set(['respira', 'empuje_motivado', 'abierto_medio_cerrado', 'camara_que_sigue', 'palabra_gigante'])
+/** el salto que vuelve la cámara a su lugar al final del plano (menos de un cuadro a 30 fps) */
+export const SEGUNDOS_DEL_REGRESO = 1 / 60
+/** los valores de cada receta (a la vista para la ficha y las pruebas) */
+export const VALORES_DE_LAS_RECETAS = {
+  respira: { escala: 1.045 },
+  empuje_motivado: { escala: 1.25, entra: 0.4, vuelve_desde: 0.6 },
+  abierto_medio_cerrado: { medio: 1.35, cerrado: 1.8 },
+  camara_que_sigue: { escala: 1.1, recorrido: 0.04 },
+  palabra_gigante: { texto: 4, camara: 1.25, segundos: 0.7 },
+} as const
+
+const r4 = (n: number) => Math.round(n * 10000) / 10000
+const cam = (propiedad: AnimacionDeCapa['propiedad'], desde: number, hasta: number, de: number, a: number, curva: AnimacionDeCapa['curva']): AnimacionDeCapa =>
+  ({ capa: 'camara', propiedad, desde: r4(desde), hasta: r4(hasta), de, a, curva })
+
+/** la capa de texto del plano: la que más tiempo comparte con sus segundos · null = el plano no tiene texto dibujado */
+export function textoDelPlano(p: { desde: number; hasta: number }, capas: readonly CapaDeTextoDibujada[]): { capa: string; desde: number; hasta: number } | null {
+  let mejor: { capa: string; desde: number; hasta: number } | null = null
+  let comun = 0
+  capas.forEach((c, i) => {
+    const x = Math.min(p.hasta, c.hasta) - Math.max(p.desde, c.desde)
+    if (x > comun) { comun = x; mejor = { capa: `texto-${i + 1}`, desde: c.desde, hasta: c.hasta } }
+  })
+  return mejor
+}
+
+/** los cambios de UNA receta de cámara en un plano (sin el regreso) · null + motivo si no se puede dibujar */
+function receta(id: string, p: PlanoConMovimiento, texto: ReturnType<typeof textoDelPlano>): { anims: AnimacionDeCapa[]; fin: Partial<Record<AnimacionDeCapa['propiedad'], number>> } | { motivo: string } {
+  const { desde: a, hasta: b } = p
+  const d = b - a
+  // lo que queda corrido termina antes del regreso (si no, se encimaría con él)
+  const bR = b - SEGUNDOS_DEL_REGRESO
+  const V = VALORES_DE_LAS_RECETAS
+  switch (id) {
+    case 'respira':
+      return { anims: [cam('escala', a, bR, 1, V.respira.escala, 'lineal')], fin: { escala: V.respira.escala } }
+    case 'empuje_motivado': {
+      const e = V.empuje_motivado
+      return { anims: [cam('escala', a, a + d * e.entra, 1, e.escala, 'sale'), cam('escala', a + d * e.vuelve_desde, b, e.escala, 1, 'suave')], fin: {} }
+    }
+    case 'abierto_medio_cerrado': {
+      const v = V.abierto_medio_cerrado
+      const t1 = a + d / 3
+      const t2 = a + (2 * d) / 3
+      return { anims: [cam('escala', t1, t1 + SEGUNDOS_DEL_REGRESO, 1, v.medio, 'lineal'), cam('escala', t2, t2 + SEGUNDOS_DEL_REGRESO, v.medio, v.cerrado, 'lineal')], fin: { escala: v.cerrado } }
+    }
+    case 'camara_que_sigue': {
+      const v = V.camara_que_sigue
+      // la escala fija tapa el borde: lo que se desliza (±recorrido) es menos que la mitad de lo que sobra ((escala − 1) / 2)
+      return { anims: [cam('escala', a, a + SEGUNDOS_DEL_REGRESO, 1, v.escala, 'lineal'), cam('mover_x', a, bR, v.recorrido, -v.recorrido, 'suave')], fin: { escala: v.escala, mover_x: -v.recorrido } }
+    }
+    case 'palabra_gigante': {
+      if (!texto) return { motivo: 'el plano no tiene texto en pantalla' }
+      const v = V.palabra_gigante
+      const t0 = Math.max(a, texto.desde)
+      const t1 = Math.min(b, texto.hasta, t0 + v.segundos)
+      if (t1 - t0 < SEGUNDOS_DEL_REGRESO) return { motivo: 'el texto del plano dura demasiado poco' }
+      return {
+        anims: [{ capa: texto.capa, propiedad: 'escala', desde: r4(t0), hasta: r4(t1), de: v.texto, a: 1, curva: 'sale' }, cam('escala', t0, t1, v.camara, 1, 'sale')],
+        fin: {},
+      }
+    }
+    default:
+      return { motivo: 'no es una receta de cámara' }
+  }
+}
+
+export interface MovimientoDeLaPieza { animaciones: AnimacionDeCapa[]; avisos: string[]; dibujados: Array<{ n: number; id: string }> }
+
+/**
+ * los movimientos de la pieza: por cada plano, la primera receta de cámara que pidió (y «empuje motivado» solo una vez en la pieza), con el regreso de la
+ * cámara al terminar el plano. Lo que no se dibuja se avisa con el plano y el nombre del efecto. Puro: mismos planos ⇒ mismos movimientos.
+ */
+export function movimientosDeLaPieza(planos: readonly PlanoConMovimiento[], textos: readonly CapaDeTextoDibujada[]): MovimientoDeLaPieza {
+  const animaciones: AnimacionDeCapa[] = []
+  const avisos: string[] = []
+  const dibujados: Array<{ n: number; id: string }> = []
+  let hubo_empuje = false
+  for (const p of planos) {
+    if (!(p.hasta > p.desde)) continue
+    const pedidos = (p.efectos ?? []).map((e) => efectoPorNombre(e.id)).filter((r): r is NonNullable<typeof r> => !!r && EFECTOS_QUE_SE_DIBUJAN.has(r.id) && DE_CAMARA.has(r.id))
+    let ya: string | null = null
+    for (const r of pedidos) {
+      if (ya) { avisos.push(`plano ${p.n}: «${r.nombre}» no se dibuja: la cámara ya hace «${ya}» en ese plano (va una sola)`); continue }
+      if (r.id === 'empuje_motivado' && hubo_empuje) { avisos.push(`plano ${p.n}: «${r.nombre}» no se dibuja: va una vez por pieza y ya salió antes`); continue }
+      const x = receta(r.id, p, textoDelPlano(p, textos))
+      if ('motivo' in x) { avisos.push(`plano ${p.n}: «${r.nombre}» no se dibuja: ${x.motivo}`); continue }
+      ya = r.nombre
+      if (r.id === 'empuje_motivado') hubo_empuje = true
+      animaciones.push(...x.anims)
+      // el regreso: lo que quedó corrido vuelve a su lugar en el último instante del plano
+      for (const [prop, v] of Object.entries(x.fin) as Array<[AnimacionDeCapa['propiedad'], number]>) {
+        animaciones.push(cam(prop, p.hasta - SEGUNDOS_DEL_REGRESO, p.hasta, v, prop === 'escala' ? 1 : 0, 'lineal'))
+      }
+      dibujados.push({ n: p.n, id: r.id })
+    }
+  }
+  return { animaciones, avisos, dibujados }
+}

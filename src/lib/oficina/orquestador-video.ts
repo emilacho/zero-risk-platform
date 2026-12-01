@@ -1112,7 +1112,7 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
  * Sin estos tiempos, «entra en s2» se dibujaría todo el plano (🟡 c4 de CC6): este es el camino real guion → composición
  */
 export function planosParaComponer(g: Pick<GuionDeLaMesa, 'planos'> | undefined): PlanoParaComponer[] {
-  return (g?.planos ?? []).map((p) => ({ n: p.n, texto_en_pantalla: p.texto_en_pantalla, rol: p.rol, desde: p.desde, hasta: p.hasta, texto_entra_s: p.texto_entra_s, texto_sale_s: p.texto_sale_s }))
+  return (g?.planos ?? []).map((p) => ({ n: p.n, texto_en_pantalla: p.texto_en_pantalla, rol: p.rol, desde: p.desde, hasta: p.hasta, texto_entra_s: p.texto_entra_s, texto_sale_s: p.texto_sale_s, ...(p.efectos?.length ? { efectos: p.efectos } : {}) }))
 }
 
 /** 18-nov · T5 tramo 3 · UNA vuelta de la composición: si sigue, se guarda en el envío (el turno del brazo sigue `corriendo`) y null; si terminó, el video (compuesto o el unido con su aviso) */
