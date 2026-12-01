@@ -38,7 +38,7 @@ BEGIN
      OR (SELECT (limites->>'margen')::numeric FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa') < 3 THEN
     RAISE EXCEPTION '202611302200: el margen de video_mesa no es un número de al menos 3; no se toca';
   END IF;
-END $;
+END $$;
 
 UPDATE public.oficina_tipos_de_grupo g
   SET pasos = (

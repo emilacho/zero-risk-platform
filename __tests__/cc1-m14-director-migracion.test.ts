@@ -49,6 +49,20 @@ describe('M14 · el director cableado en video_mesa, apagado', () => {
     expect(sql).toMatch(/strpos\(orden, ',video,cuadros_de_los_clips,dirigir_planos,unir_dirigido,cuadros_video,'\) = 0 THEN\s*RAISE EXCEPTION '202611302200: los pasos del director no quedaron/)
     expect(sql).not.toMatch(/\bLIKE\b/)
   })
+  // 01-dic · CC6 🔴: la línea 41 cerraba el primer DO con `END $;` (un solo signo) y el cuerpo se tragaba el UPDATE; las pruebas por texto no lo veían
+  it('🔴 cada bloque DO abre y cierra con doble signo de dólar (migración y reversa): ningún END con un solo signo', () => {
+    const DOLAR = String.fromCharCode(36)
+    for (const s of [sql, rev]) {
+      const abre = s.split(/\bDO /).length - 1
+      const bien = s.split('END ' + DOLAR + DOLAR + ';').length - 1
+      const todos = s.split(/\bEND \$/).length - 1
+      expect(abre).toBeGreaterThan(0)
+      expect(s.split('DO ' + DOLAR + DOLAR).length - 1).toBe(abre)
+      expect(bien).toBe(abre)
+      expect(todos).toBe(bien)
+      expect((s.split(DOLAR + DOLAR).length - 1) % 2).toBe(0)
+    }
+  })
   it('la reversa existe fuera de migrations, quita solo esos 3 pasos, devuelve el margen y se niega si el director está encendido', () => {
     expect(fs.readdirSync(path.join(RAIZ, 'supabase/migrations')).some((f) => /REVERSA/i.test(f))).toBe(false)
     expect(rev).toMatch(/WHERE p->>'clave' NOT IN \('cuadros_de_los_clips', 'dirigir_planos', 'unir_dirigido'\)/)
