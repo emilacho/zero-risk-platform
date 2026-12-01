@@ -1,0 +1,42 @@
+"""EL MOTOR real: Chatterbox multilingüe 0.1.4 (MIT) en CPU, con los pesos HORNEADOS en la imagen (`/pesos/chatterbox`, revisión y sha256 fijos
+en el Dockerfile) y las muestras de las 4 voces en `/app/muestras`. Se carga UNA vez al arrancar; no baja nada al correr (HF_HUB_OFFLINE=1).
+
+Mismos ajustes que el estudio del 30-nov (`gen_chatterbox.py`): español, exaggeration 0,5, cfg_weight 0,5 y semilla fija por locución,
+así el mismo texto con la misma voz suena igual. La marca de agua inaudible de Resemble (`perth`) va PUESTA: si no carga, el motor no arranca.
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Sequence
+
+from .logica import IDIOMA, VOCES
+
+PESOS = Path(os.environ.get('VOZ_FIJA_PESOS', '/pesos/chatterbox'))
+MUESTRAS = Path(os.environ.get('VOZ_FIJA_MUESTRAS', '/app/muestras'))
+SEMILLA = 7
+
+
+def cargar_motor():
+    import perth
+    import torch
+
+    if perth.PerthImplicitWatermarker is None:
+        raise RuntimeError('la marca de agua (perth) no cargó: el servicio no arranca sin ella')
+    hilos = int(os.environ.get('VOZ_FIJA_HILOS', '0') or 0)
+    if hilos > 0:
+        torch.set_num_threads(hilos)
+    from chatterbox.mtl_tts import ChatterboxMultilingualTTS
+
+    modelo = ChatterboxMultilingualTTS.from_local(PESOS, 'cpu')
+    muestras = {v: str(MUESTRAS / archivo) for v, archivo in VOCES.items()}
+    for v, ruta in muestras.items():
+        if not Path(ruta).is_file():
+            raise FileNotFoundError(f'falta la muestra horneada de {v}')
+
+    def hablar(texto: str, voz: str) -> Sequence[float]:
+        torch.manual_seed(SEMILLA)
+        wav = modelo.generate(texto, language_id=IDIOMA, audio_prompt_path=muestras[voz], exaggeration=0.5, cfg_weight=0.5)
+        return wav.squeeze(0).numpy().tolist()
+
+    return hablar
