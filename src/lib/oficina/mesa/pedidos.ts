@@ -20,6 +20,7 @@ import type { ImagenDelPedido } from '../../imagenes-del-pedido'
 import type { RellenoPendiente } from './de-la-cadena'
 import { TOPE_REAL_DEL_PEDIDO } from '../../limites-de-tamano'
 import { esDeUnAutor, tareaDelAutor } from './un-autor'
+import { CATALOGO_DE_ESTILOS, ESTILO_DEL_MANUAL, MAX_PLANOS_DEL_RECURSO, textoDeLaGuia, textoDelCatalogo, type EstiloDelCatalogo, type GuiaDeLaCampana } from '../video/estilos'
 
 export type TipoDeTurno = 'dirigir' | 'aportar' | 'responder' | 'integrar' | 'devolver_citas' | 'rellenar_banco' | 'redactar_prompts' | 'criticar'
 
@@ -122,6 +123,11 @@ const CONVENCION_DEL_CONCEPTO = [
   '- encuadre: <cómo se encuadra> · porqué: <por qué>',
   '- fotos propias: <cuándo y cuáles se usan, foto:<id>> · porqué: <por qué>',
   '- nunca se muestra: <lo que ninguna pieza muestra> · porqué: <por qué>',
+  '- estilo: <la clave de UN estilo del catálogo del estudio (abajo), o «manual» si el manual del cliente trae su sección para producir con IA> · porqué: <por qué>',
+  '- paleta: <3 a 5 colores, con su código si el manual los da> · porqué: <por qué>',
+  '- lente: <la cámara de la campaña: lente y distancia> · porqué: <por qué>',
+  '- textura: <grano, material, acabado> · porqué: <por qué>',
+  '- ritmo: <el pulso visual: cortes lentos o rápidos, cuánto dura un plano> · porqué: <por qué>',
   '<dirección visual: paleta/estilo del manual, qué aparece, qué no, fotos propias de referencia foto:<id>>',
   '## Cómo suena',
   '<voz, trato del manual, ritmo>',
@@ -136,6 +142,7 @@ const CONVENCION_DEL_CONCEPTO = [
   'A3 usé: <qué tomaste de ese aporte>',
   'A5 descarté: <por qué no lo usaste>',
   '```',
+  `Esas nueve líneas de «## Cómo se ve» son la GUÍA DE ESTILO de la campaña: se escriben UNA vez y todas las piezas las heredan como FIJO (no las reinventan), para que la campaña se vea como una sola. Estilos del estudio (clave · nombre — cuándo): ${CATALOGO_DE_ESTILOS.map((e) => `${e.clave} · ${e.nombre} — ${e.cuando}`).join(' | ')}.`,
   'El BANCO DE IDEAS lo escriben los miembros en sus aportes de la ronda 2, una línea por idea, EXACTAMENTE así:',
   '- C<fase>-I<nn> · <red> · <formato o cualquiera> · <idea en una línea> · mensaje: <UNA frase propia de esta idea, al servicio del mensaje de campaña> · gancho: <lo que detiene el scroll> · protagonista: <uno> · serie: S1 · cuadros: <cuántas pantallas pide la idea: una historia o un post = 1; «swipe a…» o una secuencia = una por pantalla> · duración: <SOLO si la idea es video (reel, short, tiktok, video): cuánto dura y por qué, p. ej. «20 s · porque…»> · foto:<id>|ninguna',
   'Cada idea de video trae SIEMPRE su duración estimada con su porqué: es parte del cómo de la idea, como su formato (el brief no la decide). El guion puede ajustarla después.',
@@ -178,6 +185,10 @@ export interface ParametrosDelVideo {
   componer?: boolean
   /** 29-nov · Sprint 3 · M5 (CC3) · la pieza lleva voz propia (`limites.video.locucion: true`): solo entonces cada plano pide su «Locución» literal */
   locucion?: boolean
+  /** 29-nov · Sprint 3 · M3 · el catálogo de estilos de la plantilla (`limites.video.estilos`); sin él, el del estudio */
+  estilos?: EstiloDelCatalogo[]
+  /** 30-nov · Sprint 3 · M15 · la guía de estilo de la campaña (LO DECIDIDO del brief): estilo, paleta, lente, textura y ritmo que heredan todas sus piezas */
+  guia?: GuiaDeLaCampana
 }
 export const VIDEO_POR_OMISION: ParametrosDelVideo = { segundos_min: fichaPorOmision().segundos_min, segundos_max: fichaPorOmision().segundos_max, propuestas: 1 }
 
@@ -230,6 +241,43 @@ export const PLANO_CORTO_S = { desde: '2,5', hasta: '4,5' } as const
 export const ritmoYContinuidad = (minPlano: number = fichaPorOmision().segundos_min): string =>
   `Ritmo y continuidad (guía, no reja): el gancho se entiende en el primer segundo y, si lleva texto en pantalla, aparece en el primer medio segundo; un cambio visual cada 1 a 3 s dentro del plano (un movimiento, un gesto, algo que entra) y nada quieto más de 3 s. Prefiere varios planos cortos encadenados de ${PLANO_CORTO_S.desde} a ${PLANO_CORTO_S.hasta} s, cada uno empezando donde terminó el anterior («Termina en:»), antes que pocos planos largos (los clips largos se deforman); el modelo genera como mínimo ${minPlano} s por plano, así que un plano más corto se paga como de ${minPlano} s (la cotización lo muestra). Si la pieza muestra un proceso que se ve (un plato que se cocina, un local que se arma), escríbelo como una serie por etapas: la misma escena en planos seguidos, con el mismo «Se ve:» de base y, al final, lo que cambia («etapa 2 de 4: …»).`
 
+/**
+ * 29-nov · Sprint 3 · M3 · el ESTILO como receta de un catálogo (informe M3 + OpenMontage A6): uno por pieza (o por propuesta), aparte de la escena.
+ * La receta se DESTILA en cada plano (un prefijo igual en todos vuelve iguales las escenas). Su recurso distintivo es el «Sello» de «## Estructura» (M8): una sola instrucción.
+ */
+const ESTILO_DE_LA_PIEZA = [
+  '## Estilo   (uno solo para esta pieza, del catálogo de estilos de abajo)',
+  'Estilo: <clave del catálogo> | manual   (manual: solo si el manual del cliente trae cómo se produce con IA; el «Sello» de «## Estructura» sale de los recursos de este estilo)',
+]
+/** 30-nov · M15 · con la guía de la campaña, la hoja ya trae su estilo: la mesa lo copia, no lo elige */
+const estiloDeLaPieza = (g?: GuiaDeLaCampana): string[] => g?.estilo
+  ? ['## Estilo   (el de la guía de estilo de la campaña: todas sus piezas lo heredan)', `Estilo: ${g.estilo}   (no lo cambies; el «Sello» de «## Estructura» sale de los recursos de este estilo)`]
+  : ESTILO_DE_LA_PIEZA
+
+/** M3 · cómo se usa el catálogo (la mesa ya tiene delante el manual del cliente: con su sección para producir con IA, manda el manual) */
+export function reglasDelEstilo(cat: readonly EstiloDelCatalogo[], variasPropuestas: boolean, guia?: GuiaDeLaCampana): string {
+  // 30-nov · Sprint 3 · M15 · la campaña ya eligió su estilo en la gran idea: la pieza lo hereda (la guía manda sobre el catálogo; el manual, sobre la guía)
+  const deLaCampana = guia?.estilo ? cat.find((e) => e.clave === guia.estilo) : undefined
+  const resto = textoDeLaGuia(guia)
+  const deLaGuia = resto ? [`GUÍA DE ESTILO DE LA CAMPAÑA (la escribió la gran idea una vez y la heredan TODAS las piezas; viene en LO DECIDIDO del brief) · ${resto}. Llévala a cada «Prompt de imagen» con las palabras de ese plano: la paleta y la textura en la escena, la lente en la cámara; el ritmo manda en el largo de los planos. Donde choque con la receta del estilo, gana la guía.`] : []
+  const heredado = !!guia?.estilo
+  return [
+    ...(guia?.estilo_texto ? [`La guía de estilo de la campaña describe el estilo así: «${guia.estilo_texto}». Elige del catálogo el que coincide con esa descripción y úsalo.`] : []),
+    !heredado
+      ? 'ESTILO · elige UNO del catálogo por lo que pide la pieza (su red, su objetivo, lo que hay en fotos propias), no por gusto. Si el manual del cliente trae su sección de cómo se produce con IA, manda el manual: elige el estilo del catálogo que coincide con él, o escribe «Estilo: manual», y donde choquen gana el manual.'
+      : guia!.estilo === ESTILO_DEL_MANUAL
+        ? 'ESTILO · la guía de estilo de la campaña fijó «manual»: manda la sección del manual del cliente para producir con IA, en todas las piezas de la campaña. No elijas un estilo del catálogo.'
+        : `ESTILO · lo fijó la guía de estilo de la campaña: «${guia!.estilo}». Todas las piezas de la campaña lo heredan para verse como una sola campaña: no elijas otro. Si el manual del cliente trae su sección para producir con IA, donde choquen gana el manual.`,
+    ...deLaGuia,
+    'La receta NO se pega igual en cada plano: destílala en el «Prompt de imagen» de cada uno, con lo que ese plano necesita (su sujeto, su luz, su momento). Cierra cada «Prompt de imagen» con el ancla de calidad del estilo.',
+    `El «Sello» de «## Estructura» es el recurso distintivo de la pieza: elígelo entre los recursos del estilo, UNO solo, en 1 o ${MAX_PLANOS_DEL_RECURSO} momentos (dilo en «en planos:»); repetido en todos deja de distinguir.`,
+    ...(variasPropuestas
+      ? [heredado ? 'Las propuestas comparten el estilo de la campaña: varían la escena, el gancho y la composición, no el estilo.' : 'Si el brief lo permite, cada propuesta prueba un estilo DISTINTO del catálogo: el dueño elige mirando sus imágenes clave, no leyendo una palabra.']
+      : []),
+    ...(!heredado ? ['Catálogo de estilos (clave · nombre — cuándo · receta · ancla):', textoDelCatalogo(cat)] : deLaCampana ? ['El estilo de la campaña (clave · nombre — cuándo · receta · ancla):', textoDelCatalogo([deLaCampana])] : []),
+  ].join('\n')
+}
+
 /** 29-nov · Sprint 3 · M1 · la mesa relee su hoja antes de entregarla (OpenMontage A2: borrador → crítica → reescritura, en el mismo turno; no es una vuelta más) */
 export const RELEER_LA_HOJA = 'Antes de entregar, relee cada plano como el modelo que lo va a generar: si alguien que no vio la idea no puede imaginarse el sujeto, lo que hace, la escena y la cámara con solo leerlo, complétalo; cambia cada adjetivo («épico», «premium», «cinematográfico», «impactante») por lo que se ve que lo causa («ángulo bajo, gran angular, sol detrás»); y escribe los rasgos de cada personaje y del producto con las MISMAS palabras en cada plano donde salen (un pronombre o «el mismo personaje» no le basta al modelo).'
 
@@ -243,8 +291,10 @@ const PERSONAJES_DE_LA_PIEZA = [
 ]
 
 const CIERRE_DE_LA_PIEZA = ['## Audio', '<lo que suena: música, ambiente, voz, diálogo o locución, lo que pida la pieza>', '## Pie', '<el pie de foto de la publicación>', '## Etiquetas', '#una #otra']
-/** 18-nov · T5 tramo 3 · la sección de subtítulos se ofrece SOLO si la plantilla compone el video (`limites.video.componer`): apagado, la hoja es la de siempre, letra por letra */
+/** 18-nov · T5 tramo 3 · la sección de subtítulos se ofrece SOLO si el video PUEDE componerse: la plantilla lo enciende (`limites.video.componer`) o, 30-nov, hay propuestas y el dueño puede elegir «con texto animado» al aprobar. Si no, la hoja es la de siempre */
 const SUBTITULOS_DE_LA_PIEZA = ['## Subtítulos   (opcional: solo si la pieza tiene voz y los quieres; si no, no escribas esta sección)', 'sí · Energía: alta | conversacion | calma · Idioma: <el de la voz, en dos letras: es, en, pt…>']
+/** 30-nov · con varias propuestas el dueño puede elegir «con texto animado» al aprobar: la hoja ofrece los subtítulos aunque la plantilla no componga */
+const puedeComponerse = (v: ParametrosDelVideo): ParametrosDelVideo => (v.propuestas > 1 ? { ...v, componer: true } : v)
 const cierreDeLaPieza = (v: ParametrosDelVideo) => [...CIERRE_DE_LA_PIEZA.slice(0, 2), ...(v.componer ? SUBTITULOS_DE_LA_PIEZA : []), ...CIERRE_DE_LA_PIEZA.slice(2)]
 
 /** T8 · 31-oct · el GUION del video corto (la mesa lo escribe; el brazo lo filma tal cual) · Sprint 2 · S2-1: la HOJA DE PLANOS y, si la plantilla lo pide, N propuestas */
@@ -257,12 +307,13 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
         ...PERSONAJES_DE_LA_PIEZA,
         ...LO_QUE_NO_CAMBIA,
         ...ESTRUCTURA_DE_LA_PIEZA,
+        ...estiloDeLaPieza(v.guia),
         PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true),
         '## Plano 2 · 3–8 s   (…una sección por plano)',
-        ...cierreDeLaPieza(v),
+        ...cierreDeLaPieza(puedeComponerse(v)),
         ...cierreDeLasPropuestas(v.propuestas),
       ]
-    : [...PERSONAJES_DE_LA_PIEZA, ...LO_QUE_NO_CAMBIA, ...ESTRUCTURA_DE_LA_PIEZA, PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(v), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
+    : [...PERSONAJES_DE_LA_PIEZA, ...LO_QUE_NO_CAMBIA, ...ESTRUCTURA_DE_LA_PIEZA, ...estiloDeLaPieza(v.guia), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
   return [
     variasPropuestas
       ? pedidoDePropuestas(v.propuestas, 'del video', 'concepto, duración, red, objetivo y su hoja de planos')
@@ -275,6 +326,7 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
     'Cada plano cumple UN rol en la historia y da información nueva; el producto entra pronto. Lo que escribes en cada campo es EXACTAMENTE lo que usa el equipo de video: una sola versión final, sin "Variante A/B", sin markdown.',
     ritmoYContinuidad(),
     RELEER_LA_HOJA,
+    reglasDelEstilo(v.estilos ?? CATALOGO_DE_ESTILOS, variasPropuestas, v.guia),
     `El Plano 1 es el gancho y hay UNO solo${variasPropuestas ? ' por propuesta' : ''}: el que propuso ${VOZ_DEL_GANCHO} e integró ${QUIEN_INTEGRA_EL_GANCHO}. Si en el tablero hay dos ganchos, ${variasPropuestas ? 'cada propuesta lleva uno y los demás se citan' : `el guion lleva el de ${VOZ_DEL_GANCHO} y el otro se cita como descartado`}.`,
     'Las fotos propias del cliente son la referencia de lo que muestran (nómbrala en «Foto:»): en qué plano va cada una lo decides tú, también en los de ambiente (la fachada, el local, el equipo). No inventes textos, precios ni sellos en pantalla que no estén en el brief, el manual o el material del portero. Se pueden mostrar personas y rostros generados; nunca la cara de una persona real identificable sin permiso.',
     'El pie ("## Pie") es el texto de publicación final, sin hashtags (esos van solo en "## Etiquetas", una vez cada uno) y con la voz del manual.',

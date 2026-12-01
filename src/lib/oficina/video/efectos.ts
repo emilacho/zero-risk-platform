@@ -1,0 +1,108 @@
+/**
+ * Sprint 3 · M4c · EL CATÁLOGO DE EFECTOS CON NOMBRE (CC4 · GO Lenovo 29-nov · decisión de Emilio 16:25Z: «suma a M4 el hallazgo 3 del REPASO»). Puro: sin base, sin red, sin modelo. US$ 0.
+ *
+ * Fuente: las 20 recetas que el reel 17 escribe en su propia portada de diario (`raw/evidencia/2026-11-29-sprint3-reels/17-cuadro-6-press-front-22s.png`,
+ * y el índice en `17-cuadro-1-lista-de-efectos-0s.png`). Cada efecto trae su receta en una línea, lo que necesita para dibujarse y, si lleva un dato, de dónde sale.
+ *
+ * Reglas:
+ *  - **El dato es real.** Un efecto que muestra un dato (un número, unas sugerencias, los días publicados) solo se dibuja con un dato que el código puede comprobar
+ *    en una fuente: el material del portero, la propia pieza o la cuenta del cliente. Sin dato, o con uno que no está en su fuente, el efecto no va y se avisa. Nunca se inventa.
+ *  - **Lo que necesita separar a la persona del fondo o ubicar su cara queda para M12** (la pestaña «Reel»). Emilio nombró «Orbit ring» y «Rack focus»; al
+ *    leer las 20 recetas son 10 (las que mueven, clonan, recortan o giran alrededor de la persona). Se piden, pero no se dibujan: se avisa.
+ *  - El guion lo pide por plano con la línea `Efecto:` y su nombre (el del reel o el nuestro). Un nombre fuera del catálogo no se adivina: se avisa.
+ *  - Todavía NO se dibuja ninguno: el dibujo pasa por un boceto que aprueba Emilio (regla de la casa para todo lo visible). Hasta entonces el catálogo es dato.
+ */
+
+/** lo que el efecto necesita además del video: `encima` = se dibuja sobre el video tal cual; `separar_persona` = recortar a la persona del fondo; `ubicar_cara` = saber dónde está la cara */
+export type LoQueNecesita = 'encima' | 'separar_persona' | 'ubicar_cara'
+/** de dónde sale el dato que muestra el efecto (siempre comprobable por código) */
+export type FuenteDelDato = 'material' | 'la_pieza' | 'cuenta_del_cliente'
+
+export interface RecetaDeEfecto {
+  id: string
+  /** nuestro nombre */
+  nombre: string
+  /** el nombre con que lo escribe el reel 17 (el guion puede usar cualquiera de los dos) */
+  nombre_del_reel: string
+  /** la receta en una línea, traducida de la portada del reel */
+  receta: string
+  necesita: LoQueNecesita
+  /** el dato que muestra y de dónde sale · null = no muestra ningún dato */
+  dato: { que: string; fuente: FuenteDelDato } | null
+}
+
+export const CATALOGO_DE_EFECTOS: readonly RecetaDeEfecto[] = [
+  { id: 'indice', nombre: 'Índice que corre', nombre_del_reel: 'Running list', receta: 'Una lista con los efectos de la pieza; el que está sonando se resalta.', necesita: 'encima', dato: { que: 'los efectos que de verdad salen en la pieza, en su orden', fuente: 'la_pieza' } },
+  { id: 'cursor_vivo', nombre: 'Cursor vivo', nombre_del_reel: 'Live cursor', receta: 'Un cursor con nombre agarra a la persona y la mueve.', necesita: 'separar_persona', dato: null },
+  { id: 'fila_de_clones', nombre: 'Fila de clones', nombre_del_reel: 'Clone row', receta: 'Seis copias más de la persona, todas hablando.', necesita: 'separar_persona', dato: null },
+  { id: 'reloj', nombre: 'Reloj', nombre_del_reel: 'Day dial', receta: 'La cabeza es el eje y el cuarto se vuelve la esfera de un reloj impreso.', necesita: 'ubicar_cara', dato: null },
+  { id: 'teclas_que_predicen', nombre: 'Teclas que predicen', nombre_del_reel: 'Predict keys', receta: 'Un teclado escribe el nombre y aparecen tres sugerencias.', necesita: 'encima', dato: { que: 'las tres sugerencias, reales', fuente: 'material' } },
+  { id: 'anillo', nombre: 'Anillo que gira', nombre_del_reel: 'Orbit ring', receta: 'El texto da la vuelta a la cabeza: pasa por detrás y por delante.', necesita: 'separar_persona', dato: null },
+  { id: 'cuerpo_de_codigo', nombre: 'Cuerpo de código', nombre_del_reel: 'Code body', receta: 'El código que hizo la pieza, con la silueta de la persona.', necesita: 'separar_persona', dato: { que: 'el código que de verdad armó la pieza', fuente: 'la_pieza' } },
+  { id: 'muro_de_publicaciones', nombre: 'Muro de publicaciones', nombre_del_reel: 'Post wall', receta: 'Un cuadrito por cada día publicado.', necesita: 'encima', dato: { que: 'los días que la cuenta de verdad publicó', fuente: 'cuenta_del_cliente' } },
+  { id: 'clavado_en_la_letra', nombre: 'Clavado en la letra', nombre_del_reel: 'Letter dive', receta: 'La cámara entra por el trazo de una letra y sale al video en vivo.', necesita: 'encima', dato: null },
+  { id: 'comentario_que_cae', nombre: 'Comentario que cae', nombre_del_reel: 'Comment drop', receta: 'Unas letras caen en una caja de comentarios.', necesita: 'encima', dato: null },
+  { id: 'capas_que_se_abren', nombre: 'Capas que se abren', nombre_del_reel: 'Layer explode', receta: 'El cuadro se abre en sus capas reales.', necesita: 'separar_persona', dato: null },
+  { id: 'palabra_a_lapiz', nombre: 'Palabra a lápiz', nombre_del_reel: 'Sketch words', receta: 'Una palabra se dibuja a lápiz.', necesita: 'encima', dato: null },
+  { id: 'corte_de_navaja', nombre: 'Corte de navaja', nombre_del_reel: 'Blade slice', receta: 'Una línea blanca muy fina; las dos mitades se separan y la persona sigue hablando.', necesita: 'encima', dato: null },
+  { id: 'torre_en_la_cabeza', nombre: 'Torre en la cabeza', nombre_del_reel: 'Head stack', receta: 'Unas fichas se apilan sobre la cabeza que se mueve y se caen.', necesita: 'separar_persona', dato: null },
+  { id: 'foco_que_cambia', nombre: 'Foco que cambia', nombre_del_reel: 'Rack focus', receta: 'El cuarto se desenfoca y la persona queda nítida.', necesita: 'separar_persona', dato: null },
+  { id: 'billete', nombre: 'Billete', nombre_del_reel: 'Banknote', receta: 'Un retrato grabado en vivo, como de billete, con su cifra.', necesita: 'encima', dato: { que: 'la cifra, real', fuente: 'material' } },
+  { id: 'cuadro_de_impacto', nombre: 'Cuadro de impacto', nombre_del_reel: 'Impact frame', receta: 'Tinta pura, negativo y positivo, con líneas de foco que salen de la cara.', necesita: 'ubicar_cara', dato: null },
+  { id: 'zoom_de_vertigo', nombre: 'Zoom de vértigo', nombre_del_reel: 'Dolly zoom', receta: 'La pared se viene encima y la persona mantiene su tamaño.', necesita: 'separar_persona', dato: null },
+  { id: 'portada_de_diario', nombre: 'Portada de diario', nombre_del_reel: 'Press front', receta: 'Una portada de diario impresa en una tinta, con el video en vivo en la foto.', necesita: 'encima', dato: null },
+  { id: 'papel_que_se_rasga', nombre: 'Papel que se rasga', nombre_del_reel: 'Paper tear', receta: 'La página se rompe en dos en una palabra y deja ver el plano de abajo.', necesita: 'encima', dato: null },
+]
+
+/** M12 (la pestaña «Reel») es la que separa a la persona del fondo y ubica su cara: lo que lo necesita espera */
+export const esperaAM12 = (r: RecetaDeEfecto): boolean => r.necesita !== 'encima'
+
+/** los efectos que el código ya sabe dibujar · vacío hasta que Emilio apruebe el boceto de M4c */
+export const EFECTOS_QUE_SE_DIBUJAN: ReadonlySet<string> = new Set<string>()
+
+const llave = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[`*_«»"'.]/g, '').replace(/[\s-]+/g, ' ').trim()
+const POR_NOMBRE: ReadonlyMap<string, RecetaDeEfecto> = new Map(CATALOGO_DE_EFECTOS.flatMap((r) => [[llave(r.nombre), r], [llave(r.nombre_del_reel), r], [llave(r.id), r]] as Array<[string, RecetaDeEfecto]>))
+
+/** el efecto por su nombre exacto (el nuestro, el del reel o su id; sin importar tildes ni mayúsculas) · null = no está en el catálogo */
+export function efectoPorNombre(nombre: string): RecetaDeEfecto | null {
+  return POR_NOMBRE.get(llave(nombre)) ?? null
+}
+
+/** lo que el plano pidió y quedó en pie: el efecto y, si lleva dato, el dato tal como lo escribió la mesa (se comprueba contra su fuente al dibujar) */
+export interface EfectoDelPlano { id: string; dato?: string }
+export interface LecturaDelEfecto { efecto: EfectoDelPlano | null; aviso: string | null }
+
+/**
+ * Lee la línea `Efecto:` de un plano: «Corte de navaja», «Blade slice», «Billete · dato: 1.200 clientes atendidos». Puro.
+ * Devuelve el efecto solo si está en el catálogo, no espera a M12 y, si muestra un dato, el plano lo trae. Lo demás: sin efecto y un aviso que dice por qué.
+ */
+export function leerEfecto(n: number, crudo: string | undefined): LecturaDelEfecto {
+  const texto = String(crudo ?? '').trim()
+  if (!texto || /^(ninguno|ninguna|no|sin efecto|-|—)$/i.test(llave(texto))) return { efecto: null, aviso: null }
+  const m = /^(.*?)(?:\s*[·|,;(]\s*|\s+)dato\s*:\s*(.+?)\)?\s*$/i.exec(texto)
+  const nombre = (m ? m[1] : texto).trim()
+  const dato = m ? m[2].trim() : ''
+  const r = efectoPorNombre(nombre)
+  if (!r) return { efecto: null, aviso: `plano ${n}: el efecto «${nombre}» no está en el catálogo y no se adivina` }
+  if (esperaAM12(r)) return { efecto: null, aviso: `plano ${n}: «${r.nombre}» necesita ${r.necesita === 'separar_persona' ? 'separar a la persona del fondo' : 'ubicar la cara'} (M12): no se dibuja todavía` }
+  if (r.dato && r.dato.fuente === 'material' && !dato) return { efecto: null, aviso: `plano ${n}: «${r.nombre}» muestra ${r.dato.que} y el plano no trae el dato: no se inventa` }
+  return { efecto: { id: r.id, ...(dato && r.dato ? { dato } : {}) }, aviso: null }
+}
+
+/** las cifras de un texto; los miles escritos con punto, coma o espacio se juntan («1.200», «1 200», «1,200» → «1200»), pero «12, 15» son dos cifras */
+const cifras = (s: string): string[] => (s.match(/\d{1,3}(?:[.,\s]\d{3})+(?!\d)|\d+/g) ?? []).map((x) => x.replace(/[.,\s]/g, ''))
+
+/**
+ * «El dato es real»: el dato que pidió la mesa está, tal cual, en el material del portero. Comprobación EXACTA (código, no juicio):
+ * cada cifra del dato aparece en un mismo hecho; si el dato no trae cifras, su texto aparece en un hecho. Devuelve la fuente del hecho que lo respalda.
+ */
+export function datoEnElMaterial(dato: string, hechos: ReadonlyArray<{ texto: string; fuente?: string }>): { ok: true; hecho: string; fuente: string | null } | { ok: false } {
+  const d = dato.trim()
+  if (!d) return { ok: false }
+  const cs = cifras(d)
+  for (const h of hechos) {
+    const ok = cs.length ? cs.every((c) => cifras(h.texto).includes(c)) : llave(h.texto).includes(llave(d))
+    if (ok) return { ok: true, hecho: h.texto, fuente: h.fuente ?? null }
+  }
+  return { ok: false }
+}

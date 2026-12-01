@@ -148,6 +148,15 @@ ESQUEMAS['mirada_video.v1'] = {
     para_la_mesa: str(0, 2000),
   },
 }
+// 30-nov · M14 · el director mira cada clip suelto antes de unir (ver `video/director.ts`): JUZGA él; el código lee el veredicto por plano
+ESQUEMAS['director_planos.v1'] = {
+  t: 'obj', req: ['por_plano'],
+  props: {
+    por_plano: { t: 'arr', max: 40, de: { t: 'obj', req: ['plano', 'veredicto'], props: { plano: { t: 'num', min: 0, max: 60 }, veredicto: { t: 'enum', v: ['aprobado', 'rehacer'] }, motivo: str(0, 800), efectos: { t: 'arr', max: 12, de: { t: 'obj', req: ['id', 'veredicto'], props: { id: str(1, 80), veredicto: { t: 'enum', v: ['bien', 'quitar'] }, motivo: str(0, 600) } } } } } },
+    para_la_ficha: str(0, 2000),
+    observaciones: str(0, 2000),
+  },
+}
 // S2-3 · un agente revisa las imágenes clave antes de filmar (ver `video/imagen-clave.ts`): JUZGA él; el código solo lee `coincide`
 ESQUEMAS['revision_imagenes_clave.v1'] = {
   t: 'obj', req: ['coincide', 'por_plano'],

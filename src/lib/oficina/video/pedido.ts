@@ -59,7 +59,7 @@ export function buscarFotoPropia(id: string, propias: ReadonlyArray<{ id: string
 export const fotosPropiasConDireccion = (fotos: FotoEtiquetada[]): Array<FotoEtiquetada & { url: string }> =>
   fotos.filter((f) => (f.origen ?? 'propia') === 'propia' && !!f.url && /^https:\/\/\S+$/.test(f.url)) as Array<FotoEtiquetada & { url: string }>
 
-export function armarPedidoDeLaOficina(o: { /** 17-nov · T1 · el catálogo que leyó el encargo al abrir (el que valida la ruta); sin él, el del código */ catalogo?: CatalogoDeModelos; guion: TraduccionDeGuion; brief: Pick<BriefLeido, 'formato' | 'red'>; fotos: FotoEtiquetada[]; clave: string; resolucion?: string; /** 11-nov · regla #17: la proporción que trae el brief (dato de la tabla de formatos); sin ella, la de por omisión */ relacion?: string }): { ok: true; pedido: PedidoDeVideoDeLaOficina; /** los nombres cortos del guion que coinciden con VARIAS fotos propias (también están en `fotos_no_halladas`) */ ambiguas: string[] } | { ok: false; errores: string[] } {
+export function armarPedidoDeLaOficina(o: { /** 17-nov · T1 · el catálogo que leyó el encargo al abrir (el que valida la ruta); sin él, el del código */ catalogo?: CatalogoDeModelos; guion: TraduccionDeGuion; brief: Pick<BriefLeido, 'formato' | 'red'>; fotos: FotoEtiquetada[]; clave: string; resolucion?: string; /** 11-nov · regla #17: la proporción que trae el brief (dato de la tabla de formatos); sin ella, la de por omisión */ relacion?: string; /** 30-nov · M6 · la pieza trae música propia: el clip pide solo el sonido de la escena */ musica_propia?: boolean }): { ok: true; pedido: PedidoDeVideoDeLaOficina; /** los nombres cortos del guion que coinciden con VARIAS fotos propias (también están en `fotos_no_halladas`) */ ambiguas: string[] } | { ok: false; errores: string[] } {
   const formato = formatoDeVideo(o.brief)
   const propias = fotosPropiasConDireccion(o.fotos)
   const urls: string[] = []
@@ -69,7 +69,7 @@ export function armarPedidoDeLaOficina(o: { /** 17-nov · T1 · el catálogo que
     const h = buscarFotoPropia(id, propias)
     if (h && 'url' in h) { if (!urls.includes(h.url)) urls.push(h.url) } else { noHalladas.push(id); if (h) ambiguas.push(id) }
   }
-  const { prompt, recortado } = promptDelGuion(o.guion)
+  const { prompt, recortado } = promptDelGuion(o.guion, undefined, o.musica_propia === true)
   const entrada = { prompt, formato, segundos: o.guion.segundos, resolucion: o.resolucion ?? RESOLUCION_APROBADA, ...(o.relacion ? { relacion: o.relacion } : {}), audio: true, fotos: urls } // el tope de fotos lo aplica `armarPedido` con la ficha del catálogo
   const v = armarPedido(entrada, o.catalogo)
   if (!v.ok) return { ok: false, errores: v.errores }

@@ -8,6 +8,7 @@
  * Puro: sin base, sin red, sin modelo.
  */
 import { fichaPorOmision } from '../../video/parametros'
+import { lineaDeAudio } from './audio-del-clip'
 import { esNotaDelDirector, limpiarPie, limpiarTexto, notasEnCursiva } from '../mesa/traductor'
 
 /**
@@ -19,6 +20,8 @@ import { esNotaDelDirector, limpiarPie, limpiarTexto, notasEnCursiva } from '../
 import { ROLES_DEL_PLANO } from './biblioteca'
 import type { TipoDeElemento } from './kit'
 import { avisoDeDiseno, leerTextoEnPantalla } from './texto-en-pantalla'
+import { leerEfecto, type EfectoDelPlano } from './efectos'
+import { avisosDelEstilo, leerEstilo, leerSello, type EstiloDeLaHoja } from './estilos'
 export { ROLES_DEL_PLANO }
 
 /** lo que escribió la dirección → la clave del rol (la misma de la biblioteca de planos de CC4, S2-2) si coincide; si no, el texto tal cual (guía, no lista cerrada) */
@@ -77,6 +80,8 @@ export interface Plano {
   prompt_video?: string
   /** 17-nov · Sprint 3 · T2 · los personajes que salen en el plano (ids de `TraduccionDeGuion.personajes`): su ficha va como referencia del clip */
   personajes?: string[]
+  /** Sprint 3 · M4c · el efecto con nombre que pide el plano (`efectos.ts`): solo si está en el catálogo, no espera a M12 y trae su dato cuando lo muestra */
+  efecto?: EfectoDelPlano
 }
 
 /**
@@ -121,6 +126,8 @@ export interface TraduccionDeGuion {
   no_cambia?: string
   /** 29-nov · Sprint 3 · M8 · el arco de la pieza (sección «## Estructura»), tal cual lo escribió la mesa */
   estructura?: string
+  /** 29-nov · Sprint 3 · M3 · el estilo que eligió la mesa del catálogo (sección «## Estilo»): su clave, su recurso distintivo y en qué planos va */
+  estilo?: EstiloDeLaHoja
 }
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -144,6 +151,8 @@ const esEtiquetas = (t: string) => /^(etiquetas|hashtags)\b/i.test(t.trim())
 const esPersonajes = (t: string) => /^(personajes?|reparto|elenco)\b/.test(sinTildes(t).trim())
 const esSubtitulos = (t: string) => /^(subtitulos?|captions?)\b/.test(sinTildes(t).trim())
 /** 29-nov · Sprint 3 · M1 · «## Lo que no cambia»: lo invariable de la pieza (lugar, luz, paleta, rasgos fijos del producto, la regla general). El código lo copia igual en cada imagen y cada clip */
+/** 29-nov · Sprint 3 · M3 · «## Estilo»: la receta del catálogo que eligió la mesa (o «manual») */
+const esEstilo = (t: string) => /^(estilo|estilo visual)\b/.test(sinTildes(t).trim())
 const esLoQueNoCambia = (t: string) => /^(lo que no cambia|lo fijo|constantes)\b/.test(sinTildes(t).trim())
 /** 29-nov · Sprint 3 · M8 · «## Estructura»: los bloques con sus segundos, la apertura, el momento clave, el cierre y el sello. Se guarda tal cual. Hoy sirve para que la mesa piense el arco; nadie la lee después (revisarla contra los planos es trabajo aparte · obs. de CC6 a #1299) */
 const esEstructura = (t: string) => /^(estructura|arco)\b/.test(sinTildes(t).trim())
@@ -156,7 +165,7 @@ export function leerSubtitulos(lineas: string[]): TraduccionDeGuion['subtitulos'
   return { energia: e ? (e[1] as 'alta' | 'conversacion' | 'calma') : 'conversacion', ...(i ? { idioma: i[1] } : {}) }
 }
 
-type CampoDelPlano = 'se_ve' | 'movimiento' | 'texto_en_pantalla' | 'foto' | 'rol' | 'dice' | 'intencion' | 'tamano' | 'lente' | 'luz' | 'producto' | 'estado_final' | 'prompt_imagen' | 'prompt_video' | 'personajes' | 'locucion'
+type CampoDelPlano = 'se_ve' | 'movimiento' | 'texto_en_pantalla' | 'foto' | 'rol' | 'dice' | 'intencion' | 'tamano' | 'lente' | 'luz' | 'producto' | 'estado_final' | 'prompt_imagen' | 'prompt_video' | 'personajes' | 'locucion' | 'efecto'
 const CAMPOS: Array<[RegExp, CampoDelPlano]> = [
   [/^(se ve|imagen|descripcion|accion|escena|visual|que se ve)$/, 'se_ve'],
   [/^(movimiento|camara|camara y movimiento|ritmo|movimiento de camara)$/, 'movimiento'],
@@ -177,6 +186,8 @@ const CAMPOS: Array<[RegExp, CampoDelPlano]> = [
   [/^(personajes?|quien sale|quienes salen|salen|reparto)$/, 'personajes'],
   // 29-nov · Sprint 3 · M5 · la voz en off del plano (texto literal; «Dice» sigue siendo la información nueva, no se lee)
   [/^(locucion|voz en off|texto de la voz|lo que dice la voz|narracion)$/, 'locucion'],
+  // Sprint 3 · M4c · el efecto con nombre del plano (catálogo en `efectos.ts`)
+  [/^(efecto|efecto con nombre|efecto de edicion)$/, 'efecto'],
 ]
 
 /** «sí», «si», «yes», «true» → true · «no», «false» → false · otra cosa → sin dato (no se adivina) */
@@ -352,13 +363,14 @@ function personajesDelPlano(texto: string | undefined, declarados: PersonajeDeLa
   return { ids, no_hallados }
 }
 
-export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreguntas?: number; /** Sprint 2 · S2-1 · la duración aprobada es DATO de la plantilla (`limites.video.segundos_min/max`); sin ella, la de siempre (8–15 s) */ segundosMin?: number; segundosMax?: number } = {}): TraduccionDeGuion {
+export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreguntas?: number; /** Sprint 2 · S2-1 · la duración aprobada es DATO de la plantilla (`limites.video.segundos_min/max`); sin ella, la de siempre (8–15 s) */ segundosMin?: number; segundosMax?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente: con ellas se revisa «## Estilo» (sin ellas, se lee pero no se avisa) */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña (clave del catálogo o «manual») */ estiloDeLaCampana?: string } = {}): TraduccionDeGuion {
   const maxP = o.maxPreguntas ?? 1
   const MIN = Number.isFinite(o.segundosMin) && (o.segundosMin as number) > 0 ? Math.round(o.segundosMin as number) : fichaPorOmision().segundos_min
   const MAX = Number.isFinite(o.segundosMax) && (o.segundosMax as number) >= MIN ? Math.round(o.segundosMax as number) : Math.max(MIN, fichaPorOmision().segundos_max)
   const todas = secciones(md)
   const avisos: string[] = []
   let pie = '', audio = '', noCambia = '', estructura = ''
+  let estilo: EstiloDeLaHoja | null = null
   let subtitulos: TraduccionDeGuion['subtitulos']
   let tags: string[] = []
   const bloques: Seccion[] = []
@@ -368,6 +380,7 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
     else if (esEtiquetas(s.titulo)) tags = hashtagsDe(s.lineas)
     else if (esPersonajes(s.titulo)) continue // Sprint 3 · T2 · se leen aparte (`leerPersonajes`)
     else if (esSubtitulos(s.titulo)) subtitulos = leerSubtitulos(s.lineas)
+    else if (esEstilo(s.titulo)) estilo = leerEstilo(s.lineas)
     else if (esLoQueNoCambia(s.titulo)) noCambia = limpiarTexto(s.lineas.join('\n'), true)
     else if (esEstructura(s.titulo)) estructura = limpiarTexto(s.lineas.join('\n'), true)
     else if (esPlano(s.titulo)) bloques.push(s)
@@ -434,6 +447,12 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
       if (q.ids.length) p.personajes = q.ids
       for (const x of q.no_hallados) nombradosSinFicha.add(x)
     }
+    // Sprint 3 · M4c · el efecto con nombre (lo que no se puede dibujar, o no trae su dato, se avisa y no va)
+    if (c.efecto) {
+      const ef = leerEfecto(i + 1, limpiarTexto(c.efecto))
+      if (ef.efecto) p.efecto = ef.efecto
+      if (ef.aviso) avisos.push(ef.aviso)
+    }
     planos.push(p)
   })
   if (sinQueVer.length && (o.preguntasHechas ?? 0) < maxP) {
@@ -470,16 +489,20 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
   if (!audio) avisos.push('el guion no dice nada del audio: el modelo pone música o ambiente a su criterio')
   // Sprint 3 · T2 · un nombre que un plano cita y no está en «## Personajes» sale sin ficha (se avisa; no se adivina)
   if (nombradosSinFicha.size) avisos.push(`${[...nombradosSinFicha].map((x) => `«${x}»`).join(', ')} sale${nombradosSinFicha.size === 1 ? '' : 'n'} en un plano pero no está${nombradosSinFicha.size === 1 ? '' : 'n'} en «## Personajes»: sin ficha`)
-  return { ok: true, planos, segundos: total, audio, pie_de_foto: pie, hashtags: tags, fotos_ids: fotos, avisos, ...(personajes.length ? { personajes } : {}), ...(subtitulos ? { subtitulos } : {}), ...(noCambia ? { no_cambia: noCambia } : {}), ...(estructura ? { estructura } : {}) }
+  // 29-nov · Sprint 3 · M3 · lo exacto del estilo (sin sección, clave fuera del catálogo, recurso en demasiados planos, el mismo comienzo pegado en todos)
+  //   el recurso distintivo es el «Sello» de «## Estructura» (M8): si la línea del estilo no lo trae, se toma de ahí (una sola instrucción para la mesa)
+  if (estilo && !estilo.recurso && !estilo.planos_del_recurso && estructura) estilo = { ...estilo, ...leerSello(estructura.split('\n')) }
+  if (o.estilos) avisos.push(...avisosDelEstilo({ estilo, planos, claves: o.estilos, ...(o.estiloDeLaCampana ? { deLaCampana: o.estiloDeLaCampana } : {}) }))
+  return { ok: true, planos, segundos: total, audio, pie_de_foto: pie, hashtags: tags, fotos_ids: fotos, avisos, ...(estilo ? { estilo } : {}), ...(personajes.length ? { personajes } : {}), ...(subtitulos ? { subtitulos } : {}), ...(noCambia ? { no_cambia: noCambia } : {}), ...(estructura ? { estructura } : {}) }
 }
 
 /**
  * el texto del pedido al modelo: un renglón por plano con sus segundos, y el audio; lo que el guion no dice no se inventa.
  * S2-5 · el «Texto en pantalla» del plano NO va al modelo: se compone después, por código, con la marca (`video-html.ts`); el modelo no escribe letras.
  */
-export function promptDelGuion(t: Pick<TraduccionDeGuion, 'planos' | 'audio' | 'segundos'>, max = 3600): { prompt: string; recortado: boolean } {
+export function promptDelGuion(t: Pick<TraduccionDeGuion, 'planos' | 'audio' | 'segundos'>, max = 3600, musicaPropia = false): { prompt: string; recortado: boolean } {
   const lineas = t.planos.map((p) => `Plano ${p.n} (${p.desde}–${p.hasta} s): ${p.se_ve}${p.movimiento ? ` Cámara: ${p.movimiento}.` : ''}`)
-  lineas.push(t.audio ? `Audio: ${t.audio}` : 'Audio: música o sonido ambiente acorde a la escena.')
+  lineas.push(lineaDeAudio(t.audio, musicaPropia))
   lineas.push(`Duración total: ${t.segundos} s.`)
   const prompt = lineas.join('\n')
   return prompt.length <= max ? { prompt, recortado: false } : { prompt: prompt.slice(0, max), recortado: true }

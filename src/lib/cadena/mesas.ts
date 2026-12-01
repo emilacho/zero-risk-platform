@@ -297,7 +297,7 @@ export function marcoDelConcepto(a: { ctx: ContextoDelCliente; estrategia: Estra
     '',
     '# Formato (concepto.v1) · se lee por código, exacto',
     '## Gran idea · «- nombre: …» y «- frase: …» · ## Por qué funciona · ## Cómo se ve (cita fotos propias como `foto:<id>`) · ## Cómo suena',
-    '«## Cómo se ve» decide UNA vez para toda la campaña, con estas cuatro líneas (cada pieza las recibe como FIJO, no las reinventa): «- luz: … · porqué: …» · «- encuadre: … · porqué: …» · «- fotos propias: … · porqué: …» · «- nunca se muestra: … · porqué: …»; debajo, la dirección visual libre.',
+    '«## Cómo se ve» decide UNA vez para toda la campaña, con estas líneas (cada pieza las recibe como FIJO, no las reinventa): «- luz: … · porqué: …» · «- encuadre: … · porqué: …» · «- fotos propias: … · porqué: …» · «- nunca se muestra: … · porqué: …»; y la GUÍA DE ESTILO de la campaña, que también heredan todas las piezas: «- estilo: <clave de UN estilo del catálogo del estudio, o manual> · porqué: …» · «- paleta: … · porqué: …» · «- lente: … · porqué: …» · «- textura: … · porqué: …» · «- ritmo: … · porqué: …»; debajo, la dirección visual libre.',
     '## Capítulo <clave de fase> · qué cuenta · «- serie: S1 · nombre · qué cuenta · redes» · y debajo «### Banco de ideas» con UNA idea por línea:',
     '`- C<fase>-I<nn> · red · formato · idea · mensaje: … · gancho: … · protagonista: … · serie: S1 · cuadros: <n> · duración: <solo si es video: N s · porqué> · foto:<id>|ninguna`',
     // 19-nov · GO Lenovo (firma de Emilio 15:01-15:03): la duración es del cómo y la define la gran idea, no el brief
