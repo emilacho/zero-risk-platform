@@ -20,7 +20,7 @@ import { esNotaDelDirector, limpiarPie, limpiarTexto, notasEnCursiva } from '../
 import { ROLES_DEL_PLANO } from './biblioteca'
 import type { TipoDeElemento } from './kit'
 import { avisoDeDiseno, leerTextoEnPantalla } from './texto-en-pantalla'
-import { leerEfecto, type EfectoDelPlano } from './efectos'
+import { leerEfectos, type EfectoDelPlano } from './efectos'
 import { avisosDelEstilo, leerEstilo, leerSello, type EstiloDeLaHoja } from './estilos'
 export { ROLES_DEL_PLANO }
 
@@ -80,8 +80,8 @@ export interface Plano {
   prompt_video?: string
   /** 17-nov · Sprint 3 · T2 · los personajes que salen en el plano (ids de `TraduccionDeGuion.personajes`): su ficha va como referencia del clip */
   personajes?: string[]
-  /** Sprint 3 · M4c · el efecto con nombre que pide el plano (`efectos.ts`): solo si está en el catálogo, no espera a M12 y trae su dato cuando lo muestra */
-  efecto?: EfectoDelPlano
+  /** Sprint 3 · M4c-2 · los efectos con nombre que pide el plano (`efectos.ts`), sin tope (30-nov · Emilio): solo los del catálogo que no esperan a M12 y traen su dato cuando lo muestran */
+  efectos?: EfectoDelPlano[]
 }
 
 /**
@@ -447,11 +447,11 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
       if (q.ids.length) p.personajes = q.ids
       for (const x of q.no_hallados) nombradosSinFicha.add(x)
     }
-    // Sprint 3 · M4c · el efecto con nombre (lo que no se puede dibujar, o no trae su dato, se avisa y no va)
+    // Sprint 3 · M4c-2 · los efectos con nombre, sin tope por plano (lo que no se puede dibujar, o no trae su dato, se avisa y no va)
     if (c.efecto) {
-      const ef = leerEfecto(i + 1, limpiarTexto(c.efecto))
-      if (ef.efecto) p.efecto = ef.efecto
-      if (ef.aviso) avisos.push(ef.aviso)
+      const ef = leerEfectos(i + 1, limpiarTexto(c.efecto))
+      if (ef.efectos.length) p.efectos = ef.efectos
+      avisos.push(...ef.avisos)
     }
     planos.push(p)
   })
