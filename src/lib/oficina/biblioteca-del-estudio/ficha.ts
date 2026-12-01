@@ -7,11 +7,11 @@
  *    (puede combinar, adaptar o proponer algo que no esté aquí) y lo justifica en su «Por qué»;
  *  - solo dos límites duros (⛔, en `pide.duro`): lo físicamente necesario (sin producto o sin cifra real no se puede) y la regla de la casa de no inventar.
  *
- * Una sola forma para todo: tipos de pieza, estructuras, ganchos (M17c), recursos, estilos (M3), la guía de la campaña (M15), efectos (M4c, CC4), transiciones, voz (M5),
+ * Una sola forma para todo: tipos de pieza, estructuras, ganchos (M17c), recursos, estilos (M3), cámara y lente (M17f), la guía de la campaña (M15), efectos (M4c, CC4), transiciones, voz (M5),
  * sonido (M6) e insumos de campaña. Lo que ya vive en otro catálogo no se copia: se muestra con esta forma. Puro: sin base, sin red, sin modelo. US$ 0.
  */
 
-export const CLASES_DE_FICHA = ['tipo_de_pieza', 'estructura', 'gancho', 'recurso', 'estilo', 'efecto', 'transicion', 'voz', 'sonido', 'insumo'] as const
+export const CLASES_DE_FICHA = ['tipo_de_pieza', 'estructura', 'gancho', 'recurso', 'estilo', 'camara', 'efecto', 'transicion', 'voz', 'sonido', 'insumo'] as const
 export type ClaseDeFicha = (typeof CLASES_DE_FICHA)[number]
 
 /** el nombre legible de cada clase (lo que lee el agente y Emilio) */
@@ -21,6 +21,7 @@ export const NOMBRE_DE_LA_CLASE: Record<ClaseDeFicha, string> = {
   gancho: 'gancho',
   recurso: 'recurso',
   estilo: 'estilo',
+  camara: 'cámara y lente',
   efecto: 'efecto',
   transicion: 'transición',
   voz: 'voz',
