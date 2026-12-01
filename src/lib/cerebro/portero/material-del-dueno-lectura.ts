@@ -109,7 +109,7 @@ export async function listarMaterialDelDueno(
       bytes: numero(f.bytes), duracion_s: numero(f.duracion_s), nota: texto(f.caption), huella: texto(f.hash_archivo),
       regla_personas: texto((met as Fila).regla_personas),
       archivo_url: null,
-      derivados: pedido !== null ? [...vigentes, ...retirados] : vigentes.map(({ texto: _t, ...resto }) => resto),
+      derivados: pedido !== null ? [...vigentes, ...retirados] : vigentes,
       derivados_retirados: retirados.length,
     }
     // la dirección firmada caduca; solo se firma lo que se entrega (el índice entero no dispara 500 firmas)

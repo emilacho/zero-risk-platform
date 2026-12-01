@@ -103,6 +103,8 @@ describe('la puerta de registro · evento material', () => {
     expect(retiro).toBeTruthy()
     expect(String((retiro?.fila as Record<string, unknown>).motivo_retirada)).toContain('el original cambió')
     expect((retiro?.fila as Record<string, unknown>).retirada_en).toBe(AHORA.toISOString())
+    // el retiro LLEGA a la fila sembrada (el filtro apunta de verdad al derivado de ese clip)
+    expect(base.tablas.cerebro_fichas[0]).toMatchObject({ id: 'der-1', retirada_en: AHORA.toISOString() })
   })
 
   test('la ficha del EVENTO de entrega: dato del dueño con cuántos archivos y cuánto pesan; repetir la misma entrega no la duplica', async () => {
@@ -184,6 +186,9 @@ describe('la puerta de lo derivado de un clip', () => {
     expect(r.body).toMatchObject({ guardada: true, reemplazo: 'der-viejo' })
     const retiro = base.escrituras.find((e) => e.tabla === 'cerebro_fichas' && e.op === 'update')
     expect(String((retiro?.fila as Record<string, unknown>).motivo_retirada)).toContain('versión nueva')
+    // la vieja queda FECHADA como retirada, y el retiro llega a la fila sembrada
+    expect((retiro?.fila as Record<string, unknown>).retirada_en).toBe(AHORA.toISOString())
+    expect(base.tablas.cerebro_fichas[0]).toMatchObject({ id: 'der-viejo', retirada_en: AHORA.toISOString() })
     const nueva = base.escrituras.find((e) => e.tabla === 'cerebro_fichas' && e.op === 'insert')?.fila as Record<string, unknown>
     expect(nueva).toMatchObject({ version_de: 'der-viejo', decision: 'reemplaza' })
   })
