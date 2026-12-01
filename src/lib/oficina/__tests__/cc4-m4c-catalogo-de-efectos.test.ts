@@ -2,22 +2,24 @@
  * 30-nov · Sprint 3 · M4c (CC4) · el catálogo de efectos con nombre (las 20 recetas del reel 17) y cómo lo pide el guion. US$ 0, puro.
  */
 import { describe, expect, it } from 'vitest'
-import { CATALOGO_DE_EFECTOS, EFECTOS_QUE_SE_DIBUJAN, datoEnElMaterial, efectoPorNombre, esperaAM12, leerEfecto } from '../video/efectos'
+import { CATALOGO_DE_EFECTOS, DEL_REEL_17, EFECTOS_QUE_SE_DIBUJAN, datoEnElMaterial, efectoPorNombre, esperaAM12, leerEfecto } from '../video/efectos'
 import { traducirGuion } from '../video/guion'
 
 describe('M4c · el catálogo', () => {
   it('trae las 20 recetas del reel 17, cada una con id, nombres y receta únicos', () => {
-    expect(CATALOGO_DE_EFECTOS).toHaveLength(20)
-    for (const k of ['id', 'nombre', 'nombre_del_reel', 'receta'] as const) expect(new Set(CATALOGO_DE_EFECTOS.map((r) => r[k])).size).toBe(20)
-    expect(CATALOGO_DE_EFECTOS.map((r) => r.nombre_del_reel)).toEqual(['Running list', 'Live cursor', 'Clone row', 'Day dial', 'Predict keys', 'Orbit ring', 'Code body', 'Post wall', 'Letter dive', 'Comment drop', 'Layer explode', 'Sketch words', 'Blade slice', 'Head stack', 'Rack focus', 'Banknote', 'Impact frame', 'Dolly zoom', 'Press front', 'Paper tear'])
+    expect(DEL_REEL_17).toHaveLength(20)
+    expect(DEL_REEL_17.every((r) => r.reel === '17')).toBe(true)
+    expect(CATALOGO_DE_EFECTOS.slice(0, 20)).toEqual(DEL_REEL_17)
+    for (const k of ['id', 'nombre', 'nombre_del_reel', 'receta'] as const) expect(new Set(DEL_REEL_17.map((r) => r[k])).size).toBe(20)
+    expect(DEL_REEL_17.map((r) => r.nombre_del_reel)).toEqual(['Running list', 'Live cursor', 'Clone row', 'Day dial', 'Predict keys', 'Orbit ring', 'Code body', 'Post wall', 'Letter dive', 'Comment drop', 'Layer explode', 'Sketch words', 'Blade slice', 'Head stack', 'Rack focus', 'Banknote', 'Impact frame', 'Dolly zoom', 'Press front', 'Paper tear'])
   })
   it('🔴 «Orbit ring» y «Rack focus» esperan a M12 (Emilio); en total son 10 los que separan a la persona o ubican la cara', () => {
     expect(esperaAM12(efectoPorNombre('Orbit ring')!)).toBe(true)
     expect(esperaAM12(efectoPorNombre('Rack focus')!)).toBe(true)
-    expect(CATALOGO_DE_EFECTOS.filter(esperaAM12).map((r) => r.id).sort()).toEqual(['anillo', 'capas_que_se_abren', 'cuadro_de_impacto', 'cuerpo_de_codigo', 'cursor_vivo', 'fila_de_clones', 'foco_que_cambia', 'reloj', 'torre_en_la_cabeza', 'zoom_de_vertigo'])
+    expect(DEL_REEL_17.filter(esperaAM12).map((r) => r.id).sort()).toEqual(['anillo', 'capas_que_se_abren', 'cuadro_de_impacto', 'cuerpo_de_codigo', 'cursor_vivo', 'fila_de_clones', 'foco_que_cambia', 'reloj', 'torre_en_la_cabeza', 'zoom_de_vertigo'])
   })
   it('🔴 los que muestran un dato dicen de dónde sale («el dato es real»)', () => {
-    const conDato = Object.fromEntries(CATALOGO_DE_EFECTOS.filter((r) => r.dato).map((r) => [r.nombre_del_reel, r.dato!.fuente]))
+    const conDato = Object.fromEntries(DEL_REEL_17.filter((r) => r.dato).map((r) => [r.nombre_del_reel, r.dato!.fuente]))
     expect(conDato).toEqual({ 'Running list': 'la_pieza', 'Predict keys': 'material', 'Code body': 'la_pieza', 'Post wall': 'cuenta_del_cliente', Banknote: 'material' })
   })
   it('todavía no se dibuja ninguno: el dibujo espera el boceto aprobado', () => {

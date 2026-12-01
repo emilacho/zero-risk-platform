@@ -3,6 +3,7 @@
  *
  * Fuente: las 20 recetas que el reel 17 escribe en su propia portada de diario (`raw/evidencia/2026-11-29-sprint3-reels/17-cuadro-6-press-front-22s.png`,
  * y el índice en `17-cuadro-1-lista-de-efectos-0s.png`). Cada efecto trae su receta en una línea, lo que necesita para dibujarse y, si lleva un dato, de dónde sale.
+ * Más 13 del reel 08 (`DgOekXhp5zm`, cuadros en `outputs/lenovo-reels/08/`, encargo de Lenovo 1-dic 07:41Z): `DEL_REEL_08`.
  *
  * Reglas:
  *  - **El dato es real.** Un efecto que muestra un dato (un número, unas sugerencias, los días publicados) solo se dibuja con un dato que el código puede comprobar
@@ -22,8 +23,10 @@ export interface RecetaDeEfecto {
   id: string
   /** nuestro nombre */
   nombre: string
-  /** el nombre con que lo escribe el reel 17 (el guion puede usar cualquiera de los dos) */
+  /** el nombre con que lo escribe su reel (el guion puede usar cualquiera de los dos) */
   nombre_del_reel: string
+  /** el reel de donde sale: el 17 (portada de diario) o el 08 (índice «In this video», `DgOekXhp5zm`, encargo de Lenovo 1-dic 07:41Z) */
+  reel: '17' | '08'
   /** la receta en una línea, traducida de la portada del reel */
   receta: string
   necesita: LoQueNecesita
@@ -31,7 +34,8 @@ export interface RecetaDeEfecto {
   dato: { que: string; fuente: FuenteDelDato } | null
 }
 
-export const CATALOGO_DE_EFECTOS: readonly RecetaDeEfecto[] = [
+/** las 20 recetas del reel 17 */
+export const DEL_REEL_17: readonly RecetaDeEfecto[] = ([
   { id: 'indice', nombre: 'Índice que corre', nombre_del_reel: 'Running list', receta: 'Una lista con los efectos de la pieza; el que está sonando se resalta.', necesita: 'encima', dato: { que: 'los efectos que de verdad salen en la pieza, en su orden', fuente: 'la_pieza' } },
   { id: 'cursor_vivo', nombre: 'Cursor vivo', nombre_del_reel: 'Live cursor', receta: 'Un cursor con nombre agarra a la persona y la mueve.', necesita: 'separar_persona', dato: null },
   { id: 'fila_de_clones', nombre: 'Fila de clones', nombre_del_reel: 'Clone row', receta: 'Seis copias más de la persona, todas hablando.', necesita: 'separar_persona', dato: null },
@@ -52,7 +56,31 @@ export const CATALOGO_DE_EFECTOS: readonly RecetaDeEfecto[] = [
   { id: 'zoom_de_vertigo', nombre: 'Zoom de vértigo', nombre_del_reel: 'Dolly zoom', receta: 'La pared se viene encima y la persona mantiene su tamaño.', necesita: 'separar_persona', dato: null },
   { id: 'portada_de_diario', nombre: 'Portada de diario', nombre_del_reel: 'Press front', receta: 'Una portada de diario impresa en una tinta, con el video en vivo en la foto.', necesita: 'encima', dato: null },
   { id: 'papel_que_se_rasga', nombre: 'Papel que se rasga', nombre_del_reel: 'Paper tear', receta: 'La página se rompe en dos en una palabra y deja ver el plano de abajo.', necesita: 'encima', dato: null },
-]
+] as Omit<RecetaDeEfecto, 'reel'>[]).map((r) => ({ ...r, reel: '17' as const }))
+
+/**
+ * Los 13 del reel 08 (`DgOekXhp5zm`, «20 efectos en 20 segundos»; los otros 7 de su índice ya estaban en el catálogo con el nombre del reel 17,
+ * y «Magazine cover» no entra: es pariente de la portada de diario). Encargo de Lenovo 1-dic 07:41Z, dale de Emilio.
+ * 9 se dibujan encima; 4 esperan a M12. Llevan dato los tres que muestran texto ajeno a la persona (lo que se escribe, lo que se sugiere, quién llama).
+ */
+export const DEL_REEL_08: readonly RecetaDeEfecto[] = ([
+  { id: 'teclas_que_flotan', nombre: 'Teclas que flotan', nombre_del_reel: 'Keycaps', receta: 'Teclas sueltas de un teclado flotan alrededor de la persona y arman una palabra.', necesita: 'encima', dato: null },
+  { id: 'barra_de_pedido', nombre: 'Barra de pedido', nombre_del_reel: 'Prompt bar', receta: 'Una barra de chat escribe una frase letra por letra y la envía.', necesita: 'encima', dato: { que: 'la frase que se escribe, la del guion', fuente: 'la_pieza' } },
+  { id: 'buscador_que_sugiere', nombre: 'Buscador que sugiere', nombre_del_reel: 'Search suggest', receta: 'Un buscador escribe una consulta y despliega sus sugerencias.', necesita: 'encima', dato: { que: 'las sugerencias, reales', fuente: 'material' } },
+  { id: 'llamada_entrante', nombre: 'Llamada entrante', nombre_del_reel: 'Incoming call', receta: 'Baja un aviso de llamada con quién llama y los botones de contestar y colgar.', necesita: 'encima', dato: { que: 'quién llama, real', fuente: 'material' } },
+  { id: 'aspecto_de_pelicula', nombre: 'Aspecto de película', nombre_del_reel: 'Film look', receta: 'El plano toma el color, el grano y los bordes oscuros de una película.', necesita: 'encima', dato: null },
+  { id: 'hoja_de_contactos', nombre: 'Hoja de contactos', nombre_del_reel: 'Grease pencil sheet', receta: 'Una hoja de contactos con tiras de la misma toma, marcada con lápiz graso.', necesita: 'encima', dato: null },
+  { id: 'anillo_del_lente', nombre: 'Anillo del lente', nombre_del_reel: 'Lens ring', receta: 'Una escala de lente corre arriba mientras el plano cambia de distancia focal.', necesita: 'encima', dato: null },
+  { id: 'icono_tachado', nombre: 'Ícono tachado', nombre_del_reel: 'Icon strike', receta: 'Unos íconos aparecen y se tachan; remata una palabra.', necesita: 'encima', dato: null },
+  { id: 'cascada_de_reels', nombre: 'Cascada de reels', nombre_del_reel: 'Reel cascade', receta: 'Miniaturas de otras piezas caen en cuadrícula alrededor de la persona.', necesita: 'encima', dato: null },
+  { id: 'subtitulo_calado', nombre: 'Subtítulo calado', nombre_del_reel: 'Knockout captions', receta: 'Un cartel de letras grandes, calado, con la persona delante.', necesita: 'separar_persona', dato: null },
+  { id: 'clavado_en_el_cuadro', nombre: 'Clavado en el cuadro', nombre_del_reel: 'Picture dive', receta: 'La persona queda dentro de un cuadro colgado y la cámara entra con ella.', necesita: 'separar_persona', dato: null },
+  { id: 'puertas_del_cuarto', nombre: 'Puertas del cuarto', nombre_del_reel: 'Room doors', receta: 'El fondo se abre como dos puertas y deja ver otro cuarto detrás de la persona.', necesita: 'separar_persona', dato: null },
+  { id: 'se_la_lleva_el_viento', nombre: 'Se la lleva el viento', nombre_del_reel: 'Blow away', receta: 'La persona se deshace en polvo y queda el lugar vacío.', necesita: 'separar_persona', dato: null },
+] as Omit<RecetaDeEfecto, 'reel'>[]).map((r) => ({ ...r, reel: '08' as const }))
+
+/** el catálogo entero: los 20 del reel 17 y los 13 del reel 08 */
+export const CATALOGO_DE_EFECTOS: readonly RecetaDeEfecto[] = [...DEL_REEL_17, ...DEL_REEL_08]
 
 /** M12 (la pestaña «Reel») es la que separa a la persona del fondo y ubica su cara: lo que lo necesita espera */
 export const esperaAM12 = (r: RecetaDeEfecto): boolean => r.necesita !== 'encima'
