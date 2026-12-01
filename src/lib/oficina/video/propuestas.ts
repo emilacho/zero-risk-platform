@@ -47,7 +47,7 @@ export function parametrosDelVideo(pl: Pick<Plantilla, 'limites'>): ParametrosDe
   const min = Math.min(TECHO_DE_LA_PIEZA_S, ent(v.segundos_min) ?? VIDEO_POR_OMISION.segundos_min)
   // 19-nov · G5 · nunca más que el techo de la pieza (lo que aguanta la cadena), aunque la base diga otra cosa
   const max = Math.min(TECHO_DE_LA_PIEZA_S, Math.max(min, ent(v.segundos_max) ?? VIDEO_POR_OMISION.segundos_max))
-  return { segundos_min: min, segundos_max: max, propuestas: ent(v.propuestas) ?? VIDEO_POR_OMISION.propuestas, ...(v.componer === true ? { componer: true } : {}), ...(v.locucion === true ? { locucion: true } : {}), ...(Array.isArray(v.estilos) ? { estilos: catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>) } : {}) }
+  return { segundos_min: min, segundos_max: max, propuestas: ent(v.propuestas) ?? VIDEO_POR_OMISION.propuestas, ...(v.componer === true ? { componer: true } : {}), ...(v.locucion === true ? { locucion: true } : {}), ...(v.sonido === true ? { sonido: true } : {}), ...(Array.isArray(v.estilos) ? { estilos: catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>) } : {}) }
 }
 
 const esTituloDePropuesta = (l: string) => /^\s{0,3}#{1,3}\s*(propuesta|opci[oó]n|camino)\s*\d*\b/i.test(l)

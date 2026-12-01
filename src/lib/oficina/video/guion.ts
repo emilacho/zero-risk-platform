@@ -22,6 +22,7 @@ import type { TipoDeElemento } from './kit'
 import { avisoDeDiseno, leerTextoEnPantalla } from './texto-en-pantalla'
 import { leerEfectos, type EfectoDelPlano } from './efectos'
 import { avisosDelEstilo, leerEstilo, leerSello, type EstiloDeLaHoja } from './estilos'
+import { efectosDelPlano, type EfectoDelPlano as EfectoDeSonido } from './sonido'
 export { ROLES_DEL_PLANO }
 
 /** lo que escribió la dirección → la clave del rol (la misma de la biblioteca de planos de CC4, S2-2) si coincide; si no, el texto tal cual (guía, no lista cerrada) */
@@ -64,6 +65,9 @@ export interface Plano {
   /** 29-nov · Sprint 3 · M5 (CC3) · las palabras EXACTAS que dice la voz en off en este plano (se leen tal cual con la voz del cliente); sin campo = el plano no lleva voz.
    *  Solo se pide en la hoja con `limites.video.locucion: true` */
   locucion?: string
+  /** 30-nov · Sprint 3 · M6 (CC3) · los efectos del plano: un papel del kit sonoro del cliente y el segundo DENTRO del plano en que cae (verificado por código).
+   *  Solo se pide en la hoja con `limites.video.sonido: true` */
+  sonido?: EfectoDeSonido[]
   /** lo que el plano tiene que lograr en quien mira */
   intencion?: string
   /** tamaño de plano: general, medio, primer plano, detalle… */
@@ -165,7 +169,7 @@ export function leerSubtitulos(lineas: string[]): TraduccionDeGuion['subtitulos'
   return { energia: e ? (e[1] as 'alta' | 'conversacion' | 'calma') : 'conversacion', ...(i ? { idioma: i[1] } : {}) }
 }
 
-type CampoDelPlano = 'se_ve' | 'movimiento' | 'texto_en_pantalla' | 'foto' | 'rol' | 'dice' | 'intencion' | 'tamano' | 'lente' | 'luz' | 'producto' | 'estado_final' | 'prompt_imagen' | 'prompt_video' | 'personajes' | 'locucion' | 'efecto'
+type CampoDelPlano = 'se_ve' | 'movimiento' | 'texto_en_pantalla' | 'foto' | 'rol' | 'dice' | 'intencion' | 'tamano' | 'lente' | 'luz' | 'producto' | 'estado_final' | 'prompt_imagen' | 'prompt_video' | 'personajes' | 'locucion' | 'sonido' | 'efecto'
 const CAMPOS: Array<[RegExp, CampoDelPlano]> = [
   [/^(se ve|imagen|descripcion|accion|escena|visual|que se ve)$/, 'se_ve'],
   [/^(movimiento|camara|camara y movimiento|ritmo|movimiento de camara)$/, 'movimiento'],
@@ -186,6 +190,9 @@ const CAMPOS: Array<[RegExp, CampoDelPlano]> = [
   [/^(personajes?|quien sale|quienes salen|salen|reparto)$/, 'personajes'],
   // 29-nov · Sprint 3 · M5 · la voz en off del plano (texto literal; «Dice» sigue siendo la información nueva, no se lee)
   [/^(locucion|voz en off|texto de la voz|lo que dice la voz|narracion)$/, 'locucion'],
+  // 30-nov · Sprint 3 · M6 · los efectos de SONIDO del plano (papeles del kit sonoro; la música y el «## Audio» de la pieza son aparte).
+  //   «Efecto» a secas es de M4c (el efecto con nombre de edición): aquí solo «efectos de sonido».
+  [/^(sonido|sonidos|efectos? de sonido|sfx)$/, 'sonido'],
   // Sprint 3 · M4c · el efecto con nombre del plano (catálogo en `efectos.ts`)
   [/^(efecto|efecto con nombre|efecto de edicion)$/, 'efecto'],
 ]
@@ -403,6 +410,8 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
   const nombradosSinFicha = new Set<string>()
   const planos: Plano[] = []
   const sinQueVer: number[] = []
+  // 30-nov · M6 · los efectos se verifican DESPUÉS de fijar los tiempos (los planos se reparten o se escalan abajo)
+  const sonidos: Array<[Plano, string]> = []
   bloques.slice(0, 12).forEach((s, i) => {
     const c = campos(s.lineas)
     const seVe = limpiarTexto(c.se_ve ?? c.suelto ?? '', true)
@@ -437,6 +446,12 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
     for (const n of loc.notas) avisos.push(`plano ${i + 1}: la locución traía la nota «${n}» del director y no se lee`)
     if (loc.nota) avisos.push(`plano ${i + 1}: la locución traía una nota del director y no se lee en voz alta`)
     else if (loc.texto) p.locucion = loc.texto
+    if (c.sonido !== undefined) {
+      // un efecto por renglón o separados por «;» (limpiarTexto junta los renglones: se limpia cada uno)
+      const s = c.sonido.split('\n').map((l) => limpiarTexto(l)).filter(Boolean).join('; ')
+      if (s && esNotaDelDirector(s)) avisos.push(`plano ${i + 1}: el sonido traía una nota del director y no se usa`)
+      else if (s) sonidos.push([p, s])
+    }
     const rol = limpiarTexto(c.rol ?? '')
     if (rol) p.rol = rolDelPlano(rol)
     for (const k of ['prompt_imagen', 'prompt_video'] as const) { const v = limpiarTexto(c[k] ?? '', true); if (v) p[k] = v }
@@ -477,6 +492,11 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
   } else {
     // 18-nov · los cortes con medio segundo («2.5 s») se redondean al segundo: el brazo de video y los clips trabajan con segundos enteros. 0–2.5–5–7.5–10 → 0–3–5–8–10
     planos.forEach((p) => { p.desde = Math.round(p.desde); p.hasta = Math.max(p.desde + 1, Math.round(p.hasta)) })
+  }
+  for (const [p, s] of sonidos) {
+    const r = efectosDelPlano(s, p.hasta - p.desde, p.n)
+    avisos.push(...r.avisos)
+    if (r.efectos.length) p.sonido = r.efectos
   }
   const fotos: string[] = []
   for (const p of planos) if (p.foto_id && !fotos.includes(p.foto_id)) fotos.push(p.foto_id)
