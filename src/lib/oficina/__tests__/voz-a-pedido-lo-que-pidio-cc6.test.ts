@@ -78,6 +78,20 @@ describe('(a) la voz de pago no pasa del tope del paso', () => {
     expect(art(s).hay_locucion).toBe(false)
     expect(s.res.costo_usd).toBeCloseTo(estimado, 6)
   })
+  it('🔴 a7 · la cuenta con números fijos: 120 caracteres = 10 s (12 por segundo) = US$ 0,0025 con OpenAI', () => {
+    expect(CARACTERES_POR_SEGUNDO_AL_ESTIMAR).toBe(12)
+    expect(costoEstimadoDeLaLocucion('oa_coral', ['x'.repeat(120)])).toBe(0.0025)
+    expect(costoEstimadoDeLaLocucion('oa_coral', ['x'.repeat(60), 'x'.repeat(60)])).toBe(0.0025)
+  })
+  it('🔴 a3 · un tope IGUAL a lo estimado alcanza (habla); uno una millonésima menor, no', async () => {
+    const unPlano = { id: 'enc-1', client_id: 'cli-1', dry_run: false, estado_del_motor: { pasos_ejecutados: 3, gasto_usd: 0, artefactos: { guion: { datos: { planos: [{ n: 1, desde: 0, hasta: 12, se_ve: 'x', locucion: 'x'.repeat(120) }] } } } } } as unknown as Encargo
+    const igual = montar(OPENAI, { costo: 0.0025 })
+    expect(art(await pasoDeLocucion(igual.P, unPlano, Date.now, 0.0025)).hay_locucion).toBe(true)
+    expect(igual.vistos).toHaveLength(1)
+    const menor = montar(OPENAI)
+    await pasoDeLocucion(menor.P, unPlano, Date.now, 0.002499)
+    expect(menor.vistos).toEqual([])
+  })
   it('🔴 un tope que no es número (NaN) no autoriza gasto', async () => {
     const M = montar(OPENAI)
     await pasoDeLocucion(M.P, encargo(), Date.now, Number.NaN)
