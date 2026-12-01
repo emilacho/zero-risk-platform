@@ -34,6 +34,17 @@ describe('M17d · lo que trae cada repositorio', () => {
     expect(FICHAS_DE_MOTION.find((f) => f.id === 'macro_de_producto')!.parientes).toEqual(['motion_de_producto'])
     expect(FICHAS_DE_MOTION.find((f) => f.id === 'numero_vivo')!.parientes).toEqual(['dato_sobre_la_accion', 'gancho_la_cifra'])
     expect(FICHAS_DE_MOTION.find((f) => f.id === 'cine_oscuro')!.parientes).toEqual(['cine'])
+  })
+  // 01-dic · 🟡 de CC6 (i4) · las familias de ilustración que declaran parientes los conservan (`ilustracion()` los copia), y el pariente los devuelve
+  it('🔴 las familias de ilustración con parientes los conservan: grabado ↔ boceto antiguo y papel ↔ collage', () => {
+    const de = (id: string) => FICHAS_DE_MOTION.find((f) => f.id === id)!.parientes
+    expect(de('ilustracion_grabado_e_impresion')).toEqual(['explicativo_boceto_antiguo'])
+    expect(de('ilustracion_papel_hilo_y_arcilla')).toEqual(['explicativo_collage_de_caricatura'])
+    expect(de('explicativo_boceto_antiguo')).toEqual(['ilustracion_grabado_e_impresion'])
+    expect(de('explicativo_collage_de_caricatura')).toEqual(['ilustracion_papel_hilo_y_arcilla'])
+    // las demás familias no inventan parientes
+    const conParientes = FICHAS_DE_MOTION.filter((f) => f.id.startsWith('ilustracion_') && f.parientes).map((f) => f.id)
+    expect(conParientes).toEqual(['ilustracion_grabado_e_impresion', 'ilustracion_papel_hilo_y_arcilla'])
     expect(indiceDeLaBiblioteca()).toContain('- `plano_continuo` · Plano continuo (estructura): ')
   })
 })
