@@ -212,6 +212,14 @@ describe('pedir_fichas: los originales completos en el mismo turno', () => {
     await registrarHerramienta(M.P, { herramienta: 'pedir_fichas', encargo_id: id, de: agenteDe(a), numeros: [1] })
     expect((await M.P.mesa!.libro(id)).length).toBe(antes)
   })
+  // 01-dic · M17e · `pedir_estudio` es de la mesa de VIDEO: en esta mesa (no de video) no procede y lo dice; tampoco escribe el tablero
+  it('M17e · pedir_estudio fuera de la mesa de video: no procede y lo dice', async () => {
+    const { M, a, id } = await abrir()
+    const antes = (await M.P.mesa!.libro(id)).length
+    const r = await registrarHerramienta(M.P, { herramienta: 'pedir_estudio', encargo_id: id, de: agenteDe(a), clases: ['estilo'] })
+    expect(r).toEqual({ status: 200, cuerpo: { ok: false, motivo: 'la biblioteca del estudio es de la mesa de video' } })
+    expect((await M.P.mesa!.libro(id)).length).toBe(antes)
+  })
   it('fuera de turno no entrega nada', async () => {
     const { M, id, entregas } = await abrir()
     const r = await registrarHerramienta(M.P, { herramienta: 'pedir_fichas', encargo_id: id, de: 'otro-agente', numeros: [1] })
