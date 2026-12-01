@@ -8,7 +8,7 @@ import { escribirHoja } from '@/lib/cadena/hoja'
 import { sessionIdDeVideo } from '../../video/libro'
 import { VOZ_DEL_GANCHO } from '../mesa/pedidos'
 import { abrirEncargo, recibirResultado } from '../orquestador'
-import { sondearVideos, type VideoDelEncargo } from '../orquestador-video'
+import { armarPedidoV, sondearVideos, type VideoDelEncargo } from '../orquestador-video'
 import { TARGET_STEP_PRODUCIR } from '../sobre'
 import type { Plantilla } from '../tipos'
 import { conDirector, PASO_DIRIGIR_PLANOS, PASO_UNIR_DIRIGIDO } from '../video/director'
@@ -129,5 +129,52 @@ describe('🔴 M14 encendido, con cuadros: el director corre y su respuesta ileg
     expect(M.encargos.get(id)!.estado_del_motor.artefactos.director_planos?.datos).toMatchObject({ sin_lectura: true, rehacer: [] })
     expect(r2.cuerpo).toMatchObject({ accion: 'esperar_brazo' })
     expect((await M.P.almacen.turnoAbierto(id))?.paso).toBe(PASO_UNIR_DIRIGIDO)
+  })
+})
+
+// 01-dic · CC6 🟡 (q2 y q3): ninguna prueba recorría cuadros reales → dictamen → rehacer, ni miraba que la lámina aprobada llegue al director
+describe('🔴 M14 encendido, cuadros reales → director → rehacer (CC6 q2 y q3)', () => {
+  const LAMINA = (n: number) => `https://bucket.test/laminas/plano-${n}.png`
+  async function hastaElDirectorConLaminas(topeRehacer = 5) {
+    const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
+    const base = conLlave(true).pl
+    const pl: Plantilla = { ...base, limites: { ...base.limites, tope_encargo_usd: 50 }, pasos: base.pasos.map((p) => (p.clave === PASO_UNIR_DIRIGIDO ? { ...p, tope_usd: topeRehacer } : p)) }
+    const { M, id, ultima } = await hastaElBrazo(pl, b)
+    // las imágenes clave aprobadas (final) de los 3 planos, como las deja el paso `imagenes_clave`
+    const enc = M.encargos.get(id)!
+    enc.estado_del_motor = { ...enc.estado_del_motor, artefactos: { ...enc.estado_del_motor.artefactos, imagenes_clave: { version: 1, version_consumida: 0, datos: { fase: 'final', calidad: 'alta', planos: [1, 2, 3].map((n) => ({ n, url: LAMINA(n), prompt: `plano ${n}` })) } } } } as typeof enc.estado_del_motor
+    M.P.sacarCuadros = async (_b, planos) => ({ duracion_s: 4, cuadros: [0, 2, 4].map((seg) => ({ plano: planos[0].n, segundo: seg, bytes: Buffer.from('jpg') })) })
+    M.P.descargar = async () => Buffer.from('mp4')
+    const n = Number((ultima.cuerpo.turno as { n: number }).n)
+    await sondearVideos(M.P, [{ encargo_id: id, n, paso: 'video', inicio: '2026-11-30T21:50:00Z' }], new Date('2026-11-30T22:00:00Z'))
+    const t = (await M.P.almacen.turnoAbierto(id))!
+    return { M, id, b, t }
+  }
+  it('🔴 q2 · cada clip del artefacto de cuadros lleva la lámina de SU plano, y el pedido al director la muestra como «LÁMINA APROBADA del plano N»', async () => {
+    const { M, id, t } = await hastaElDirectorConLaminas()
+    expect(t.paso).toBe(PASO_DIRIGIR_PLANOS)
+    const cc = M.encargos.get(id)!.estado_del_motor.artefactos.cuadros_de_los_clips?.datos as { clips: Array<{ n: number; lamina: string | null }>; del_video: string }
+    expect(cc.clips.map((c) => [c.n, c.lamina])).toEqual([1, 2, 3].map((n) => [n, LAMINA(n)]))
+    // el pedido que el motor arma para el turno del director (la misma función que usa `orquestador.ts`)
+    const paso = conLlave(true).pl.pasos.find((p) => p.clave === PASO_DIRIGIR_PLANOS)!
+    const pedido = armarPedidoV(paso, M.encargos.get(id)!.estado_del_motor)!
+    for (const n of [1, 2, 3]) expect(pedido.task).toContain(`LÁMINA APROBADA del plano ${n}`)
+    for (const n of [1, 2, 3]) expect(pedido.images).toContain(LAMINA(n))
+  })
+  it('🔴 q3 · el director marca el plano 2: el dictamen queda atado a los clips que vio y `unir_dirigido` vuelve a pedir SOLO el 2 (1 y 3 entran ya hechos)', async () => {
+    const { M, id, b, t } = await hastaElDirectorConLaminas()
+    const cc = M.encargos.get(id)!.estado_del_motor.artefactos.cuadros_de_los_clips?.datos as { del_video: string }
+    const videoSuelto = M.encargos.get(id)!.estado_del_motor.artefactos.video?.datos as unknown as VideoDelEncargo
+    expect(cc.del_video).toBe(videoSuelto.request_id)
+    expect(cc.del_video).not.toBe('')
+    const dictamen = { por_plano: [{ plano: 1, veredicto: 'aprobado', motivo: '' }, { plano: 2, veredicto: 'rehacer', motivo: 'la mano no parte el pan; solo lo toca' }, { plano: 3, veredicto: 'aprobado', motivo: '' }], para_la_ficha: '', observaciones: '' }
+    const enviadosAntes = b.reg.enviados.length
+    const r = await recibirResultado(M.P, id, t.n, { texto: JSON.stringify(dictamen), workflow_execution_id: 'ex-dir', costo_usd: 0.05 })
+    expect(r.cuerpo).toMatchObject({ accion: 'esperar_brazo' })
+    expect(M.encargos.get(id)!.estado_del_motor.artefactos.director_planos?.datos).toMatchObject({ rehacer: [2], del_video: videoSuelto.request_id })
+    expect((await M.P.almacen.turnoAbierto(id))?.paso).toBe(PASO_UNIR_DIRIGIDO)
+    // UN pedido nuevo al proveedor: el plano 2 (los otros dos no se vuelven a pagar)
+    expect(b.reg.enviados.length - enviadosAntes).toBe(1)
+    expect(b.reg.enviados.at(-1)).toMatch(/2/)
   })
 })
