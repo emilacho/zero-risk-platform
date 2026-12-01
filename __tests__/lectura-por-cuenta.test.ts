@@ -44,6 +44,8 @@ describe('encargo 18 · Parte 2 · cuentas referentes (fichas, sin tabla nueva)'
         { red: 'tiktok', autor: 'chefpop', origen: 'referencia', vistas: 500, me_gusta: null }, // misma cuenta: se queda con la mejor pieza
         { red: 'instagram', autor: 'brisamarina', origen: 'referencia', vistas: null, me_gusta: 300 },
         { red: 'tiktok', autor: 'rivalgye', origen: 'competidor', vistas: 99999, me_gusta: null }, // competidor: NO entra por mercado
+        // un competidor en una red que NO está en su alta tampoco entra por mercado (el dedupe no lo taparía: esta red/cuenta no existe en la capa competencia)
+        { red: 'instagram', autor: 'rivalsecreto', origen: 'competidor', vistas: 888888, me_gusta: null },
         { red: 'facebook', autor: 'alguien', origen: 'referencia', vistas: 50, me_gusta: null }, // red fuera de la lectura
         { red: 'x', autor: null, origen: 'referencia', vistas: 50, me_gusta: null }, // sin autor
       ],
