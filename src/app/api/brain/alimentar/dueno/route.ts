@@ -13,6 +13,7 @@ import type { Db } from '@/lib/portero-alimenta/alimentar'
 import { interruptoresDelEntorno } from '@/lib/portero-alimenta/datos'
 import { puenteAlIndice } from '@/lib/portero-alimenta/entorno'
 import { rutaLeerDueno, rutaDueno } from '@/lib/portero-alimenta/dueno'
+import { rutaMaterialDelDueno } from '@/lib/portero-alimenta/material-del-dueno'
 import { FLUJO_DEL_PORTERO } from '@/lib/portero-alimenta/gasto'
 import { procesarAprendizajeDelEntorno } from '@/lib/portero-alimenta/aprendizaje/entorno'
 import { avisarPorIncidente } from '@/lib/portero-alimenta/alertas'
@@ -30,6 +31,13 @@ export async function POST(request: Request) {
   try { cuerpo = await request.json() } catch { return NextResponse.json({ error: 'invalid_json' }, { status: 400 }) }
   try {
     const db = getSupabaseAdmin() as unknown as Db
+    // encargo 19 Fase B (visto Emilio 01-dic): el MATERIAL GRABADO del dueño entra por ESTA misma puerta con `evento: 'material'`
+    // (los bytes van directo al almacén; aquí solo el registro). Mismo interruptor PORTERO_DUENO que el resto de la puerta.
+    if (!!cuerpo && typeof cuerpo === 'object' && (cuerpo as Record<string, unknown>).evento === 'material') {
+      if (!activo()) return NextResponse.json({ apagado: true, detalle: 'PORTERO_DUENO está apagado: la puerta del dueño no registra nada', modelos_llamados: 0 }, { status: 200 })
+      const rm = await rutaMaterialDelDueno(db as never, cuerpo)
+      return NextResponse.json(rm.body, { status: rm.status })
+    }
     const real = !!cuerpo && typeof cuerpo === 'object' && (cuerpo as Record<string, unknown>).dry_run === false
     const r = await rutaDueno({
       db, interruptores: interruptoresDelEntorno(), activo: activo(), avisarIncidente: avisarPorIncidente({ db }),
