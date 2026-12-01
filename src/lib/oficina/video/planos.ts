@@ -11,6 +11,7 @@ import type { FotoEtiquetada } from '../fotos'
 import { buscarFotoPropia, formatoDeVideo, fotosPropiasConDireccion } from './pedido'
 import { fichasDeLaPieza, referenciasDelPlano, type FichaDePersonaje } from './ficha'
 import type { Plano, TraduccionDeGuion } from './guion'
+import { lineaDeAudio } from './audio-del-clip'
 
 export interface PedidoDePlano {
   /** número del plano en el guion (el orden de la unión) */
@@ -68,11 +69,11 @@ export const duracionDelPlano = (p: Pick<Plano, 'desde' | 'hasta'>): number => M
  * el texto de UN plano para el modelo: lo que se ve, la cámara y el audio del video entero (para que los clips suenen parecido).
  * 17-nov · S2-5 (aviso de CC2) · el texto en pantalla NO va al modelo: se compone después, por código, con la marca (la regla fija del pedido dice «sin texto en pantalla»).
  */
-export function promptDelPlano(p: Plano, audio: string, max = 3600): string {
+export function promptDelPlano(p: Plano, audio: string, max = 3600, musicaPropia = false): string {
   const t = [
     p.se_ve,
     p.movimiento ? `Cámara: ${p.movimiento}.` : '',
-    audio ? `Audio: ${audio}` : 'Audio: música o sonido ambiente acorde a la escena.',
+    lineaDeAudio(audio, musicaPropia),
   ].filter(Boolean).join(' ')
   return t.slice(0, max)
 }
@@ -81,9 +82,11 @@ export function promptDelPlano(p: Plano, audio: string, max = 3600): string {
  * 17-nov · S2-4 · el texto del CLIP cuando arranca de su imagen clave: el «Prompt de video» de la hoja (S2-1: solo movimiento y cámara, el proceso de la acción
  * y su estado final; lo que se ve ya está en el cuadro) + el audio del video entero. Sin ese campo, el de siempre (`promptDelPlano`).
  */
-export function promptDelClip(p: Plano, audio: string, max = 3600): string {
+export function promptDelClip(p: Plano, audio: string, max = 3600, musicaPropia = false): string {
   const pv = typeof p.prompt_video === 'string' ? p.prompt_video.trim() : ''
-  if (!pv) return promptDelPlano(p, audio, max)
+  if (!pv) return promptDelPlano(p, audio, max, musicaPropia)
+  // 30-nov · M6 · con música propia, sin recorte nuevo (G9): si el tramo no cabe, lo dice `armarPedidoDePlano` (tope de 4000) en vez de cortarlo callado
+  if (musicaPropia) return [pv, lineaDeAudio(audio, true)].join(' ')
   return [pv, audio ? `Audio: ${audio}` : 'Audio: música o sonido ambiente acorde a la escena.'].join(' ').slice(0, max)
 }
 
@@ -140,6 +143,8 @@ export function pedidosPorPlano(o: {
   catalogo?: CatalogoDeModelos
   /** 29-nov · M2 · las láminas de los elementos creados de esta hoja (las de su propuesta en el borrador; las de la pieza en final) */
   kits?: Array<{ id: string; url: string }>
+  /** 30-nov · M6 · la pieza trae música propia (va una vez sobre el video unido): cada clip pide solo el sonido de la escena · apagado = como hoy */
+  musica_propia?: boolean
 }): { ok: true; pedidos: PedidoDePlano[]; /** Sprint 3 · T2 · las fichas de la pieza (vacío si la hoja no trae personajes) */ fichas: FichaDePersonaje[] } | { ok: false; errores: string[] } {
   const ficha = fichaPorOmision(o.catalogo)
   const planos = [...(o.guion.planos ?? [])].sort((a, b) => a.n - b.n || a.desde - b.desde)
@@ -159,7 +164,7 @@ export function pedidosPorPlano(o: {
     // Sprint 3 · T2 · cuántas imágenes admite el modelo que se va a usar: la ficha del catálogo del encargo (el mismo que valida la ruta · CC7 sobre #1108)
     const ref = referenciasDelPlano(p, fichas, url, ficha.referencias_max)
     // 29-nov · M1 · la ficha técnica y lo que no cambia van delante del texto del plano, sin desplazarlo (`textoDelClip`)
-    const conLaPieza = textoDelClip({ plano: ic ? promptDelClip(p, o.guion.audio) : promptDelPlano(p, o.guion.audio), ficha_tecnica: fichaTecnicaDelClip(p, { total: planos.length, segundos: dura }), no_cambia: loQueNoCambiaDelClip(o.guion.no_cambia), personajes: ref.texto })
+    const conLaPieza = textoDelClip({ plano: ic ? promptDelClip(p, o.guion.audio, undefined, o.musica_propia === true) : promptDelPlano(p, o.guion.audio, undefined, o.musica_propia === true), ficha_tecnica: fichaTecnicaDelClip(p, { total: planos.length, segundos: dura }), no_cambia: loQueNoCambiaDelClip(o.guion.no_cambia), personajes: ref.texto })
     const delClip = conLaPieza.texto
     const v = armarPedidoDePlano({ prompt: ref.texto ? `${ref.texto}\n\n${delClip}`.slice(0, 4000) : delClip, formato, segundos: Math.max(ficha.segundos_min, dura), resolucion: o.resolucion ?? RESOLUCION_APROBADA, ...(o.relacion ? { relacion: o.relacion } : {}), audio: true, fotos: url ? [url] : [], ...(ref.urls.length ? { referencias: ref.urls } : {}) }, o.catalogo)
     if (!v.ok) { errores.push(...v.errores.map((e) => `plano ${p.n}: ${e}`)); continue }

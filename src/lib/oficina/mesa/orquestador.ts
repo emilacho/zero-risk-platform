@@ -31,7 +31,7 @@ import { siguienteDeLaMesa, techoDe, type ContextoDeLaMesa } from './planificado
 import { traducirPieza, hayImagenesAGenerar, pedidoDeImagen, type ConceptoDeImagen, type OpcionesDeTraduccion, type Traduccion } from './traductor'
 import { traducirGuion, type TraduccionDeGuion } from '../video/guion'
 import { parametrosDelVideo, traducirPropuestas, type PropuestasDelVideo } from '../video/propuestas'
-import { catalogoDeEstilos, clavesDelCatalogo } from '../video/estilos'
+import { catalogoDeEstilos, clavesDelCatalogo, guiaDeLaCampana } from '../video/estilos'
 import { avisoDeLaParadaUnica, PREFIJO_AVISO_DE_CONCEPTO, propuestaAprobada, propuestaDeImagenAprobada, ROTULO_AVISO_DE_CONCEPTO, textosDeConcepto } from '../video/aprobacion'
 import { ARTEFACTO_PROPUESTAS_IMAGEN, avisoDeLaParadaUnicaDeImagen, esDeImagen, propuestasDeLaPlantilla, refDelIngeniero, traducirPropuestasDeImagen } from './propuestas-imagen'
 import { avisosDeRitmo, bibliotecaDelCliente, seccionDeLaBiblioteca, type RitmoDeVideo } from '../video/biblioteca'
@@ -270,6 +270,16 @@ export async function reentregaDelTurno(P: Puertos, enc: Encargo, abierto: { n: 
 const aporteNuevo = (enc: Encargo, de: string, para: string | null, tipo: TipoDeAporte, texto: string, o: { responde_a?: string | null; profundidad?: number; costo_usd?: number; workflow_execution_id?: string | null; refs?: string[] } = {}) =>
   ({ encargo_id: enc.id, de, para, tipo, texto, refs: o.refs ?? [], responde_a: o.responde_a ?? null, profundidad: o.profundidad ?? 0, costo_usd: o.costo_usd ?? 0, workflow_execution_id: o.workflow_execution_id ?? null })
 
+/**
+ * 30-nov · Sprint 3 · M15 · los parámetros del video + la guía de estilo de la campaña que trae LO DECIDIDO del brief (la gran idea la escribió una vez para todas las piezas).
+ * Se congelan al abrir la mesa, como el resto de `est.video`. Sin guía (una gran idea vieja o una pieza sin campaña): los de siempre.
+ */
+export function videoConLaGuia(pl: Plantilla, enc: Pick<Encargo, 'estado_del_motor'>): ReturnType<typeof parametrosDelVideo> {
+  const v = parametrosDelVideo(pl)
+  const guia = guiaDeLaCampana(baseDeLaminas(enc.estado_del_motor)?.brief?.lo_decidido, clavesDelCatalogo(catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>)))
+  return guia ? { ...v, guia } : v
+}
+
 /** el paso `mesa` del motor: se llama cada vez que el encargo está parado en él. `vueltaDe`: la clave del paso que devolvió el encargo a la mesa (lo dice `siguientePaso`) */
 export async function avanzarMesa(P: Puertos, enc0: Encargo, pl: Plantilla, indice: number, vueltaDe?: string): Promise<Respuesta> {
   if (!P.mesa) return fallar(P, enc0, 'la mesa no tiene su puerto (libro y directorio) configurado')
@@ -286,7 +296,7 @@ export async function avanzarMesa(P: Puertos, enc0: Encargo, pl: Plantilla, indi
       // T8 · la mesa de video suma las condiciones de la red y el formato del brief de la hoja (`si_instagram`, `si_tiktok_o_reels`) a las del texto (`si_personas`, `si_whimsy`: el brief, el manual o el plan)
       // 19-nov · la tanda B (un solo autor): el modo lo dice la plantilla (dato) y queda congelado al abrir
       const modo = modoDeLaPlantilla(pl.limites)
-      est = { ...estadoInicialDeLaMesa(tipo, dir), ...(modo ? { modo } : {}), ...(tipo === 'video' ? {video: parametrosDelVideo(pl) } : {}), ...(esDeImagen(tipo) && propuestasDeLaPlantilla(pl) > 1 ? { imagen: { propuestas: propuestasDeLaPlantilla(pl) } } : {}), ...(esDeLaCadena(tipo) ? { condiciones: marcoDe(enc.estado_del_motor)?.condiciones ?? [] } : (() => { const cx = contextoDe(enc, estadoInicialDeLaMesa(tipo, dir)); const c = [...condicionesDeLaPieza(cx.brief_texto, cx.manual_texto, cx.plan_texto), ...(tipo === 'video' ? condicionesDelVideo(baseDeLaminas(enc.estado_del_motor).brief) : [])]; return c.length ? { condiciones: c } : {} })()) }
+      est = { ...estadoInicialDeLaMesa(tipo, dir), ...(modo ? { modo } : {}), ...(tipo === 'video' ? {video: videoConLaGuia(pl, enc) } : {}), ...(esDeImagen(tipo) && propuestasDeLaPlantilla(pl) > 1 ? { imagen: { propuestas: propuestasDeLaPlantilla(pl) } } : {}), ...(esDeLaCadena(tipo) ? { condiciones: marcoDe(enc.estado_del_motor)?.condiciones ?? [] } : (() => { const cx = contextoDe(enc, estadoInicialDeLaMesa(tipo, dir)); const c = [...condicionesDeLaPieza(cx.brief_texto, cx.manual_texto, cx.plan_texto), ...(tipo === 'video' ? condicionesDelVideo(baseDeLaminas(enc.estado_del_motor).brief) : [])]; return c.length ? { condiciones: c } : {} })()) }
       enc = await guardarMesa(P, enc, est)
     }
     // 24-nov · retomar donde se cayó: `siguiente` sobre una mesa en pausa por causa externa la reanuda. Se quita la pausa y el planificador, con el MISMO libro,
@@ -463,7 +473,7 @@ async function cerrarLaMesa(P: Puertos, enc: Encargo, pl: Plantilla, indice: num
   // (la elegida pasa a `guion` al aprobarse). Lo que no se entiende ni en una propuesta va como texto a la jefatura, como siempre.
   if (est.tipo === 'video' && (est.video?.propuestas ?? 1) > 1) {
     const rondaAnterior = Number((enc.estado_del_motor.artefactos.propuestas_video?.datos as { ronda?: number } | undefined)?.ronda ?? 0)
-    const tp = traducirPropuestas(textoPieza, { objetivo: est.video!.propuestas, segundosMin: est.video!.segundos_min, segundosMax: est.video!.segundos_max, ronda: rondaAnterior + 1, estilos: clavesDelCatalogo(catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>)) })
+    const tp = traducirPropuestas(textoPieza, { objetivo: est.video!.propuestas, segundosMin: est.video!.segundos_min, segundosMax: est.video!.segundos_max, ronda: rondaAnterior + 1, estilos: clavesDelCatalogo(catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>)), ...(est.video?.guia?.estilo ? { estiloDeLaCampana: est.video.guia.estilo } : {}) })
     if (!tp.ok) return aTextoParaLaJefatura(P, enc, est, textoPieza, tp.motivo)
     // 17-nov · los avisos de ritmo de la biblioteca, en el guion de CADA propuesta y, con su id (`P1 · …`), en los avisos de las propuestas: la tarjeta
     // «Propuestas» de Tu oficina lee solo esos (CC6 + CC5), y Emilio elige con ellos
@@ -504,7 +514,7 @@ async function cerrarLaMesa(P: Puertos, enc: Encargo, pl: Plantilla, indice: num
   }
   // el VIDEO (parte 2 · 31-oct): la pieza es un GUION; el traductor de láminas no aplica (sin imágenes que generar: el brazo filma)
   const tr: Traduccion | TraduccionDeGuion = est.tipo === 'video'
-    ? traducirGuion(textoPieza, { ...opcionesDelTraductor, ...(est.video ? { segundosMin: est.video.segundos_min, segundosMax: est.video.segundos_max } : {}), estilos: clavesDelCatalogo(catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>)) })
+    ? traducirGuion(textoPieza, { ...opcionesDelTraductor, ...(est.video ? { segundosMin: est.video.segundos_min, segundosMax: est.video.segundos_max } : {}), estilos: clavesDelCatalogo(catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>)), ...(est.video?.guia?.estilo ? { estiloDeLaCampana: est.video.guia.estilo } : {}) })
     : traducirPieza(textoPieza, est.tipo, opcionesDeImagen)
   if (!tr.ok && tr.pregunta) {
     await P.mesa!.aportar(aporteNuevo(enc, 'traductor', est.direccion, 'devuelve', tr.pregunta, { responde_a: null, profundidad: 0 }))
