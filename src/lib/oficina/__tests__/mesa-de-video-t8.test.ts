@@ -32,6 +32,9 @@ import { CLIENTE, FOTOS, PARTE, crearMemoria } from './memoria'
 import { jugar, type Turno } from './mesa-arnes'
 import { crearMesaEnMemoria } from './mesa-memoria'
 import { LECTURA_DE_LA_SEMILLA } from './biblioteca-semilla'
+import { bibliotecaDelEstudio } from '../biblioteca-del-estudio'
+import { catalogoDeEstilos } from '../video/estilos'
+import { registrarHerramienta } from '../mesa/herramienta'
 
 const RAIZ = path.join(__dirname, '..', '..', '..', '..', 'supabase')
 const SQL = fs.readFileSync(path.join(RAIZ, 'migrations', '202610312012_oficina_mesa_de_video.sql'), 'utf8')
@@ -406,12 +409,42 @@ describe('ENSAYO EN SECO · la hoja real → la mesa de video → el brazo simul
       return undefined
     })
     expect(turnos.length).toBeGreaterThan(3)
+    // M17e · visto de Emilio (22:20Z): los estilos ya no van en el turno; van a pedido, con el conteo del catálogo de la PLANTILLA
+    const nEstilos = bibliotecaDelEstudio([], catalogoDeEstilos(plantilla.limites as unknown as Record<string, unknown>)).filter((f) => f.clase === 'estilo').length
     for (const t of turnos) {
-      const paleta = t.task.slice(t.task.indexOf('## Biblioteca del estudio (paleta, no menú)'))
-      expect(paleta, `${t.tipo}:${t.agente}`).toContain('- `neon` · Neón nocturno (estilo): la noche del local')
-      expect(paleta, `${t.tipo}:${t.agente}`).not.toContain('- `cine` · ')
-      expect(paleta, `${t.tipo}:${t.agente}`).toContain('- `foto_natural` · ')
+      // solo la sección de la paleta (hasta el próximo «## »): la convención del guion trae aparte su catálogo de estilos, con `neon`
+      const desde = t.task.indexOf('## Biblioteca del estudio (paleta, no menú)')
+      const hasta = t.task.indexOf('\n## ', desde + 1)
+      const paleta = t.task.slice(desde, hasta < 0 ? undefined : hasta)
+      expect(desde, `${t.tipo}:${t.agente}`).toBeGreaterThanOrEqual(0)
+      expect(paleta, `${t.tipo}:${t.agente}`).toContain('- `estilo` · estilo: ' + nEstilos + ' fichas')
+      expect(paleta, `${t.tipo}:${t.agente}`).not.toContain('- `neon` · ')
+      expect(paleta, `${t.tipo}:${t.agente}`).toContain('`gancho_la_cifra`')
     }
+  })
+  // 30-nov · M17e · `pedir_estudio` en la mesa de video: el índice de una clase y la ficha entera, con el catálogo de estilos de la plantilla; no anota en el tablero
+  it('M17e · pedir_estudio trae los estilos de la plantilla («neon» sí, «cine» no consta) sin escribir el tablero', async () => {
+    const hoja = escribirHoja(INSUMOS)
+    const estilos = [{ clave: 'cine', quitar: true }, { clave: 'neon', nombre: 'Neón nocturno', receta: 'neon night light', cuando: 'la noche del local' }]
+    const plantilla = { ...VIDEO_MESA, limites: { ...VIDEO_MESA.limites, video: { ...(VIDEO_MESA.limites as { video?: Record<string, unknown> }).video, estilos } } } as typeof VIDEO_MESA
+    const M = crearMemoria({ parte: hoja.texto_md, plantilla })
+    const MS = crearMesaEnMemoria(TRAS_2012)
+    M.P.mesa = MS
+    M.P.video = brazoSimulado([])
+    const a = await abrirEncargo(M.P, { cuerpo: { parte_id: PARTE, brief_id: 'F1-S1-ig-r1', dry_run: true, familia: 'video_mesa' }, client_id: CLIENTE, target_step_id: TARGET_STEP_PRODUCIR })
+    const id = String(a.cuerpo.encargo_id), de = (a.cuerpo.turno as { agente: string }).agente
+    const antes = (await MS.libro(id)).length
+    const r = await registrarHerramienta(M.P, { herramienta: 'pedir_estudio', encargo_id: id, de, clases: ['Estilo'], ids: ['cine', 'neon'] })
+    expect(r.status).toBe(200)
+    expect(r.cuerpo.ok).toBe(true)
+    const texto = String(r.cuerpo.fichas)
+    expect(texto).toContain('- `neon` · Neón nocturno (estilo): la noche del local')
+    expect(texto).not.toContain('- `cine` · ')
+    expect(texto).toContain('`cine`: no consta en la biblioteca.')
+    expect(texto).toContain('**FICHA · Neón nocturno**')
+    expect((await MS.libro(id)).length).toBe(antes)
+    const ajeno = await registrarHerramienta(M.P, { herramienta: 'pedir_estudio', encargo_id: id, de: 'otro_agente', clases: ['estilo'] })
+    expect(ajeno.status).toBe(409)
   })
   // 17-nov · Sprint 2 · S2-6 · las referencias desarmadas llegan a CADA turno de la mesa de video como contexto (los reels del cliente que ya guardó el portero); sin ellas, la pieza sale igual
   it.each([

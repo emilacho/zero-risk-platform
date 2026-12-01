@@ -95,6 +95,20 @@ servidor.tool(
   },
 )
 
+// 30-nov · M17e · el resto de la paleta del estudio (mesa de video): por clase el índice, por id la ficha entera; texto plano, en ESTE turno
+servidor.tool(
+  'pedir_estudio',
+  'Te trae, en este mismo turno, parte de la biblioteca del estudio: por clase (por ejemplo ["estilo"]) el índice de esa clase; por id la ficha entera. Lo que no está dice «no consta». No cuesta y no se anota en el tablero.',
+  {
+    clases: z.array(z.string().min(1)).optional().describe('las clases cuyo índice quieres (estilo, recurso, efecto, transicion, voz, sonido, insumo…)'),
+    ids: z.array(z.string().min(1)).optional().describe('los ids de las fichas que quieres leer enteras'),
+  },
+  async ({ clases, ids }) => {
+    const r = await llamar('pedir_estudio', { clases, ids })
+    return respuestaDeFichas(r)
+  },
+)
+
 servidor.connect(new StdioServerTransport()).catch((e) => {
   process.stderr.write(`mesa-server: ${(e && e.message) || e}\n`)
   process.exit(1)
