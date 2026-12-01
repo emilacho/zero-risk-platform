@@ -2,7 +2,7 @@
  * S2-5 · el servicio de render HTML · reglas puras (sin red ni navegador). Corre en el CI de la raíz.
  */
 import { describe, expect, it } from 'vitest'
-import { argumentosDelRender, autorizado, conCsp, CSP_PNG, CSP_VIDEO, entornoDeHyperframes, hostsPermitidos, LIMITES, NOMBRE_DE_ARCHIVO, urlPermitida, validarPedidoPng, validarPedidoVideo } from '../logica'
+import { argumentosDelRender, autorizado, conCsp, CSP_PNG, CSP_VIDEO, entornoDeHyperframes, hostsPermitidos, LIBRERIAS_DEL_RENDER, LIMITES, NOMBRE_DE_ARCHIVO, urlPermitida, validarPedidoPng, validarPedidoVideo } from '../logica'
 
 const HOSTS = hostsPermitidos('abc.supabase.co, Otro.EJEMPLO.com ,')
 const video = (o: Record<string, unknown> = {}) => ({ html: '<html><head></head><body></body></html>', ancho: 1080, alto: 1920, segundos: 12, archivos: [{ nombre: 'base.mp4', url: 'https://abc.supabase.co/storage/v1/object/public/oficina/x/base.mp4' }], ...o })
@@ -99,6 +99,22 @@ describe('el pedido de video', () => {
     expect(validarPedidoVideo(video({ archivos: muchos.slice(0, LIMITES.archivos_max) }), HOSTS).ok).toBe(true)
     expect(validarPedidoVideo(video({ html: 'x'.repeat(LIMITES.html_video_max_bytes + 1) }), HOSTS).ok).toBe(false)
     expect(validarPedidoVideo(video({ archivos: 'base.mp4' }), HOSTS).ok).toBe(false)
+  })
+  it('M16 · librerías del servicio: por omisión ninguna; solo las conocidas, sin repetir', () => {
+    expect(validarPedidoVideo(video(), HOSTS)).toMatchObject({ ok: true, valor: { librerias: [] } })
+    expect(validarPedidoVideo(video({ librerias: ['three', 'gsap', 'three'] }), HOSTS)).toMatchObject({ ok: true, valor: { librerias: ['three', 'gsap'] } })
+    expect(validarPedidoVideo(video({ librerias: [] }), HOSTS)).toMatchObject({ ok: true, valor: { librerias: [] } })
+    for (const mal of [['react'], ['three', 'toString'], ['constructor'], [3], [null]]) {
+      expect(validarPedidoVideo(video({ librerias: mal }), HOSTS), JSON.stringify(mal)).toMatchObject({ ok: false, error: expect.stringContaining('librería desconocida') })
+    }
+    expect(validarPedidoVideo(video({ librerias: ['gsap', 'react'] }), HOSTS)).toMatchObject({ ok: false, error: expect.stringContaining('posición 2') })
+    expect(validarPedidoVideo(video({ librerias: 'three' }), HOSTS)).toMatchObject({ ok: false, error: 'librerias debe ser una lista' })
+  })
+  it('M16 · cada librería queda con un nombre .js que ningún archivo del pedido puede usar', () => {
+    for (const { archivo } of Object.values(LIBRERIAS_DEL_RENDER)) {
+      expect(archivo).toMatch(/^[a-z]+\.min\.js$/)
+      expect(NOMBRE_DE_ARCHIVO.test(archivo)).toBe(false)
+    }
   })
 })
 
