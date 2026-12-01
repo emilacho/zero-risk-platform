@@ -14,6 +14,7 @@
 import type { FontEntry } from './fonts'
 import { tamanoDeTitular, type DisenoDeAnuncio, type TextoDeAnuncio } from './anuncio'
 import { caraDeFuentes, color, escaparHtml, familia, imagenEmbebida, limpio } from './anuncio-html'
+import { animacionesValidas, scriptDeLaLinea, type AnimacionDeCapa } from './linea-de-animacion'
 
 /** el texto de un plano, en sus segundos del video unido */
 export interface TextoDelPlano { desde: number; hasta: number; texto: string }
@@ -35,6 +36,11 @@ export interface PedidoDeVideoCompuesto {
   con_audio?: boolean
   /** Sprint 3 · T5 (CC4) · los subtítulos palabra por palabra (grupos de `agruparPalabras`); sin ellos, el video sale como siempre */
   subtitulos?: GrupoDeSubtitulo[]
+  /**
+   * 1-dic · «súmale todo» parte 1 (CC4) · la línea de animación: cambios por capa (`camara` = el video, `texto-N`, `sub-N`, `cierre`).
+   * Sin ellas (o si ninguna cuadra), la composición sale idéntica a la de siempre.
+   */
+  animaciones?: AnimacionDeCapa[]
 }
 
 /** Sprint 3 · T5 · una palabra dicha, con sus segundos en el video unido */
@@ -191,5 +197,12 @@ body{font-family:'${fCuerpo}',sans-serif;-webkit-font-smoothing:antialiased}
     ].join('')
     cierre = capa('cierre', 'cierre', c.desde, c.hasta, 2, `<div class="velo"></div><div class="bloque">${piezas}</div>`)
   }
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>${css}</style></head><body><div id="raiz" data-composition-id="main" data-start="0" data-duration="${s(p.segundos)}" data-width="${W}" data-height="${H}" data-no-timeline><video id="base" class="clip base" src="${p.video}" data-start="0" data-duration="${s(p.segundos)}" data-track-index="0"${p.con_audio === false ? ' muted' : ' data-has-audio="true"'} playsinline></video>${textos}${subs}${cierre}</div></body></html>`
+  // «súmale todo» parte 1 · la línea de animación: solo si alguna animación cuadra con una capa que existe
+  const ids = new Set(['camara', ...capas.map((_, i) => `texto-${i + 1}`), ...tramos.map((_, i) => `sub-${i + 1}`), ...(c ? ['cierre'] : [])])
+  const animaciones = animacionesValidas(p.animaciones, ids, p.segundos)
+  const video = `<video id="base" class="clip base" src="${p.video}" data-start="0" data-duration="${s(p.segundos)}" data-track-index="0"${p.con_audio === false ? ' muted' : ' data-has-audio="true"'} playsinline></video>`
+  // la cámara mueve un marco con el video adentro (el render cambia el <video> por sus cuadros como <img> hermana: el marco mueve a las dos)
+  const base = animaciones.some((a) => a.capa === 'camara') ? `<div id="camara" class="base">${video}</div>` : video
+  const linea = animaciones.length ? scriptDeLaLinea(animaciones, p.segundos, W, H) : ''
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>${css}</style></head><body><div id="raiz" data-composition-id="main" data-start="0" data-duration="${s(p.segundos)}" data-width="${W}" data-height="${H}"${animaciones.length ? '' : ' data-no-timeline'}>${base}${textos}${subs}${cierre}</div>${linea}</body></html>`
 }
