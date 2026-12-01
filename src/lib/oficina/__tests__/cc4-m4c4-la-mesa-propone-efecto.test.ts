@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { convencionDelGuion, VIDEO_POR_OMISION } from '../mesa/pedidos'
 import { traducirGuion } from '../video/guion'
-import { bibliotecaDelEstudio, fichaLegiblePorId, fichasDeOtrosCatalogos, problemasDeLaBiblioteca, seccionDeLaBibliotecaDelEstudio } from '../biblioteca-del-estudio'
+import { bibliotecaDelEstudio, fichaLegiblePorId, fichasDeOtrosCatalogos, indiceDeLaBiblioteca, problemasDeLaBiblioteca, seccionDeLaBibliotecaDelEstudio } from '../biblioteca-del-estudio'
 import { CATALOGO_DE_ESTILOS } from '../video/estilos'
 import { CATALOGO_DE_EFECTOS } from '../video/efectos'
 import { FICHAS_DE_EFECTOS } from '../video/fichas-de-efectos'
@@ -59,13 +59,17 @@ describe('M4c-4 · los efectos entran a la paleta del estudio (la biblioteca de 
     const conOtros = fichasDeOtrosCatalogos([{ ...CATALOGO_DE_ESTILOS[0], clave: 'estilo_de_la_plantilla' }])
     expect(conOtros.filter((f) => f.clase === 'efecto')).toEqual(FICHAS_DE_EFECTOS)
   })
-  it('🔴 la mesa de video recibe la sección «Efecto» del índice, con los ⛔ del catálogo (el dato real · lo que espera a M12)', () => {
-    const s = seccionDeLaBibliotecaDelEstudio()
-    const bloque = s.split('\n\n').find((b) => b.startsWith('### Efecto'))!
-    expect(bloque).toBeDefined()
-    for (const r of CATALOGO_DE_EFECTOS) expect(bloque).toContain(`\`${r.id}\``)
-    for (const f of FICHAS_DE_EFECTOS) for (const d of f.pide.duro) expect(bloque).toContain(`⛔ ${d}`)
+  it('🔴 la mesa de video ve los efectos en su paleta (en el índice o «a pedido») y el índice de la clase trae los ⛔ del catálogo', () => {
+    const B = bibliotecaDelEstudio()
+    // lo que la mesa recibe de la clase «efecto» (hoy en la sección; con M17e, lo que le devuelve pedir_estudio por clase): su índice
+    const indice = indiceDeLaBiblioteca(B.filter((f) => f.clase === 'efecto'))
+    expect(indice.startsWith('### Efecto\n')).toBe(true)
+    for (const r of CATALOGO_DE_EFECTOS) expect(indice).toContain(`\`${r.id}\``)
+    for (const f of FICHAS_DE_EFECTOS) for (const d of f.pide.duro) expect(indice).toContain(`⛔ ${d}`)
     expect(FICHAS_DE_EFECTOS.some((f) => f.pide.duro.length > 0)).toBe(true)
+    // y la sección de la mesa los anuncia: enteros en el índice, o contados «a pedido»
+    const s = seccionDeLaBibliotecaDelEstudio()
+    expect(s.includes(indice) || s.includes(`- \`efecto\` · efecto: ${CATALOGO_DE_EFECTOS.length} fichas`)).toBe(true)
   })
   it('🔴 el director lee la ficha entera de un efecto citado por su id', () => {
     const id = CATALOGO_DE_EFECTOS[0].id
