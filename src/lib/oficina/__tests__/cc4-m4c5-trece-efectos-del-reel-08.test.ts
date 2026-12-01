@@ -15,11 +15,11 @@ describe('M4c-5 · los 13 del reel 08 en el catálogo', () => {
   it('🔴 son 13, del reel 08, en el orden de su índice, y van después de los 20 del reel 17', () => {
     expect(DEL_REEL_08.map((r) => r.nombre_del_reel)).toEqual(['Keycaps', 'Prompt bar', 'Search suggest', 'Incoming call', 'Film look', 'Grease pencil sheet', 'Lens ring', 'Icon strike', 'Reel cascade', 'Knockout captions', 'Picture dive', 'Room doors', 'Blow away'])
     expect(DEL_REEL_08.every((r) => r.reel === '08')).toBe(true)
-    expect(CATALOGO_DE_EFECTOS).toEqual([...DEL_REEL_17, ...DEL_REEL_08])
-    expect(CATALOGO_DE_EFECTOS).toHaveLength(33)
+    // «súmale todo» parte 2a: detrás de los 33 de los reels van las recetas de cámara (su prueba es cc4-s2a)
+    expect(CATALOGO_DE_EFECTOS.slice(0, 33)).toEqual([...DEL_REEL_17, ...DEL_REEL_08])
   })
-  it('🔴 id, nombre, nombre del reel y receta únicos en los 33 (ninguno pisa a uno del reel 17)', () => {
-    for (const k of ['id', 'nombre', 'nombre_del_reel', 'receta'] as const) expect(new Set(CATALOGO_DE_EFECTOS.map((r) => r[k])).size, k).toBe(33)
+  it('🔴 id, nombre, nombre del reel y receta únicos en todo el catálogo (ninguno pisa a uno del reel 17)', () => {
+    for (const k of ['id', 'nombre', 'nombre_del_reel', 'receta'] as const) expect(new Set(CATALOGO_DE_EFECTOS.map((r) => r[k])).size, k).toBe(CATALOGO_DE_EFECTOS.length)
   })
   it('🔴 cada nombre lleva a su propio efecto: el nuestro, el del reel y el id (sin choques al quitar tildes y mayúsculas)', () => {
     for (const r of CATALOGO_DE_EFECTOS) for (const n of [r.nombre, r.nombre_del_reel, r.id]) expect(efectoPorNombre(n)?.id, n).toBe(r.id)

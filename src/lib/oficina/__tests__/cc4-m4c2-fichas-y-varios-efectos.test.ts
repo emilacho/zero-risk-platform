@@ -127,6 +127,9 @@ describe('M4c-2 · el texto exacto de los ⛔ y lo que la ficha describe (🟡 d
       ['barra_de_pedido', ['buscador_que_sugiere']],
       ['buscador_que_sugiere', ['teclas_que_predicen', 'barra_de_pedido']],
       ['clavado_en_el_cuadro', ['clavado_en_la_letra']],
+      ['respira', ['empuje_motivado']],
+      ['empuje_motivado', ['respira', 'palabra_gigante']],
+      ['palabra_gigante', ['empuje_motivado']],
     ])
   })
   it('🔴 d7 · cada ficha trae lo que AYUDA (no solo los ⛔): ninguna llega vacía', () => {

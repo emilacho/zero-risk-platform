@@ -272,6 +272,50 @@ const DESCRIPCIONES: Record<string, DescripcionDelEfecto> = {
     riesgos: ['en un tema serio puede leerse como desaparecer de verdad', 'un fondo vacío que no coincide con la toma'],
     ejemplos: ['«y así de rápido se resolvió»', 'la despedida de una serie'],
   },
+  // «súmale todo» parte 2a · recetas de cámara de Bang Motion (se dibujan con la línea de animación)
+  respira: {
+    que_logra: ['vida en un plano quieto: la imagen no se siente congelada', 'sostiene la atención sin que se note el truco'],
+    ritmo: 'lentísimo: un acercamiento de menos del 5 % en todo el plano',
+    como_se_ve: ['el plano se acerca apenas, de principio a fin', 'nadie lo nota como movimiento: se siente como aire'],
+    ayuda: ['planos quietos de 3 segundos o más', 'un producto, un lugar o una persona hablando a cámara'],
+    riesgos: ['ponerlo en todos los planos: la pieza entera flota', 'sumarlo a otro movimiento de cámara en el mismo plano (va solo el primero)'],
+    ejemplos: ['el plato servido mientras la voz lo describe', 'la fachada del local en el plano de apertura'],
+    parientes: ['empuje_motivado'],
+  },
+  empuje_motivado: {
+    que_logra: ['subraya EL momento de la pieza: la cámara va hacia lo importante', 'un golpe de energía sin cortar'],
+    ritmo: 'rápido al entrar y suave al volver; uno solo por pieza',
+    como_se_ve: ['la cámara se mete hacia el centro del plano en una fracción de segundo', 'se queda un instante y vuelve despacio a su lugar'],
+    ayuda: ['un plano con lo importante en el centro', 'el momento clave del guion: la cifra, el producto, el resultado'],
+    riesgos: ['usarlo más de una vez: deja de significar algo (se dibuja solo el primero y se avisa)', 'un centro vacío: la cámara entra a nada'],
+    ejemplos: ['el producto terminado al centro de la mesa', 'la cara de quien da el dato clave'],
+    parientes: ['respira', 'palabra_gigante'],
+  },
+  abierto_medio_cerrado: {
+    que_logra: ['tres planos de una sola toma: abierto, medio y cerrado', 'ritmo de edición sin pedir más material'],
+    ritmo: 'tres tercios del plano, con cortes secos',
+    como_se_ve: ['el plano empieza entero', 'a un tercio salta a medio y a dos tercios a cerrado, siempre al centro'],
+    ayuda: ['una toma con lo importante al centro y buena resolución', 'un plano de 3 segundos o más'],
+    riesgos: ['una toma de baja resolución: el cerrado se ve borroso', 'lo importante fuera del centro: el cerrado lo corta'],
+    ejemplos: ['la vitrina entera, luego la bandeja, luego un producto', 'el taller, el banco de trabajo, la pieza en la mano'],
+  },
+  camara_que_sigue: {
+    que_logra: ['acompaña lo que pasa en el plano: la mirada no se queda quieta', 'da recorrido a un plano ancho'],
+    ritmo: 'parejo: se desliza de un lado al otro en todo el plano',
+    como_se_ve: ['el encuadre, apenas más cerca, recorre el plano de izquierda a derecha', 'arranca y frena suave'],
+    ayuda: ['planos anchos: una vitrina, un local, una mesa larga', 'algo que se mueva en el mismo sentido'],
+    riesgos: ['seguir un punto exacto (un clic, una cara) todavía no se puede: recorre de lado a lado', 'lo importante en un borde: puede quedar fuera un momento'],
+    ejemplos: ['el recorrido por la vitrina', 'la mesa con todos los platos del menú'],
+  },
+  palabra_gigante: {
+    que_logra: ['una apertura con golpe: la palabra ocupa toda la pantalla', 'la idea entra antes que la imagen'],
+    ritmo: 'rápido: menos de un segundo, frena al final',
+    como_se_ve: ['el texto del plano entra enorme y se achica hasta su tamaño', 'la cámara se aleja al mismo tiempo, como si retrocediera'],
+    ayuda: ['un plano con texto en pantalla corto (una o dos palabras)', 'el primer plano de la pieza'],
+    riesgos: ['un texto largo: enorme no se lee', 'un plano sin texto: el efecto no va y se avisa'],
+    ejemplos: ['«HOY» gigante al abrir una promoción del día', 'el nombre corto del producto en el primer plano'],
+    parientes: ['empuje_motivado'],
+  },
 }
 
 const DE_DONDE: Record<FuenteDelDato, string> = {
@@ -288,6 +332,8 @@ function durosDe(r: RecetaDeEfecto): string[] {
   ]
 }
 
+const FUENTE_DEL_EFECTO: Record<RecetaDeEfecto['reel'], string> = { '17': 'reel 17, portada de diario', '08': 'reel 08, índice «In this video»', motion: 'recetas de cámara de Bang Motion (MIT, reescritas)' }
+
 /** la ficha de un efecto del catálogo, con la forma de la biblioteca del estudio */
 export function fichaDelEfecto(r: RecetaDeEfecto): FichaDelEstudio {
   const d = DESCRIPCIONES[r.id]
@@ -296,7 +342,7 @@ export function fichaDelEfecto(r: RecetaDeEfecto): FichaDelEstudio {
     id: r.id, nombre: r.nombre, clase: 'efecto', que_es: r.receta,
     que_logra: d.que_logra, ...(d.ritmo ? { ritmo: d.ritmo } : {}), como_se_ve: d.como_se_ve,
     pide: { duro: durosDe(r), ayuda: d.ayuda }, riesgos: d.riesgos, ejemplos: d.ejemplos,
-    fuente: `${r.reel === '17' ? 'reel 17, portada de diario' : 'reel 08, índice «In this video»'} («${r.nombre_del_reel}») · catálogo M4c (\`video/efectos.ts\`)`,
+    fuente: `${FUENTE_DEL_EFECTO[r.reel]} («${r.nombre_del_reel}») · catálogo M4c (\`video/efectos.ts\`)`,
     ...(d.parientes?.length ? { parientes: d.parientes } : {}),
   }
 }
