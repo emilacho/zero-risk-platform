@@ -18,8 +18,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "gsap": "3.12.5",
     "hyperframes": "0.9.59",
     "puppeteer-core": "25.17.0",
+    "three": "0.159.0",
     "tsx": "4.21.0"
   },
   "devDependencies": {

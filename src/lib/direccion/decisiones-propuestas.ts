@@ -10,6 +10,7 @@ import { esObjeto, texto, type Fila } from './comun'
 import { FUNCION_APROBAR_PROPUESTAS, quedanVueltas } from '../oficina/video/aprobacion'
 import type { Paso } from '../oficina/tipos'
 import { ARTEFACTO_PROPUESTAS_IMAGEN, type ClaseDeImagen } from '../oficina/mesa/propuestas-imagen'
+import { efectoPorNombre } from '../oficina/video/efectos'
 export const TITULO_PROPUESTAS = 'Propuestas del video: elige una'
 export const PARA_QUE_PROPUESTAS = 'Eliges el video antes de fabricarlo: la propuesta que apruebes es la que se produce en calidad final, sin otra parada.'
 export const PARA_QUE_CORTO_PROPUESTAS = 'elegir el video'
@@ -26,7 +27,9 @@ export const DESTRABA_CORTO_PROPUESTAS_IMAGEN = 'fabricar la pieza'
 export const COSTO_NOTA_PROPUESTAS = 'aprobar fabrica la elegida dentro del tope ya fijado del encargo; pedir cambios vuelve a correr la mesa y los borradores dentro del mismo tope'
 
 /** en imagen (contrato §2) cada lámina viaja como un plano: `desde`/`hasta`/`producto`/`dice` van null y `foto_propia` dice si es la foto del cliente */
-export interface PlanoDeLaTarjeta { n: number; desde: number | null; hasta: number | null; foto_propia?: boolean | null; /** 26-nov · de dónde salió la imagen, en palabras de la tarjeta («imagen de tu web», «cuadro de tu video», «foto propia», «imagen generada»); null = sin imagen */ origen_de_la_foto?: string | null; rol: string | null; dice: string | null; se_ve: string; texto_en_pantalla: string | null; producto: boolean | null; imagen_url: string | null; imagenes: string[] }
+export interface PlanoDeLaTarjeta { n: number; desde: number | null; hasta: number | null; foto_propia?: boolean | null; /** 26-nov · de dónde salió la imagen, en palabras de la tarjeta («imagen de tu web», «cuadro de tu video», «foto propia», «imagen generada»); null = sin imagen */ origen_de_la_foto?: string | null; rol: string | null; dice: string | null; se_ve: string; texto_en_pantalla: string | null; producto: boolean | null; imagen_url: string | null; imagenes: string[]; /** 1-dic · Sprint 3 · M7 (boceto aprobado por Emilio 08:05Z) · los efectos con nombre del plano (video), con el nombre del catálogo y su dato; solo video */ efectos?: EfectoDeLaTarjeta[] }
+/** un efecto del plano como lo lee el dueño: su id, el nombre del catálogo y el dato que muestra (null = no muestra dato) */
+export interface EfectoDeLaTarjeta { id: string; nombre: string; dato: string | null }
 /** lo que la mesa no escribió va `null` (nunca 0 ni texto vacío: la tarjeta lo muestra con guion rojo · pedido de CC5) */
 export interface PropuestaDeLaTarjeta { id: string; nombre: string; concepto: string | null; segundos: number | null; red: string | null; objetivo: string | null; por_que: string | null; video_url: string | null; costo: { borrador_usd: number | null; final_usd: number | null } | null; planos: PlanoDeLaTarjeta[] }
 export interface TextoDeLaPublicacion { texto_base: string | null; pie_de_foto: string | null; hashtags: string[]; llamado: string | null }
@@ -39,6 +42,9 @@ const positivo = (x: unknown): number | null => { const n = num(x); return n !==
 const url = (x: unknown): string | null => (typeof x === 'string' && /^https?:\/\//i.test(x.trim()) ? x.trim() : null)
 const datosDe = (motor: Fila, tipo: string): Fila | null => { const a = esObjeto(motor.artefactos) ? motor.artefactos[tipo] : null; return esObjeto(a) && esObjeto(a.datos) ? a.datos : null }
 /** la propuesta de un artefacto por su id («P1»…); si el artefacto no trae ids, por su lugar */
+/** los efectos que guardó el guion del plano (`{ id, dato? }`), con el nombre del catálogo · uno que ya no está en el catálogo no se muestra (no se adivina) */
+export const efectosDeLaTarjeta = (x: unknown): EfectoDeLaTarjeta[] =>
+  lista(x).flatMap((e) => { const r = typeof e.id === 'string' ? efectoPorNombre(e.id) : null; return r && r.id === e.id ? [{ id: r.id, nombre: r.nombre, dato: texto(e.dato) }] : [] })
 const deLaPropuesta = (filas: Fila[], id: string, i: number): Fila | null => filas.find((f) => f.id === id) ?? (filas.every((f) => f.id === undefined) ? filas[i] ?? null : null)
 
 /** arma lo que muestra la tarjeta. Pura: recibe el estado del motor y los pasos de la plantilla */
@@ -65,7 +71,7 @@ export function propuestasDeLaDecision(enc: { id: string; brief_id: string }, mo
       const pi = planosImg.find((x) => Number(x.n) === n) ?? null
       const imagenes = (Array.isArray(pi?.imagenes) ? pi.imagenes : []).map(url).filter((u): u is string => !!u)
       const primera = url(pi?.url) ?? imagenes[0] ?? null
-      return { n, desde: Number(pl.desde), hasta: Number(pl.hasta), rol: texto(pl.rol), dice: texto(pl.dice), se_ve: String(pl.se_ve ?? ''), texto_en_pantalla: texto(pl.texto_en_pantalla), producto: typeof pl.producto === 'boolean' ? pl.producto : null, imagen_url: primera, imagenes: imagenes.length ? imagenes : primera ? [primera] : [] }
+      return { n, desde: Number(pl.desde), hasta: Number(pl.hasta), rol: texto(pl.rol), dice: texto(pl.dice), se_ve: String(pl.se_ve ?? ''), texto_en_pantalla: texto(pl.texto_en_pantalla), producto: typeof pl.producto === 'boolean' ? pl.producto : null, imagen_url: primera, imagenes: imagenes.length ? imagenes : primera ? [primera] : [], efectos: efectosDeLaTarjeta(pl.efectos) }
     })
     const ci = num(img?.costo_usd), cv = num(vid?.costo_usd)
     const borrador = ci === null && cv === null ? null : Math.round(((ci ?? 0) + (cv ?? 0)) * 10000) / 10000
