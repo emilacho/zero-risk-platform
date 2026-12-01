@@ -97,7 +97,7 @@ if (process.argv[1] && process.argv[1].endsWith('construir.mjs')) {
     const criterio = arg('--crear=')
     const flujo = construirRefresco(criterio)
     const r = await (await fetch(`${base}/api/v1/workflows`, { method: 'POST', headers: hdr, body: JSON.stringify(flujo) })).json()
-    console.log(`FLUJO REAL «refresco ${criterio}» creado (INACTIVO · no publicado):`, r.id || JSON.stringify(r).slice(0, 300), '· nodos', flujo.nodes.length, '· active =', r.active)
+    console.log(`FLUJO REAL «refresco ${criterio}» creado (INACTIVO · no publicado):`, r.id || JSON.stringify(r), '· nodos', flujo.nodes.length, '· active =', r.active)
   } else if (arg('--actualizar=')) {
     const criterio = arg('--criterio=')
     const flujo = construirRefresco(criterio)

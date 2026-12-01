@@ -29,9 +29,9 @@ export function tiposARefrescar(criterio: Criterio, informes: ReadonlyArray<Info
   for (const tipo of TIPOS_AL_VENCER) {
     const inf = informes.find((i) => i.tipo === tipo)
     if (!inf) { omitidos.push({ tipo, motivo: 'sin informe previo: lo crea el plan (con_analisis), no el refresco' }); continue }
-    if (inf.vencido) refrescar.push({ tipo, motivo: `vencido${inf.vigente_hasta ? ` desde ${String(inf.vigente_hasta).slice(0, 10)}` : ''}` })
-    else if (inf.hay_material_nuevo_desde_el_corte) refrescar.push({ tipo, motivo: `cambió su base: ${String(inf.fichas_nuevas_desde_el_corte)} fichas nuevas desde el corte ${String(inf.fecha_de_corte ?? '').slice(0, 10)}` })
-    else omitidos.push({ tipo, motivo: `vigente${inf.vigente_hasta ? ` hasta ${String(inf.vigente_hasta).slice(0, 10)}` : ''} y sin material nuevo` })
+    if (inf.vencido) refrescar.push({ tipo, motivo: `vencido${inf.vigente_hasta ? ` desde ${String(inf.vigente_hasta).split('T')[0]}` : ''}` })
+    else if (inf.hay_material_nuevo_desde_el_corte) refrescar.push({ tipo, motivo: `cambió su base: ${String(inf.fichas_nuevas_desde_el_corte)} fichas nuevas desde el corte ${String(inf.fecha_de_corte ?? '').split('T')[0]}` })
+    else omitidos.push({ tipo, motivo: `vigente${inf.vigente_hasta ? ` hasta ${String(inf.vigente_hasta).split('T')[0]}` : ''} y sin material nuevo` })
   }
   return { refrescar, omitidos }
 }
@@ -40,6 +40,6 @@ export function tiposARefrescar(criterio: Criterio, informes: ReadonlyArray<Info
 export function sobreDelRefresco(a: { clientId: string; tipos: ReadonlyArray<TipoARefrescar>; dryRun: boolean; workflowId: string; ejecucionId: string }): Record<string, unknown> {
   return {
     client_id: a.clientId, dry_run: a.dryRun, workflow_id: a.workflowId, workflow_execution_id: a.ejecucionId, origen: 'refresco_de_informes',
-    pedidos: a.tipos.map((t, i) => ({ objetivo: `informe de ${t.tipo} (refresco: ${t.motivo})`.slice(0, 200), orden: i + 1, params: { tipo: t.tipo } })),
+    pedidos: a.tipos.map((t, i) => ({ objetivo: `informe de ${t.tipo} (refresco: ${t.motivo})`, orden: i + 1, params: { tipo: t.tipo } })),
   }
 }

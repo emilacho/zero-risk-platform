@@ -20,6 +20,7 @@ export async function marcarAlertasDeTendencias(a: { clientId: string; alertas: 
   const cab = { apikey: a.llave, Authorization: `Bearer ${a.llave}`, 'content-type': 'application/json' }
   let marcadas = 0
   const errores: string[] = []
+  // corte: cada marca son 2 llamadas a la base; 20 por corrida acotan el trabajo y las que queden fuera se DICEN en errores (vuelven a salir en la próxima corrida) · firma CC-CEREBRO 2026-12-01
   for (const d of a.alertas.slice(0, TOPE_DE_ALERTAS_POR_CORRIDA)) {
     try {
       const filtro = `client_id=eq.${encodeURIComponent(a.clientId)}&red=eq.${encodeURIComponent(d.red)}&post_ref=eq.${encodeURIComponent(d.post_ref)}`
@@ -33,7 +34,7 @@ export async function marcarAlertasDeTendencias(a: { clientId: string; alertas: 
       })
       if (w.ok) marcadas++
       else errores.push(`alerta ${d.red}/${d.post_ref}: HTTP ${w.status}`)
-    } catch (e) { errores.push(`alerta ${d.red}/${d.post_ref}: ${(e instanceof Error ? e.message : String(e)).slice(0, 120)}`) }
+    } catch (e) { errores.push(`alerta ${d.red}/${d.post_ref}: ${e instanceof Error ? e.message : String(e)}`) }
   }
   if (a.alertas.length > TOPE_DE_ALERTAS_POR_CORRIDA) errores.push(`${a.alertas.length - TOPE_DE_ALERTAS_POR_CORRIDA} alertas quedaron sin marcar por el tope de ${TOPE_DE_ALERTAS_POR_CORRIDA} por corrida`)
   return { marcadas, errores }

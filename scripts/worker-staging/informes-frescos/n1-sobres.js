@@ -19,7 +19,7 @@ for (const c of clientes) {
         workflow_execution_id: ent.workflow_execution_id,
         origen: 'refresco_de_informes',
         pedidos: tipos.map(function (t, i) {
-          return { objetivo: ('informe de ' + t.tipo + ' (refresco: ' + (t.motivo || 'sin motivo')).slice(0, 190) + ')', orden: i + 1, params: { tipo: t.tipo } }
+          return { objetivo: 'informe de ' + t.tipo + ' (refresco: ' + (t.motivo || 'sin motivo') + ')', orden: i + 1, params: { tipo: t.tipo } }
         }),
       },
     },

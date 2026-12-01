@@ -2,6 +2,7 @@
 const out = $input.all().map(function (it) {
   const j = it.json || {}
   const r = Array.isArray(j.respuestas) ? j.respuestas : []
+  // corte: eco acotado de una respuesta inesperada en el resumen del flujo (el detalle entero queda en la corrida de n8n) · firma CC-CEREBRO 2026-12-01
   if (!r.length) return { json: { sin_respuestas: true, detalle: JSON.stringify(j).slice(0, 400) } }
   return {
     json: {

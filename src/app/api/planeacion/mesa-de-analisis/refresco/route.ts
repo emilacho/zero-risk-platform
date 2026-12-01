@@ -23,6 +23,7 @@ export async function GET(req: Request) {
   if (!auth.ok) return json(401, { error: 'sin_llave', detalle: auth.reason })
   const url = new URL(req.url)
   const criterio = url.searchParams.get('criterio') ?? 'semanal'
+  // corte: en el error se devuelve solo el comienzo del parámetro inválido (eco acotado de una entrada ajena, no material de nadie) · firma CC-CEREBRO 2026-12-01
   if (!esCriterio(criterio)) return json(400, { error: 'criterio_invalido', detalle: `\`criterio\` debe ser semanal o al_vencer (llegó «${criterio.slice(0, 40)}»)` })
   let config: unknown = null
   try { config = await almacenDeSupabase().leerConfig(CLAVE_DE_LA_PALANCA) } catch { config = null }
@@ -38,7 +39,7 @@ export async function GET(req: Request) {
       const r = tiposARefrescar(criterio as Criterio, ctx.informes)
       clientes.push({ client_id: clientId, ...r, ...(ctx.informes_estado === 'no_se_pudo_leer' ? { aviso: `los informes no se pudieron leer (${ctx.informes_detalle ?? 'sin detalle'}): el refresco de al_vencer puede quedarse corto` } : {}) })
     } catch (e) {
-      clientes.push({ client_id: clientId, refrescar: [], omitidos: [], error: (e instanceof Error ? e.message : String(e)).slice(0, 200) })
+      clientes.push({ client_id: clientId, refrescar: [], omitidos: [], error: e instanceof Error ? e.message : String(e) })
     }
   }
   return json(200, {

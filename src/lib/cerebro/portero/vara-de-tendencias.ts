@@ -83,6 +83,7 @@ export function analizarCuentas(filas: ReadonlyArray<PiezaMedible>): Analisis {
     const cuenta: CuentaAnalizada = { red, autor, piezas: base.length, minimo, analizable: base.length >= minimo && mediana > 0, mediana, medida }
     if (!cuenta.analizable) { excluidas.push(cuenta); continue }
     cuentas.push(cuenta)
+    // corte (lectura): la cita del destacado es una muestra para reconocer la pieza (el informe pide múltiplo·formato·gancho·enlace; la pieza entera vive en cerebro_tendencias por su enlace) · firma CC-CEREBRO 2026-12-01 · papel raw/tasks/2026-11-30-ENCARGO-CEREBRO-CC-CEREBRO-18-vigia-de-tendencias.md · autoriza Emilio
     for (const { p, m } of base) destacados.push({ red, autor, post_ref: p.post_ref, url: p.url, multiplo: redondo1(m.valor / mediana), valor: m.valor, medida: m.medida, mediana, tipo: p.tipo, texto: p.texto ? p.texto.slice(0, 160) : null, publicado_en: p.publicado_en })
   }
   destacados.sort((a, b) => b.multiplo - a.multiplo)
@@ -101,8 +102,9 @@ export function seccionDeLaVara(a: Analisis, extras: { parcial?: boolean } = {})
   for (const c of a.cuentas) L.push(`- @${c.autor} (${c.red} · ${c.piezas} piezas leídas · mediana ${miles(c.mediana)} ${c.medida === 'vistas' ? 'vistas' : 'me gusta'})`)
   if (a.destacados.length) {
     L.push('', `DESTACADOS (de mayor a menor múltiplo; los ${DESTACADOS_DEL_INFORME} primeros son los del informe):`)
+    // corte (lectura): el encargo pide 5 destacados en el informe; se listan hasta 15 para que el analista elija; cuentas, medianas y excluidas van COMPLETAS arriba · firma CC-CEREBRO 2026-12-01 · papel raw/tasks/2026-11-30-ENCARGO-CEREBRO-CC-CEREBRO-18-vigia-de-tendencias.md · autoriza Emilio
     for (const d of a.destacados.slice(0, DESTACADOS_DEL_INFORME * 3)) {
-      L.push(`- ×${d.multiplo}${d.multiplo >= UMBRAL_DE_ALERTA_X ? ' ⚠️ ALERTA (≥5× lo normal de su cuenta; marcada en el cerebro, NO para Emilio)' : ''} · @${d.autor} (${d.red} · ${d.tipo ?? 'sin tipo'}) · ${miles(d.valor)} ${d.medida === 'vistas' ? 'vistas' : 'me gusta'} vs mediana ${miles(d.mediana)}${d.publicado_en ? ` · ${d.publicado_en.slice(0, 10)}` : ''}${d.url ? ` · ${d.url}` : ''}${d.texto ? ` · «${d.texto}»` : ''}`)
+      L.push(`- ×${d.multiplo}${d.multiplo >= UMBRAL_DE_ALERTA_X ? ' ⚠️ ALERTA (≥5× lo normal de su cuenta; marcada en el cerebro, NO para Emilio)' : ''} · @${d.autor} (${d.red} · ${d.tipo ?? 'sin tipo'}) · ${miles(d.valor)} ${d.medida === 'vistas' ? 'vistas' : 'me gusta'} vs mediana ${miles(d.mediana)}${d.publicado_en ? ` · ${d.publicado_en.split('T')[0]}` : ''}${d.url ? ` · ${d.url}` : ''}${d.texto ? ` · «${d.texto}»` : ''}`)
     }
   }
   if (a.excluidas.length) {
@@ -135,7 +137,7 @@ export async function leerPiezasParaLaVara(db: Db, clientId: string): Promise<{ 
   for (let desde = 0; desde < TOPE_DE_PIEZAS_LEIDAS; desde += 1000) {
     const q = await db.from('cerebro_tendencias').select('red, autor, post_ref, url, texto, tipo, vistas, me_gusta, publicado_en, nivel, origen, observado_en')
       .eq('client_id', clientId).order('observado_en', { ascending: false }).range(desde, Math.min(desde + 999, TOPE_DE_PIEZAS_LEIDAS - 1))
-    if (q.error) return { filas: [], parcial: false, detalle: `cerebro_tendencias: ${String(q.error.message ?? q.error).slice(0, 160)}` }
+    if (q.error) return { filas: [], parcial: false, detalle: `cerebro_tendencias: ${String(q.error.message ?? q.error)}` }
     const filas = lista(q.data)
     leidas += filas.length
     for (const f of filas) {
@@ -157,6 +159,6 @@ export async function varaParaElMaterial(db: Db, clientId: string): Promise<{ te
     const analisis = analizarCuentas(r.filas)
     return { texto: `${seccionDeLaVara(analisis, { parcial: r.parcial })}\n\n${paletaDeEtiquetas().texto}`, analisis, parcial: r.parcial }
   } catch (e) {
-    return { texto: `MÉTRICAS POR CUENTA: no se pudieron leer (${(e instanceof Error ? e.message : String(e)).slice(0, 160)}). NO afirmes múltiplos; dilo en el informe.\n\n${paletaDeEtiquetas().texto}`, analisis: null, parcial: false }
+    return { texto: `MÉTRICAS POR CUENTA: no se pudieron leer (${e instanceof Error ? e.message : String(e)}). NO afirmes múltiplos; dilo en el informe.\n\n${paletaDeEtiquetas().texto}`, analisis: null, parcial: false }
   }
 }
