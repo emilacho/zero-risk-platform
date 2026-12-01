@@ -88,6 +88,12 @@ export function almacenDeSupabase(db: Db): Almacen {
         if (!vigente || vigente.id !== n.re_revision.desde_encargo || (vigente.estado !== 'cerrado' && vigente.estado !== 'cerrado_por_tope')) return { ok: false as const, error: 're_revision: la pieza no es la última versión real cerrada del brief' }
         version = Number(mayor?.version_encargo ?? 1) + 1
         salaRef = { ...(n.sala_ref ?? {}), re_revision: n.re_revision }
+      } else if (n.rearmado) {
+        // 29-nov · M11a · rearmar: la misma regla que la re-revisión (solo la ÚLTIMA versión real, y cerrada; fuera del tope de 3)
+        const vigente = todos.find((x) => x.dry_run !== true && !esIntentoFallidoDeCambios(x))
+        if (!vigente || vigente.id !== n.rearmado.desde_encargo || (vigente.estado !== 'cerrado' && vigente.estado !== 'cerrado_por_tope')) return { ok: false as const, error: 'rearmado: la pieza no es la última versión real cerrada del brief' }
+        version = Number(mayor?.version_encargo ?? 1) + 1
+        salaRef = { ...(n.sala_ref ?? {}), rearmado: n.rearmado }
       } else if (ultimo) {
         // 11-nov · regla (b) · el tope cuenta INTENTOS sobre las versiones reales del brief (una cortada por causa nuestra no cuenta), con el único conteo de `reapertura.ts`
         const d = decidirReapertura(rastroDe(ultimo), todos.filter((x) => x.dry_run !== true).map(rastroDe), n.reabrir_causa)

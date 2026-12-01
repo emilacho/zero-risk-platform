@@ -8,12 +8,14 @@ import { describe, expect, it } from 'vitest'
 import { escribirHoja } from '@/lib/cadena/hoja'
 import { datos } from '../ayudas'
 import { VOZ_DEL_GANCHO } from '../mesa/pedidos'
-import { abrirEncargo } from '../orquestador'
+import { abrirEncargo, avanzar } from '../orquestador'
+import { estadoParaRearmar, lineaGuardada } from '../rearmar'
+import { revisarLineaEditada } from '../video/linea-editada'
 import { sondearPlanos, sondearVideos } from '../orquestador-video'
 import { TARGET_STEP_PRODUCIR } from '../sobre'
 import type { PuertoDeComposicionDeVideo, EstadoDelTrabajoDeRender } from '../puertos'
 import type { Plantilla } from '../tipos'
-import { MINUTOS_PARA_RENDIR, NOMBRE_DEL_UNIDO, PEDIDOS_DE_RENDER_MAX, type InfoDelCompuesto } from '../video/motor-composicion'
+import { MINUTOS_PARA_RENDIR, NOMBRE_DEL_UNIDO, PEDIDOS_DE_RENDER_MAX, type InfoDelCompuesto, type LineaDeLaPieza } from '../video/motor-composicion'
 import type { PedidoDeVideoCompuesto } from '../../../../packages/carousel-engine/src/video-html'
 import { SEGUNDOS_DE_CIERRE } from '../../../../packages/carousel-engine/src/video-html'
 import { CLIENTE, PARTE, crearMemoria } from './memoria'
@@ -327,6 +329,21 @@ describe('6 · el compuesto, solo tras bajarlo y guardarlo · 9 · el artefacto 
     expect(x.video()?.video_url).toMatch(/video-compuesto-/)
     expect(x.video()?.compuesto).toMatchObject({ compuesto: true, de: expect.stringMatching(/video-unido-/), textos: 1, con_cierre: true, segundos_de_render: 42, pedidos_de_render: 1 })
   })
+  // Sprint 3 · M11a · la línea de la pieza: lo que se dibujó, con los clips PAGADOS por plano (lo que la línea de tiempo muestra y «Rearmar» recompone)
+  it('M11a · el compuesto guarda su línea: cada clip pagado con su dirección y su corte, y los textos y el cierre tal cual se dibujaron', async () => {
+    const s = servicio()
+    const x = await hastaElBrazo({ servicio: s.S })
+    await x.vuelta(1); await x.vuelta(2)
+    const c = x.video()?.compuesto as InfoDelCompuesto & { compuesto: true }
+    const p = s.reg.rendir[0]
+    expect(c.linea).toEqual({
+      version: 1, relacion: '9:16', resolucion: '720p',
+      clips: [1, 2, 3].map((n) => ({ n, url: `${ALMACEN}/videos/req-${n}.mp4`, cortar_a_s: 4 })),
+      textos: [{ desde: 0, hasta: 4, texto: 'Pan del día' }], cierre: { titular: 'Reserva hoy', desde: 12 - SEGUNDOS_DE_CIERRE }, subtitulos: null,
+    })
+    // es lo MISMO que se pidió dibujar (no una copia aparte que pueda separarse)
+    expect([c.linea!.textos, c.linea!.cierre]).toEqual([p.textos, p.cierre])
+  })
   it('🔴 no se pudo bajar (no pasajero): el unido con el aviso, nunca un compuesto a medias', async () => {
     const s = servicio({ bajar: { falla: 'el servicio de render no devolvió un MP4', reintentar: false } })
     const x = await hastaElBrazo({ servicio: s.S })
@@ -367,5 +384,161 @@ describe('7 · los borradores nunca llaman al servicio · 8 · el libro no suma 
     const nuevos = x.M.gastos.slice(antes)
     expect(nuevos.map((g) => [g.concepto, g.cost_usd])).toEqual([['video', 1.06], ['video', 1.06], ['video', 1.06]])
     expect(x.video()?.costo_usd).toBeCloseTo(3.18, 6)
+  })
+})
+
+// ───────── Sprint 3 · M11a (CC4) · «Rearmar» por el camino entero: la versión nueva arranca en `video`, NO llama al proveedor (US$ 0),
+// une los clips pagados en el orden del dueño y compone SUS textos y SU cierre
+describe('M11a · rearmar una pieza compuesta, por el camino entero', () => {
+  it('🔴 la versión rearmada: sin cotizar ni enviar ni preguntar al proveedor, unida en el orden del dueño, con sus textos; el video cuesta US$ 0', async () => {
+    const s = servicio()
+    const x = await hastaElBrazo({ servicio: s.S })
+    await x.vuelta(1); await x.vuelta(2)
+    const original = lineaGuardada(x.enc().estado_del_motor)!
+    expect(original.clips.map((c) => c.n)).toEqual([1, 2, 3])
+    const rev = revisarLineaEditada(original, { ...original, clips: [original.clips[2], { ...original.clips[0], cortar_a_s: 3 }], textos: [{ desde: 0, hasta: 2, texto: 'La puerta abierta' }], cierre: { ...original.cierre!, titular: 'Ven hoy', desde: 5 } })
+    if (!rev.ok) throw new Error(rev.errores.join('; '))
+    const sem = estadoParaRearmar(PLANTILLA_C, x.enc().estado_del_motor, rev.linea, x.id)
+    if (!sem.ok) throw new Error(sem.error)
+    // lo de `video` en adelante no se hereda; el envío viejo (con su composición) tampoco
+    expect(sem.estado.artefactos.video).toBeUndefined()
+    expect(sem.estado.artefactos.pedido_video.datos.envio).toBeUndefined()
+    const antes = { enviados: x.b.reg.enviados.length, cotizados: x.b.reg.cotizados.length, preguntados: x.b.reg.preguntados.length, rendir: s.reg.rendir.length }
+    const e0 = x.enc()
+    const c = await x.M.P.almacen.crearEncargo({ client_id: e0.client_id, parte_id: e0.parte_id, brief_id: e0.brief_id, tipo_de_grupo: e0.tipo_de_grupo, familia: e0.familia, tope_usd: e0.tope_usd, dry_run: false, prueba: false, sala_ref: null, estado_del_motor: sem.estado, rearmado: { desde_encargo: x.id, desde_hitl: 'h', pedido_por: 'emilio' } })
+    if (!c.ok) throw new Error(c.error)
+    const id2 = c.encargo.id
+    expect(id2).not.toBe(x.id)
+    const r = await avanzar(x.M.P, id2)
+    expect(r.cuerpo).toMatchObject({ accion: 'esperar_brazo', video: { costo_estimado_usd: 0, rearmado: true } })
+    const n2 = Number((r.cuerpo.turno as { n: number }).n)
+    await sondearVideos(x.M.P, [{ encargo_id: id2, n: n2, paso: 'video', inicio: '2026-11-18T04:00:00Z' }], new Date('2026-11-18T04:01:00Z'))
+    await sondearVideos(x.M.P, [{ encargo_id: id2, n: n2, paso: 'video', inicio: '2026-11-18T04:00:00Z' }], new Date('2026-11-18T04:02:00Z'))
+    // el proveedor no se tocó: ni cotizar, ni enviar, ni preguntar
+    expect({ enviados: x.b.reg.enviados.length, cotizados: x.b.reg.cotizados.length, preguntados: x.b.reg.preguntados.length }).toEqual({ enviados: antes.enviados, cotizados: antes.cotizados, preguntados: antes.preguntados })
+    // unido en el orden del dueño, con los clips pagados
+    expect(x.b.reg.unidos.at(-1)).toEqual([original.clips[2].url, original.clips[0].url])
+    // compuesto con lo del dueño
+    const p = s.reg.rendir[antes.rendir]
+    expect(p).toMatchObject({ segundos: 7, textos: [{ desde: 0, hasta: 2, texto: 'La puerta abierta' }], cierre: { titular: 'Ven hoy', desde: 5 } })
+    const v2 = datos(x.M.encargos.get(id2)!.estado_del_motor, 'video') as unknown as { costo_usd: number; compuesto?: InfoDelCompuesto }
+    expect(v2.costo_usd).toBe(0)
+    expect(v2.compuesto).toMatchObject({ compuesto: true, linea: { clips: [{ n: 3, cortar_a_s: 4 }, { n: 1, cortar_a_s: 3 }] } })
+    // la versión original queda intacta
+    expect(lineaGuardada(x.enc().estado_del_motor)).toEqual(original)
+    // decisión de Emilio 29-nov (opción A): sigue sola hasta el final SIN agentes ni jefatura y sin gastar
+    const bandejaAntes = x.M.llamadas.bandeja.length
+    const avisosAntes = x.M.llamadas.avisos.length
+    const fin = await avanzar(x.M.P, id2)
+    expect(fin.cuerpo).toMatchObject({ accion: 'cerrado', estado: 'cerrado' })
+    const pasos = [...(x.M.turnos.get(id2)?.values() ?? [])].map((t) => `${t.paso}:${t.tipo}`)
+    expect(pasos).toEqual(['video:brazo', 'cuadros_video:codigo', 'chequeos:codigo', 'entrega:codigo', 'cierre:codigo'])
+    expect(x.M.encargos.get(id2)!.gasto_usd).toBe(0)
+    // la original SÍ pasó por la jefatura (en este banco, sin conectar: su alarma «no revisó»); la rearmada no dispara ninguna alarma
+    expect([...(x.M.turnos.get(x.id)?.values() ?? [])].map((t) => t.tipo)).toContain('jefatura')
+    expect(x.M.llamadas.avisos.slice(avisosAntes)).toEqual([])
+    // en este banco el mp4 es falso (mide 1024×1024): la regla dura del formato frena la entrega igual que a la original, así que no llega a la bandeja
+    expect(x.M.llamadas.bandeja.length).toBe(bandejaAntes)
+  })
+})
+
+// ───── 🟡 de CC5 (30-nov · o2, o4, o6): la versión rearmada, cada promesa con su prueba
+describe('M11a · la versión rearmada (🟡 CC5)', () => {
+  /** compone la original, revisa la línea editada y abre la versión rearmada; `tocar` cambia la línea YA revisada (lo que guardaría el estado) */
+  async function rearmada(tocar: (l: LineaDeLaPieza) => void = () => undefined) {
+    const s = servicio()
+    const x = await hastaElBrazo({ servicio: s.S })
+    await x.vuelta(1); await x.vuelta(2)
+    const original = lineaGuardada(x.enc().estado_del_motor)!
+    const rev = revisarLineaEditada(original, { ...original, clips: [original.clips[2], original.clips[0]], cierre: { ...original.cierre!, desde: 5 } })
+    if (!rev.ok) throw new Error(rev.errores.join('; '))
+    tocar(rev.linea)
+    const sem = estadoParaRearmar(PLANTILLA_C, x.enc().estado_del_motor, rev.linea, x.id)
+    if (!sem.ok) throw new Error(sem.error)
+    const e0 = x.enc()
+    const c = await x.M.P.almacen.crearEncargo({ client_id: e0.client_id, parte_id: e0.parte_id, brief_id: e0.brief_id, tipo_de_grupo: e0.tipo_de_grupo, familia: e0.familia, tope_usd: e0.tope_usd, dry_run: false, prueba: false, sala_ref: null, estado_del_motor: sem.estado, rearmado: { desde_encargo: x.id, desde_hitl: 'h', pedido_por: 'emilio' } })
+    if (!c.ok) throw new Error(c.error)
+    const id2 = c.encargo.id
+    const relaciones: string[] = []
+    const unir = x.M.P.video!.unir!
+    x.M.P.video!.unir = async (p) => { relaciones.push(p.relacion); return unir(p) }
+    const turnosAntes = x.M.turnos.get(id2)?.size ?? 0
+    const r = await avanzar(x.M.P, id2)
+    return { x, s, id2, r, relaciones, turnosAntes }
+  }
+  it('🔴 (o2) cada clip rearmado cuesta US$ 0: por plano, no solo el envío', async () => {
+    const { x, id2, r } = await rearmada()
+    expect(r.cuerpo).toMatchObject({ accion: 'esperar_brazo', video: { costo_estimado_usd: 0, rearmado: true } })
+    const envio = (datos(x.M.encargos.get(id2)!.estado_del_motor, 'pedido_video') as { envio: { costo_estimado_usd: number; planos: Array<{ costo_estimado_usd: number; reutilizado?: { costo_pagado_usd: number } }> } }).envio
+    expect(envio.costo_estimado_usd).toBe(0)
+    expect(envio.planos).toHaveLength(2)
+    expect(envio.planos.every((p) => p.costo_estimado_usd === 0 && p.reutilizado?.costo_pagado_usd === 0)).toBe(true)
+  })
+  it('🔴 (o4) se une con la relación de la LÍNEA, no con la del pedido viejo', async () => {
+    const { x, id2, r, relaciones } = await rearmada((l) => { l.relacion = '1:1' })
+    expect((datos(x.M.encargos.get(id2)!.estado_del_motor, 'pedido_video') as { pedido: { relacion: string } }).pedido.relacion).toBe('9:16')
+    const n2 = Number((r.cuerpo.turno as { n: number }).n)
+    await sondearVideos(x.M.P, [{ encargo_id: id2, n: n2, paso: 'video', inicio: '2026-11-18T04:00:00Z' }], new Date('2026-11-18T04:01:00Z'))
+    expect(relaciones).toEqual(['1:1'])
+  })
+  it('🔴 (o6) un clip de la línea sin dirección: la versión rearmada falla y NO deja turno esperando', async () => {
+    const { x, id2, r, turnosAntes } = await rearmada((l) => { l.clips[1] = { ...l.clips[1], url: null } })
+    expect(r.cuerpo.accion).not.toBe('esperar_brazo')
+    expect(JSON.stringify(r.cuerpo)).toMatch(/clip sin dirección guardada/)
+    const corriendo = [...(x.M.turnos.get(id2)?.values() ?? [])].filter((t) => t.tipo === 'brazo' && t.estado === 'corriendo')
+    expect(corriendo).toHaveLength(0)
+    expect(x.M.turnos.get(id2)?.size ?? 0).toBeGreaterThanOrEqual(turnosAntes)
+  })
+})
+
+describe('10 · 30-nov · decisión de Emilio · la composición la elige el dueño en CADA pieza (no un interruptor general)', () => {
+  /** lo que guarda la aprobación de la propuesta (tablero «Aprobar»), antes de que el vigía una los clips */
+  const aprobo = (x: Awaited<ReturnType<typeof hastaElBrazo>>, texto_animado?: boolean) => {
+    const e = x.enc().estado_del_motor as { artefactos: Record<string, unknown> }
+    e.artefactos.aprobacion_propuestas = { version: 1, version_consumida: 1, datos: { estado: 'aprobada', propuesta_id: 'P1', ronda: 1, ...(texto_animado === undefined ? {} : { texto_animado }) } }
+  }
+  it('🔴 plantilla SIN `componer` y el dueño eligió «con texto animado»: se compone ESA pieza', async () => {
+    const s = servicio()
+    const x = await hastaElBrazo({ plantilla: PLANTILLA_B, servicio: s.S })
+    aprobo(x, true)
+    await x.vuelta(1)
+    expect(s.reg.rendir).toHaveLength(1)
+    expect(s.reg.rendir[0].textos).toEqual([{ desde: 0, hasta: 4, texto: 'Pan del día' }])
+    await x.vuelta(2)
+    expect(x.video()?.video_url).toMatch(/video-compuesto-/)
+    expect(x.video()?.compuesto).toMatchObject({ compuesto: true, textos: 1, con_cierre: true, pedidos_de_render: 1 })
+    expect(x.alarmas()).toHaveLength(0)
+  })
+  it('🔴 plantilla CON `componer` y el dueño eligió «sin texto animado»: el unido como hoy y el servicio no se llama', async () => {
+    const s = servicio()
+    const x = await hastaElBrazo({ plantilla: PLANTILLA_C, servicio: s.S })
+    aprobo(x, false)
+    await x.vuelta(1)
+    expect(x.video()?.video_url).toMatch(/video-unido-/)
+    expect(x.video()?.compuesto).toBeUndefined()
+    expect(s.reg).toMatchObject({ analizar: [], rendir: [], render: 0, bajar: 0 })
+  })
+  it.each([['sin `componer`', false], ['con `componer`', true]])('🔴 aprobada SIN elección guardada (aprobaciones de antes), plantilla %s: manda la plantilla', async (_n, enc) => {
+    const s = servicio()
+    const x = await hastaElBrazo({ plantilla: enc ? PLANTILLA_C : PLANTILLA_B, servicio: s.S })
+    aprobo(x)
+    await x.vuelta(1)
+    expect(s.reg.rendir).toHaveLength(enc ? 1 : 0)
+  })
+  it('🔴 una aprobación que NO es «aprobada» (pidió cambios) no enciende nada aunque traiga el dato', async () => {
+    const s = servicio()
+    const x = await hastaElBrazo({ plantilla: PLANTILLA_B, servicio: s.S })
+    const e = x.enc().estado_del_motor as { artefactos: Record<string, unknown> }
+    e.artefactos.aprobacion_propuestas = { version: 1, version_consumida: 1, datos: { estado: 'observaciones', observaciones: 'x', ronda: 1, texto_animado: true } }
+    await x.vuelta(1)
+    expect(s.reg.rendir).toHaveLength(0)
+  })
+  it('🔴 «con texto animado» y SIN servicio de render: el unido con el aviso de siempre, sin alarmas', async () => {
+    const x = await hastaElBrazo({ plantilla: PLANTILLA_B, servicio: null })
+    aprobo(x, true)
+    await x.vuelta(1)
+    expect(x.video()?.video_url).toMatch(/video-unido-/)
+    expect(x.video()?.aviso).toMatch(/servicio de render no está configurado/)
+    expect(x.alarmas()).toHaveLength(0)
   })
 })

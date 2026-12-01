@@ -156,6 +156,8 @@ export interface AprobacionDePropuestas {
   /** lo que el dueño pidió cambiar (solo `observaciones`; vuelve a la mesa) */
   observaciones?: string
   ronda: number
+  /** 30-nov · decisión de Emilio · el dueño eligió, al aprobar, si el video lleva texto animado (la composición con la marca). Sin el dato (aprobaciones de antes), manda la plantilla */
+  texto_animado?: boolean
 }
 
 /**
