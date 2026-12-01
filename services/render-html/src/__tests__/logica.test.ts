@@ -2,7 +2,7 @@
  * S2-5 · el servicio de render HTML · reglas puras (sin red ni navegador). Corre en el CI de la raíz.
  */
 import { describe, expect, it } from 'vitest'
-import { argumentosDelRender, autorizado, conCsp, CSP_PNG, CSP_VIDEO, entornoDeHyperframes, hostsPermitidos, LIBRERIAS_DEL_RENDER, LIMITES, NOMBRE_DE_ARCHIVO, urlPermitida, validarPedidoPng, validarPedidoVideo } from '../logica'
+import { argumentosDelRender, autorizado, conCsp, copiarLibrerias, CSP_PNG, CSP_VIDEO, entornoDeHyperframes, hostsPermitidos, LIBRERIAS_DEL_RENDER, LIMITES, NOMBRE_DE_ARCHIVO, urlPermitida, validarPedidoPng, validarPedidoVideo } from '../logica'
 
 const HOSTS = hostsPermitidos('abc.supabase.co, Otro.EJEMPLO.com ,')
 const video = (o: Record<string, unknown> = {}) => ({ html: '<html><head></head><body></body></html>', ancho: 1080, alto: 1920, segundos: 12, archivos: [{ nombre: 'base.mp4', url: 'https://abc.supabase.co/storage/v1/object/public/oficina/x/base.mp4' }], ...o })
@@ -109,6 +109,30 @@ describe('el pedido de video', () => {
     }
     expect(validarPedidoVideo(video({ librerias: ['gsap', 'react'] }), HOSTS)).toMatchObject({ ok: false, error: expect.stringContaining('posición 2') })
     expect(validarPedidoVideo(video({ librerias: 'three' }), HOSTS)).toMatchObject({ ok: false, error: 'librerias debe ser una lista' })
+    // null NO vale como «ninguna»: quien manda el campo tiene que mandar una lista (solo omitirlo significa ninguna)
+    expect(validarPedidoVideo(video({ librerias: null }), HOSTS)).toMatchObject({ ok: false, error: 'librerias debe ser una lista' })
+  })
+  it('M16 · copiarLibrerias: cada archivo sale de la carpeta de SU paquete y llega con su nombre a la carpeta del trabajo', async () => {
+    const copias: [string, string][] = []
+    const pedidos: string[] = []
+    const dep = {
+      carpetaDelPaquete: (paq: string) => { pedidos.push(paq); return `/nm/${paq}/build` },
+      copiar: async (desde: string, hacia: string) => { copias.push([desde, hacia]) },
+      unir: (...p: string[]) => p.join('/'),
+    }
+    await copiarLibrerias(['three', 'gsap'], '/tmp/trabajo', dep)
+    expect(pedidos).toEqual(['three', 'gsap'])
+    expect(copias).toEqual([
+      ['/nm/three/build/three.min.js', '/tmp/trabajo/three.min.js'],
+      ['/nm/gsap/build/gsap.min.js', '/tmp/trabajo/gsap.min.js'],
+    ])
+    copias.length = 0
+    await copiarLibrerias([], '/tmp/trabajo', dep)
+    expect(copias).toEqual([])
+  })
+  it('M16 · copiarLibrerias: si una copia falla, el error sube (el render no sigue sin la librería)', async () => {
+    const dep = { carpetaDelPaquete: () => '/nm', copiar: async () => { throw new Error('ENOENT three.min.js') }, unir: (...p: string[]) => p.join('/') }
+    await expect(copiarLibrerias(['three'], '/t', dep)).rejects.toThrow('ENOENT')
   })
   it('M16 · cada librería queda con un nombre .js que ningún archivo del pedido puede usar', () => {
     for (const { archivo } of Object.values(LIBRERIAS_DEL_RENDER)) {

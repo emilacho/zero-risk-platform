@@ -87,11 +87,27 @@ export function urlPermitida(u: string, hosts: Set<string>): boolean {
  */
 // `paquete`: el archivo está junto a la entrada principal del paquete (three no exporta su `build/`, así que se ubica desde `three`)
 // Licencias: three.js MIT · GSAP «standard no-charge license» (uso comercial permitido)
+// three se fija en 0.159.0: desde r160 el paquete ya no trae build/three.min.js; subirlo pide cambiar cómo se copia.
 export const LIBRERIAS_DEL_RENDER = {
   three: { archivo: 'three.min.js', paquete: 'three' },
   gsap: { archivo: 'gsap.min.js', paquete: 'gsap' },
 } as const
 export type LibreriaDelRender = keyof typeof LIBRERIAS_DEL_RENDER
+
+/**
+ * copia cada librería pedida a la carpeta del trabajo, desde la carpeta de su paquete instalado y con el nombre que cita
+ * el documento. El resolvedor y la copia van inyectados para poder probarla sin disco.
+ */
+export async function copiarLibrerias(
+  librerias: readonly LibreriaDelRender[],
+  carpeta: string,
+  dep: { carpetaDelPaquete: (paquete: string) => string; copiar: (desde: string, hacia: string) => Promise<void>; unir: (...partes: string[]) => string },
+): Promise<void> {
+  for (const l of librerias) {
+    const { archivo, paquete } = LIBRERIAS_DEL_RENDER[l]
+    await dep.copiar(dep.unir(dep.carpetaDelPaquete(paquete), archivo), dep.unir(carpeta, archivo))
+  }
+}
 const esLibreria = (x: unknown): x is LibreriaDelRender => typeof x === 'string' && Object.prototype.hasOwnProperty.call(LIBRERIAS_DEL_RENDER, x)
 
 export interface ArchivoDelRender { nombre: string; url: string }
