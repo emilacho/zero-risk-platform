@@ -379,11 +379,38 @@ describe('ENSAYO EN SECO · la hoja real → la mesa de video → el brazo simul
     expect(new Set(pedidos)).toEqual(new Set([CLIENTE]))
     for (const t of turnos) {
       expect(t.task.includes('## Biblioteca de planos y ritmos de la oficina'), `${t.tipo}:${t.agente}`).toBe(modo === 'ok')
+      // 30-nov · M17b · la biblioteca del estudio es código, no base: llega a cada turno de video también con la tabla caída
+      expect(t.task, `${t.tipo}:${t.agente}`).toContain('## Biblioteca del estudio (paleta, no menú)')
+      expect(t.task, `${t.tipo}:${t.agente}`).toContain('`micro_trama` · Micro-trama')
       if (modo === 'ok') {
         expect(t.task).toContain('**vapor-y-servido**')
         expect(t.task).not.toContain('**desempaque**')
         expect(t.task).toContain('de 4 a 6 planos')
       }
+    }
+  })
+  // 30-nov · M17b · 🟡 de CC6 (21:53Z) · los estilos de la paleta son los de la PLANTILLA (los que acepta el traductor): uno quitado no se ofrece, uno nuevo sí
+  it('M17b · la paleta usa el catálogo de estilos de la plantilla: quita «cine», suma «neon»', async () => {
+    const hoja = escribirHoja(INSUMOS)
+    const estilos = [{ clave: 'cine', quitar: true }, { clave: 'neon', nombre: 'Neón nocturno', receta: 'neon night light', cuando: 'la noche del local' }]
+    const plantilla = { ...VIDEO_MESA, limites: { ...VIDEO_MESA.limites, video: { ...(VIDEO_MESA.limites as { video?: Record<string, unknown> }).video, estilos } } } as typeof VIDEO_MESA
+    const M = crearMemoria({ parte: hoja.texto_md, plantilla })
+    M.P.mesa = crearMesaEnMemoria(TRAS_2012)
+    M.P.video = brazoSimulado([])
+    const a = await abrirEncargo(M.P, { cuerpo: { parte_id: PARTE, brief_id: 'F1-S1-ig-r1', dry_run: true, familia: 'video_mesa' }, client_id: CLIENTE, target_step_id: TARGET_STEP_PRODUCIR })
+    let aportes = 0
+    const { turnos } = await jugar(M, String(a.cuerpo.encargo_id), a, (t: Turno) => {
+      if (t.tipo === 'dirigir') return { texto: 'Idea rectora: el pan sale del horno y la mesa larga espera.' }
+      if (t.tipo === 'aportar') { aportes++; return { texto: t.agente === VOZ_DEL_GANCHO ? 'Gancho único: el vapor del pan llenando el cuadro.' : `Aporte de ${t.agente}, sin proponer gancho.` } }
+      if (t.tipo === 'integrar' || t.tipo === 'devolver_citas') return { texto: GUION(Array.from({ length: aportes }, (_, i) => `A${i + 2} usé: lo tomé tal cual para el guion`).join('\n')) }
+      return undefined
+    })
+    expect(turnos.length).toBeGreaterThan(3)
+    for (const t of turnos) {
+      const paleta = t.task.slice(t.task.indexOf('## Biblioteca del estudio (paleta, no menú)'))
+      expect(paleta, `${t.tipo}:${t.agente}`).toContain('- `neon` · Neón nocturno (estilo): la noche del local')
+      expect(paleta, `${t.tipo}:${t.agente}`).not.toContain('- `cine` · ')
+      expect(paleta, `${t.tipo}:${t.agente}`).toContain('- `foto_natural` · ')
     }
   })
   // 17-nov · Sprint 2 · S2-6 · las referencias desarmadas llegan a CADA turno de la mesa de video como contexto (los reels del cliente que ya guardó el portero); sin ellas, la pieza sale igual

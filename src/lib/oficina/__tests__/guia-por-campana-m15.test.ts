@@ -256,7 +256,7 @@ describe('M15 · por la puerta y la mesa reales (memoria, en seco)', () => {
   }
   it('🔴 con guía: el pedido de la mesa trae el estilo heredado y la paleta; el guion que se va a otro estilo sale con el aviso', async () => {
     const { tareas, avisos } = await correr(GUIA_EN_LA_HOJA, 'cine')
-    const conLaHoja = tareas.find((t) => t.includes('## Estilo'))
+    const conLaHoja = tareas.find((t) => /^## Estilo /m.test(t)) // 01-dic · al inicio de línea: la paleta del estudio (M17b) trae «### Estilo»
     expect(conLaHoja, 'ningún pedido trajo la hoja de planos').toBeDefined()
     expect(conLaHoja).toContain('Estilo: foto_natural   (no lo cambies')
     expect(conLaHoja).toContain('paleta: ocres y crema')
@@ -265,7 +265,7 @@ describe('M15 · por la puerta y la mesa reales (memoria, en seco)', () => {
   })
   it('🔴 sin guía (control): la mesa elige del catálogo y no hay aviso de la guía', async () => {
     const { tareas, avisos } = await correr([], 'cine')
-    const conLaHoja = tareas.find((t) => t.includes('## Estilo'))
+    const conLaHoja = tareas.find((t) => /^## Estilo /m.test(t)) // 01-dic · al inicio de línea: la paleta del estudio (M17b) trae «### Estilo»
     expect(conLaHoja).toContain('Estilo: <clave del catálogo> | manual')
     expect(avisos).not.toBeNull()
     expect(avisos!.some((a) => a.includes('guía de estilo de la campaña'))).toBe(false)
