@@ -123,6 +123,46 @@ describe('pedidosPorPlano · el ensayo del plano que lo lleva', () => {
     expect(ensayoDelPlano(2, [{ n: 1, url: V(1), segundos: 5, referencia: REF }])).toBeNull()
     expect(ensayoDelPlano(1, undefined)).toBeNull()
   })
+  it('🟡 h4 de CC6 · la huella DEL PEDIDO cambia con el video del ensayo aunque el texto sea el mismo (un clip pagado con otro ensayo no se reutiliza)', () => {
+    // mismo plano, misma referencia (mismo texto delante): solo cambia el video o su duración → la huella que sale en el pedido tiene que cambiar
+    const a = arma([{ n: 1, url: V(1), segundos: 5, referencia: REF }])
+    const otraDuracion = arma([{ n: 1, url: V(1), segundos: 4, referencia: REF }])
+    const otroVideo = arma([{ n: 1, url: V(2), segundos: 5, referencia: REF }])
+    if (!a.ok || !otraDuracion.ok || !otroVideo.ok) throw new Error('debía armarse')
+    expect(otraDuracion.pedidos[0].prompt).toBe(a.pedidos[0].prompt)
+    expect(otroVideo.pedidos[0].prompt).toBe(a.pedidos[0].prompt)
+    expect(otraDuracion.pedidos[0].huella).not.toBe(a.pedidos[0].huella)
+    expect(otroVideo.pedidos[0].huella).not.toBe(a.pedidos[0].huella)
+    // y es la huella que dan sus propios datos (con los videos dentro)
+    const p = a.pedidos[0]
+    expect(p.huella).toBe(huellaDelClip({ fuente: null, prompt: p.prompt, formato: p.formato, segundos: p.segundos, resolucion: p.resolucion, relacion: p.relacion, audio: true, referencias: [], modelo: p.modelo, videos: [{ url: V(1), segundos: 5 }] }))
+    // el plano sin ensayo de la misma pieza no se mueve
+    expect(otroVideo.pedidos[1].huella).toBe(a.pedidos[1].huella)
+  })
+  it('🟡 e7 de CC6 · un plano que solo cabe soltando la cabecera: sale con `fuera` declarado y el texto del ensayo ENTERO delante, no con error', () => {
+    const t = textoDelVideoDeReferencia({ ...REF, indice: 1 })
+    if (!t.ok) throw new Error('texto')
+    // un plano largo (~3,5 mil caracteres) y «lo que no cambia» de la pieza, que crece hasta que la cabecera entera ya no deja sitio al ensayo
+    const plano = traducirGuion([`## Plano 1 · 0–5 s`, `Se ve: la mesera camina hacia la mesa ${'y sonríe '.repeat(380)}`, '## Audio', 'olas'].join('\n'))
+    const armaCon = (k: number, ensayos?: Parameters<typeof pedidosPorPlano>[0]['ensayos']) => pedidosPorPlano({ guion: { ...plano, no_cambia: `la terraza de madera frente al mar ${'y la luz de la tarde '.repeat(k)}` }, brief: { formato: 'reel', red: 'Instagram' }, fotos, clave: 'k', relacion: '9:16', ...(ensayos ? { ensayos } : {}) })
+    // el más corto que SIN ensayo cabe con la cabecera entera, pero con el texto del ensayo delante ya no
+    let k = 0
+    for (; k < 60; k++) {
+      const sin = armaCon(k)
+      if (sin.ok && !sin.pedidos[0].fuera_del_texto && sin.pedidos[0].prompt.length + t.texto.length + 2 > 4000) break
+    }
+    expect(k).toBeLessThan(60)
+    const sin = armaCon(k)
+    const con = armaCon(k, [{ n: 1, url: V(1), segundos: 5, referencia: REF }])
+    if (!sin.ok) throw new Error('sin ensayo debía armarse')
+    expect(sin.pedidos[0].fuera_del_texto).toBeUndefined()
+    expect(con.ok).toBe(true)
+    if (!con.ok) return
+    expect(con.pedidos[0].fuera_del_texto?.length).toBeGreaterThan(0)
+    expect(con.pedidos[0].prompt.startsWith(`${t.texto}\n\n`)).toBe(true)
+    expect(con.pedidos[0].prompt.length).toBeLessThanOrEqual(4000)
+    expect(con.pedidos[0].videos).toEqual([{ url: V(1), segundos: 5 }])
+  })
   it('un ensayo que el modelo no admite (más largo que el tope) se rechaza en el plano, no se recorta', () => {
     expect(arma([{ n: 1, url: V(1), segundos: 31, referencia: REF }])).toMatchObject({ ok: false, errores: [expect.stringMatching(/^plano 1: .*suman como mucho 30 s/)] })
   })
