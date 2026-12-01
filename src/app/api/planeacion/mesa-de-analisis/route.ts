@@ -13,7 +13,9 @@
  *     ESTE cliente no se llama a nadie (US$ 0). En ensayo se lee el material y se declara «no se miró» (también US$ 0);
  *   · un analista que no existe o está inactivo en `agents` se declara (`sin_respuesta`), no se adivina;
  *   · material = resumen vivo ENTERO + fichas del portero sobre el tema (`rutaConsultar`, se registra quién consultó, US$ 0),
- *     recortadas a 6.000 con el recorte dicho; una consulta por analista;
+ *     ENTERAS (encargo 14: sin el corte de 6.000; el tope es el real del pedido y el recorte, si lo hubiera, se dice); una consulta por analista;
+ *   · (encargo 18) el analista de COMPETENCIA recibe además «MÉTRICAS POR CUENTA» (la vara del vigía: múltiplo sobre la mediana de la
+ *     propia cuenta, desde `cerebro_tendencias`) y la paleta de etiquetas de la biblioteca del estudio (M17); si no hay datos, se declara;
  *   · topes: US$ 1 por analista (≤ 2) y US$ 5 por mesa (FIRMA 01-nov): el pedido que no cabe no se hace;
  *   · idioma y trato del manual del cliente (`params.idioma` · `params.trato` si el flujo los trae); nada de aquí los fija.
  * Del cerebro solo se LEE por sus funciones públicas (CC-CEREBRO); se ESCRIBE únicamente por su puerta HTTP, como cualquier oficina.
@@ -37,6 +39,7 @@ import type { Db } from '@/lib/portero-alimenta/alimentar'
 import { adjuntoDelCliente } from '@/lib/portero-alimenta/contexto-del-cliente'
 import { rutaConsultar } from '@/lib/portero-alimenta/consultar'
 import { idsCitadosEnElTexto } from '@/lib/portero-alimenta/contexto-del-cliente'
+import { varaParaElMaterial } from '@/lib/cerebro/portero/vara-de-tendencias'
 import type { CuentaDeLaMesa } from '@/lib/planeacion/mesa-de-analisis'
 
 export const dynamic = 'force-dynamic'
@@ -99,7 +102,13 @@ async function materialDe(clientId: string, a: Analista) {
     const f = x as Record<string, unknown>
     return { ficha_id: String(f.ficha_id), clase: texto(f.clase), fecha: texto(f.fecha_de_la_fuente) ?? texto(f.fecha), contenido: String(f.contenido ?? '') }
   })
-  return { material: armarMaterial({ resumen_vivo: resumen, fichas, ids_del_resumen: resumen ? await idsCitadosEnElTexto(base, clientId, resumen) : [], encontradas }), fecha_de_corte: new Date().toISOString() }
+  const material = armarMaterial({ resumen_vivo: resumen, fichas, ids_del_resumen: resumen ? await idsCitadosEnElTexto(base, clientId, resumen) : [], encontradas })
+  // encargo 18 · el analista de competencia trabaja con la vara: métricas por cuenta (múltiplo sobre la mediana propia) + etiquetas M17; sin datos, el bloque lo declara
+  if (a.tipo === 'competencia') {
+    const vara = await varaParaElMaterial(base, clientId)
+    return { material: { ...material, texto: `${material.texto}\n\n${vara.texto}` }, fecha_de_corte: new Date().toISOString() }
+  }
+  return { material, fecha_de_corte: new Date().toISOString() }
 }
 
 /** el método del analista según `cadena_config.metodos.<tipo>` · `mercado` tiene uno de omisión (F4); los demás solo si la configuración trae texto */
