@@ -5,6 +5,10 @@
 import { describe, expect, it } from 'vitest'
 import { convencionDelGuion, VIDEO_POR_OMISION } from '../mesa/pedidos'
 import { traducirGuion } from '../video/guion'
+import { bibliotecaDelEstudio, fichaLegiblePorId, fichasDeOtrosCatalogos, problemasDeLaBiblioteca, seccionDeLaBibliotecaDelEstudio } from '../biblioteca-del-estudio'
+import { CATALOGO_DE_ESTILOS } from '../video/estilos'
+import { CATALOGO_DE_EFECTOS } from '../video/efectos'
+import { FICHAS_DE_EFECTOS } from '../video/fichas-de-efectos'
 
 const lineasDeEfecto = (hoja: string) => hoja.split('\n').filter((l) => l.startsWith('Efecto: '))
 
@@ -41,5 +45,32 @@ describe('M4c-4 · la hoja del guion ofrece «Efecto:» por plano', () => {
     expect(t.ok).toBe(true)
     expect(t.planos.map((p) => p.efectos ?? null)).toEqual([[{ id: 'billete', dato: '35 años' }, { id: 'papel_que_se_rasga' }], null])
     expect(t.avisos.filter((a) => /efecto|Efecto/.test(a))).toEqual([])
+  })
+})
+
+describe('M4c-4 · los efectos entran a la paleta del estudio (la biblioteca de CC2)', () => {
+  it('🔴 la biblioteca trae los 20 efectos del catálogo como fichas de clase «efecto», sin ids repetidos con el resto', () => {
+    const B = bibliotecaDelEstudio()
+    const efectos = B.filter((f) => f.clase === 'efecto').map((f) => f.id)
+    expect(efectos).toEqual(CATALOGO_DE_EFECTOS.map((r) => r.id))
+    expect(efectos).toHaveLength(20)
+    expect(problemasDeLaBiblioteca(B)).toEqual([])
+    // también con los estilos que trae la plantilla: los efectos no dependen de ellos
+    const conOtros = fichasDeOtrosCatalogos([{ ...CATALOGO_DE_ESTILOS[0], clave: 'estilo_de_la_plantilla' }])
+    expect(conOtros.filter((f) => f.clase === 'efecto')).toEqual(FICHAS_DE_EFECTOS)
+  })
+  it('🔴 la mesa de video recibe la sección «Efecto» del índice, con los ⛔ del catálogo (el dato real · lo que espera a M12)', () => {
+    const s = seccionDeLaBibliotecaDelEstudio()
+    const bloque = s.split('\n\n').find((b) => b.startsWith('### Efecto'))!
+    expect(bloque).toBeDefined()
+    for (const r of CATALOGO_DE_EFECTOS) expect(bloque).toContain(`\`${r.id}\``)
+    for (const f of FICHAS_DE_EFECTOS) for (const d of f.pide.duro) expect(bloque).toContain(`⛔ ${d}`)
+    expect(FICHAS_DE_EFECTOS.some((f) => f.pide.duro.length > 0)).toBe(true)
+  })
+  it('🔴 el director lee la ficha entera de un efecto citado por su id', () => {
+    const id = CATALOGO_DE_EFECTOS[0].id
+    const f = fichaLegiblePorId(id)
+    expect(f).toContain(`(\`${id}\`)`)
+    expect(f).toContain(FICHAS_DE_EFECTOS[0].nombre)
   })
 })

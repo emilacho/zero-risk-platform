@@ -93,7 +93,7 @@ describe('M17a · cómo se lee', () => {
     expect(lineaDelIndice({ ...BASE, pide: { duro: [], ayuda: [] } })).toBe('- `dato_sobre_la_accion` · Dato sobre la acción (recurso): la emoción se vuelve medible')
   })
   it('🔴 el índice agrupa por clase, en el orden de las clases; sin fichas, vacío', () => {
-    const efecto: FichaDelEstudio = { ...BASE, id: 'billete', nombre: 'Billete', clase: 'efecto' }
+    const efecto: FichaDelEstudio = { ...BASE, id: 'efecto_de_prueba', nombre: 'Efecto de prueba', clase: 'efecto' }
     const MOTION = FICHAS_DEL_ESTUDIO.find((f) => f.id === 'motion_de_producto')!
     const t = indiceDeLaBiblioteca([efecto, BASE, MOTION])
     expect(t.split('\n\n')[0]).toBe('### Tipo de pieza\n' + lineaDelIndice(MOTION))
@@ -102,7 +102,7 @@ describe('M17a · cómo se lee', () => {
     // la biblioteca ordena por clase aunque las fichas lleguen mezcladas (el efecto primero, otra pieza al final)
     const otraPieza: FichaDelEstudio = { ...BASE, id: 'pieza_de_prueba', nombre: 'Pieza de prueba', clase: 'tipo_de_pieza' }
     const orden = bibliotecaDelEstudio([efecto, otraPieza])
-    expect(orden.map((f) => f.id).filter((id) => ['motion_de_producto', 'pieza_de_prueba', 'billete'].includes(id))).toEqual(['motion_de_producto', 'pieza_de_prueba', 'billete'])
+    expect(orden.map((f) => f.id).filter((id) => ['motion_de_producto', 'pieza_de_prueba', 'efecto_de_prueba'].includes(id))).toEqual(['motion_de_producto', 'pieza_de_prueba', 'efecto_de_prueba'])
     const rangos = orden.map((f) => CLASES_DE_FICHA.indexOf(f.clase))
     expect(rangos).toEqual([...rangos].sort((a, b) => a - b))
   })
