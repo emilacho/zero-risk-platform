@@ -51,6 +51,83 @@ export function conDirector(pl: Plantilla): Plantilla {
   return { ...pl, pasos: pl.pasos.flatMap((p) => (p.clave === 'video' ? [p, ...nuevos] : [p])), limites: { ...pl.limites, margen: pl.limites.margen - nuevos.length } }
 }
 
+// ───────────────────────── 01-dic · OK de Emilio (Lenovo 07:19Z): PRENDER EL DIRECTOR · la otra migración (202612010800)
+/**
+ * el tope del turno del director: UNA llamada con hasta `MAX_IMAGENES` (20) imágenes. OJO: este tope también CORTA la corrida (`max_budget_usd` = tope del paso,
+ * orquestador.ts) y el director corre en Opus 5.5 (registro de agentes, 01-dic) con razonamiento al máximo: 20 imágenes + el pedido (~40 mil fichas de entrada × 4/M)
+ * + el razonamiento y el dictamen (hasta ~40 mil de salida × 20/M) ≈ 1 en el peor caso. Los turnos reales de este agente (en Sonnet) llegaron a 1,2. Con 1,5 no se
+ * corta a medias; lo real se mide en la primera pieza. Fijo: el pedido nunca pasa de 20 imágenes, dure lo que dure la pieza.
+ */
+export const TOPE_DEL_TURNO_DEL_DIRECTOR_USD = 1.5
+/**
+ * lo ESPERADO del director por video (sube `reserva_por_pieza_usd`; no es el peor caso, eso lo cubren los topes). Sin historia real (nunca corrió): el turno
+ * (~0,25 con 20 imágenes) + rehacer UN plano de ~2 s a 720p (2 × 1,96 ≈ 3,92) ≈ 4,2. Con historia, manda el promedio real (`reservasDesdeLaHistoria`)
+ */
+export const RESERVA_POR_VIDEO_DEL_DIRECTOR_USD = 4.2
+
+type PasoConUnidades = Paso & { tope_usd_por_segundo?: unknown; tope_usd_por_plano?: unknown }
+/** suma lo del paso `video` (número o cifra por resolución) a lo que ya trae el encargo · pura */
+const sumarCifras = (a: unknown, b: unknown): unknown => {
+  if (b === undefined) return a
+  if (typeof b === 'number') return typeof a === 'number' ? +(a + b).toFixed(4) : a === undefined ? b : null
+  const mb = b as Record<string, unknown>
+  if (a === undefined) return structuredClone(mb)
+  const ma = a as Record<string, unknown>
+  if (typeof a !== 'object' || a === null) return null
+  const claves = Object.keys(mb)
+  if (Object.keys(ma).length !== claves.length || !claves.every((k) => typeof ma[k] === 'number' && typeof mb[k] === 'number')) return null
+  return Object.fromEntries(claves.map((k) => [k, +((ma[k] as number) + (mb[k] as number)).toFixed(4)]))
+}
+
+/**
+ * la plantilla del video con el director ENCENDIDO · pura · se niega (lanza) si no está cableado (`conDirector`) o si ya está encendido.
+ *  · `limites.video.director = true`.
+ *  · `dirigir_planos` con su tope (`TOPE_DEL_TURNO_DEL_DIRECTOR_USD`).
+ *  · `unir_dirigido` con EL MISMO tope que `video` (fijo, por segundo y por plano): el peor caso es que el director marque todos los planos y se rehagan todos, una vez
+ *    (`VUELTAS_DEL_DIRECTOR`). Tiene que ser el mismo: los dos son pasos de función `video` y el cargador fija `tope_por_video_usd` con el último.
+ *  · el tope del encargo sube lo mismo (lo fijo del director y del rehacer, y su parte por segundo): `coberturaDelTope` sigue cubriendo la pasada.
+ *  · el margen sube 3 por cada pasada que puede repetir los 3 pasos (la primera + cada vuelta que vuelve a un paso ANTES de `video`, a su máximo).
+ *  · `reserva_por_pieza_usd` sube lo esperado (si la plantilla la trae).
+ */
+export function conDirectorEncendido(pl: Plantilla): Plantilla {
+  const i = pl.pasos.findIndex((p) => p.clave === 'video')
+  const claves = pl.pasos.map((p) => p.clave)
+  if (i < 0 || claves[i + 1] !== PASO_CUADROS_DE_LOS_CLIPS || claves[i + 2] !== PASO_DIRIGIR_PLANOS || claves[i + 3] !== PASO_UNIR_DIRIGIDO) {
+    throw new Error(`la plantilla ${pl.familia} no tiene al director cableado justo después de «video»`)
+  }
+  if (directorEncendido(pl)) throw new Error(`la plantilla ${pl.familia} ya tiene al director encendido`)
+  const video = pl.pasos[i] as PasoConUnidades
+  const l = structuredClone(pl.limites) as Record<string, unknown>
+  const porSegundo = sumarCifras(l.tope_encargo_usd_por_segundo, video.tope_usd_por_segundo)
+  if (porSegundo === null) throw new Error(`la plantilla ${pl.familia}: el tope por segundo del encargo y el de «video» no se pueden sumar (distinta forma)`)
+  if (video.tope_usd_por_plano !== undefined) throw new Error(`la plantilla ${pl.familia}: «video» tiene tope por plano y el encargo no tiene parte por plano para sumarlo`)
+  const pasadas = 1 + pl.pasos.reduce((s, p, k) => {
+    const destino = p.vuelve_a ? claves.indexOf(p.vuelve_a.paso) : -1
+    return s + (k > i && destino >= 0 && destino <= i ? Number(p.vuelve_a?.max) || 0 : 0)
+  }, 0)
+  const pasos = pl.pasos.map((p) => {
+    if (p.clave === PASO_DIRIGIR_PLANOS) return { ...structuredClone(p), tope_usd: TOPE_DEL_TURNO_DEL_DIRECTOR_USD }
+    if (p.clave !== PASO_UNIR_DIRIGIDO) return structuredClone(p)
+    return {
+      ...structuredClone(p),
+      tope_usd: video.tope_usd,
+      ...(video.tope_usd_por_segundo !== undefined ? { tope_usd_por_segundo: structuredClone(video.tope_usd_por_segundo) } : {}),
+    } as Paso
+  })
+  return {
+    ...structuredClone(pl),
+    pasos,
+    limites: {
+      ...l,
+      video: { ...(l.video as Record<string, unknown>), director: true },
+      margen: Number(l.margen ?? 0) + pasosDelDirector().length * pasadas,
+      tope_encargo_usd: +(Number(l.tope_encargo_usd ?? 0) + TOPE_DEL_TURNO_DEL_DIRECTOR_USD + (Number(video.tope_usd) || 0)).toFixed(4),
+      ...(porSegundo !== undefined ? { tope_encargo_usd_por_segundo: porSegundo } : {}),
+      ...(typeof l.reserva_por_pieza_usd === 'number' ? { reserva_por_pieza_usd: +(l.reserva_por_pieza_usd + RESERVA_POR_VIDEO_DEL_DIRECTOR_USD).toFixed(4) } : {}),
+    } as unknown as Plantilla['limites'],
+  }
+}
+
 /**
  * los planos que se envían al unir: los aprobados tal cual (su huella no cambia: se reusan pagados, US$ 0); los marcados «rehacer» llevan la nota del director
  * al final de su texto (huella nueva: se vuelven a pedir). No se rehace si no cabe el dinero (`cabe`), si ya fue la vuelta, o si la nota no entra en el texto del clip:
