@@ -30,9 +30,12 @@ export interface FichaDeModelo {
   precio_usd_s: number | null
   /** de dónde salen estos límites (doc leída y fecha) */
   fuente: string
+  /** 01-dic · M16 · cuántos VIDEOS de referencia admite un plano (`video_urls` de `reference-to-video`) y cuántos segundos suman como mucho · sin dato = el modelo no admite videos */
+  videos_max?: number
+  videos_segundos_max?: number
 }
 export const FICHAS_POR_OMISION: Readonly<Record<string, FichaDeModelo>> = {
-  'bytedance/seedance-2.5': { segundos_min: 4, segundos_max: 30, referencias_max: 30, audio: true, precio_usd_s: 0.118, fuente: 'docs.higgsfield.ai/docs/models/seedance-2-5/{text,image,reference}-to-video.md, leídas el 17-nov (4–30 s en las tres rutas, hasta 30 imágenes); precio «desde» de la investigación de CC5 del 17-nov' },
+  'bytedance/seedance-2.5': { segundos_min: 4, segundos_max: 30, referencias_max: 30, audio: true, precio_usd_s: 0.118, fuente: 'docs.higgsfield.ai/docs/models/seedance-2-5/{text,image,reference}-to-video.md, leídas el 17-nov (4–30 s en las tres rutas, hasta 30 imágenes); precio «desde» de la investigación de CC5 del 17-nov; videos de referencia (1–10, hasta 30 s en total) de reference-to-video.md, leída por CC3 el 29-nov (M16)', videos_max: 10, videos_segundos_max: 30 },
   'bytedance/seedance-2.0': { segundos_min: 4, segundos_max: 15, referencias_max: 9, audio: true, precio_usd_s: null, fuente: 'la página del proveedor no está (404 el 17-nov): se conservan los límites que ya usaba el código (hasta 15 s, 9 imágenes)' },
 }
 export interface CatalogoDeModelos { fichas: Readonly<Record<string, FichaDeModelo>>; por_omision: string }
@@ -54,7 +57,14 @@ export function fichaDeModelo(valor: unknown, base?: FichaDeModelo): FichaDeMode
     audio: typeof v.audio === 'boolean' ? v.audio : base?.audio ?? false,
     precio_usd_s: typeof v.precio_usd_s === 'number' && Number.isFinite(v.precio_usd_s) && v.precio_usd_s > 0 ? v.precio_usd_s : base?.precio_usd_s ?? null,
     fuente: typeof v.fuente === 'string' && v.fuente.trim() ? v.fuente.trim() : base?.fuente ?? 'configuración del brazo',
+    ...videosDeLaFicha(v, base),
   }
+}
+/** M16 · los topes de videos de referencia: los de la configuración si son enteros válidos, si no los de la ficha base; si falta alguno, el modelo no admite videos */
+function videosDeLaFicha(v: Record<string, unknown>, base?: FichaDeModelo): Pick<FichaDeModelo, 'videos_max' | 'videos_segundos_max'> {
+  const max = entero(v.videos_max) ?? base?.videos_max ?? null
+  const seg = entero(v.videos_segundos_max) ?? base?.videos_segundos_max ?? null
+  return max !== null && seg !== null ? { videos_max: max, videos_segundos_max: seg } : {}
 }
 /**
  * el catálogo con lo que traiga la configuración: `modelos` = { id: ficha } (corrige la ficha de por omisión o suma un modelo con sus límites completos;
@@ -156,9 +166,12 @@ export interface PedidoDeVideo {
   fotos: string[]
   /** 17-nov · Sprint 3 · T2 · solo en un PLANO: las imágenes de la ficha de sus personajes (van después de su foto; con ellas el plano va por `reference-to-video`) */
   referencias?: string[]
+  /** 01-dic · M16 · solo en un PLANO: los videos de referencia (el ensayo 3D gris), con su duración · con ellos el plano va por `reference-to-video` (`video_urls`) */
+  videos?: VideoDelPedido[]
 }
+export interface VideoDelPedido { url: string; segundos: number }
 
-export interface Entrada { prompt?: unknown; formato?: unknown; segundos?: unknown; resolucion?: unknown; relacion?: unknown; modelo?: unknown; audio?: unknown; fotos?: unknown; referencias?: unknown }
+export interface Entrada { prompt?: unknown; formato?: unknown; segundos?: unknown; resolucion?: unknown; relacion?: unknown; modelo?: unknown; audio?: unknown; fotos?: unknown; referencias?: unknown; videos?: unknown }
 
 /**
  * valida y completa un pedido; devuelve la lista de errores (vacía = válido).
@@ -166,6 +179,7 @@ export interface Entrada { prompt?: unknown; formato?: unknown; segundos?: unkno
  */
 export function armarPedido(e: Entrada, catalogo: CatalogoDeModelos = CATALOGO_POR_OMISION): { ok: true; pedido: PedidoDeVideo } | { ok: false; errores: string[] } {
   const errores: string[] = []
+  if (e.videos !== undefined) errores.push('`videos` (videos de referencia) va solo en el pedido de un plano')
   const prompt = typeof e.prompt === 'string' ? e.prompt.trim() : ''
   if (prompt.length < 10 || prompt.length > 4000) errores.push('`prompt` es un texto de 10 a 4000 caracteres')
   const formato = typeof e.formato === 'string' ? e.formato.trim().toLowerCase() : ''
@@ -199,7 +213,7 @@ export function armarPedidoDePlano(e: Entrada, catalogo: CatalogoDeModelos = CAT
   const errores: string[] = []
   if (e.fotos !== undefined && Array.isArray(e.fotos) && e.fotos.length > 1) errores.push('un plano lleva como mucho una foto (la de ese plano)')
   // la validación de siempre (prompt, formato, resolución, relación, modelo, audio, fotos y la duración contra la ficha del modelo)
-  const v = armarPedido(e, catalogo)
+  const v = armarPedido({ ...e, videos: undefined }, catalogo)
   if (!v.ok) errores.push(...v.errores.map((x) => x.startsWith('`segundos`') ? x.replace('`segundos`', '`segundos` de un plano') : x))
   // Sprint 3 · T2 · la ficha de sus personajes: direcciones https, sin repetir, y con la foto del plano no más de lo que admite el modelo (su ficha del catálogo)
   let referencias: string[] = []
@@ -212,14 +226,32 @@ export function armarPedidoDePlano(e: Entrada, catalogo: CatalogoDeModelos = CAT
       if (conFoto > max) errores.push(`un plano lleva como mucho ${max} imágenes de referencia contando su foto, lo que admite ${v.pedido.modelo} (pidió ${conFoto})`)
     }
   }
+  // 01-dic · M16 · los videos de referencia (el ensayo 3D gris): https, sin repetir, con su duración, y dentro de lo que admite el modelo (su ficha)
+  let videos: VideoDelPedido[] = []
+  if (e.videos !== undefined) {
+    const lista = Array.isArray(e.videos) ? (e.videos as unknown[]) : null
+    const bien = (x: unknown): x is VideoDelPedido => !!x && typeof x === 'object' && typeof (x as VideoDelPedido).url === 'string' && /^https:\/\/\S+$/.test((x as VideoDelPedido).url)
+      && typeof (x as VideoDelPedido).segundos === 'number' && Number.isFinite((x as VideoDelPedido).segundos) && (x as VideoDelPedido).segundos > 0
+    if (!lista || !lista.every(bien)) errores.push('`videos` es una lista de { url: dirección https pública, segundos: mayor que 0 }')
+    else if (v.ok) {
+      videos = lista.filter((x, i) => lista.findIndex((y) => y.url === x.url) === i).map((x) => ({ url: x.url, segundos: x.segundos }))
+      const f = catalogo.fichas[v.pedido.modelo] ?? fichaPorOmision(catalogo)
+      const suma = videos.reduce((s, x) => s + x.segundos, 0)
+      if (!f.videos_max || !f.videos_segundos_max) { if (videos.length) errores.push(`${v.pedido.modelo} no admite videos de referencia`) }
+      else {
+        if (videos.length > f.videos_max) errores.push(`un plano lleva como mucho ${f.videos_max} videos de referencia, lo que admite ${v.pedido.modelo} (pidió ${videos.length})`)
+        if (suma > f.videos_segundos_max) errores.push(`los videos de referencia de un plano suman como mucho ${f.videos_segundos_max} s, lo que admite ${v.pedido.modelo} (suman ${suma} s)`)
+      }
+    }
+  }
   if (errores.length || !v.ok) return { ok: false, errores }
-  return { ok: true, pedido: { ...v.pedido, ...(referencias.length ? { referencias } : {}) } }
+  return { ok: true, pedido: { ...v.pedido, ...(referencias.length ? { referencias } : {}), ...(videos.length ? { videos } : {}) } }
 }
 
 /** la ruta del modelo según haya fotos propias (referencia) o no (texto) · un PLANO con foto va por imagen a video · doc: /docs/models/seedance-2-5.md */
-export const rutaDelModelo = (p: Pick<PedidoDeVideo, 'modelo' | 'fotos' | 'referencias'> & { plano?: boolean }) =>
-  // 17-nov · Sprint 3 · T2 · un plano con la ficha de sus personajes va por referencias (su foto, si la tiene, es la primera)
-  `${p.modelo}/${p.plano && p.referencias?.length ? 'reference-to-video' : p.fotos.length ? (p.plano ? 'image-to-video' : 'reference-to-video') : 'text-to-video'}`
+export const rutaDelModelo = (p: Pick<PedidoDeVideo, 'modelo' | 'fotos' | 'referencias' | 'videos'> & { plano?: boolean }) =>
+  // 17-nov · Sprint 3 · T2 · un plano con la ficha de sus personajes va por referencias (su foto, si la tiene, es la primera) · 01-dic · M16 · y uno con video de referencia, también
+  `${p.modelo}/${p.plano && (p.referencias?.length || p.videos?.length) ? 'reference-to-video' : p.fotos.length ? (p.plano ? 'image-to-video' : 'reference-to-video') : 'text-to-video'}`
 
 /**
  * el cuerpo exacto que se manda a Higgsfield (sirve igual para `/estimate/{ruta}` y para `/{ruta}`).
@@ -229,8 +261,13 @@ export const rutaDelModelo = (p: Pick<PedidoDeVideo, 'modelo' | 'fotos' | 'refer
 export function cuerpoParaHiggsfield(p: PedidoDeVideo & { plano?: boolean }): Record<string, unknown> {
   const cuerpo: Record<string, unknown> = { prompt: `${p.prompt}\n\n${REGLAS_DEL_PEDIDO.join(' ')}`, duration: p.segundos, resolution: p.resolucion, aspect_ratio: p.relacion, generate_audio: p.audio }
   // 17-nov · Sprint 3 · T2 · un plano con ficha: `reference-to-video` admite la proporción; primero su foto (el primer cuadro) y después la ficha (el tope del modelo ya lo validó `armarPedidoDePlano`)
-  if (p.plano && p.referencias?.length) cuerpo.image_urls = [...p.fotos.slice(0, 1), ...p.referencias]
-  else if (p.fotos.length && p.plano) { delete cuerpo.aspect_ratio; cuerpo.image_url = p.fotos[0] }
+  if (p.plano && (p.referencias?.length || p.videos?.length)) {
+    // 01-dic · M16 · por `reference-to-video`: las imágenes (su foto primero, después la ficha) si las hay, y los videos de referencia por `video_urls`
+    // la foto del plano (un plano lleva como mucho una: lo valida `armarPedidoDePlano`) y después la ficha
+    const imagenes = [...p.fotos, ...(p.referencias ?? [])]
+    if (imagenes.length) cuerpo.image_urls = imagenes
+    if (p.videos?.length) cuerpo.video_urls = p.videos.map((x) => x.url)
+  } else if (p.fotos.length && p.plano) { delete cuerpo.aspect_ratio; cuerpo.image_url = p.fotos[0] }
   else if (p.fotos.length) cuerpo.image_urls = p.fotos
   return cuerpo
 }

@@ -42,6 +42,8 @@ export interface PedidoDeVideoDeLaOficina {
   huella?: string
   /** 17-nov · Sprint 3 · T2 · solo en un plano: la ficha de sus personajes (el brazo lo manda por `reference-to-video`) */
   referencias?: string[]
+  /** 01-dic · M16 · solo en un plano: su ensayo 3D gris como video de referencia (el brazo lo manda por `reference-to-video`, `video_urls`) */
+  videos?: Array<{ url: string; segundos: number }>
 }
 
 /**
