@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { armarPedidoV, procesarValorV } from '../orquestador-video'
 import { VIDEO_MESA } from '../plantillas/video-mesa'
-import { conDirector, efectosDeLosPlanos, PASO_CUADROS_DE_LOS_CLIPS, PASO_DIRIGIR_PLANOS, SIN_VERIFICAR } from '../video/director'
+import { conDirector, efectosDeLosPlanos, efectosQueQuedan, PASO_CUADROS_DE_LOS_CLIPS, PASO_DIRIGIR_PLANOS, SIN_VERIFICAR } from '../video/director'
 import { fichaLegiblePorId } from '../biblioteca-del-estudio'
 import type { Estado, Plantilla } from '../tipos'
 
@@ -51,6 +51,15 @@ describe('efectosDeLosPlanos (opción A, puro)', () => {
     expect(r.propuestos[0].ficha_de_uso).toContain('(de la cuenta del cliente)')
     expect(r.propuestos[0].ficha_de_uso).toContain(SIN_VERIFICAR)
     expect(r.propuestos[1].ficha_de_uso).toContain('«120 días» (de la cuenta del cliente)')
+  })
+  it('🔴 el mismo efecto en dos planos: el freno de uno no se pega al otro (CC6 e7)', () => {
+    const r = efectosDeLosPlanos([{ n: 2, efectos: [{ id: 'billete' }] }, { n: 5, efectos: [{ id: 'billete', dato: '35 años' }] }])
+    expect(r.fichas.map((f) => [f.plano, f.id, f.regla])).toEqual([[2, 'billete', 'dato_no_real']])
+    const d = { por_plano: [], rehacer: [], quitar_efecto: [], sin_veredicto: [], para_la_ficha: '', observaciones: '' }
+    const q = efectosQueQuedan(r.propuestos, r.fichas, d)
+    expect(q.quedan.map((e) => [e.plano, e.id])).toEqual([[5, 'billete']])
+    expect(q.quedan[0].ficha_de_uso).toContain(SIN_VERIFICAR)
+    expect(q.quitados.map((e) => [e.plano, e.id, e.por])).toEqual([[2, 'billete', 'codigo']])
   })
   it('un efecto sin dato o con dato de la propia pieza no lleva «sin verificar»', () => {
     const r = efectosDeLosPlanos([{ n: 1, efectos: [{ id: 'corte_de_navaja' }, { id: 'indice', dato: 'los tres pasos' }] }])
