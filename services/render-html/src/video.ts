@@ -3,11 +3,11 @@
  * (con la CSP del servicio), corre hyperframes (versión fija del package.json) y devuelve el MP4. La carpeta se borra siempre.
  */
 import { spawn } from 'node:child_process'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { argumentosDelRender, conCsp, CSP_VIDEO, entornoDeHyperframes, LIMITES, type PedidoVideo } from './logica'
+import { argumentosDelRender, conCsp, copiarLibrerias, CSP_VIDEO, entornoDeHyperframes, LIMITES, type PedidoVideo } from './logica'
 import { bajarArchivo } from './bajada'
 
 const require = createRequire(import.meta.url)
@@ -37,6 +37,8 @@ export async function renderVideo(p: PedidoVideo, id: string): Promise<Buffer> {
   await mkdir(carpeta, { recursive: true })
   try {
     for (const a of p.archivos) await writeFile(join(carpeta, a.nombre), await bajarArchivo(a.url))
+    // M16 · las librerías que trae el servicio (versión fija instalada), copiadas con el nombre que cita el documento
+    await copiarLibrerias(p.librerias, carpeta, { carpetaDelPaquete: (paq) => dirname(require.resolve(paq)), copiar: copyFile, unir: join })
     await writeFile(join(carpeta, 'index.html'), conCsp(p.html, CSP_VIDEO), 'utf8')
     const env = entornoDeHyperframes(process.env, {
       navegador: process.env.CHROME_PATH || undefined,

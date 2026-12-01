@@ -79,8 +79,39 @@ export function urlPermitida(u: string, hosts: Set<string>): boolean {
   return hosts.has(url.hostname.toLowerCase())
 }
 
+/**
+ * M16 (CC3 · 01-dic) · LAS LIBRERÍAS QUE TRAE EL SERVICIO: el ensayo 3D gris se dibuja con WebGL (three.js) sobre una línea de tiempo GSAP.
+ * Van DENTRO de la imagen (versión fija en package.json) y se copian a la carpeta del trabajo con su nombre: el documento las cita con
+ * `<script src="three.min.js">`. No se bajan de afuera ni se pegan en el documento (el modo estricto lee lo pegado y rechaza el
+ * `Math.random()` interno de three, que el ensayo no usa). Los archivos del pedido nunca son .js (NOMBRE_DE_ARCHIVO): no las pisan.
+ */
+// `paquete`: el archivo está junto a la entrada principal del paquete (three no exporta su `build/`, así que se ubica desde `three`)
+// Licencias: three.js MIT · GSAP «standard no-charge license» (uso comercial permitido)
+// three se fija en 0.159.0: desde r160 el paquete ya no trae build/three.min.js; subirlo pide cambiar cómo se copia.
+export const LIBRERIAS_DEL_RENDER = {
+  three: { archivo: 'three.min.js', paquete: 'three' },
+  gsap: { archivo: 'gsap.min.js', paquete: 'gsap' },
+} as const
+export type LibreriaDelRender = keyof typeof LIBRERIAS_DEL_RENDER
+
+/**
+ * copia cada librería pedida a la carpeta del trabajo, desde la carpeta de su paquete instalado y con el nombre que cita
+ * el documento. El resolvedor y la copia van inyectados para poder probarla sin disco.
+ */
+export async function copiarLibrerias(
+  librerias: readonly LibreriaDelRender[],
+  carpeta: string,
+  dep: { carpetaDelPaquete: (paquete: string) => string; copiar: (desde: string, hacia: string) => Promise<void>; unir: (...partes: string[]) => string },
+): Promise<void> {
+  for (const l of librerias) {
+    const { archivo, paquete } = LIBRERIAS_DEL_RENDER[l]
+    await dep.copiar(dep.unir(dep.carpetaDelPaquete(paquete), archivo), dep.unir(carpeta, archivo))
+  }
+}
+const esLibreria = (x: unknown): x is LibreriaDelRender => typeof x === 'string' && Object.prototype.hasOwnProperty.call(LIBRERIAS_DEL_RENDER, x)
+
 export interface ArchivoDelRender { nombre: string; url: string }
-export interface PedidoVideo { html: string; ancho: number; alto: number; fps: number; segundos: number; archivos: ArchivoDelRender[]; calidad: 'draft' | 'looks' | 'delivery' }
+export interface PedidoVideo { html: string; ancho: number; alto: number; fps: number; segundos: number; archivos: ArchivoDelRender[]; calidad: 'draft' | 'looks' | 'delivery'; librerias: LibreriaDelRender[] }
 export function validarPedidoVideo(b: unknown, hosts: Set<string>): Validado<PedidoVideo> {
   const o = (b ?? {}) as Record<string, unknown>
   if (typeof o.html !== 'string' || !o.html.trim()) return { ok: false, error: 'falta html' }
@@ -107,7 +138,16 @@ export function validarPedidoVideo(b: unknown, hosts: Set<string>): Validado<Ped
     vistos.add(nombre.toLowerCase())
     archivos.push({ nombre, url })
   }
-  return { ok: true, valor: { html: o.html, ancho, alto, fps, segundos, archivos, calidad } }
+  // M16 · opcional: qué librerías del servicio necesita el documento (sin repetir; un nombre desconocido rechaza el pedido)
+  const librerias: LibreriaDelRender[] = []
+  if (o.librerias !== undefined) {
+    if (!Array.isArray(o.librerias)) return { ok: false, error: 'librerias debe ser una lista' }
+    for (const [i, l] of o.librerias.entries()) {
+      if (!esLibreria(l)) return { ok: false, error: `librería desconocida en la posición ${i + 1} (hay: ${Object.keys(LIBRERIAS_DEL_RENDER).join(', ')})` }
+      if (!librerias.includes(l)) librerias.push(l)
+    }
+  }
+  return { ok: true, valor: { html: o.html, ancho, alto, fps, segundos, archivos, calidad, librerias } }
 }
 
 /** la llave interna, comparada en tiempo constante. Sin llave configurada, NADIE pasa (el servicio no queda abierto por olvido) */
