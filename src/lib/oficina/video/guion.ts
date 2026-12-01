@@ -23,6 +23,7 @@ import { avisoDeDiseno, leerTextoEnPantalla } from './texto-en-pantalla'
 import { leerEfectos, type EfectoDelPlano } from './efectos'
 import { avisosDelEstilo, leerEstilo, leerSello, type EstiloDeLaHoja } from './estilos'
 import { efectosDelPlano, type EfectoDelPlano as EfectoDeSonido } from './sonido'
+import { revisarEscena, type EscenaDelPlano } from './ensayo-3d'
 export { ROLES_DEL_PLANO }
 
 /** lo que escribió la dirección → la clave del rol (la misma de la biblioteca de planos de CC4, S2-2) si coincide; si no, el texto tal cual (guía, no lista cerrada) */
@@ -65,6 +66,8 @@ export interface Plano {
   /** 29-nov · Sprint 3 · M5 (CC3) · las palabras EXACTAS que dice la voz en off en este plano (se leen tal cual con la voz del cliente); sin campo = el plano no lleva voz.
    *  Solo se pide en la hoja con `limites.video.locucion: true` */
   locucion?: string
+  /** 01-dic · M16 C2 (CC3) · el ensayo 3D gris del plano, VERIFICADO (`revisarEscena`); sin campo = el plano no se ensaya. Solo se pide con `limites.video.ensayo_3d: true` */
+  ensayo?: EscenaDelPlano
   /** 30-nov · Sprint 3 · M6 (CC3) · los efectos del plano: un papel del kit sonoro del cliente y el segundo DENTRO del plano en que cae (verificado por código).
    *  Solo se pide en la hoja con `limites.video.sonido: true` */
   sonido?: EfectoDeSonido[]
@@ -169,7 +172,7 @@ export function leerSubtitulos(lineas: string[]): TraduccionDeGuion['subtitulos'
   return { energia: e ? (e[1] as 'alta' | 'conversacion' | 'calma') : 'conversacion', ...(i ? { idioma: i[1] } : {}) }
 }
 
-type CampoDelPlano = 'se_ve' | 'movimiento' | 'texto_en_pantalla' | 'foto' | 'rol' | 'dice' | 'intencion' | 'tamano' | 'lente' | 'luz' | 'producto' | 'estado_final' | 'prompt_imagen' | 'prompt_video' | 'personajes' | 'locucion' | 'sonido' | 'efecto'
+type CampoDelPlano = 'se_ve' | 'movimiento' | 'texto_en_pantalla' | 'foto' | 'rol' | 'dice' | 'intencion' | 'tamano' | 'lente' | 'luz' | 'producto' | 'estado_final' | 'prompt_imagen' | 'prompt_video' | 'personajes' | 'locucion' | 'sonido' | 'efecto' | 'ensayo'
 const CAMPOS: Array<[RegExp, CampoDelPlano]> = [
   [/^(se ve|imagen|descripcion|accion|escena|visual|que se ve)$/, 'se_ve'],
   [/^(movimiento|camara|camara y movimiento|ritmo|movimiento de camara)$/, 'movimiento'],
@@ -195,6 +198,8 @@ const CAMPOS: Array<[RegExp, CampoDelPlano]> = [
   [/^(sonido|sonidos|efectos? de sonido|sfx)$/, 'sonido'],
   // Sprint 3 · M4c · el efecto con nombre del plano (catálogo en `efectos.ts`)
   [/^(efecto|efecto con nombre|efecto de edicion)$/, 'efecto'],
+  // 01-dic · M16 C2 · el ensayo 3D gris del plano (la escena en JSON; la verifica `revisarEscena`)
+  [/^(ensayo|ensayo 3d|ensayo gris|ensayo 3d gris|previs)$/, 'ensayo'],
 ]
 
 /** «sí», «si», «yes», «true» → true · «no», «false» → false · otra cosa → sin dato (no se adivina) */
@@ -220,6 +225,24 @@ function partirCamposEnLinea(l: string): string[] {
   const out = [trozos[0]]
   for (const t of trozos.slice(1)) { if (campoAlPrincipio(t)) out.push(t); else out[out.length - 1] += ` · ${t}` }
   return out
+}
+
+/** 01-dic · M16 C2 · «Ensayo 3D: ninguno» (o vacío) = el plano no se ensaya */
+export const SIN_ENSAYO = /^(ninguno|ninguna|no|nada|sin ensayo|n\/a|-+|—|–)$/
+/**
+ * 01-dic · M16 C2 (CC3) · el ensayo de un plano: la escena en JSON que escribió la mesa, revisada por `revisarEscena` con el número del plano (lo pone el código:
+ * la mesa no tiene que repetirlo, y uno distinto no cuela). Lo que no pasa la revisión no se usa y se dice por qué; nunca frena la hoja.
+ */
+export function leerEnsayoDelPlano(crudo: string, n: number): { escena: EscenaDelPlano | null; avisos: string[] } {
+  const v = crudo.trim().replace(/^`+(?:json)?|`+$/g, '').trim()
+  if (!v || SIN_ENSAYO.test(v.toLowerCase())) return { escena: null, avisos: [] }
+  const ini = v.indexOf('{'), fin = v.lastIndexOf('}')
+  if (ini < 0 || fin < ini) return { escena: null, avisos: [`plano ${n}: el ensayo 3D no trae la escena en JSON y el plano sale sin ensayo`] }
+  let datos: unknown
+  try { datos = JSON.parse(v.slice(ini, fin + 1)) } catch { return { escena: null, avisos: [`plano ${n}: el ensayo 3D no es un JSON válido y el plano sale sin ensayo`] } }
+  if (!datos || typeof datos !== 'object' || Array.isArray(datos)) return { escena: null, avisos: [`plano ${n}: el ensayo 3D no es una escena y el plano sale sin ensayo`] }
+  const r = revisarEscena({ ...(datos as Record<string, unknown>), plano: n }, [n])
+  return r.ok ? { escena: r.escena, avisos: [] } : { escena: null, avisos: [`plano ${n}: el ensayo 3D no se usa (${r.errores.join('; ')})`] }
 }
 
 /** 29-nov · Sprint 3 · M5 · lo que se dice que el plano NO lleva voz (no se lee en voz alta) */
@@ -446,6 +469,12 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
     for (const n of loc.notas) avisos.push(`plano ${i + 1}: la locución traía la nota «${n}» del director y no se lee`)
     if (loc.nota) avisos.push(`plano ${i + 1}: la locución traía una nota del director y no se lee en voz alta`)
     else if (loc.texto) p.locucion = loc.texto
+    // 01-dic · M16 C2 · el ensayo 3D gris: «ninguno» = sin ensayo; una escena que no pasa la revisión no se usa (se avisa por qué; el plano sigue sin ensayo)
+    if (c.ensayo !== undefined) {
+      const e = leerEnsayoDelPlano(c.ensayo, i + 1)
+      if (e.escena) p.ensayo = e.escena
+      avisos.push(...e.avisos)
+    }
     if (c.sonido !== undefined) {
       // un efecto por renglón o separados por «;» (limpiarTexto junta los renglones: se limpia cada uno)
       const s = c.sonido.split('\n').map((l) => limpiarTexto(l)).filter(Boolean).join('; ')

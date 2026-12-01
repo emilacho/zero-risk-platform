@@ -190,13 +190,22 @@ export interface ParametrosDelVideo {
   estilos?: EstiloDelCatalogo[]
   /** 30-nov · Sprint 3 · M6 (CC3) · la pieza lleva efectos propios (`limites.video.sonido: true`): solo entonces cada plano pide su «Sonido» (papeles del kit) */
   sonido?: boolean
+  /** 01-dic · M16 C2 (CC3) · la pieza puede llevar ensayo 3D gris (`limites.video.ensayo_3d: true`): solo entonces cada plano ofrece «Ensayo 3D» (la mesa decide si lo usa) */
+  ensayo_3d?: boolean
   /** 30-nov · Sprint 3 · M15 · la guía de estilo de la campaña (LO DECIDIDO del brief): estilo, paleta, lente, textura y ritmo que heredan todas sus piezas */
   guia?: GuiaDeLaCampana
 }
 export const VIDEO_POR_OMISION: ParametrosDelVideo = { segundos_min: fichaPorOmision().segundos_min, segundos_max: fichaPorOmision().segundos_max, propuestas: 1 }
 
+/**
+ * 01-dic · M16 C2 (CC3 · DALE de Emilio 07:50Z: «sin reja», la mesa razona en cada plano) · la línea «Ensayo 3D» de la hoja.
+ * El ensayo es un video gris (figuras de colores, cajas y la cámara) que se dibuja ANTES del clip y viaja como video de referencia: fija la cámara, los tiempos y la puesta.
+ * Ejes en metros: x a la derecha, y hacia el fondo (lejos de la cámara), z hacia arriba; el piso en z = 0.
+ */
+export const LINEA_DE_ENSAYO_DE_LA_HOJA = 'Ensayo 3D: ninguno | <la escena en JSON, en UNA línea>   (decide tú si este plano lo necesita: ayuda cuando la cámara se mueve, cuando hay varios personajes, o cuando la posición o el tiempo de lo que pasa son difíciles de lograr solo con palabras; en un plano simple sobra y encarece el clip. Si el plano tiene foto, con ensayo la foto deja de ser el primer cuadro exacto: el clip toma del ensayo la cámara y la puesta. Forma: {"figuras":[{"es":"la clienta","color":"azul|amarillo|rojo|verde|naranja|morado|blanco","desde":{"x":0,"y":3},"hasta":{"x":1,"y":2}}],"objetos":[{"es":"la mesa","forma":"caja|cilindro|esfera","en":{"x":0,"y":4},"ancho_m":1.2,"fondo_m":0.8,"alto_m":0.75}],"pared_y":6,"camara":{"desde":{"x":0,"y":-2,"z":1.6},"hasta":{"x":0,"y":0,"z":1.6},"mira":{"x":0,"y":3,"z":1.2},"lente_mm":35}} · metros: x a la derecha, y hacia el fondo, z hacia arriba; hasta 6 figuras y 12 objetos)'
+
 /** el plano de la HOJA (Sprint 2 · S2-1): lo que se pide por plano; el traductor tolera lo que falte y lo avisa */
-const PLANO_DE_LA_HOJA = (n: number, tiempos: string, extra = '', locucion = false, sonido = false) => [
+const PLANO_DE_LA_HOJA = (n: number, tiempos: string, extra = '', locucion = false, sonido = false, ensayo = false) => [
   `## Plano ${n} · ${tiempos}${extra}`,
   'Rol: captar | situar | informar | prueba | giro | conclusion | llamado | ambiente   (guía: si es otro, nómbralo)',
   'Dice: … (la información NUEVA que da este plano; si no da nada nuevo, sobra)',
@@ -204,6 +213,8 @@ const PLANO_DE_LA_HOJA = (n: number, tiempos: string, extra = '', locucion = fal
   ...(locucion ? ['Locución: «…» (las palabras EXACTAS que dice la voz en off en este plano, como se pronuncian, sin notas; ninguna si el plano no lleva voz)'] : []),
   // 30-nov · Sprint 3 · M6 · solo con `limites.video.sonido`: los efectos del plano, de la lista cerrada del kit sonoro (el código verifica papel y momento)
   ...(sonido ? [lineaDeSonidoDeLaHoja()] : []),
+  // 01-dic · M16 C2 · solo con `limites.video.ensayo_3d`: la mesa RAZONA en cada plano si un ensayo gris ayuda (criterio, no regla); el código verifica los datos
+  ...(ensayo ? [LINEA_DE_ENSAYO_DE_LA_HOJA] : []),
   'Intención: … (lo que logra en quien mira)',
   'Se ve: … (qué muestra la cámara: producto, lugar, acción, personas)',
   'Producto: sí | no   (¿sale el producto en cuadro?)',
@@ -315,12 +326,12 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
         ...LO_QUE_NO_CAMBIA,
         ...ESTRUCTURA_DE_LA_PIEZA,
         ...estiloDeLaPieza(v.guia),
-        PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true),
+        PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true),
         '## Plano 2 · 3–8 s   (…una sección por plano)',
         ...cierreDeLaPieza(puedeComponerse(v)),
         ...cierreDeLasPropuestas(v.propuestas),
       ]
-    : [...PERSONAJES_DE_LA_PIEZA, ...LO_QUE_NO_CAMBIA, ...ESTRUCTURA_DE_LA_PIEZA, ...estiloDeLaPieza(v.guia), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
+    : [...PERSONAJES_DE_LA_PIEZA, ...LO_QUE_NO_CAMBIA, ...ESTRUCTURA_DE_LA_PIEZA, ...estiloDeLaPieza(v.guia), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
   return [
     variasPropuestas
       ? pedidoDePropuestas(v.propuestas, 'del video', 'concepto, duración, red, objetivo y su hoja de planos')

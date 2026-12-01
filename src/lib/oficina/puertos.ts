@@ -229,7 +229,17 @@ export interface PuertoDeComposicionDeVideo {
   bajar(id: string): Promise<{ ok: true; mp4: Buffer } | FalloDelServicio>
 }
 
+/** 01-dic · M16 C2 (CC3) · el dibujo del ensayo 3D gris en el servicio de render (el mismo de la composición; US$ 0: servicio propio) */
+export interface PuertoDelEnsayo3d {
+  /** pide el render de la composición WebGL (`composicionDelEnsayo`) */
+  rendir(p: { html: string; ancho: number; alto: number; segundos: number; librerias: Array<'three' | 'gsap'> }): Promise<{ ok: true; id: string } | FalloDelServicio>
+  render(id: string): Promise<{ ok: true; estado: EstadoDelTrabajoDeRender; error: string | null; segundos_de_render: number | null } | FalloDelServicio>
+  bajar(id: string): Promise<{ ok: true; mp4: Buffer } | FalloDelServicio>
+}
+
 export interface Puertos {
+  /** 01-dic · M16 C2 · el ensayo 3D gris · opcional: sin él, los planos salen sin ensayo (con su ficha) */
+  ensayo3d?: PuertoDelEnsayo3d
   /** 18-nov · T5 tramo 3 · el servicio de render del video compuesto · opcional: sin él (o sin `limites.video.componer`), el video unido sale como hoy */
   componerVideo?: PuertoDeComposicionDeVideo
   /** (01-nov) lo que el revisor de la jefatura debe tener además del manual y el brief: resumen vivo, informes, lo que dijo el dueño y las páginas del sitio */
