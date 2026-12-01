@@ -11,6 +11,7 @@
  *  · el entorno de hyperframes: sin telemetría, sin buscar versiones, sin instalar habilidades.
  */
 import { timingSafeEqual } from 'node:crypto'
+import { ARCHIVO_DE_LA_PINTURA, validarPintura, type PinturaDelPedido } from './pintura'
 
 export const LIMITES = {
   lado_min: 64,
@@ -111,7 +112,11 @@ export async function copiarLibrerias(
 const esLibreria = (x: unknown): x is LibreriaDelRender => typeof x === 'string' && Object.prototype.hasOwnProperty.call(LIBRERIAS_DEL_RENDER, x)
 
 export interface ArchivoDelRender { nombre: string; url: string }
-export interface PedidoVideo { html: string; ancho: number; alto: number; fps: number; segundos: number; archivos: ArchivoDelRender[]; calidad: 'draft' | 'looks' | 'delivery'; librerias: LibreriaDelRender[] }
+export interface PedidoVideo {
+  html: string; ancho: number; alto: number; fps: number; segundos: number; archivos: ArchivoDelRender[]; calidad: 'draft' | 'looks' | 'delivery'; librerias: LibreriaDelRender[]
+  /** «súmale todo» parte 4 · opcional: el fondo que se pinta aparte antes del video (queda como `pintura.png`) */
+  pintura?: PinturaDelPedido
+}
 export function validarPedidoVideo(b: unknown, hosts: Set<string>): Validado<PedidoVideo> {
   const o = (b ?? {}) as Record<string, unknown>
   if (typeof o.html !== 'string' || !o.html.trim()) return { ok: false, error: 'falta html' }
@@ -147,7 +152,11 @@ export function validarPedidoVideo(b: unknown, hosts: Set<string>): Validado<Ped
       if (!librerias.includes(l)) librerias.push(l)
     }
   }
-  return { ok: true, valor: { html: o.html, ancho, alto, fps, segundos, archivos, calidad, librerias } }
+  // parte 4 · opcional: la pintura del fondo; su archivo tiene nombre fijo y ningún archivo bajado lo puede pisar
+  const pintura = validarPintura(o.pintura)
+  if (typeof pintura === 'string') return { ok: false, error: pintura }
+  if (pintura && vistos.has(ARCHIVO_DE_LA_PINTURA)) return { ok: false, error: `${ARCHIVO_DE_LA_PINTURA} es el nombre de la pintura: ningún archivo puede llamarse así` }
+  return { ok: true, valor: { html: o.html, ancho, alto, fps, segundos, archivos, calidad, librerias, ...(pintura ? { pintura } : {}) } }
 }
 
 /** la llave interna, comparada en tiempo constante. Sin llave configurada, NADIE pasa (el servicio no queda abierto por olvido) */

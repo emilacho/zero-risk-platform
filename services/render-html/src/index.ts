@@ -22,7 +22,7 @@ import { crearAtender, json, type Pedido } from './rutas'
 const PUERTO = Number(process.env.PORT ?? 3000)
 const HOSTS = hostsPermitidos(process.env.RENDER_HTML_HOSTS)
 // Sprint 3 · T5 · el análisis del sonido va en la MISMA fila que los renders: uno a la vez (whisper y Chrome no caben juntos en un servidor chico)
-const cola = new ColaDeRenders<Pedido>((x, id) => (x.tipo === 'video' ? renderVideo(x.p, id) : analizar(x.p, id, process.env)))
+const cola = new ColaDeRenders<Pedido>((x, id, avisar) => (x.tipo === 'video' ? renderVideo(x.p, id, avisar) : analizar(x.p, id, process.env)))
 const atender = crearAtender({ cola, analisis: new Set<string>(), hosts: HOSTS, llave: process.env.RENDER_HTML_KEY, renderPng })
 
 const servidor = createServer((req, res) => {
