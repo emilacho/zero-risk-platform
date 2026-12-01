@@ -233,7 +233,7 @@ describe('registro', () => {
     expect(FUNCIONES_REGISTRADAS).toContain('locucion')
     expect(FUNCIONES_CON_GASTO as readonly string[]).toContain('locucion')
     const x = puertos()
-    const s = await ejecutarCodigoV(x.P, encargo(), {} as Plantilla, { clave: 'locucion', tipo: 'codigo', quien: 'sala', funcion: 'locucion' } as unknown as Paso)
+    const s = await ejecutarCodigoV(x.P, encargo(), { limites: { tope_encargo_usd: 1 } } as unknown as Plantilla, { clave: 'locucion', tipo: 'codigo', quien: 'sala', funcion: 'locucion' } as unknown as Paso)
     expect((s.res.artefacto as Record<string, unknown>).hay_locucion).toBe(true)
     expect(x.pedidos).toHaveLength(2)
   })

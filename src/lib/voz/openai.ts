@@ -28,6 +28,7 @@ export async function hablarConOpenAI(llave: string, p: { texto: string; voz: st
       return { ok: false, error: `voz de OpenAI ${r.status}${detalle ? `: ${detalle}` : ''}`, reintentar: r.status === 429 || r.status >= 500 }
     }
     const wav = Buffer.from(await r.arrayBuffer())
+    // 01-dic · nota de CC6 a #1335 · un 200 cuyo wav no se puede leer (o sin muestras) ya lo cobró OpenAI, pero aquí queda en US$ 0: no hay duración de la que sacar el costo
     const duracion_s = duracionDelWav(wav)
     if (duracion_s === null || duracion_s <= 0) return { ok: false, error: 'la voz de OpenAI no devolvió un wav con audio', reintentar: false }
     const d = Math.round(duracion_s * 1000) / 1000

@@ -289,7 +289,7 @@ const FIJA: PerfilDeVoz = { ...OPENAI, motor: 'chatterbox', voz: 'cb_mujer_calma
 describe('el paso de locución con voz a pedido', () => {
   it('manda el motor del perfil; el costo de la voz de pago entra en el paso', async () => {
     const vistos: Array<Parameters<Hablar>[0]> = []
-    const s = await pasoDeLocucion(puertos(OPENAI, async (p) => { vistos.push(p); return { ok: true, wav: wav(2), duracion_s: 2, costo_usd: 0.0005 } }), encargo())
+    const s = await pasoDeLocucion(puertos(OPENAI, async (p) => { vistos.push(p); return { ok: true, wav: wav(2), duracion_s: 2, costo_usd: 0.0005 } }), encargo(), Date.now, 1)
     expect(vistos.map((v) => [v.motor, v.voz, v.velocidad])).toEqual([['openai', 'oa_coral', 1], ['openai', 'oa_coral', 1]])
     expect(s.res.costo_usd).toBe(0.001)
     expect((s.res.artefacto as Record<string, unknown>).voz).toEqual({ motor: 'openai', voz: 'oa_coral', velocidad: 1, aprobado_por: 'Emilio Pérez' })
@@ -297,9 +297,9 @@ describe('el paso de locución con voz a pedido', () => {
   it('lo gastado se cuenta aunque después un tramo o el almacén fallen (ya se pagó)', async () => {
     let n = 0
     const falla2 = async () => (++n === 1 ? { ok: true as const, wav: wav(2), duracion_s: 2, costo_usd: 0.0005 } : { ok: false as const, error: 'voz de OpenAI 500', reintentar: true })
-    const s = await pasoDeLocucion(puertos(OPENAI, falla2), encargo())
+    const s = await pasoDeLocucion(puertos(OPENAI, falla2), encargo(), Date.now, 1)
     expect([s.res.costo_usd, (s.res.artefacto as Record<string, unknown>).hay_locucion]).toEqual([0.0005, false])
-    const s2 = await pasoDeLocucion(puertos(OPENAI, async () => ({ ok: true, wav: wav(2), duracion_s: 2, costo_usd: 0.0005 }), { guardar: 'falla' }), encargo())
+    const s2 = await pasoDeLocucion(puertos(OPENAI, async () => ({ ok: true, wav: wav(2), duracion_s: 2, costo_usd: 0.0005 }), { guardar: 'falla' }), encargo(), Date.now, 1)
     expect([s2.res.costo_usd, (s2.res.artefacto as Record<string, unknown>).causa]).toEqual([0.001, 'no se pudieron guardar los audios: bucket caído'])
   })
   it('cada tramo recibe lo que queda del presupuesto del turno; si se acaba, la pieza sale sin locución y lo dice', async () => {
