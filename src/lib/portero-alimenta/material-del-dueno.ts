@@ -109,7 +109,7 @@ async function fichaDelEvento(db: Db, clientId: string, b: Fila, real: boolean, 
   const cargaRef = txt(e.carga_ref)
   const total = Number(e.total_archivos)
   const totalBytes = Number(e.total_bytes)
-  if (!cargaRef) errores.push('evento_entrega.carga_ref es obligatorio (identifica ESTA entrega, p. ej. naufrago-clips-2026-12-01)')
+  if (!cargaRef) errores.push('evento_entrega.carga_ref es obligatorio (identifica ESTA entrega, p. ej. clips-2026-12-01)')
   if (!Number.isInteger(total) || total <= 0) errores.push('evento_entrega.total_archivos debe ser el conteo real (> 0)')
   if (!Number.isFinite(totalBytes) || totalBytes <= 0) errores.push('evento_entrega.total_bytes debe ser el peso real (> 0)')
   if (errores.length) return mal(errores)
