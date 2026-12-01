@@ -263,7 +263,8 @@ export function cuerpoParaHiggsfield(p: PedidoDeVideo & { plano?: boolean }): Re
   // 17-nov · Sprint 3 · T2 · un plano con ficha: `reference-to-video` admite la proporción; primero su foto (el primer cuadro) y después la ficha (el tope del modelo ya lo validó `armarPedidoDePlano`)
   if (p.plano && (p.referencias?.length || p.videos?.length)) {
     // 01-dic · M16 · por `reference-to-video`: las imágenes (su foto primero, después la ficha) si las hay, y los videos de referencia por `video_urls`
-    const imagenes = [...p.fotos.slice(0, 1), ...(p.referencias ?? [])]
+    // la foto del plano (un plano lleva como mucho una: lo valida `armarPedidoDePlano`) y después la ficha
+    const imagenes = [...p.fotos, ...(p.referencias ?? [])]
     if (imagenes.length) cuerpo.image_urls = imagenes
     if (p.videos?.length) cuerpo.video_urls = p.videos.map((x) => x.url)
   } else if (p.fotos.length && p.plano) { delete cuerpo.aspect_ratio; cuerpo.image_url = p.fotos[0] }
