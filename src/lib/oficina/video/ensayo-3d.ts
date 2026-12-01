@@ -8,6 +8,7 @@
  *  · este módulo VERIFICA esos datos (rangos, topes, que no falte nada) y arma la composición WebGL que dibuja `render-html`
  *    (three.js y GSAP los trae el servicio: `librerias: ['three', 'gsap']`). El agente nunca escribe código.
  * Puro: sin red, sin base, sin navegador. US$ 0.
+ * Solo para el servidor: NUNCA importarlo desde una pantalla del tablero (usa `new Function`, que la CSP del panel no deja correr).
  *
  * Ejes (los mismos que el ensayo de Blender del paso 1, en metros): x a la DERECHA, y hacia el FONDO (lejos de la cámara), z hacia ARRIBA.
  * El piso está en z = 0; la pared del fondo, si la hay, en y = `pared_y`.
@@ -229,12 +230,15 @@ export const FUENTE_DEL_INSTANTE = `function (d, s) {
 export const estadoDelInstante = new Function(`return (${FUENTE_DEL_INSTANTE})`)() as (d: DatosDelEnsayo, s: number) => InstanteDelEnsayo
 
 /** JSON seguro dentro de <script>: ningún «<» (no puede cerrar la etiqueta ni abrir un comentario) */
-const jsonEnScript = (x: unknown) => JSON.stringify(x).replace(/</g, '\\u003c')
+export const jsonEnScript = (x: unknown) => JSON.stringify(x).replace(/</g, '\\u003c')
 
 /**
  * la composición de UN plano (ya revisado con `revisarEscena`) para `render-html`: un lienzo WebGL, una línea de tiempo GSAP en pausa
  * que el motor mueve cuadro por cuadro, y la escena entera como datos. Lo que se mueve lo hace con curva suave (la de Blender por omisión).
  */
+const piso = (p: PuntoDelPiso): PuntoDelPiso => ({ x: p.x, y: p.y })
+const espacio = (p: Punto3D): Punto3D => ({ x: p.x, y: p.y, z: p.z })
+
 export function composicionDelEnsayo(escena: EscenaDelPlano, segundos: number, ancho: number, alto: number): ComposicionDelEnsayo {
   const datos: DatosDelEnsayo = {
     segundos,
@@ -242,9 +246,10 @@ export function composicionDelEnsayo(escena: EscenaDelPlano, segundos: number, a
     alto,
     fov: anguloVertical(escena.camara.lente_mm ?? LENTE_POR_OMISION_MM, ancho, alto),
     pared_y: escena.pared_y ?? null,
-    figuras: escena.figuras.map((f) => ({ color: COLORES_DE_FIGURA[f.color], alto: f.alto_m ?? ALTO_DE_FIGURA_M, desde: f.desde, hasta: f.hasta ?? f.desde, giro: f.giro_grados ?? 0, mira: f.mira_grados ?? 0 })),
-    objetos: (escena.objetos ?? []).map((b) => ({ forma: b.forma, en: b.en, ancho: b.ancho_m, fondo: b.fondo_m, alto: b.alto_m })),
-    camara: { desde: escena.camara.desde, hasta: escena.camara.hasta ?? escena.camara.desde, mira: escena.camara.mira, mira_hasta: escena.camara.mira_hasta ?? escena.camara.mira },
+    // solo los ejes de cada punto: una llave de más que escribió el agente no entra al documento (CC5 sobre #1327)
+    figuras: escena.figuras.map((f) => ({ color: COLORES_DE_FIGURA[f.color], alto: f.alto_m ?? ALTO_DE_FIGURA_M, desde: piso(f.desde), hasta: piso(f.hasta ?? f.desde), giro: f.giro_grados ?? 0, mira: f.mira_grados ?? 0 })),
+    objetos: (escena.objetos ?? []).map((b) => ({ forma: b.forma, en: piso(b.en), ancho: b.ancho_m, fondo: b.fondo_m, alto: b.alto_m })),
+    camara: { desde: espacio(escena.camara.desde), hasta: espacio(escena.camara.hasta ?? escena.camara.desde), mira: espacio(escena.camara.mira), mira_hasta: espacio(escena.camara.mira_hasta ?? escena.camara.mira) },
   }
   const html = `<!doctype html>
 <html>

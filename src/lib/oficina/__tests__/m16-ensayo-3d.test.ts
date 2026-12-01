@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  ALCANCE_M, ALTO_DE_FIGURA_M, anguloVertical, COLORES_DE_FIGURA, composicionDelEnsayo, estadoDelInstante, FIGURAS_MAX, FUENTE_DEL_INSTANTE, LENTE_POR_OMISION_MM, NOMBRE_MAX, OBJETOS_MAX, revisarEscena,
+  ALCANCE_M, ALTO_DE_FIGURA_M, anguloVertical, COLORES_DE_FIGURA, composicionDelEnsayo, estadoDelInstante, FIGURAS_MAX, FUENTE_DEL_INSTANTE, jsonEnScript, LENTE_POR_OMISION_MM, NOMBRE_MAX, OBJETOS_MAX, revisarEscena,
   type DatosDelEnsayo, type EscenaDelPlano,
 } from '../video/ensayo-3d'
 
@@ -97,6 +97,11 @@ describe('revisarEscena · lo que escribe el agente se verifica, no se corrige',
     expect(errores(escena({ camara: undefined }))).toEqual(['falta la cámara { desde, hasta, mira, mira_hasta, lente_mm }'])
     expect(errores(conCamara({ lente_mm: 11 }))).toEqual(['cámara: el lente va de 12 a 200 mm'])
     expect(errores(conCamara({ lente_mm: 200 }))).toEqual([])
+    expect(errores(conCamara({ lente_mm: 12 }))).toEqual([])
+    expect(errores(conCamara({ lente_mm: 201 }))).toEqual(['cámara: el lente va de 12 a 200 mm'])
+    // un «mira_hasta» inválido se nombra (si no, la distancia da NaN y nada lo frena)
+    expect(errores(conCamara({ mira_hasta: { x: 'a', y: 0, z: 1 } }))).toEqual(['cámara (mira_hasta): «x» debe ser un número en metros'])
+    expect(errores(conCamara({ mira_hasta: 'arriba' }))).toEqual(['cámara (mira_hasta): falta el punto (x, y, z en metros)'])
     // fija (sin «hasta»): si al empezar mira un punto pegado a ella, al terminar también
     expect(errores(conCamara({ mira: { x: 0, y: -5, z: 1.65 } }))).toEqual(['cámara: al empezar mira un punto pegado a ella', 'cámara: al terminar mira un punto pegado a ella'])
     expect(errores(conCamara({ mira: { x: 0, y: -5, z: 1.65 }, hasta: { x: 0, y: -8, z: 1.6 } }))).toEqual(['cámara: al empezar mira un punto pegado a ella'])
@@ -164,6 +169,32 @@ describe('composicionDelEnsayo · lo que dibuja render-html', () => {
     expect(c.html).toContain('<script src="three.min.js"></script>')
     expect(c.html).not.toMatch(/https?:\/\//)
     expect(c.html).not.toMatch(/Math\.random|Date\.now|performance\.now/)
+  })
+  it('una llave de más que escribió el agente en un punto NO entra al documento (aunque lleve </script>)', () => {
+    const malo = '</script><script>alert(1)</script>'
+    const e = escena({
+      figuras: [{ es: 'x', color: 'azul', desde: { x: 0, y: 0, nota: malo }, hasta: { x: 1, y: 0, nota: malo } }],
+      objetos: [{ es: 'mesa', forma: 'caja', en: { x: 1, y: 1, nota: malo }, ancho_m: 1, fondo_m: 1, alto_m: 1 }],
+      camara: { desde: { x: 0, y: -5, z: 1.6, nota: malo }, hasta: { x: 0, y: -4, z: 1.6, nota: malo }, mira: { x: 0, y: 0, z: 1, nota: malo }, mira_hasta: { x: 0, y: 1, z: 1, nota: malo } },
+    })
+    const rr = revisarEscena(e, HOJA)
+    if (!rr.ok) throw new Error(rr.errores.join(' | '))
+    const h = composicionDelEnsayo(rr.escena, 5, 480, 854).html
+    expect(h).not.toContain('nota')
+    expect(h).not.toContain('alert')
+    // las mismas etiquetas que sin la llave de más: 4 scripts (datos, gsap, three, el dibujo) que abren y cierran
+    expect(h.match(/<script/g)?.length).toBe(c.html.match(/<script/g)?.length)
+    expect(h.match(/<\/script>/g)?.length).toBe(c.html.match(/<\/script>/g)?.length)
+    const d = datosDe(h)
+    expect(d.figuras[0].desde).toEqual({ x: 0, y: 0 })
+    expect(d.objetos[0].en).toEqual({ x: 1, y: 1 })
+    expect(Object.keys(d.camara.mira_hasta)).toEqual(['x', 'y', 'z'])
+  })
+  it('el JSON dentro del <script> no lleva ningún «<»: no puede cerrar la etiqueta ni abrir un comentario, y se lee igual', () => {
+    const x = { a: '</script><!-- <b>' }
+    const s = jsonEnScript(x)
+    expect(s).not.toContain('<')
+    expect(JSON.parse(s)).toEqual(x)
   })
   it('la línea de tiempo dura lo del plano y queda registrada para que el motor la mueva cuadro por cuadro', () => {
     expect(c.segundos).toBe(5)
