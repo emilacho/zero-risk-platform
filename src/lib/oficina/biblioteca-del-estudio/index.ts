@@ -6,15 +6,17 @@ import { CLASES_DE_FICHA, NOMBRE_DE_LA_CLASE, fichaLegible, lineaDelIndice, prob
 import { FICHAS_DEL_ESTUDIO } from './fichas'
 import { fichasDeOtrosCatalogos } from './de-otros-catalogos'
 import type { EstiloDelCatalogo } from '../video/estilos'
+import { FICHAS_DE_GANCHO } from './ganchos'
 
 export * from './ficha'
 export { FICHAS_DEL_ESTUDIO } from './fichas'
+export { FICHAS_DE_GANCHO } from './ganchos'
 export { fichaDeEstilo, fichasDeOtrosCatalogos } from './de-otros-catalogos'
 
 /** todas las fichas de la biblioteca (las propias, las de otros catálogos y las extra), en el orden de sus clases.
  *  `estilos`: el catálogo de estilos de la plantilla (`limites.video.estilos`, el mismo que lee el traductor); sin él, el del estudio (🟡 de CC6 21:53Z) */
 export function bibliotecaDelEstudio(extra: readonly FichaDelEstudio[] = [], estilos?: readonly EstiloDelCatalogo[]): FichaDelEstudio[] {
-  const todas = [...FICHAS_DEL_ESTUDIO, ...fichasDeOtrosCatalogos(estilos), ...extra]
+  const todas = [...FICHAS_DEL_ESTUDIO, ...FICHAS_DE_GANCHO, ...fichasDeOtrosCatalogos(estilos), ...extra]
   return CLASES_DE_FICHA.flatMap((c) => todas.filter((f) => f.clase === c))
 }
 
@@ -46,7 +48,7 @@ export function fichasCitadas(texto: string, fichas: readonly FichaDelEstudio[] 
 
 /** cómo se usa la biblioteca: una paleta para crear, no un menú (Emilio 30-nov 17:30Z) */
 export const COMO_SE_USA_LA_BIBLIOTECA =
-  'Es una paleta para crear, no un menú ni un reglamento: combina fichas, adáptalas o propone algo que no esté aquí. Elige por lo que pide esta pieza (el brief, el manual, el material del cliente). Solo los ⛔ son límites: lo que no se puede hacer sin ese material real y la regla de no inventar. Lo que el manual del cliente o la guía de la campaña dejan fijo manda sobre la paleta. Si usas una ficha, nómbrala por su id en el «Por qué» y di por qué sirve aquí; quien revisa lee esa ficha entera.'
+  'Es una paleta para crear, no un menú ni un reglamento: combina fichas, adáptalas o propone algo que no esté aquí. Elige por lo que pide esta pieza (el brief, el manual, el material del cliente). Solo los ⛔ son límites: lo que no se puede hacer sin ese material real y la regla de no inventar. Lo que el manual del cliente o la guía de la campaña dejan fijo manda sobre la paleta. Los ganchos son fórmulas para el gancho único de la pieza: tómalos, mézclalos o inventa otro. Si usas una ficha, nómbrala por su id en el «Por qué» y di por qué sirve aquí; quien revisa lee esa ficha entera.'
 
 /** la sección de la biblioteca para un turno de la mesa de video: el índice, no las fichas enteras (las enteras van al director, solo las citadas). Vacía sin fichas */
 export function seccionDeLaBibliotecaDelEstudio(fichas: readonly FichaDelEstudio[] = bibliotecaDelEstudio()): string {
