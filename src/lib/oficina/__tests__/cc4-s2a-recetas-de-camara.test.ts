@@ -12,7 +12,8 @@ import { movimientosDeLaPieza, SEGUNDOS_DEL_REGRESO, textoDelPlano, VALORES_DE_L
 import { armarVideoCompuesto, type EntradaDelVideoCompuesto } from '../video/composicion-del-video'
 import { disenoDeAnuncio } from '../composicion'
 import { traducirGuion } from '../video/guion'
-import { planosParaComponer } from '../orquestador-video'
+import { planosParaComponer, quitadosPorElDirector } from '../orquestador-video'
+import { efectosQueQuedan, type DictamenDelDirector } from '../video/director'
 import { animacionesValidas } from '../../../../packages/carousel-engine/src/linea-de-animacion'
 
 const R = SEGUNDOS_DEL_REGRESO
@@ -132,5 +133,30 @@ describe.each([['panadería', 'Panadería La Espiga'], ['taller', 'Taller El Pis
     const a = armarVideoCompuesto(entrada([{ n: 1, efectos: [{ id: 'respira' }] }, { n: 2 }], { editado: { textos: [{ desde: 0, hasta: 3, texto: 'Hoy' }], cierre: null } }))
     if (!a.ok) throw new Error(a.motivo)
     expect(a.pedido.animaciones?.map((x) => [x.desde, x.hasta])).toEqual([[0, r4(3.5 - R)], [r4(3.5 - R), 3.5]])
+  })
+})
+
+describe('«súmale todo» 2a · lo que quita el director (M14, CC1) no se dibuja', () => {
+  const g = traducirGuion(['## Plano 1 · 0–4 s', 'Se ve: la vitrina', 'Efecto: Cámara que respira', '## Plano 2 · 4–8 s', 'Se ve: el mostrador', 'Efecto: Empuje motivado; Cámara que sigue', '## Pie', 'Ven', '## Etiquetas', '#hoy'].join('\n'))
+  const propuestos = [{ plano: 1, id: 'respira', ficha_de_uso: '' }, { plano: 2, id: 'empuje_motivado', ficha_de_uso: '' }, { plano: 2, id: 'camara_que_sigue', ficha_de_uso: '' }]
+  const dictamen = (quitar: DictamenDelDirector['quitar_efecto']): DictamenDelDirector => ({ por_plano: [], rehacer: [], quitar_efecto: quitar, sin_veredicto: [], para_la_ficha: '' })
+  it('🔴 el director quita «empuje motivado» del plano 2 con motivo: ese plano compone con lo que queda; el plano 1 no se toca', () => {
+    const director = { efectos: efectosQueQuedan(propuestos, [], dictamen([{ plano: 2, id: 'empuje_motivado', motivo: 'el centro del plano está vacío' }])) }
+    expect(planosParaComponer(g, director).map((p) => [p.n, p.efectos?.map((e) => e.id)])).toEqual([[1, ['respira']], [2, ['camara_que_sigue']]])
+  })
+  it('🔴 quitar un efecto de un plano no lo quita del otro plano que lo pidió', () => {
+    const g2 = traducirGuion(['## Plano 1 · 0–4 s', 'Se ve: a', 'Efecto: Cámara que respira', '## Plano 2 · 4–8 s', 'Se ve: b', 'Efecto: Cámara que respira', '## Pie', 'Ven', '## Etiquetas', '#a'].join(String.fromCharCode(10)))
+    const director = { efectos: { quedan: [], quitados: [{ plano: 1, id: 'respira', por: 'director', motivo: 'm' }] } }
+    expect(planosParaComponer(g2, director).map((p) => [p.n, p.efectos?.map((e) => e.id) ?? []])).toEqual([[1, []], [2, ['respira']]])
+  })
+  it('🔴 lo quitado por la regla exacta del código también sale; si se quita todo, el plano queda sin el campo', () => {
+    const director = { efectos: efectosQueQuedan(propuestos, [{ plano: 1, id: 'respira', regla: 'r', motivo: 'm' }], dictamen([])) }
+    expect(planosParaComponer(g, director)[0]).not.toHaveProperty('efectos')
+  })
+  it('🔴 sin director (o sin efectos en su dictamen), todo lo del guion; basura en el dictamen no quita nada', () => {
+    const todo = [[1, ['respira']], [2, ['empuje_motivado', 'camara_que_sigue']]]
+    for (const d of [undefined, null, {}, { efectos: {} }, { efectos: { quitados: 'x' } }, { efectos: { quitados: [null, { plano: '2', id: 'empuje_motivado' }, { plano: 2 }] } }])
+      expect(planosParaComponer(g, d).map((p) => [p.n, p.efectos?.map((e) => e.id)]), JSON.stringify(d)).toEqual(todo)
+    expect([...quitadosPorElDirector({ efectos: { quitados: [{ plano: 2, id: 'x', por: 'director', motivo: 'm' }] } })]).toEqual(['2 x'])
   })
 })

@@ -542,3 +542,28 @@ describe('10 · 30-nov · decisión de Emilio · la composición la elige el due
     expect(x.alarmas()).toHaveLength(0)
   })
 })
+
+describe('«súmale todo» 2a (CC4 · 2-dic) · las recetas de cámara por el camino entero', () => {
+  const conEfectos = () => guion().replace('Texto en pantalla: Pan del día', 'Texto en pantalla: Pan del día' + String.fromCharCode(10) + 'Efecto: Cámara que respira').replace('Movimiento: cámara fija', 'Movimiento: cámara fija' + String.fromCharCode(10) + 'Efecto: Empuje motivado')
+  it('🔴 la línea «Efecto:» del guion llega al pedido del render como movimientos de la cámara, en los segundos de los cortes', async () => {
+    const s = servicio()
+    const x = await hastaElBrazo({ servicio: s.S, guion: conEfectos() })
+    await x.vuelta(1)
+    const p = s.reg.rendir[0]
+    expect(p.animaciones?.map((a) => `${a.capa}:${a.propiedad}:${a.desde}-${a.hasta}`)).toEqual(['camara:escala:0-3.9833', 'camara:escala:3.9833-4', 'camara:escala:4-5.6', 'camara:escala:6.4-8'])
+  })
+  it('🔴 lo que el director quitó de un plano (M14) no llega al render; lo demás sí', async () => {
+    const s = servicio()
+    const x = await hastaElBrazo({ servicio: s.S, guion: conEfectos() })
+    const art = (x.enc().estado_del_motor as { artefactos: Record<string, unknown> }).artefactos
+    art.director_planos = { version: 1, version_consumida: 0, datos: { efectos: { quedan: [], quitados: [{ plano: 2, id: 'empuje_motivado', por: 'director', motivo: 'la mano no está al centro' }] } } }
+    await x.vuelta(1)
+    expect(s.reg.rendir[0].animaciones?.map((a) => `${a.desde}-${a.hasta}`)).toEqual(['0-3.9833', '3.9833-4'])
+  })
+  it('🔴 sin «Efecto:» en el guion, el pedido del render no trae el campo (sale como siempre)', async () => {
+    const s = servicio()
+    const x = await hastaElBrazo({ servicio: s.S })
+    await x.vuelta(1)
+    expect(s.reg.rendir[0]).not.toHaveProperty('animaciones')
+  })
+})

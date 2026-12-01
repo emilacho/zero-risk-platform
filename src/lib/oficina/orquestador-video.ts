@@ -1117,8 +1117,20 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
  * M4a · los planos que la composición dibuja, desde el guion GUARDADO: el texto con sus segundos en la pieza (`desde`/`hasta`) y en el plano (`texto_entra_s`/`texto_sale_s`).
  * Sin estos tiempos, «entra en s2» se dibujaría todo el plano (🟡 c4 de CC6): este es el camino real guion → composición
  */
-export function planosParaComponer(g: Pick<GuionDeLaMesa, 'planos'> | undefined): PlanoParaComponer[] {
-  return (g?.planos ?? []).map((p) => ({ n: p.n, texto_en_pantalla: p.texto_en_pantalla, rol: p.rol, desde: p.desde, hasta: p.hasta, texto_entra_s: p.texto_entra_s, texto_sale_s: p.texto_sale_s, ...(p.efectos?.length ? { efectos: p.efectos } : {}) }))
+export function planosParaComponer(g: Pick<GuionDeLaMesa, 'planos'> | undefined, director?: unknown): PlanoParaComponer[] {
+  // «súmale todo» 2a + M14 (CC1) · lo que el director (o la regla exacta del código) quitó de un plano no se dibuja; sin director, todo lo del guion
+  const quitado = quitadosPorElDirector(director)
+  return (g?.planos ?? []).map((p) => {
+    const efectos = (p.efectos ?? []).filter((x) => !quitado.has(`${p.n} ${x.id}`))
+    return { n: p.n, texto_en_pantalla: p.texto_en_pantalla, rol: p.rol, desde: p.desde, hasta: p.hasta, texto_entra_s: p.texto_entra_s, texto_sale_s: p.texto_sale_s, ...(efectos.length ? { efectos } : {}) }
+  })
+}
+
+/** los efectos que quitó el dictamen del director (`efectos.quitados`: por el código o por el director, siempre con motivo), como «plano id» */
+export function quitadosPorElDirector(director: unknown): Set<string> {
+  const ef = director && typeof director === 'object' ? (director as { efectos?: { quitados?: unknown } }).efectos : undefined
+  const q = Array.isArray(ef?.quitados) ? ef.quitados : []
+  return new Set(q.flatMap((x) => (x && typeof x === 'object' && Number.isInteger((x as { plano?: unknown }).plano) && typeof (x as { id?: unknown }).id === 'string' ? [`${(x as { plano: number }).plano} ${(x as { id: string }).id}`] : [])))
 }
 
 /** 18-nov · T5 tramo 3 · UNA vuelta de la composición: si sigue, se guarda en el envío (el turno del brazo sigue `corriendo`) y null; si terminó, el video (compuesto o el unido con su aviso) */
@@ -1128,7 +1140,7 @@ async function seguirComponiendo(P: Puertos, enc: Encargo, c: ComposicionGuardad
   const ped = datos(e, 'pedido_video')?.pedido as PedidoDeVideoDeLaOficina | undefined
   const b = baseV(e)
   const ctx: ContextoDeComposicion = {
-    planos: planosParaComponer(g),
+    planos: planosParaComponer(g, datos(e, ARTEFACTO_DEL_DIRECTOR)),
     relacion: ped?.relacion ?? '9:16', resolucion: ped?.resolucion ?? '720p',
     subtitulos: g?.subtitulos?.energia ?? null,
     // la plataforma es agnóstica: el idioma de la voz lo escribe la mesa en «## Subtítulos»; si no lo dijo, español y se avisa
