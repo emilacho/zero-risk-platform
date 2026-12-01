@@ -48,7 +48,7 @@ import { FUNCION_LOCUCION, pasoDeLocucion } from './video/locucion'
 import { musicaPropiaEncendida } from './video/audio-del-clip'
 import { cotizarYEnviar, encuadrarFotos, leerPlanos, separarPagados, textoDeLoCobrado, unirClips, type ClipCobrado, type PlanoEnviado } from './video/motor-planos'
 import { ARTEFACTO_REARMADO } from './video/linea-editada'
-import { ARTEFACTO_DEL_DIRECTOR, dictamenLegible, directorEncendido, ESQUEMA_DIRECTOR, instantesDelClip, leerDirector, PASO_CUADROS_DE_LOS_CLIPS, PASO_DIRIGIR_PLANOS, PASO_UNIR_DIRIGIDO, planosDirigidos, tareaDelDirector, type ClipParaElDirector, type DictamenDelDirector } from './video/director'
+import { ARTEFACTO_DEL_DIRECTOR, dictamenLegible, directorEncendido, efectosDeLosPlanos, efectosParaElDirector, efectosQueQuedan, ESQUEMA_DIRECTOR, instantesDelClip, leerDirector, PASO_CUADROS_DE_LOS_CLIPS, PASO_DIRIGIR_PLANOS, PASO_UNIR_DIRIGIDO, planosDirigidos, tareaDelDirector, type ClipParaElDirector, type DictamenDelDirector } from './video/director'
 import { empezarComposicion, empezarRearmado, pasoDeComposicion, type LineaDeLaPieza, type ComposicionGuardada, type ContextoDeComposicion, type InfoDelCompuesto, type VideoUnido } from './video/motor-composicion'
 import type { PlanoParaComponer } from './video/composicion-del-video'
 import { comoDataUri, disenoDeAnuncio } from './composicion'
@@ -638,7 +638,9 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string): { 
     const b = baseV(e)
     const g = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
     const esquema = paso.salida?.esquema ?? ESQUEMA_DIRECTOR
-    const t = tareaDelDirector({ planos: g?.planos ?? [], clips: arr<ClipParaElDirector>(datos(e, PASO_CUADROS_DE_LOS_CLIPS)?.clips), red: b.brief.red, formato: b.brief.formato, contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', vuelta: 0, ...(errorDeFormato ? { errorDeFormato } : {}) })
+    // 01-dic · LENOVO 08:33Z (opción A) · los efectos que pidió la mesa, con su ficha entera y los frenos que no necesitan los hechos del cliente
+    const ef = efectosDeLosPlanos(g?.planos ?? [])
+    const t = tareaDelDirector({ planos: g?.planos ?? [], clips: arr<ClipParaElDirector>(datos(e, PASO_CUADROS_DE_LOS_CLIPS)?.clips), red: b.brief.red, formato: b.brief.formato, contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', vuelta: 0, ...(ef.propuestos.length ? { efectos: ef.propuestos, fichas_de_efectos: ef.fichas } : {}), ...(errorDeFormato ? { errorDeFormato } : {}) })
     return { ...t, esquema }
   }
   if (paso.clave !== PASO_MIRAR_VIDEO) return null
@@ -660,8 +662,12 @@ export function procesarValorV(paso: Paso, v: Record<string, unknown>, e: Estado
   // M14 · el dictamen, solo sobre los clips que el director vio; lo lee `unir_dirigido` (si es de estos clips)
   if (paso.clave === PASO_DIRIGIR_PLANOS) {
     const cc = datos(e, PASO_CUADROS_DE_LOS_CLIPS)
-    const d = leerDirector(v, arr<ClipParaElDirector>(cc?.clips).map((c) => c.n))
-    return { res: { costo_usd: 0, artefacto: { ...d, legible: dictamenLegible(d, 0), del_video: String(cc?.del_video ?? '') } as unknown as Record<string, unknown> } }
+    const g = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
+    const ef = efectosDeLosPlanos(g?.planos ?? [])
+    const d = leerDirector(v, arr<ClipParaElDirector>(cc?.clips).map((c) => c.n), efectosParaElDirector(ef.propuestos, ef.fichas))
+    // los efectos que quedan para componer (menos los que frenó el código y los que el director quitó con motivo); sin efectos, el artefacto de siempre
+    const efectos = ef.propuestos.length ? { efectos: efectosQueQuedan(ef.propuestos, ef.fichas, d) } : {}
+    return { res: { costo_usd: 0, artefacto: { ...d, ...efectos, legible: dictamenLegible(d, 0), del_video: String(cc?.del_video ?? '') } as unknown as Record<string, unknown> } }
   }
   if (paso.clave !== PASO_MIRAR_VIDEO) return null
   const m = leerMirada(v)

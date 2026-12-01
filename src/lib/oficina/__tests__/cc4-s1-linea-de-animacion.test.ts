@@ -71,6 +71,13 @@ describe('«súmale todo» parte 1 · con animaciones', () => {
     const sinCierre = htmlDeVideo(pedido({ cierre: null, logo: null, animaciones: [anim({ capa: 'cierre' })] }), FUENTES)
     expect(sinCierre).not.toContain('<script')
   })
+  it('🔴 🟡 de CC6 (a10) · al cargar, ANTES del primer seek, cada capa ya está en su estado del segundo 0 (sin destello en el primer cuadro)', () => {
+    const h = htmlDeVideo(pedido({ animaciones: [anim({ capa: 'texto-1', propiedad: 'opacidad', desde: 0, hasta: 1, de: 0, a: 1 }), anim({ capa: 'camara', propiedad: 'escala', desde: 0, hasta: 2, de: 1.2, a: 1 })] }), FUENTES)
+    const { linea, estilos } = pagina(h, ['texto-1', 'camara'])
+    expect(estilos['texto-1'].opacity).toBe('0')
+    expect(estilos.camara.transform).toBe('translate(0px,0px) scale(1.2) rotate(0deg)')
+    expect(linea.seek()).toBe(0)
+  })
   it('🔴 seek(t): antes del tramo el valor inicial, adentro la curva, después el final; entre dos tramos se sostiene', () => {
     const h = htmlDeVideo(pedido({ animaciones: [anim({ propiedad: 'opacidad', desde: 2, hasta: 4, de: 0, a: 1 }), anim({ propiedad: 'opacidad', desde: 6, hasta: 8, de: 1, a: 0.5 })] }), FUENTES)
     const { linea, estilos } = pagina(h, ['camara'])
