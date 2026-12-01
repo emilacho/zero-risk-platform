@@ -52,6 +52,8 @@ describe('M4c-2 · varios efectos por plano, sin tope (Emilio 17:32Z)', () => {
     expect(leerEfectos(1, 'Corte de navaja; Palabra a lápiz')).toEqual({ efectos: [{ id: 'corte_de_navaja' }, { id: 'palabra_a_lapiz' }], avisos: [] })
     expect(leerEfectos(2, 'Billete · dato: 35 años + Paper tear')).toEqual({ efectos: [{ id: 'billete', dato: '35 años' }, { id: 'papel_que_se_rasga' }], avisos: [] })
     expect(leerEfectos(3, 'Billete · dato: 12, 15 o 18 dólares')).toEqual({ efectos: [{ id: 'billete', dato: '12, 15 o 18 dólares' }], avisos: [] })
+    // 🟡 CC5 e2: dos efectos separados SOLO por «·»
+    expect(leerEfectos(4, 'Corte de navaja · Palabra a lápiz')).toEqual({ efectos: [{ id: 'corte_de_navaja' }, { id: 'palabra_a_lapiz' }], avisos: [] })
   })
   it('🔴 sin tope: cinco efectos en un plano quedan los cinco (el exceso lo juzga el director)', () => {
     const r = leerEfectos(1, 'Corte de navaja; Palabra a lápiz; Papel que se rasga; Portada de diario; Comentario que cae')
@@ -100,5 +102,31 @@ describe('M4c-2 · los frenos exactos para el director (CC1 · M14): solo «dato
   })
   it('🔴 lo demás NO frena: varios efectos en un plano, sin dato, o con dato de la propia pieza (el exceso es criterio del director)', () => {
     expect(frenosDeLosEfectos([{ n: 1, efectos: [{ id: 'corte_de_navaja' }, { id: 'palabra_a_lapiz' }, { id: 'papel_que_se_rasga' }, { id: 'indice' }] }, { n: 2 }], material)).toEqual([])
+  })
+})
+
+describe('M4c-2 · el texto exacto de los ⛔ y lo que la ficha describe (🟡 de CC5 01-dic: d3, d4, d6, d7)', () => {
+  const ficha = (id: string) => FICHAS_DE_EFECTOS.find((f) => f.id === id)!
+  it('🔴 d3 · lo que espera a M12 dice qué falta: ubicar la cara o separar a la persona, no al revés', () => {
+    expect(ficha('reloj').pide.duro).toEqual(['ubicar la cara de la persona en cada cuadro: hoy no se puede (espera a M12)'])
+    expect(ficha('cursor_vivo').pide.duro).toEqual(['separar a la persona del fondo: hoy no se puede (espera a M12)'])
+  })
+  it('🔴 d4 · el ⛔ del dato nombra SU fuente: el material, la propia pieza o la cuenta del cliente', () => {
+    expect(ficha('billete').pide.duro).toEqual(['la cifra, real: tiene que estar en el material del cliente (lo que guardó el portero); sin ese dato el efecto no va (no se inventa)'])
+    expect(ficha('indice').pide.duro).toEqual(['los efectos que de verdad salen en la pieza, en su orden: tiene que estar en la propia pieza (lo que de verdad sale en ella); sin ese dato el efecto no va (no se inventa)'])
+    expect(ficha('muro_de_publicaciones').pide.duro).toEqual(['los días que la cuenta de verdad publicó: tiene que estar en la cuenta del cliente; sin ese dato el efecto no va (no se inventa)'])
+  })
+  it('🔴 d6 · los parientes llegan a la ficha (y van de ida y vuelta)', () => {
+    expect(FICHAS_DE_EFECTOS.filter((f) => f.parientes?.length).map((f) => [f.id, f.parientes])).toEqual([
+      ['cursor_vivo', ['fila_de_clones']],
+      ['fila_de_clones', ['cursor_vivo']],
+      ['clavado_en_la_letra', ['papel_que_se_rasga']],
+      ['corte_de_navaja', ['papel_que_se_rasga']],
+      ['papel_que_se_rasga', ['corte_de_navaja', 'clavado_en_la_letra']],
+    ])
+  })
+  it('🔴 d7 · cada ficha trae lo que AYUDA (no solo los ⛔): ninguna llega vacía', () => {
+    for (const f of FICHAS_DE_EFECTOS) expect(f.pide.ayuda.length, f.id).toBeGreaterThan(0)
+    expect(ficha('billete').pide.ayuda).toEqual(['un retrato de frente con buena luz'])
   })
 })
