@@ -46,7 +46,7 @@ describe('lo que muestra la tarjeta (puro)', () => {
     expect(p.lista.map((x) => x.id)).toEqual(['P1', 'P2'])
     const [p1, p2] = p.lista
     expect(p1).toMatchObject({ nombre: 'Camino 1', concepto: 'Concepto 1', segundos: 6, red: 'instagram', objetivo: 'ventas', por_que: 'porque 1', video_url: null, costo: { borrador_usd: null, final_usd: null } })
-    expect(p1.planos[0]).toEqual({ n: 1, desde: 0, hasta: 3, rol: 'captar', dice: 'Hola', se_ve: 'Se ve 1', texto_en_pantalla: null, producto: null, imagen_url: null, imagenes: [] })
+    expect(p1.planos[0]).toEqual({ n: 1, desde: 0, hasta: 3, rol: 'captar', dice: 'Hola', se_ve: 'Se ve 1', texto_en_pantalla: null, producto: null, imagen_url: null, imagenes: [], efectos: [] })
     expect(p1.planos[1]).toMatchObject({ producto: true, rol: null, dice: null })
     expect(p2.video_url).toBe('https://vid/p2.mp4')
     expect(QUE_SE_DETIENE_EL_VIDEO).toBe('la producción')

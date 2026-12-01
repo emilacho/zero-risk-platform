@@ -12,6 +12,7 @@ import { buscarFotoPropia, formatoDeVideo, fotosPropiasConDireccion } from './pe
 import { fichasDeLaPieza, referenciasDelPlano, type FichaDePersonaje } from './ficha'
 import type { Plano, TraduccionDeGuion } from './guion'
 import { lineaDeAudio } from './audio-del-clip'
+import { textoDelVideoDeReferencia, type VideoDeReferencia } from './video-de-referencia'
 
 export interface PedidoDePlano {
   /** número del plano en el guion (el orden de la unión) */
@@ -47,14 +48,17 @@ export interface PedidoDePlano {
   referencias?: string[]
   /** 17-nov · Sprint 3 · T2 · los personajes que salen en el plano (ids de la hoja) */
   personajes?: string[]
+  /** 01-dic · M16 · el ensayo 3D gris del plano como video de referencia (con él el clip va por `reference-to-video`) */
+  videos?: Array<{ url: string; segundos: number }>
   /** 29-nov · M1 · el texto no entraba entero en el tope del modelo: se dejó fuera, ENTERO, lo de la pieza (lo que no cambia y, si hizo falta, la ficha técnica) para que el texto del plano llegue completo */
   fuera_del_texto?: Array<'lo_que_no_cambia' | 'ficha_tecnica'>
 }
 
 /** la huella del contenido de un clip (ver `PedidoDePlano.huella`) · el cliente no entra: la búsqueda en el libro ya filtra por cliente */
-export function huellaDelClip(c: { fuente: string | null; prompt: string; formato: string; segundos: number; resolucion: string; relacion: string; audio: boolean; /** Sprint 3 · T2 · la ficha del clip (sin ficha, la huella es la de siempre: los clips pagados se siguen reutilizando) */ referencias?: string[]; /** Sprint 3 · T1b · el modelo que lo genera (con el aprobado de siempre, la huella es la de siempre: los clips pagados se siguen reutilizando) */ modelo?: string }): string {
+export function huellaDelClip(c: { fuente: string | null; prompt: string; formato: string; segundos: number; resolucion: string; relacion: string; audio: boolean; /** Sprint 3 · T2 · la ficha del clip (sin ficha, la huella es la de siempre: los clips pagados se siguen reutilizando) */ referencias?: string[]; /** Sprint 3 · T1b · el modelo que lo genera (con el aprobado de siempre, la huella es la de siempre: los clips pagados se siguen reutilizando) */ modelo?: string; /** 01-dic · M16 · el ensayo del clip (sin ensayo, la huella es la de siempre) */ videos?: Array<{ url: string; segundos: number }> }): string {
   const base: unknown[] = ['clip.v1', c.fuente, c.prompt, c.formato, c.segundos, c.resolucion, c.relacion, c.audio]
   if (c.referencias?.length) base.push(c.referencias)
+  if (c.videos?.length) base.push({ videos: c.videos.map((x) => [x.url, x.segundos]) })
   if (c.modelo && c.modelo !== MODELO_APROBADO) base.push({ modelo: c.modelo })
   return createHash('sha256').update(JSON.stringify(base)).digest('hex').slice(0, 40)
 }
@@ -145,6 +149,11 @@ export function pedidosPorPlano(o: {
   kits?: Array<{ id: string; url: string }>
   /** 30-nov · M6 · la pieza trae música propia (va una vez sobre el video unido): cada clip pide solo el sonido de la escena · apagado = como hoy */
   musica_propia?: boolean
+  /**
+   * 01-dic · M16 · el ensayo 3D gris de los planos que lo llevan (lo decidió la mesa, plano por plano): su dirección pública, su duración
+   * y qué se toma de él. El texto de `textoDelVideoDeReferencia` va delante del pedido; sin ensayos, todo como hoy.
+   */
+  ensayos?: Array<{ n: number; url: string; segundos: number; referencia: VideoDeReferencia }>
 }): { ok: true; pedidos: PedidoDePlano[]; /** Sprint 3 · T2 · las fichas de la pieza (vacío si la hoja no trae personajes) */ fichas: FichaDePersonaje[] } | { ok: false; errores: string[] } {
   const ficha = fichaPorOmision(o.catalogo)
   const planos = [...(o.guion.planos ?? [])].sort((a, b) => a.n - b.n || a.desde - b.desde)
@@ -163,16 +172,36 @@ export function pedidosPorPlano(o: {
     const primer_cuadro: PedidoDePlano['primer_cuadro'] = ic ? 'imagen_clave' : url ? 'foto_propia' : 'texto'
     // Sprint 3 · T2 · cuántas imágenes admite el modelo que se va a usar: la ficha del catálogo del encargo (el mismo que valida la ruta · CC7 sobre #1108)
     const ref = referenciasDelPlano(p, fichas, url, ficha.referencias_max)
+    // 01-dic · M16 · el ensayo del plano: su texto (para qué sirve y qué no se dibuja de él) va delante, junto a la ficha de los personajes
+    const ensayo = ensayoDelPlano(p.n, o.ensayos)
+    if (ensayo && !ensayo.ok) { errores.push(...ensayo.errores.map((e) => `plano ${p.n}: ${e}`)); continue }
+    const delante = [ensayo?.texto ?? '', ref.texto].filter(Boolean).join('\n\n')
     // 29-nov · M1 · la ficha técnica y lo que no cambia van delante del texto del plano, sin desplazarlo (`textoDelClip`)
-    const conLaPieza = textoDelClip({ plano: ic ? promptDelClip(p, o.guion.audio, undefined, o.musica_propia === true) : promptDelPlano(p, o.guion.audio, undefined, o.musica_propia === true), ficha_tecnica: fichaTecnicaDelClip(p, { total: planos.length, segundos: dura }), no_cambia: loQueNoCambiaDelClip(o.guion.no_cambia), personajes: ref.texto })
+    const conLaPieza = textoDelClip({ plano: ic ? promptDelClip(p, o.guion.audio, undefined, o.musica_propia === true) : promptDelPlano(p, o.guion.audio, undefined, o.musica_propia === true), ficha_tecnica: fichaTecnicaDelClip(p, { total: planos.length, segundos: dura }), no_cambia: loQueNoCambiaDelClip(o.guion.no_cambia), personajes: delante })
     const delClip = conLaPieza.texto
-    const v = armarPedidoDePlano({ prompt: ref.texto ? `${ref.texto}\n\n${delClip}`.slice(0, 4000) : delClip, formato, segundos: Math.max(ficha.segundos_min, dura), resolucion: o.resolucion ?? RESOLUCION_APROBADA, ...(o.relacion ? { relacion: o.relacion } : {}), audio: true, fotos: url ? [url] : [], ...(ref.urls.length ? { referencias: ref.urls } : {}) }, o.catalogo)
+    const v = armarPedidoDePlano({ prompt: delante ? `${delante}\n\n${delClip}` : delClip, formato, segundos: Math.max(ficha.segundos_min, dura), resolucion: o.resolucion ?? RESOLUCION_APROBADA, ...(o.relacion ? { relacion: o.relacion } : {}), audio: true, fotos: url ? [url] : [], ...(ref.urls.length ? { referencias: ref.urls } : {}), ...(ensayo?.ok ? { videos: [ensayo.video] } : {}) }, o.catalogo)
     if (!v.ok) { errores.push(...v.errores.map((e) => `plano ${p.n}: ${e}`)); continue }
     const referencias = v.pedido.referencias ?? []
-    pedidos.push({ n: p.n, prompt: v.pedido.prompt, formato: v.pedido.formato, segundos: v.pedido.segundos, cortar_a_s: dura, resolucion: v.pedido.resolucion, relacion: v.pedido.relacion, audio: true, fotos: v.pedido.fotos, foto_no_hallada: p.foto_id && !url && !ic ? p.foto_id : null, plano: true, clave: `${o.clave}:p${p.n}`, primer_cuadro, huella: huellaDelClip({ fuente: url, prompt: v.pedido.prompt, formato: v.pedido.formato, segundos: v.pedido.segundos, resolucion: v.pedido.resolucion, relacion: v.pedido.relacion, audio: v.pedido.audio === true, referencias, modelo: v.pedido.modelo }), modelo: v.pedido.modelo, ...(referencias.length ? { referencias } : {}), ...(p.personajes?.length ? { personajes: p.personajes } : {}), ...(conLaPieza.fuera.length ? { fuera_del_texto: conLaPieza.fuera } : {}) })
+    const videos = v.pedido.videos ?? []
+    pedidos.push({ n: p.n, prompt: v.pedido.prompt, formato: v.pedido.formato, segundos: v.pedido.segundos, cortar_a_s: dura, resolucion: v.pedido.resolucion, relacion: v.pedido.relacion, audio: true, fotos: v.pedido.fotos, foto_no_hallada: p.foto_id && !url && !ic ? p.foto_id : null, plano: true, clave: `${o.clave}:p${p.n}`, primer_cuadro, huella: huellaDelClip({ fuente: url, prompt: v.pedido.prompt, formato: v.pedido.formato, segundos: v.pedido.segundos, resolucion: v.pedido.resolucion, relacion: v.pedido.relacion, audio: v.pedido.audio === true, referencias, modelo: v.pedido.modelo, videos }), modelo: v.pedido.modelo, ...(referencias.length ? { referencias } : {}), ...(videos.length ? { videos } : {}), ...(p.personajes?.length ? { personajes: p.personajes } : {}), ...(conLaPieza.fuera.length ? { fuera_del_texto: conLaPieza.fuera } : {}) })
   }
   if (errores.length) return { ok: false, errores }
   return { ok: true, pedidos, fichas }
+}
+
+/**
+ * 01-dic · M16 · el ensayo de un plano: ninguno (sin ensayos o sin ensayo para ese plano), o su video y el texto que lo acompaña.
+ * Dos ensayos para el mismo plano es un error (no se elige uno a ciegas). El texto lo arma `textoDelVideoDeReferencia` (CC1, #1305): si le falta algo, el plano no sale.
+ */
+export function ensayoDelPlano(n: number, ensayos: Array<{ n: number; url: string; segundos: number; referencia: VideoDeReferencia }> | undefined):
+  | null | { ok: true; texto: string; video: { url: string; segundos: number } } | { ok: false; errores: string[] } {
+  const suyos = (ensayos ?? []).filter((e) => e.n === n)
+  if (!suyos.length) return null
+  if (suyos.length > 1) return { ok: false, errores: [`hay ${suyos.length} ensayos para el mismo plano`] }
+  const e = suyos[0]
+  const t = textoDelVideoDeReferencia({ ...e.referencia, indice: 1 })
+  if (!t.ok) return { ok: false, errores: t.errores.map((x) => `ensayo 3D: ${x}`) }
+  return { ok: true, texto: t.texto, video: { url: e.url, segundos: e.segundos } }
 }
 
 /** lo que se generará en total (segundos pedidos al proveedor) y lo que durará el video unido · para cotizar la suma contra el tope */

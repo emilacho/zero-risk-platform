@@ -1,0 +1,7 @@
+# voz-fija · lo que se instala (versión fija = la del estudio del 30-nov y la medición del 01-dic). El lock con hashes es requirements.txt
+# (uv pip compile, Linux, Python 3.11, torch de CPU). chatterbox-tts 0.1.4 fija sus propias dependencias exactas (torch 2.6.0, transformers 4.46.3…).
+chatterbox-tts==0.1.4
+torch==2.6.0
+torchaudio==2.6.0
+numpy==1.25.2
+resemble-perth==1.0.1

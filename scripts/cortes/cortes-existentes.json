@@ -22858,13 +22858,6 @@
    "clase": "por-revisar-en-G8"
   },
   {
-   "archivo": "src/lib/oficina/video/planos.ts",
-   "huella": "e6bf1c674d8a73c3",
-   "n": 126,
-   "veces": 1,
-   "clase": "por-revisar-en-G8"
-  },
-  {
    "archivo": "src/lib/oficina/video/propuestas.ts",
    "huella": "259ecf7065c03a8e",
    "n": 100,
@@ -26872,13 +26865,6 @@
    "archivo": "src/lib/video/parametros.ts",
    "huella": "b68d8548353091d8",
    "n": 186,
-   "veces": 1,
-   "clase": "por-revisar-en-G8"
-  },
-  {
-   "archivo": "src/lib/video/parametros.ts",
-   "huella": "c7ea757638e7125a",
-   "n": 232,
    "veces": 1,
    "clase": "por-revisar-en-G8"
   },
