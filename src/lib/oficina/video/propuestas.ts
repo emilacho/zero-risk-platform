@@ -158,6 +158,8 @@ export interface AprobacionDePropuestas {
   ronda: number
   /** 30-nov · decisión de Emilio · el dueño eligió, al aprobar, si el video lleva texto animado (la composición con la marca). Sin el dato (aprobaciones de antes), manda la plantilla */
   texto_animado?: boolean
+  /** 01-dic · M16 C2 · el dueño eligió, al aprobar, que el clip lleve el ensayo 3D gris como video de referencia (cuesta más). Sin el dato: no */
+  ensayo_3d?: boolean
 }
 
 /**
