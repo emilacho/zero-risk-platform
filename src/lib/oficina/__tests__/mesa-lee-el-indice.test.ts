@@ -150,6 +150,8 @@ describe('al abrir una mesa de pieza: UNA lectura del índice y sin el pedido me
       expect(t.task, t.paso).toContain('## Lo que sabemos del cliente')
       expect(t.task, t.paso).toContain('Guayaquil · lunes a domingo · 12:00 a 22:00')
       expect(t.task, t.paso).toContain('pedir_fichas(numeros)')
+      // 30-nov · M17b · la biblioteca del estudio es solo para la mesa de VIDEO: el carrusel no la recibe
+      expect(t.task, t.paso).not.toContain('## Biblioteca del estudio')
     }
     const pedido = (a.cuerpo.turno as { pedido: { extra: Record<string, unknown> } }).pedido
     expect(pedido.extra.sin_empuje).toBe(true)
