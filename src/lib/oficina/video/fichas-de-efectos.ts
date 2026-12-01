@@ -60,6 +60,7 @@ const DESCRIPCIONES: Record<string, DescripcionDelEfecto> = {
     ayuda: ['las búsquedas o preguntas reales del material (preguntas frecuentes, reseñas, mensajes)', 'un nombre de marca o de producto corto para escribir'],
     riesgos: ['sugerencias inventadas: es poner palabras en boca del público', 'sugerencias largas que no se alcanzan a leer'],
     ejemplos: ['«cómo elegir…» con tres dudas reales del público', 'el nombre de la marca y lo que más se pregunta de ella'],
+    parientes: ['buscador_que_sugiere'],
   },
   anillo: {
     que_logra: ['presencia y movimiento alrededor de quien habla', 'convierte un lema en algo que se ve dar la vuelta'],
@@ -89,7 +90,7 @@ const DESCRIPCIONES: Record<string, DescripcionDelEfecto> = {
     ayuda: ['una palabra corta con letras de huecos amplios (O, D, A)', 'un video que empiece con buena imagen'],
     riesgos: ['una palabra larga que no se alcanza a leer antes de entrar', 'usarlo a mitad de la pieza rompe el hilo'],
     ejemplos: ['el nombre de la marca que abre a una toma del local', '«HOY» que abre a la oferta del día'],
-    parientes: ['papel_que_se_rasga'],
+    parientes: ['papel_que_se_rasga', 'clavado_en_el_cuadro'],
   },
   comentario_que_cae: {
     que_logra: ['conversación: la pieza responde a alguien', 'cercanía de red social'],
@@ -174,6 +175,103 @@ const DESCRIPCIONES: Record<string, DescripcionDelEfecto> = {
     ejemplos: ['«antes» que se rasga para mostrar el «después»', 'una pregunta que se rompe y deja ver la respuesta'],
     parientes: ['corte_de_navaja', 'clavado_en_la_letra'],
   },
+  teclas_que_flotan: {
+    que_logra: ['vuelve tangible una palabra: se arma con piezas que se pueden tocar', 'aire de oficio digital, de quien trabaja con teclado'],
+    ritmo: 'rápido: las teclas entran, arman la palabra y se van',
+    como_se_ve: ['teclas sueltas, con volumen y sombra, que flotan alrededor de la cabeza', 'se ordenan para escribir una palabra corta y vuelven a dispersarse'],
+    ayuda: ['una palabra corta, de pocas letras, que sea la idea del plano', 'aire libre alrededor de la persona para que las teclas no la tapen'],
+    riesgos: ['una palabra larga: no se alcanza a leer', 'teclas sobre la cara'],
+    ejemplos: ['«HOY» flotando junto a quien anuncia algo', 'el nombre corto de un producto'],
+  },
+  barra_de_pedido: {
+    que_logra: ['complicidad con quien usa asistentes y buscadores: «esto es lo que pedí»', 'pone en palabras la pregunta que la pieza responde'],
+    como_se_ve: ['una barra de chat redondeada, con su botón de enviar', 'la frase aparece letra por letra y el botón se activa al final'],
+    ayuda: ['una frase corta, la misma que dice o muestra el guion', 'un plano tranquilo: se lee mientras se escribe'],
+    riesgos: ['una frase que no sale de la pieza: parece un pedido inventado', 'frases largas que se cortan en la barra'],
+    ejemplos: ['«cómo elegir un buen seguro» antes de explicar cómo', '«un plato para compartir» antes de mostrarlo'],
+    parientes: ['buscador_que_sugiere'],
+  },
+  buscador_que_sugiere: {
+    que_logra: ['muestra lo que la gente de verdad busca: da prueba social sin cifras', 'abre curiosidad con la sugerencia que falta'],
+    como_se_ve: ['una barra de búsqueda que escribe sola', 'debajo, una lista corta de sugerencias que se despliega'],
+    ayuda: ['las búsquedas o preguntas reales del material (preguntas frecuentes, reseñas, mensajes)', 'una consulta corta para escribir'],
+    riesgos: ['sugerencias inventadas: es poner palabras en boca del público', 'la marca de un buscador ajeno en pantalla'],
+    ejemplos: ['«abierto ahora cerca» con lo que de verdad pregunta la gente', 'el nombre de la marca y lo que más se busca de ella'],
+    parientes: ['teclas_que_predicen', 'barra_de_pedido'],
+  },
+  llamada_entrante: {
+    que_logra: ['urgencia y cercanía: alguien quiere hablar con quien habla', 'corta el plano con un gesto que todos reconocen'],
+    ritmo: 'entra de golpe arriba, dura lo que un timbre y se va',
+    como_se_ve: ['un aviso de llamada que baja desde arriba', 'el nombre de quien llama y los botones de colgar y contestar'],
+    ayuda: ['quién llama, tal como está en el material (el negocio, un servicio, «un cliente»)', 'una frase del guion que conteste a esa llamada'],
+    riesgos: ['un nombre inventado o el de una persona real sin permiso', 'parecerse a la pantalla de una marca de teléfonos'],
+    ejemplos: ['«Llamada de: tu pedido» antes de mostrar la entrega', 'el negocio que «llama» para recordar una cita'],
+  },
+  aspecto_de_pelicula: {
+    que_logra: ['calidez y recuerdo: el plano se siente filmado, no grabado', 'separa un momento del resto de la pieza'],
+    como_se_ve: ['color de película, grano fino y bordes un poco más oscuros', 'puede aparecer de golpe en un plano y volver a lo normal en el siguiente'],
+    ayuda: ['un plano con luz suave y algo de movimiento', 'un momento que la pieza quiera marcar como especial'],
+    riesgos: ['oscurecer de más un producto que debe verse bien', 'un grano tan fuerte que parece un video dañado'],
+    ejemplos: ['el recuerdo de cómo empezó un negocio', 'el plato del día servido con calma'],
+  },
+  hoja_de_contactos: {
+    que_logra: ['muestra el trabajo detrás: se eligió la mejor toma entre muchas', 'textura de oficio, de revelado y edición'],
+    como_se_ve: ['una hoja clara con tiras de película de la misma toma', 'marcas a lápiz graso: cruces sobre las descartadas y un círculo en la elegida'],
+    ayuda: ['varios cuadros de la propia toma, con diferencias que se noten', 'una toma elegida que valga la pena'],
+    riesgos: ['cuadros que no son de esta pieza', 'tiras tan chicas que no se distingue nada'],
+    ejemplos: ['la foto del producto que se eligió entre diez', 'el ensayo antes de la toma buena'],
+  },
+  anillo_del_lente: {
+    que_logra: ['sensación de cámara de verdad: alguien está enfocando para ti', 'un cambio de distancia con aire técnico'],
+    como_se_ve: ['una escala de lente con números que corre arriba', 'el plano se acerca o se aleja al ritmo de la escala'],
+    ayuda: ['una toma con resolución de sobra para acercarse', 'una palabra o un título corto que acompañe el cambio'],
+    riesgos: ['acercar de más y que la imagen se vea borrosa', 'números de lente que no dicen nada al público'],
+    ejemplos: ['acercarse al detalle de una pieza artesanal', 'pasar del local entero al mostrador'],
+  },
+  icono_tachado: {
+    que_logra: ['contraste: «esto ya no te hace falta»', 'remata una frase con un gesto gráfico claro'],
+    ritmo: 'seco: aparecen, se tachan y queda la palabra',
+    como_se_ve: ['unos íconos redondeados que entran en fila', 'una línea los tacha y queda una palabra de remate'],
+    ayuda: ['íconos propios o genéricos (una agenda, un papel, una calculadora)', 'una palabra corta para el remate'],
+    riesgos: ['tachar el logo de otra marca', 'íconos tan chicos que no se reconocen'],
+    ejemplos: ['papeles y agenda tachados frente a «una sola cita en línea»', 'las tareas que el servicio quita de encima'],
+  },
+  cascada_de_reels: {
+    que_logra: ['abundancia: hay mucho más de donde salió esta pieza', 'invita a seguir mirando la cuenta'],
+    como_se_ve: ['miniaturas verticales que caen y se acomodan en cuadrícula', 'la persona sigue hablando entre ellas'],
+    ayuda: ['miniaturas de piezas propias de la cuenta', 'una frase que invite a ver más'],
+    riesgos: ['miniaturas de piezas que no existen', 'una cuadrícula que tapa a quien habla'],
+    ejemplos: ['«todas nuestras recetas» con las piezas anteriores', 'una serie de consejos que ya lleva varios capítulos'],
+  },
+  subtitulo_calado: {
+    que_logra: ['una palabra que pesa: la persona queda delante de ella', 'aire de portada, de cartel grande'],
+    como_se_ve: ['un cartel de letras enormes, caladas', 'la persona recortada por delante de las letras'],
+    ayuda: ['una palabra corta y fuerte', 'una toma con la persona quieta y bien separada del fondo'],
+    riesgos: ['un recorte sucio de la persona contra las letras', 'una palabra larga que no cabe'],
+    ejemplos: ['«NUEVO» detrás de quien presenta un producto', 'el nombre corto de la marca detrás del dueño'],
+  },
+  clavado_en_el_cuadro: {
+    que_logra: ['transición con sorpresa: la persona pasa a otro lugar', 'conecta dos planos con un objeto de la escena'],
+    como_se_ve: ['un cuadro colgado en la pared con la persona dentro', 'la cámara entra al cuadro y sale al plano siguiente'],
+    ayuda: ['un cuadro o una pantalla en el fondo de la toma', 'un plano siguiente que continúe la idea'],
+    riesgos: ['un recorte que se nota al entrar', 'marea si la entrada es muy rápida'],
+    ejemplos: ['de la recepción al consultorio a través de un cuadro', 'del afiche del producto al producto en uso'],
+    parientes: ['clavado_en_la_letra'],
+  },
+  puertas_del_cuarto: {
+    que_logra: ['revelación: detrás de quien habla hay otro lugar', 'abre la pieza a un espacio nuevo sin cortar'],
+    como_se_ve: ['el fondo se parte en dos y se abre como puertas', 'aparece otro cuarto detrás de la persona, que sigue en su lugar'],
+    ayuda: ['un fondo plano o una pared detrás de la persona', 'una imagen del otro lugar que valga la sorpresa'],
+    riesgos: ['bordes de la persona que tiemblan al abrirse el fondo', 'un lugar detrás que no tiene que ver con lo que se dice'],
+    ejemplos: ['la pared que se abre al taller', 'el mostrador que se abre a la cocina'],
+  },
+  se_la_lleva_el_viento: {
+    que_logra: ['cierre memorable: la persona se va y queda la idea', 'un remate de humor o de despedida'],
+    como_se_ve: ['la persona se deshace en polvo que vuela hacia un lado', 'queda el lugar vacío, con el fondo intacto'],
+    ayuda: ['una toma con cámara fija y el fondo vacío de la misma escena', 'un último plano que lo cierre'],
+    riesgos: ['en un tema serio puede leerse como desaparecer de verdad', 'un fondo vacío que no coincide con la toma'],
+    ejemplos: ['«y así de rápido se resolvió»', 'la despedida de una serie'],
+  },
 }
 
 const DE_DONDE: Record<FuenteDelDato, string> = {
@@ -198,10 +296,10 @@ export function fichaDelEfecto(r: RecetaDeEfecto): FichaDelEstudio {
     id: r.id, nombre: r.nombre, clase: 'efecto', que_es: r.receta,
     que_logra: d.que_logra, ...(d.ritmo ? { ritmo: d.ritmo } : {}), como_se_ve: d.como_se_ve,
     pide: { duro: durosDe(r), ayuda: d.ayuda }, riesgos: d.riesgos, ejemplos: d.ejemplos,
-    fuente: `reel 17, portada de diario («${r.nombre_del_reel}») · catálogo M4c (\`video/efectos.ts\`)`,
+    fuente: `${r.reel === '17' ? 'reel 17, portada de diario' : 'reel 08, índice «In this video»'} («${r.nombre_del_reel}») · catálogo M4c (\`video/efectos.ts\`)`,
     ...(d.parientes?.length ? { parientes: d.parientes } : {}),
   }
 }
 
-/** las 20 fichas de efectos, en el orden del catálogo (las suma la biblioteca del estudio) */
+/** las fichas de los efectos (20 del reel 17 y 13 del reel 08), en el orden del catálogo (las suma la biblioteca del estudio) */
 export const FICHAS_DE_EFECTOS: readonly FichaDelEstudio[] = CATALOGO_DE_EFECTOS.map(fichaDelEfecto)

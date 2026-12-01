@@ -10,7 +10,7 @@ import { traducirGuion } from '../video/guion'
 
 const ficha = (id: string) => FICHAS_DE_EFECTOS.find((f) => f.id === id)!
 
-describe('M4c-2 · las 20 fichas de efectos, con la forma de la biblioteca', () => {
+describe('M4c-2 · las fichas de efectos, con la forma de la biblioteca', () => {
   it('🔴 una ficha por efecto del catálogo, mismo id y nombre, clase «efecto», y la biblioteca las acepta sin problemas', () => {
     expect(FICHAS_DE_EFECTOS.map((f) => f.id)).toEqual(CATALOGO_DE_EFECTOS.map((r) => r.id))
     expect(FICHAS_DE_EFECTOS.map((f) => f.nombre)).toEqual(CATALOGO_DE_EFECTOS.map((r) => r.nombre))
@@ -43,7 +43,7 @@ describe('M4c-2 · las 20 fichas de efectos, con la forma de la biblioteca', () 
     expect(indiceDeLaBiblioteca(lib)).toMatch(/### Efecto\n- `indice` · Índice que corre/)
   })
   it('un efecto sin ficha no se publica en silencio: falla al armar', () => {
-    expect(() => fichaDelEfecto({ id: 'nuevo', nombre: 'Nuevo', nombre_del_reel: 'New', receta: 'x', necesita: 'encima', dato: null })).toThrow(/no tiene ficha/)
+    expect(() => fichaDelEfecto({ id: 'nuevo', nombre: 'Nuevo', nombre_del_reel: 'New', receta: 'x', necesita: 'encima', dato: null, reel: '08' })).toThrow(/no tiene ficha/)
   })
 })
 
@@ -120,9 +120,13 @@ describe('M4c-2 · el texto exacto de los ⛔ y lo que la ficha describe (🟡 d
     expect(FICHAS_DE_EFECTOS.filter((f) => f.parientes?.length).map((f) => [f.id, f.parientes])).toEqual([
       ['cursor_vivo', ['fila_de_clones']],
       ['fila_de_clones', ['cursor_vivo']],
-      ['clavado_en_la_letra', ['papel_que_se_rasga']],
+      ['teclas_que_predicen', ['buscador_que_sugiere']],
+      ['clavado_en_la_letra', ['papel_que_se_rasga', 'clavado_en_el_cuadro']],
       ['corte_de_navaja', ['papel_que_se_rasga']],
       ['papel_que_se_rasga', ['corte_de_navaja', 'clavado_en_la_letra']],
+      ['barra_de_pedido', ['buscador_que_sugiere']],
+      ['buscador_que_sugiere', ['teclas_que_predicen', 'barra_de_pedido']],
+      ['clavado_en_el_cuadro', ['clavado_en_la_letra']],
     ])
   })
   it('🔴 d7 · cada ficha trae lo que AYUDA (no solo los ⛔): ninguna llega vacía', () => {
