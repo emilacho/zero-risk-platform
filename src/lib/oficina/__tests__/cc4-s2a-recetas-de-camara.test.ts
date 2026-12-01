@@ -139,7 +139,7 @@ describe.each([['panadería', 'Panadería La Espiga'], ['taller', 'Taller El Pis
 describe('«súmale todo» 2a · lo que quita el director (M14, CC1) no se dibuja', () => {
   const g = traducirGuion(['## Plano 1 · 0–4 s', 'Se ve: la vitrina', 'Efecto: Cámara que respira', '## Plano 2 · 4–8 s', 'Se ve: el mostrador', 'Efecto: Empuje motivado; Cámara que sigue', '## Pie', 'Ven', '## Etiquetas', '#hoy'].join('\n'))
   const propuestos = [{ plano: 1, id: 'respira', ficha_de_uso: '' }, { plano: 2, id: 'empuje_motivado', ficha_de_uso: '' }, { plano: 2, id: 'camara_que_sigue', ficha_de_uso: '' }]
-  const dictamen = (quitar: DictamenDelDirector['quitar_efecto']): DictamenDelDirector => ({ por_plano: [], rehacer: [], quitar_efecto: quitar, sin_veredicto: [], para_la_ficha: '' })
+  const dictamen = (quitar: DictamenDelDirector['quitar_efecto']): DictamenDelDirector => ({ por_plano: [], rehacer: [], quitar_efecto: quitar, sin_veredicto: [], para_la_ficha: '', observaciones: '' })
   it('🔴 el director quita «empuje motivado» del plano 2 con motivo: ese plano compone con lo que queda; el plano 1 no se toca', () => {
     const director = { efectos: efectosQueQuedan(propuestos, [], dictamen([{ plano: 2, id: 'empuje_motivado', motivo: 'el centro del plano está vacío' }])) }
     expect(planosParaComponer(g, director).map((p) => [p.n, p.efectos?.map((e) => e.id)])).toEqual([[1, ['respira']], [2, ['camara_que_sigue']]])
