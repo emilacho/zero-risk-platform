@@ -117,7 +117,7 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     como_se_ve: ['el número grande, contando hasta su valor', 'lo que mide aparece alrededor'],
     pide: { duro: ['la cifra real, del material del cliente'], ayuda: [] },
     riesgos: ['redondear para que suene', 'un número sin contexto'],
-    ejemplos: ['«10 000 extintores recargados»', '«25 años sirviendo el mismo encebollado»'],
+    ejemplos: ['«10 000 extintores recargados»', '«25 años sirviendo la misma receta»'],
     parientes: ['dato_sobre_la_accion', 'gancho_la_cifra'],
   }),
   apertura({
