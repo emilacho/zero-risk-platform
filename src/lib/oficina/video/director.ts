@@ -10,6 +10,8 @@ import type { Paso, Plantilla } from '../tipos'
 import type { Plano } from './guion'
 import { elegirImagenes, instantesPorPlano, type CuadroDelVideo, type ParteDelPlano } from './mirada'
 import { TOPE_DEL_TEXTO_DEL_CLIP, type PedidoDePlano } from './planos'
+import { efectoPorNombre, frenosDeLosEfectos, type EfectoDelPlano } from './efectos'
+import { fichaLegiblePorId } from '../biblioteca-del-estudio'
 
 export const ESQUEMA_DIRECTOR = 'director_planos.v1'
 /** el paso de la plantilla que dirige (una sola clave: la conocen el orquestador y la plantilla) */
@@ -165,6 +167,47 @@ const fichasDe = (fichas: FichaDeEfecto[], e: Pick<EfectoPropuesto, 'plano' | 'i
 /** los efectos que juzga el agente: los propuestos que el código no quitó ya (por dato real / no inventar) */
 export const efectosParaElDirector = (propuestos: EfectoPropuesto[], fichas: FichaDeEfecto[]): EfectoPropuesto[] =>
   propuestos.filter((e) => !fichasDe(fichas, e).length)
+
+/**
+ * 01-dic · LENOVO 08:33Z · OPCIÓN A: el director recibe los efectos que la mesa pidió en cada plano, con su ficha ENTERA de la biblioteca (`fichaLegiblePorId`),
+ * y las fichas EXACTAS del código que NO necesitan los hechos del cliente (`frenosDeLosEfectos` de CC4): fuera del catálogo, espera a M12, o muestra un dato
+ * del material y el plano no lo trae. Lo que sí necesitaría leer los hechos (que la cifra esté en el material, o que haya datos de la cuenta) NO se frena aquí:
+ * va al director como «sin verificar: no lo apruebes sin la cifra a la vista». La opción B (leer `hechosDelNegocio`, que toca la lectura del cerebro) espera a
+ * Cerebro. Puro: sin red, sin base.
+ */
+export const SIN_VERIFICAR = 'SIN VERIFICAR: nadie comprobó todavía que este dato esté en el material del cliente; no lo apruebes sin la cifra a la vista'
+export function efectosDeLosPlanos(
+  planos: ReadonlyArray<{ n: number; efectos?: ReadonlyArray<EfectoDelPlano> }>,
+  fichaPorId: (id: string) => string | null = (id) => fichaLegiblePorId(id),
+): { propuestos: EfectoPropuesto[]; fichas: FichaDeEfecto[] } {
+  // sin hechos y dando por hecho que hay datos de la cuenta: así solo quedan los frenos que no dependen del material del cliente
+  const sinHechos = frenosDeLosEfectos(planos, { hechos: [], hay_datos_de_la_cuenta: true })
+  const propuestos: EfectoPropuesto[] = []
+  const fichas: FichaDeEfecto[] = []
+  for (const p of [...planos].sort((a, b) => a.n - b.n)) {
+    for (const e of p.efectos ?? []) {
+      const r = efectoPorNombre(e.id)
+      const dato = (e.dato ?? '').trim()
+      const fuente = r?.dato?.fuente
+      // lo que solo se puede comprobar contra los hechos: la cifra del material que el plano sí trae, y todo dato de la cuenta del cliente.
+      //   Va SIN VERIFICAR y no se frena (la falta del dato en el plano sí se frena: eso no necesita hechos)
+      const delMaterial = fuente === 'material' && !!dato
+      const porVerificar = delMaterial || fuente === 'cuenta_del_cliente'
+      for (const f of sinHechos) {
+        if (f.plano !== p.n || f.efecto !== e.id) continue
+        if (delMaterial && f.regla === 'dato_no_real') continue
+        fichas.push({ plano: p.n, id: e.id, regla: f.regla, motivo: f.motivo })
+      }
+      const ficha = fichaPorId(e.id) ?? (r ? `«${r.nombre}»: ${r.receta}` : `«${e.id}» (sin ficha en la biblioteca)`)
+      const muestra = dato ? `Dato que muestra: «${dato}»` : `Muestra ${r?.dato?.que ?? 'un dato'}`
+      const lineaDato = porVerificar
+        ? `\n${muestra} (${fuente === 'material' ? 'del material del cliente' : 'de la cuenta del cliente'}) · ${SIN_VERIFICAR}.`
+        : dato ? `\n${muestra}.` : ''
+      propuestos.push({ plano: p.n, id: e.id, ficha_de_uso: `${ficha}${lineaDato}` })
+    }
+  }
+  return { propuestos, fichas }
+}
 
 /** los planos que se rehacen en esta vuelta (0 = la primera): solo los marcados con motivo, y nunca después del tope */
 export const planosARehacer = (d: DictamenDelDirector, vuelta: number): number[] => (vuelta < VUELTAS_DEL_DIRECTOR ? [...d.rehacer] : [])
