@@ -87,7 +87,8 @@ export function analizarCuentas(filas: ReadonlyArray<PiezaMedible>): Analisis {
     for (const { p, m } of base) destacados.push({ red, autor, post_ref: p.post_ref, url: p.url, multiplo: redondo1(m.valor / mediana), valor: m.valor, medida: m.medida, mediana, tipo: p.tipo, texto: p.texto ? p.texto.slice(0, 160) : null, publicado_en: p.publicado_en })
   }
   destacados.sort((a, b) => b.multiplo - a.multiplo)
-  return { cuentas, excluidas, destacados, alertas: destacados.filter((d) => d.multiplo >= UMBRAL_DE_ALERTA_X), sin_cuenta: sinCuenta }
+  // la regla «≥5× lo normal» mira el múltiplo SIN redondear (un ×4,95 no es ≥5 aunque se muestre ×5,0); el redondeo es solo para mostrar
+  return { cuentas, excluidas, destacados, alertas: destacados.filter((d) => d.valor / d.mediana >= UMBRAL_DE_ALERTA_X), sin_cuenta: sinCuenta }
 }
 
 const miles = (n: number) => Math.round(n).toLocaleString('es-EC')
@@ -104,7 +105,7 @@ export function seccionDeLaVara(a: Analisis, extras: { parcial?: boolean } = {})
     L.push('', `DESTACADOS (de mayor a menor múltiplo; los ${DESTACADOS_DEL_INFORME} primeros son los del informe):`)
     // corte (lectura): el encargo pide 5 destacados en el informe; se listan hasta 15 para que el analista elija; cuentas, medianas y excluidas van COMPLETAS arriba · firma CC-CEREBRO 2026-12-01 · papel raw/tasks/2026-11-30-ENCARGO-CEREBRO-CC-CEREBRO-18-vigia-de-tendencias.md · autoriza Emilio
     for (const d of a.destacados.slice(0, DESTACADOS_DEL_INFORME * 3)) {
-      L.push(`- ×${d.multiplo}${d.multiplo >= UMBRAL_DE_ALERTA_X ? ' ⚠️ ALERTA (≥5× lo normal de su cuenta; marcada en el cerebro, NO para Emilio)' : ''} · @${d.autor} (${d.red} · ${d.tipo ?? 'sin tipo'}) · ${miles(d.valor)} ${d.medida === 'vistas' ? 'vistas' : 'me gusta'} vs mediana ${miles(d.mediana)}${d.publicado_en ? ` · ${d.publicado_en.split('T')[0]}` : ''}${d.url ? ` · ${d.url}` : ''}${d.texto ? ` · «${d.texto}»` : ''}`)
+      L.push(`- ×${d.multiplo}${d.valor / d.mediana >= UMBRAL_DE_ALERTA_X ? ' ⚠️ ALERTA (≥5× lo normal de su cuenta; marcada en el cerebro, NO para Emilio)' : ''} · @${d.autor} (${d.red} · ${d.tipo ?? 'sin tipo'}) · ${miles(d.valor)} ${d.medida === 'vistas' ? 'vistas' : 'me gusta'} vs mediana ${miles(d.mediana)}${d.publicado_en ? ` · ${d.publicado_en.split('T')[0]}` : ''}${d.url ? ` · ${d.url}` : ''}${d.texto ? ` · «${d.texto}»` : ''}`)
     }
   }
   if (a.excluidas.length) {

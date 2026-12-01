@@ -58,6 +58,19 @@ describe('encargo 18 · Parte 2 · cuentas referentes (fichas, sin tabla nueva)'
     expect(p.every((c) => c.fuente === (c.capa === 'competencia' ? 'alta' : 'tendencias'))).toBe(true)
   })
 
+  it(`🔴 con más candidatas que el máximo (${MAXIMO_DE_CUENTAS}), el corte se queda con las que MÁS rinden (CC6 r5), no con cualquiera`, () => {
+    // 2 de competencia + 25 candidatas de mercado (r01 rinde 100 … r25 rinde 2500): entran las 18 mejores (r25…r08), quedan fuera r07…r01
+    const candidatas = Array.from({ length: 25 }, (_, i) => ({ red: 'tiktok', autor: `r${String(i + 1).padStart(2, '0')}`, origen: 'referencia', vistas: (i + 1) * 100, me_gusta: null }))
+    const p = propuestaDeCuentasReferentes({ cliente: clienteCon([{ name: 'A', handles: { tiktok: 'rival1' } }, { name: 'B', handles: { tiktok: 'rival2' } }]), tendencias: candidatas })
+    expect(p).toHaveLength(MAXIMO_DE_CUENTAS)
+    const mercado = p.filter((c) => c.capa === 'mercado').map((c) => c.handle)
+    expect(mercado).toHaveLength(MAXIMO_DE_CUENTAS - 2)
+    expect(mercado[0]).toBe('r25') // la mejor primero
+    expect(mercado.at(-1)).toBe('r08') // la última que entra
+    expect(mercado).not.toContain('r07') // las débiles quedan fuera, no «las primeras que pasaron»
+    expect(mercado).not.toContain('r01')
+  })
+
   it('propuesta: nunca pasa del máximo de cuentas', () => {
     const muchas = Array.from({ length: 30 }, (_, i) => ({ red: 'tiktok', autor: `cuenta${i}`, origen: 'referencia', vistas: 1000 - i, me_gusta: null }))
     expect(propuestaDeCuentasReferentes({ cliente: null, tendencias: muchas })).toHaveLength(MAXIMO_DE_CUENTAS)
@@ -249,6 +262,45 @@ describe('encargo 18 · Parte 2 · la corrida completa (simulada, US$ 0)', () =>
     const alerta = (parches[0].body as Fila).metricas as Fila
     expect(alerta.dato).toBe(1)
     expect((alerta.alerta as Fila)).toMatchObject({ para: 'mesa', cuenta: 'rivalgye' })
+  })
+
+  it('🔴 el tope por cuenta respeta lo que QUEDA del día (CC6 p3): cerca del tope, la siguiente corrida recibe el resto, no 0,08', async () => {
+    const fichas = [1, 2, 3, 4].map((n) => vigente(n, 'tiktok', `a${n}`, 'mercado'))
+    const rinde = (h: string) => ({ client_id: C, red: 'tiktok', autor: h, origen: 'referencia', vistas: 500, me_gusta: null, observado_en: '2026-11-30T00:00:00Z' })
+    const base = crearBaseFalsa({ cerebro_fichas: fichas, cerebro_ingresos: [], cerebro_tendencias: [rinde('a1'), rinde('a2'), rinde('a3'), rinde('a4')] })
+    const topes: number[] = []
+    const r = await lecturaPorCuenta({
+      db: base.db, cliente: null, clientId: C, urlDeLaBase: BASE, llave: 'k', token: 't', ahora: AHORA, env: ENV_ON,
+      fetchImpl: async (u, init) => (init?.method === 'POST' ? new Response(null, { status: 201 }) : new Response('[]', { status: 200 })),
+      // cada corrida cuesta 0,15: tras 3 van 0,45 gastados y a la cuarta cuenta le quedan 0,05 (no los 0,08 del tope por cuenta)
+      ejecutar: async (_actor, _input, topeUsd) => { topes.push(topeUsd); return { items: [], costo_usd: 0.15 } },
+    })
+    expect(r.cuentas).toMatchObject({ leidas: 4, sin_presupuesto: 0 })
+    expect(topes).toHaveLength(4)
+    topes.slice(0, 3).forEach((t) => expect(t).toBeCloseTo(0.08, 6)) // corte: los 3 primeros topes son el tope por cuenta entero · firma CC-CEREBRO 2026-12-01
+    expect(topes[3]).toBeCloseTo(0.05, 6)
+  })
+
+  it('🔴 si guardar FALLA, la corrida NO marca alertas (CC6 p7, la misma regla que t1): la marca iría a parar a filas viejas', async () => {
+    const base = crearBaseFalsa({ cerebro_fichas: [vigente(1, 'tiktok', 'rivalgye', 'competencia')], cerebro_ingresos: [], cerebro_tendencias: [] })
+    const parches: string[] = []
+    const traer = async (url: string, init?: RequestInit): Promise<Response> => {
+      if (init?.method === 'POST') return new Response('se cayó', { status: 500 }) // el guardado en cerebro_tendencias FALLA
+      if (init?.method === 'PATCH') { parches.push(url); return new Response(null, { status: 204 }) }
+      if (url.includes('select=id,metricas')) return new Response(JSON.stringify([{ id: 't-viejo', metricas: {} }]), { status: 200 })
+      return new Response('[]', { status: 200 })
+    }
+    const items = [...Array.from({ length: 11 }, (_, i) => itemTikTok(i, 95 + i)), itemTikTok(90, 900)] // ×9: alertaría si se hubiera guardado
+    const r = await lecturaPorCuenta({
+      db: base.db, cliente: clienteCon([{ name: 'Rival', handles: { tiktok: 'rivalgye' } }]), clientId: C,
+      urlDeLaBase: BASE, llave: 'k', token: 't', ahora: AHORA, env: ENV_ON, fetchImpl: traer,
+      ejecutar: async () => ({ items, costo_usd: 0.012 }),
+    })
+    expect(r.estado).toBe('corrida')
+    expect(r.guardadas).toBe(0)
+    expect(r.alertas).toEqual({ halladas: 0, marcadas: 0 })
+    expect(parches).toEqual([]) // ni UNA marca sin guardado
+    expect(r.errores.some((x) => x.toLowerCase().includes('tendencias') || x.includes('500'))).toBe(true)
   })
 
   it('tope del día: con el presupuesto agotado, lo que queda se declara sin raspar', async () => {

@@ -112,7 +112,8 @@ async function contextoSinEslogan(db: Db, clientId: string, ahora: Date): Promis
     return { resumen_vivo: { estado: 'no_se_pudo_leer', detalle }, informes: [], informes_estado: 'no_se_pudo_leer', informes_detalle: detalle }
   }
   // encargo 14/18: los informes vencidos NO se filtran (se entregan marcados); todo lo demás conserva su regla de vigencia
-  const filas = lista(q.data).filter((f) => (txt(f.clase) === CLASE_DEL_INFORME ? !f.retirada_en && f.descartada !== true : esVigente(f, ahora)))
+  // los retirados ya los excluye la CONSULTA (`is retirada_en null`): repetirlo aquí era doble filtro y escondía sabotajes (CC6 c4, 01-dic)
+  const filas = lista(q.data).filter((f) => (txt(f.clase) === CLASE_DEL_INFORME ? f.descartada !== true : esVigente(f, ahora)))
   const hechos = filas.filter((f) => txt(f.clase) === CLASE_DEL_DUENO).map(hechoDeLaFicha).filter((h): h is HechoDelDueno => !!h)
   const supuestos = filas.filter((f) => txt(f.clase) === CLASE_DEL_SUPUESTO_ACEPTADO).map(supuestoDeLaFicha).filter((s): s is SupuestoAceptado => !!s)
   const conHechos = <T extends object>(c: T): T & { hechos_del_dueno?: HechoDelDueno[]; supuestos_aceptados_por_el_dueno?: SupuestoAceptado[] } => ({ ...(hechos.length ? { hechos_del_dueno: hechos } : {}), ...(supuestos.length ? { supuestos_aceptados_por_el_dueno: supuestos } : {}), ...c })

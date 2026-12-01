@@ -59,12 +59,30 @@ describe('analizarCuentas · la vara aplicada', () => {
     expect(a.destacados[0]).toMatchObject({ multiplo: 16, medida: 'me_gusta' })
     expect(a.sin_cuenta).toBe(1)
   })
-  it(`🔴 la alerta es ≥${UMBRAL_DE_ALERTA_X}× (umbral de la consulta): ×4.9 no alerta, ×5 sí`, () => {
+  it(`🔴 la alerta es ≥${UMBRAL_DE_ALERTA_X}× con el múltiplo SIN redondear (CC6 01-dic): ×4,95 se muestra ×5,0 pero NO alerta; ×5 exacto sí`, () => {
     const casi = analizarCuentas([98, 100, 102, 490].map((v, i) => pieza({ autor: 'a', post_ref: `a${i}`, vistas: v })))
     expect(casi.alertas).toEqual([])
-    const justo = analizarCuentas([98, 100, 102, 500].map((v, i) => pieza({ autor: 'a', post_ref: `a${i}`, vistas: v })))
+    // mediana de [98,100,102,500] = 101 → 500/101 = ×4,9504…: el redondeo lo MUESTRA como ×5,0 pero la regla «≥5× lo normal» no se cumple
+    const borde = analizarCuentas([98, 100, 102, 500].map((v, i) => pieza({ autor: 'a', post_ref: `a${i}`, vistas: v })))
+    expect(borde.destacados[0].multiplo).toBe(5)
+    expect(borde.alertas).toEqual([])
+    // 505/101 = ×5 exacto: alerta
+    const justo = analizarCuentas([98, 100, 102, 505].map((v, i) => pieza({ autor: 'a', post_ref: `a${i}`, vistas: v })))
     expect(justo.alertas).toHaveLength(1)
     expect(justo.alertas[0].multiplo).toBe(5)
+  })
+
+  it('🔴 la cuenta se junta sin mayúsculas (CC6 v6): «@Marca» y «marca» son UNA cuenta, con UNA mediana', () => {
+    const r = analizarCuentas([
+      ...[100, 102, 104].map((v, i) => pieza({ autor: 'Marca', post_ref: `m${i}`, vistas: v })),
+      ...[98, 96, 900].map((v, i) => pieza({ autor: 'marca', post_ref: `n${i}`, vistas: v })),
+    ])
+    // partidas en dos serían 3 y 3 (ambas bajo el mínimo de 4): ninguna se analizaría y la de 900 jamás destacaría
+    expect(r.cuentas).toHaveLength(1)
+    expect(r.cuentas[0]).toMatchObject({ piezas: 6, analizable: true })
+    expect(r.cuentas[0].autor.toLowerCase()).toBe('marca')
+    expect(r.excluidas).toEqual([])
+    expect(r.destacados[0]).toMatchObject({ post_ref: 'n2', valor: 900 })
   })
 })
 
@@ -145,5 +163,18 @@ describe('marcarAlertasDeTendencias · la marca para la mesa, no para Emilio', (
     const muchas = Array.from({ length: TOPE_DE_ALERTAS_POR_CORRIDA + 3 }, (_, i) => alerta(`p${i}`))
     const r2 = await marcarAlertasDeTendencias({ clientId: 'c1', alertas: muchas, urlDeLaBase: 'http://base', llave: 'k', ahora: AHORA, fetchImpl: fetchVacio as never })
     expect(r2.errores.at(-1)).toContain(`3 alertas quedaron sin marcar por el tope de ${TOPE_DE_ALERTAS_POR_CORRIDA}`)
+  })
+  it(`🔴 el tope FRENA de verdad (CC6 a2): ${TOPE_DE_ALERTAS_POR_CORRIDA + 1} alertas con la base sana ⇒ se marcan ${TOPE_DE_ALERTAS_POR_CORRIDA} y la que sobra se dice`, async () => {
+    let llamadas = 0
+    const fetchSano = async (url: string, init?: RequestInit) => {
+      llamadas++
+      if (!init?.method) return new Response(JSON.stringify([{ id: `fila-${llamadas}`, metricas: {} }]), { status: 200 })
+      return new Response(null, { status: 204 })
+    }
+    const muchas = Array.from({ length: TOPE_DE_ALERTAS_POR_CORRIDA + 1 }, (_, i) => alerta(`q${i}`))
+    const r = await marcarAlertasDeTendencias({ clientId: 'c1', alertas: muchas, urlDeLaBase: 'http://base', llave: 'k', ahora: AHORA, fetchImpl: fetchSano as never })
+    expect(r.marcadas).toBe(TOPE_DE_ALERTAS_POR_CORRIDA)
+    expect(llamadas).toBe(TOPE_DE_ALERTAS_POR_CORRIDA * 2) // 2 llamadas por marca, ni una más
+    expect(r.errores).toEqual([`1 alertas quedaron sin marcar por el tope de ${TOPE_DE_ALERTAS_POR_CORRIDA} por corrida`])
   })
 })
