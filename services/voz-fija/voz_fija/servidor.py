@@ -65,20 +65,25 @@ def crear_servidor(cola: Cola, llave: str | None, host: str = '0.0.0.0', puerto:
             return self._json(404, {'error': 'no existe'})
 
         def do_POST(self) -> None:
-            if not autorizado(self.headers.get('x-voz-key'), llave):
-                return self._json(401, {'error': 'no autorizado'})
-            if self.path != '/pedir':
-                return self._json(404, {'error': 'no existe'})
+            # el tamaño se mira ANTES de todo: lo grande se rechaza sin leerlo y cerrando; lo chico se lee entero antes de contestar
+            # (contestar 401/404 con el cuerpo sin leer hace que la conexión se corte mientras el que pide todavía lo manda)
             try:
                 largo = int(self.headers.get('content-length') or 0)
             except ValueError:
+                self.close_connection = True
                 return self._json(400, {'error': 'content-length inválido'})
             if largo < 0:
+                self.close_connection = True
                 return self._json(400, {'error': 'content-length inválido'})
             if largo > LIMITES['cuerpo_max_bytes']:
                 self.close_connection = True
                 return self._json(413, {'error': 'cuerpo demasiado grande'})
-            cuerpo, error = leer_json(self.rfile.read(largo) if largo > 0 else b'')
+            bruto = self.rfile.read(largo) if largo > 0 else b''
+            if not autorizado(self.headers.get('x-voz-key'), llave):
+                return self._json(401, {'error': 'no autorizado'})
+            if self.path != '/pedir':
+                return self._json(404, {'error': 'no existe'})
+            cuerpo, error = leer_json(bruto)
             if error:
                 return self._json(400, {'error': error})
             pedido, error = validar_pedido(cuerpo)

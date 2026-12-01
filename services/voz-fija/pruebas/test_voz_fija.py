@@ -1,6 +1,9 @@
 """Pruebas de `voz-fija` SIN el motor real (biblioteca estándar: corren sin torch con `python -m unittest`)."""
+import socket
+import io
 import json
 import struct
+import wave
 import threading
 import time
 import unittest
@@ -97,6 +100,17 @@ class Wav(unittest.TestCase):
         self.assertEqual(struct.unpack('<5h', w[44:54]), (0, 32767, -32767, 32767, -32767))
         self.assertEqual(duracion_s(FRECUENCIA * 3), 3.0)
 
+    def test_l6_de_cc6_los_tamanos_de_la_cabecera_son_los_del_audio(self):
+        """🟡 l6 de CC6 · RIFF = 36 + datos y data = datos; `wave` (biblioteca estándar) lo abre con las muestras que se le dieron"""
+        for n in (0, 1, 7, FRECUENCIA // 3):
+            w = a_wav([0.25] * n)
+            self.assertEqual(len(w), 44 + 2 * n, n)
+            self.assertEqual(struct.unpack('<I', w[4:8])[0], 36 + 2 * n, n)
+            self.assertEqual(w[36:40], b'data', n)
+            self.assertEqual(struct.unpack('<I', w[40:44])[0], 2 * n, n)
+            with wave.open(io.BytesIO(w)) as leido:
+                self.assertEqual((leido.getnchannels(), leido.getsampwidth(), leido.getframerate(), leido.getnframes()), (1, 2, FRECUENCIA, n), n)
+
 
 class MotorFalso:
     """devuelve 0,5 s de audio; puede fallar o tardar; recuerda lo que leyó"""
@@ -159,6 +173,34 @@ class ColaDeLocuciones(unittest.TestCase):
         self.assertNotIn('error', e)
         c.atender_uno(esperar=False)
         self.assertEqual(c.estado('p1')['estado'], 'listo')
+
+    def test_w2_de_cc6_un_fallo_de_torch_no_tumba_al_trabajador(self):
+        """🟡 w2 de CC6 · torch lanza RuntimeError (memoria) u otras: el trabajo queda en `fallo` y el siguiente pedido se genera"""
+
+        class FalloPropio(Exception):
+            pass
+
+        for excepcion in (RuntimeError('CUDA/CPU sin memoria'), MemoryError(), FalloPropio('x')):
+            leidos = []
+
+            def motor(texto, voz, e=excepcion):
+                leidos.append(texto)
+                if texto == 'rompe':
+                    raise e
+                return [0.1] * (FRECUENCIA // 2)
+
+            c = Cola(motor)
+            c.arrancar_trabajador()
+            c.pedir(pedido(clave='a', texto='rompe'))
+            c.pedir(pedido(clave='b', texto='sigue'))
+            for _ in range(300):
+                if c.estado('b')['estado'] == 'listo':
+                    break
+                time.sleep(0.01)
+            nombre = type(excepcion).__name__
+            self.assertEqual(c.estado('a'), {'clave': 'a', 'estado': 'fallo', 'voz': 'cb_locutor_grave', 'ms': c.estado('a')['ms'], 'error': f'el motor no pudo hablar ({nombre})'}, nombre)
+            self.assertEqual(c.estado('b')['estado'], 'listo', nombre)
+            self.assertEqual(leidos, ['rompe', 'sigue'], nombre)
 
     def test_audio_vacio_es_un_fallo(self):
         c = Cola(MotorFalso(muestras=[]))
@@ -260,6 +302,38 @@ class Servidor(unittest.TestCase):
                 s, _, _ = self.pedirle(metodo, ruta, cuerpo, llave=llave)
                 self.assertEqual(s, 401, (metodo, ruta, llave))
         self.assertEqual(len(self.motor.leidos), 0)
+
+    def test_sin_llave_el_cuerpo_se_lee_y_se_contesta_401_limpio(self):
+        """contestar 401 con el cuerpo sin leer cortaba la conexión mientras el cliente todavía lo mandaba (en Windows, 2 de cada 5 corridas)"""
+        cuerpo = {'clave': 'a', 'texto': 'x' * 500, 'voz': 'cb_locutor_grave'}
+        for i in range(40):
+            for llave in (None, 'mala'):
+                s, _, b = self.pedirle('POST', '/pedir', cuerpo, llave=llave)
+                self.assertEqual((s, json.loads(b)), (401, {'error': 'no autorizado'}), (i, llave))
+            s, _, _ = self.pedirle('POST', '/otra', cuerpo)
+            self.assertEqual(s, 404, i)
+        self.assertEqual(len(self.motor.leidos), 0)
+
+    def test_sin_llave_el_servidor_espera_el_cuerpo_antes_de_contestar(self):
+        """lo mismo, sin azar: el cliente manda la cabecera y DESPUÉS el cuerpo. El servidor no contesta hasta tener el cuerpo entero;
+        si contestara (y cerrara) antes, el cuerpo que el cliente manda después choca con una conexión cerrada"""
+        cuerpo = json.dumps({'clave': 'a', 'texto': 'hola', 'voz': 'cb_locutor_grave'}).encode()
+        cabecera = (f'POST /pedir HTTP/1.1\r\nHost: x\r\nx-voz-key: mala\r\ncontent-type: application/json\r\ncontent-length: {len(cuerpo)}\r\n\r\n').encode()
+        with socket.create_connection(('127.0.0.1', self.srv.server_address[1]), timeout=5) as s:
+            s.sendall(cabecera)
+            s.settimeout(0.5)
+            with self.assertRaises(socket.timeout, msg='contestó sin haber leído el cuerpo'):
+                s.recv(65536)
+            s.settimeout(5)
+            s.sendall(cuerpo)
+            recibido = b''
+            while True:
+                trozo = s.recv(65536)
+                if not trozo:
+                    break
+                recibido += trozo
+        self.assertIn(b' 401 ', recibido.split(b'\r\n', 1)[0])
+        self.assertTrue(recibido.endswith(json.dumps({'error': 'no autorizado'}, ensure_ascii=False).encode()))
 
     def test_el_camino_entero(self):
         s, _, b = self.pedirle('POST', '/pedir', {'clave': 'enc:1:p1', 'texto': 'Hola', 'voz': 'cb_mujer_alegre'})
