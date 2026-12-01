@@ -8,6 +8,15 @@
 export const TIPOS_DE_PASO = ['portero', 'agente', 'codigo', 'externo', 'brazo', 'jefatura'] as const
 export type TipoDePaso = (typeof TIPOS_DE_PASO)[number]
 
+/**
+ * 29-nov · M11a · DECISIÓN DE EMILIO (16:25Z, opción A): la versión REARMADA de una pieza (los clips ya pagados, en el orden y con los textos del dueño)
+ * cuesta US$ 0 y va directo a la bandeja del dueño: el motor salta sus pasos de agente y de jefatura (los que cobran). Los pasos de código siguen
+ * (chequeos, entrega, cierre). Con este artefacto en el estado el encargo es un rearmado.
+ */
+export const ARTEFACTO_REARMADO = 'rearmado'
+/** los tipos de paso que una versión rearmada NO ejecuta */
+export const PASOS_QUE_SALTA_EL_REARMADO: ReadonlySet<string> = new Set(['agente', 'jefatura'])
+
 export const TIPOS_DE_CONDICION = ['siempre', 'si_artefacto', 'si_fichas_abiertas', 'si_cambio', 'cualquiera'] as const
 
 export type OrigenDeFicha = 'chequeo' | 'jefe' | 'externa'

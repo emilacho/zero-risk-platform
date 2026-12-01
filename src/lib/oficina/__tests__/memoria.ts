@@ -95,6 +95,9 @@ export function crearMemoria(o: { parte?: string; config?: Partial<ConfigDeOfici
       if (n.re_revision) {
         version = (previos[0]?.version_encargo ?? 0) + 1
         salaRef = { ...(n.sala_ref ?? {}), re_revision: n.re_revision }
+      } else if (n.rearmado) {
+        version = (previos[0]?.version_encargo ?? 0) + 1
+        salaRef = { ...(n.sala_ref ?? {}), rearmado: n.rearmado }
       } else if (previos[0]) {
         const d = decidirReapertura(rastroDe(previos[0]), previos.filter((x) => x.dry_run !== true).map(rastroDe), n.reabrir_causa)
         if (d.accion === 'devolver') return { ok: true, encargo: previos[0], nuevo: false }

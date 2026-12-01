@@ -56,10 +56,17 @@ describe('el traductor lee y verifica los efectos', () => {
     expect(g.avisos.join(' | ')).not.toMatch(/sonido/)
   })
   it('acepta otros nombres del campo, varios renglones y momentos en palabras', () => {
-    const g = traducirGuion(hoja('**Efectos:** hit al corte', 'logo al final — cierre de marca'))
+    const g = traducirGuion(hoja('**Sonidos:** hit al corte', 'logo al final — cierre de marca'))
     expect(g.planos[0].sonido).toEqual([{ papel: 'hit', en_s: 0 }, { papel: 'logo', en_s: 4, para: 'cierre de marca' }])
     expect(traducirGuion(hoja('SFX: riser a los 1 s')).planos[0].sonido).toEqual([{ papel: 'riser', en_s: 1 }])
     expect(traducirGuion(hoja('Efecto de sonido: bell')).planos[0].sonido).toEqual([{ papel: 'bell', en_s: 0 }])
+  })
+  it('«Efecto:» a secas es el efecto con nombre de M4c, no un sonido', () => {
+    for (const l of ['Efecto: hit al corte', 'Efectos: hit al corte', 'Efecto con nombre: hit al corte']) {
+      const g = traducirGuion(hoja(l))
+      expect(g.planos[0].sonido, l).toBeUndefined()
+      expect(g.avisos.join(' | '), l).not.toMatch(/sonido/)
+    }
   })
   it('«ninguno», «—», «sin efectos» o vacío: sin efectos y sin aviso', () => {
     for (const l of ['Sonido: ninguno', 'Sonido: —', 'Sonido: Sin efectos.', 'Sonido:', 'Sonido: no', 'Sonido: nada', 'Sonido: N/A', 'Sonido: -']) {
