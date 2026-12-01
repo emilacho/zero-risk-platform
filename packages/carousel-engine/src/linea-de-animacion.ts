@@ -74,6 +74,7 @@ export function animacionesValidas(lista: unknown, capas: ReadonlySet<string>, s
  * el motor que corre DENTRO de la página (un solo lugar: las pruebas lo ejecutan tal cual). `__ZR_DATOS__` se reemplaza por
  * `{ segundos, ancho, alto, capas: [{ id, props: { escala?: [...], ... } }] }`. Registra la línea en `window.__timelines.main`;
  * `seek(t)` pone cada capa en su estado del segundo t (sin `seek` de argumento, devuelve el segundo actual, como lo lee el render).
+ * Parte 3 · después de las capas llama a lo que esté en `window.__zrAlSeek` (el fondo ilustrado se repinta en ese segundo).
  */
 export const MOTOR_DE_LA_LINEA = `(function(){
 var Z=__ZR_DATOS__;
@@ -84,7 +85,8 @@ function cifra(v,f){var s=Math.abs(v).toFixed(f.decimales).split('.');var e=f.mi
 function aplicar(t){for(var i=0;i<Z.capas.length;i++){var c=Z.capas[i],el=document.getElementById(c.id);if(!el)continue;var p=c.props;
 if(p.escala||p.mover_x||p.mover_y||p.girar){el.style.transform='translate('+r4(valor(p.mover_x,t,0)*Z.ancho)+'px,'+r4(valor(p.mover_y,t,0)*Z.alto)+'px) scale('+r4(valor(p.escala,t,1))+') rotate('+r4(valor(p.girar,t,0))+'deg)'}
 if(p.opacidad){el.style.opacity=String(r4(valor(p.opacidad,t,1)))}
-if(p.cifra){if(c.f===undefined){try{c.f=JSON.parse(el.getAttribute('data-cifra')||'null')}catch(e){c.f=null}}if(c.f)el.textContent=cifra(valor(p.cifra,t,0),c.f)}}}
+if(p.cifra){if(c.f===undefined){try{c.f=JSON.parse(el.getAttribute('data-cifra')||'null')}catch(e){c.f=null}}if(c.f)el.textContent=cifra(valor(p.cifra,t,0),c.f)}}
+var otros=window.__zrAlSeek;if(otros)for(var j=0;j<otros.length;j++)otros[j](t)}
 var ahora=0;
 var linea={seek:function(t){if(arguments.length===0)return ahora;var n=Number(t);ahora=n>0?(n<Z.segundos?n:Z.segundos):0;aplicar(ahora);return linea},
 time:function(){return ahora},pause:function(){return linea},play:function(){return linea},paused:function(){return true},
