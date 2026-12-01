@@ -32,6 +32,9 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         chromium \
         ffmpeg \
+        python3 \
+        python3-numpy \
+        python3-pil \
         fonts-dejavu-core \
         ca-certificates \
         curl \
@@ -48,6 +51,7 @@ ENV CHROME_PATH=/usr/bin/chromium \
     PUPPETEER_SKIP_DOWNLOAD=1 \
     HYPERFRAMES_WHISPER_PATH=/opt/whisper/whisper-cli \
     HYPERFRAMES_CACHE_DIR=/opt/hyperframes-cache \
+    PYTHON_PATH=/usr/bin/python3 \
     NODE_ENV=production
 
 # T5 · el transcriptor y su modelo donde hyperframes los busca (HYPERFRAMES_WHISPER_PATH y <HYPERFRAMES_CACHE_DIR>/whisper/models)
@@ -62,6 +66,8 @@ RUN pnpm install --frozen-lockfile --prod=false
 
 COPY tsconfig.json ./
 COPY src ./src
+# «súmale todo» parte 4 (CC4) · el paso de pintura aparte (python3 + numpy + Pillow del sistema, sin red; si falla, el color de la marca y un aviso)
+COPY pintura ./pintura
 
 EXPOSE 3000
 

@@ -3,12 +3,14 @@
  * (con la CSP del servicio), corre hyperframes (versión fija del package.json) y devuelve el MP4. La carpeta se borra siempre.
  */
 import { spawn } from 'node:child_process'
-import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, open, readFile, rm, writeFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { argumentosDelRender, conCsp, copiarLibrerias, CSP_VIDEO, entornoDeHyperframes, LIMITES, type PedidoVideo } from './logica'
 import { bajarArchivo } from './bajada'
+import { pintarElFondo, type DependenciasDeLaPintura } from './pintura'
 
 const require = createRequire(import.meta.url)
 
@@ -32,13 +34,42 @@ function correrHyperframes(carpeta: string, args: string[], env: NodeJS.ProcessE
   })
 }
 
-export async function renderVideo(p: PedidoVideo, id: string): Promise<Buffer> {
+/** parte 4 · el paso de pintura, aparte: python sin red, con tope; si se pasa, se corta */
+function correrPython(args: string[], topeMs: number): Promise<void> {
+  return new Promise((ok, mal) => {
+    const hijo = spawn(process.env.PYTHON_PATH || 'python3', args, { stdio: ['ignore', 'ignore', 'pipe'] })
+    let error = ''
+    hijo.stderr.on('data', (d: Buffer) => { if (error.length < 2000) error += d.toString('utf8') })
+    const reloj = setTimeout(() => { hijo.kill('SIGKILL'); mal(new Error(`se pasó de ${topeMs / 1000} s y se cortó`)) }, topeMs)
+    hijo.on('error', (e) => { clearTimeout(reloj); mal(e) })
+    hijo.on('close', (codigo) => { clearTimeout(reloj); if (codigo === 0) ok(); else mal(new Error(`terminó con código ${codigo}: ${error.replace(/\s+/g, ' ').trim()}`)) })
+  })
+}
+const FIRMA_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+async function quedoUnPng(ruta: string): Promise<boolean> {
+  const f = await open(ruta, 'r').catch(() => null)
+  if (!f) return false
+  try { const b = Buffer.alloc(8); const { bytesRead } = await f.read(b, 0, 8, 0); return bytesRead === 8 && b.equals(FIRMA_PNG) } finally { await f.close() }
+}
+const PINTURA_REAL: Omit<DependenciasDeLaPintura, 'unir'> = {
+  correr: correrPython,
+  quedo: quedoUnPng,
+  escribir: (ruta, datos) => writeFile(ruta, datos),
+  script: join(dirname(fileURLToPath(import.meta.url)), '..', 'pintura', 'acuarela.py'),
+}
+
+export async function renderVideo(p: PedidoVideo, id: string, avisar: (texto: string) => void = () => undefined): Promise<Buffer> {
   const carpeta = join(tmpdir(), 'render-html', id)
   await mkdir(carpeta, { recursive: true })
   try {
     for (const a of p.archivos) await writeFile(join(carpeta, a.nombre), await bajarArchivo(a.url))
     // M16 · las librerías que trae el servicio (versión fija instalada), copiadas con el nombre que cita el documento
     await copiarLibrerias(p.librerias, carpeta, { carpetaDelPaquete: (paq) => dirname(require.resolve(paq)), copiar: copyFile, unir: join })
+    // parte 4 · la pintura del fondo, aparte y antes del video; si falla, el color de la marca y un aviso (la pieza sigue)
+    if (p.pintura) {
+      const aviso = await pintarElFondo(p.pintura, p.ancho, p.alto, carpeta, { ...PINTURA_REAL, unir: join })
+      if (aviso) avisar(aviso)
+    }
     await writeFile(join(carpeta, 'index.html'), conCsp(p.html, CSP_VIDEO), 'utf8')
     const env = entornoDeHyperframes(process.env, {
       navegador: process.env.CHROME_PATH || undefined,
