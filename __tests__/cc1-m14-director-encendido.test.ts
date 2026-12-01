@@ -95,6 +95,24 @@ describe('M14 · prender el director: el código', () => {
     const distinta = structuredClone(V6) as Plantilla
     ;(distinta.limites as Record<string, unknown>).tope_encargo_usd_por_segundo = { '720p': 1 }
     expect(() => conDirectorEncendido(distinta)).toThrow(/no se pueden sumar/)
+    // 01-dic · 🟡 CC6 c11 · el encargo con una resolución que `video` no trae (claves DE MÁS) tampoco se suma
+    const deMas = structuredClone(V6) as Plantilla
+    ;(deMas.limites as Record<string, unknown>).tope_encargo_usd_por_segundo = { '480p': 1, '720p': 5.395, '1080p': 5.435 }
+    expect(() => conDirectorEncendido(deMas)).toThrow(/no se pueden sumar/)
+    // 01-dic · 🟡 CC6 c13 · `video` con tope por plano: el encargo no tiene parte por plano donde sumarlo
+    const porPlano = structuredClone(V6) as Plantilla
+    const iv = porPlano.pasos.findIndex((p) => p.clave === 'video')
+    porPlano.pasos[iv] = { ...porPlano.pasos[iv], tope_usd_por_plano: 0.4 } as Plantilla['pasos'][number]
+    expect(() => conDirectorEncendido(porPlano)).toThrow(/tope por plano/)
+  })
+  // 01-dic · 🟡 CC6 c8 · una vuelta posterior que regresa a `video` MISMO también repite los 3 pasos del director (la regla es «≤ video», como el SQL `d.o <= vid.o`)
+  it('🔴 una vuelta que vuelve a `video` mismo cuenta como pasada', () => {
+    const pl = structuredClone(V6) as Plantilla
+    const k = pl.pasos.findIndex((p) => p.clave === 'cuadros_video')
+    pl.pasos[k] = { ...pl.pasos[k], vuelve_a: { si: { tipo: 'siempre' }, paso: 'video', max: 2 } } as Plantilla['pasos'][number]
+    const base = conDirectorEncendido(structuredClone(V6)).limites.margen - V6.limites.margen
+    expect(base).toBe(3 * 8)
+    expect(conDirectorEncendido(pl).limites.margen - V6.limites.margen).toBe(3 * (8 + 2))
   })
 })
 
@@ -121,6 +139,9 @@ describe('M14 · prender el director: la migración y su reversa', () => {
     for (const [s, prefijo] of [[sql, '202612010800'], [rev, '202612010800 REVERSA']] as const) {
       expect(s).toMatch(/e\.estado IN \('abierto', 'en_paso'\)/)
       expect(s).toMatch(/t\.tipo = 'dueno'/)
+      // 01-dic · 🟡 CC6 s4/r3 · la guarda no se puede apagar (`IF false AND EXISTS …`): su comienzo exacto, una sola vez
+      expect(s.split("IF EXISTS (SELECT 1 FROM public.oficina_encargos e WHERE e.estado IN ('abierto', 'en_paso') AND NOT (").length - 1).toBe(1)
+      expect(s).not.toMatch(/IF\s+(?!EXISTS \(SELECT 1 FROM public\.oficina_encargos)[^;]*public\.oficina_encargos/)
       expect(s).toMatch(new RegExp(`e\\.estado IN \\('abierto', 'en_paso'\\)[\\s\\S]*?\\)\\)\\) THEN\\s*RAISE EXCEPTION '${prefijo}: hay encargos de la oficina vivos; esperar a que cierren';`))
     }
     expect(sql).toMatch(/strpos\(orden, ',video,cuadros_de_los_clips,dirigir_planos,unir_dirigido,'\) = 0 THEN\s*RAISE EXCEPTION/)
