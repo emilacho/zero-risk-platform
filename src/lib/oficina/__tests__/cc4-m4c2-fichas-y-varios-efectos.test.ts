@@ -129,7 +129,11 @@ describe('M4c-2 · el texto exacto de los ⛔ y lo que la ficha describe (🟡 d
       ['clavado_en_el_cuadro', ['clavado_en_la_letra']],
       ['respira', ['empuje_motivado']],
       ['empuje_motivado', ['respira', 'palabra_gigante']],
-      ['palabra_gigante', ['empuje_motivado']],
+      ['palabra_gigante', ['empuje_motivado', 'resaltar_la_palabra']],
+      ['letra_por_letra', ['tipeo']],
+      ['tipeo', ['letra_por_letra']],
+      ['resaltar_la_palabra', ['palabra_gigante', 'contador']],
+      ['contador', ['resaltar_la_palabra']],
     ])
   })
   it('🔴 d7 · cada ficha trae lo que AYUDA (no solo los ⛔): ninguna llega vacía', () => {

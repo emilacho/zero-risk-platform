@@ -10,17 +10,25 @@
  *  · «palabra gigante» mueve el texto del plano: sin texto en pantalla no va y se avisa;
  *  · ningún movimiento deja ver el borde del video (siempre hay acercamiento suficiente para lo que se desliza).
  * Los efectos del catálogo que todavía no se dibujan (los de los reels) se ignoran aquí: no son de esta parte.
+ *
+ * Parte 2b · las recetas de TEXTO (letra por letra, tipeo, resaltar la palabra, contador) mueven piezas del texto del plano
+ * (`packages/carousel-engine/src/texto-en-piezas.ts`). Una por texto: dos recetas de texto sobre el mismo texto no se suman (va la primera y se avisa).
+ * Nada se adivina: la palabra a resaltar es la que dice el dato del efecto (sin dato, o si no está en el texto, no va y se avisa). El contador
+ * solo sube una cifra que el texto ya dice, hasta ese número exacto.
  */
 import type { AnimacionDeCapa } from '../../../../packages/carousel-engine/src/linea-de-animacion'
+import { cifraDeLaPalabra, cuantasPiezas, idDePieza, palabrasDelTexto } from '../../../../packages/carousel-engine/src/texto-en-piezas'
 import { efectoPorNombre, EFECTOS_QUE_SE_DIBUJAN, type EfectoDelPlano } from './efectos'
 
 /** un plano en la pieza unida: sus segundos reales y los efectos que pidió */
 export interface PlanoConMovimiento { n: number; desde: number; hasta: number; efectos?: readonly EfectoDelPlano[] }
 /** una capa de texto ya dibujada en la pieza (la `n`-ésima es `texto-n`) */
-export interface CapaDeTextoDibujada { desde: number; hasta: number }
+export interface CapaDeTextoDibujada { desde: number; hasta: number; texto?: string }
 
 /** las recetas que mueven la cámara (el video entero); «palabra gigante» también la mueve */
 const DE_CAMARA = new Set(['respira', 'empuje_motivado', 'abierto_medio_cerrado', 'camara_que_sigue', 'palabra_gigante'])
+/** 2b · las recetas que mueven piezas del texto del plano */
+const DE_TEXTO = new Set(['letra_por_letra', 'tipeo', 'resaltar_la_palabra', 'contador'])
 /** el salto que vuelve la cámara a su lugar al final del plano (menos de un cuadro a 30 fps) */
 export const SEGUNDOS_DEL_REGRESO = 1 / 60
 /** los valores de cada receta (a la vista para la ficha y las pruebas) */
@@ -30,6 +38,10 @@ export const VALORES_DE_LAS_RECETAS = {
   abierto_medio_cerrado: { medio: 1.35, cerrado: 1.8 },
   camara_que_sigue: { escala: 1.1, recorrido: 0.04 },
   palabra_gigante: { texto: 4, camara: 1.25, segundos: 0.7 },
+  letra_por_letra: { ventana: 0.8, por_letra: 0.3, sube: 0.02 },
+  tipeo: { por_letra: 0.06, del_texto: 0.6 },
+  resaltar_la_palabra: { escala: 1.2, espera: 0.3, crece: 0.35 },
+  contador: { segundos: 1.2, del_texto: 0.6 },
 } as const
 
 const r4 = (n: number) => Math.round(n * 10000) / 10000
@@ -37,12 +49,12 @@ const cam = (propiedad: AnimacionDeCapa['propiedad'], desde: number, hasta: numb
   ({ capa: 'camara', propiedad, desde: r4(desde), hasta: r4(hasta), de, a, curva })
 
 /** la capa de texto del plano: la que más tiempo comparte con sus segundos · null = el plano no tiene texto dibujado */
-export function textoDelPlano(p: { desde: number; hasta: number }, capas: readonly CapaDeTextoDibujada[]): { capa: string; desde: number; hasta: number } | null {
-  let mejor: { capa: string; desde: number; hasta: number } | null = null
+export function textoDelPlano(p: { desde: number; hasta: number }, capas: readonly CapaDeTextoDibujada[]): { capa: string; desde: number; hasta: number; texto: string } | null {
+  let mejor: { capa: string; desde: number; hasta: number; texto: string } | null = null
   let comun = 0
   capas.forEach((c, i) => {
     const x = Math.min(p.hasta, c.hasta) - Math.max(p.desde, c.desde)
-    if (x > comun) { comun = x; mejor = { capa: `texto-${i + 1}`, desde: c.desde, hasta: c.hasta } }
+    if (x > comun) { comun = x; mejor = { capa: `texto-${i + 1}`, desde: c.desde, hasta: c.hasta, texto: c.texto ?? '' } }
   })
   return mejor
 }
@@ -88,6 +100,55 @@ function receta(id: string, p: PlanoConMovimiento, texto: ReturnType<typeof text
   }
 }
 
+/** una palabra comparable: sin mayúsculas, tildes ni signos */
+const comparable = (s: string) => s.normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase()
+
+/** 2b · los cambios de UNA receta de texto en un plano · motivo si no se puede dibujar */
+function recetaDeTexto(id: string, p: PlanoConMovimiento, texto: ReturnType<typeof textoDelPlano>, dato: string): { anims: AnimacionDeCapa[] } | { motivo: string } {
+  if (!texto || !texto.texto.trim()) return { motivo: 'el plano no tiene texto en pantalla' }
+  const t0 = Math.max(p.desde, texto.desde)
+  const fin = Math.min(p.hasta, texto.hasta)
+  const hay = fin - t0
+  if (hay < 0.1) return { motivo: 'el texto del plano dura demasiado poco' }
+  const V = VALORES_DE_LAS_RECETAS
+  const pieza = (k: number, propiedad: AnimacionDeCapa['propiedad'], desde: number, hasta: number, de: number, a: number, curva: AnimacionDeCapa['curva'], modo: 'letras' | 'palabras'): AnimacionDeCapa =>
+    ({ capa: idDePieza(texto.capa, modo, k), propiedad, desde: r4(desde), hasta: r4(hasta), de, a, curva })
+  switch (id) {
+    case 'letra_por_letra': {
+      const n = cuantasPiezas(texto.texto, 'letras')
+      const v = V.letra_por_letra
+      const ventana = Math.min(v.ventana, hay * 0.5)
+      const dura = Math.min(v.por_letra, ventana)
+      const paso = n > 1 ? (ventana - dura) / (n - 1) : 0
+      return { anims: Array.from({ length: n }, (_, i) => [pieza(i + 1, 'opacidad', t0 + i * paso, t0 + i * paso + dura, 0, 1, 'sale', 'letras'), pieza(i + 1, 'mover_y', t0 + i * paso, t0 + i * paso + dura, v.sube, 0, 'sale', 'letras')]).flat() }
+    }
+    case 'tipeo': {
+      const n = cuantasPiezas(texto.texto, 'letras')
+      const v = V.tipeo
+      const paso = Math.min(n * v.por_letra, hay * v.del_texto) / n
+      return { anims: Array.from({ length: n }, (_, i) => pieza(i + 1, 'opacidad', t0 + i * paso, t0 + i * paso + SEGUNDOS_DEL_REGRESO, 0, 1, 'lineal', 'letras')) }
+    }
+    case 'resaltar_la_palabra': {
+      const ps = palabrasDelTexto(texto.texto).flat()
+      if (!comparable(dato)) return { motivo: 'el efecto no dice qué palabra resaltar («dato: la palabra»)' }
+      const k = ps.findIndex((w) => comparable(w) === comparable(dato))
+      if (k < 0) return { motivo: `«${dato.trim()}» no está en el texto del plano` }
+      const v = V.resaltar_la_palabra
+      const desde = t0 + Math.min(v.espera, hay * 0.3)
+      return { anims: [pieza(k + 1, 'escala', desde, desde + Math.min(v.crece, hay * 0.3), 1, v.escala, 'sale', 'palabras')] }
+    }
+    case 'contador': {
+      const ps = palabrasDelTexto(texto.texto).flat()
+      const k = ps.findIndex((w) => cifraDeLaPalabra(w))
+      if (k < 0) return { motivo: 'el texto del plano no tiene una cifra que se pueda contar' }
+      const v = V.contador
+      return { anims: [pieza(k + 1, 'cifra', t0, t0 + Math.min(v.segundos, hay * v.del_texto), 0, cifraDeLaPalabra(ps[k])!.valor, 'sale', 'palabras')] }
+    }
+    default:
+      return { motivo: 'no es una receta de texto' }
+  }
+}
+
 export interface MovimientoDeLaPieza { animaciones: AnimacionDeCapa[]; avisos: string[]; dibujados: Array<{ n: number; id: string }> }
 
 /**
@@ -99,6 +160,8 @@ export function movimientosDeLaPieza(planos: readonly PlanoConMovimiento[], text
   const avisos: string[] = []
   const dibujados: Array<{ n: number; id: string }> = []
   let hubo_empuje = false
+  /** 2b · el texto que ya tiene su receta de texto (capa → nombre de la receta) */
+  const textoTomado = new Map<string, string>()
   for (const p of planos) {
     if (!(p.hasta > p.desde)) continue
     const pedidos = (p.efectos ?? []).map((e) => efectoPorNombre(e.id)).filter((r): r is NonNullable<typeof r> => !!r && EFECTOS_QUE_SE_DIBUJAN.has(r.id) && DE_CAMARA.has(r.id))
@@ -115,6 +178,19 @@ export function movimientosDeLaPieza(planos: readonly PlanoConMovimiento[], text
       for (const [prop, v] of Object.entries(x.fin) as Array<[AnimacionDeCapa['propiedad'], number]>) {
         animaciones.push(cam(prop, p.hasta - SEGUNDOS_DEL_REGRESO, p.hasta, v, prop === 'escala' ? 1 : 0, 'lineal'))
       }
+      dibujados.push({ n: p.n, id: r.id })
+    }
+    // 2b · las recetas de texto: una por texto (la primera que llega a ese texto en la pieza)
+    for (const e of p.efectos ?? []) {
+      const r = efectoPorNombre(e.id)
+      if (!r || !EFECTOS_QUE_SE_DIBUJAN.has(r.id) || !DE_TEXTO.has(r.id)) continue
+      const texto = textoDelPlano(p, textos)
+      const ya = texto ? textoTomado.get(texto.capa) : undefined
+      if (ya) { avisos.push(`plano ${p.n}: «${r.nombre}» no se dibuja: ese texto ya hace «${ya}» (va una sola por texto)`); continue }
+      const x = recetaDeTexto(r.id, p, texto, e.dato ?? '')
+      if ('motivo' in x) { avisos.push(`plano ${p.n}: «${r.nombre}» no se dibuja: ${x.motivo}`); continue }
+      textoTomado.set(texto!.capa, r.nombre)
+      animaciones.push(...x.anims)
       dibujados.push({ n: p.n, id: r.id })
     }
   }

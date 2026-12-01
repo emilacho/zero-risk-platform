@@ -11,7 +11,8 @@
  * Las recetas de cámara y texto (parte 2) se arman encima de esto. Agnóstico: no sabe de rubros ni de clientes.
  */
 
-export const PROPIEDADES_ANIMABLES = ['escala', 'mover_x', 'mover_y', 'girar', 'opacidad'] as const
+/** 2b · `cifra` = el número que escribe una pieza con cifra (`data-cifra`, ver `texto-en-piezas.ts`): el contador */
+export const PROPIEDADES_ANIMABLES = ['escala', 'mover_x', 'mover_y', 'girar', 'opacidad', 'cifra'] as const
 export type PropiedadAnimada = (typeof PROPIEDADES_ANIMABLES)[number]
 /** lineal · suave (entra y sale despacio) · entra (arranca despacio) · sale (frena al final) */
 export const CURVAS_DE_ANIMACION = ['lineal', 'suave', 'entra', 'sale'] as const
@@ -19,15 +20,15 @@ export type CurvaDeAnimacion = (typeof CURVAS_DE_ANIMACION)[number]
 
 /**
  * un cambio animado de una capa, en segundos del video. Unidades: escala = factor (1 = igual) · mover_x / mover_y = fracción del ancho /
- * alto del video (0,1 = un décimo) · girar = grados · opacidad = 0 a 1.
+ * alto del video (0,1 = un décimo) · girar = grados · opacidad = 0 a 1 · cifra = el número escrito.
  */
 export interface AnimacionDeCapa { capa: string; propiedad: PropiedadAnimada; desde: number; hasta: number; de: number; a: number; curva: CurvaDeAnimacion }
 
 /** el valor de cada propiedad cuando no se anima */
-export const VALOR_NEUTRO: Record<PropiedadAnimada, number> = { escala: 1, mover_x: 0, mover_y: 0, girar: 0, opacidad: 1 }
+export const VALOR_NEUTRO: Record<PropiedadAnimada, number> = { escala: 1, mover_x: 0, mover_y: 0, girar: 0, opacidad: 1, cifra: 0 }
 /** los topes de cada propiedad (un valor fuera se acota, no se descarta) */
 export const TOPES_DE_ANIMACION: Record<PropiedadAnimada, readonly [number, number]> = {
-  escala: [0.05, 20], mover_x: [-2, 2], mover_y: [-2, 2], girar: [-720, 720], opacidad: [0, 1],
+  escala: [0.05, 20], mover_x: [-2, 2], mover_y: [-2, 2], girar: [-720, 720], opacidad: [0, 1], cifra: [-1e12, 1e12],
 }
 /** un tramo más corto que esto no alcanza a verse (menos de un cuadro a 60 fps) */
 export const SEGUNDOS_MINIMOS_DE_ANIMACION = 1 / 60
@@ -79,9 +80,11 @@ var Z=__ZR_DATOS__;
 function curva(c,x){x=x<0?0:x>1?1:x;if(c==='lineal')return x;if(c==='entra')return x*x*x;if(c==='sale'){var y=1-x;return 1-y*y*y}return x<0.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2}
 function valor(g,t,neutro){if(!g||!g.length)return neutro;var v=g[0].de;for(var i=0;i<g.length;i++){var a=g[i];if(t<a.desde)return v;if(t>=a.hasta){v=a.a;continue}return a.de+(a.a-a.de)*curva(a.curva,(t-a.desde)/(a.hasta-a.desde))}return v}
 function r4(n){return Math.round(n*10000)/10000}
+function cifra(v,f){var s=Math.abs(v).toFixed(f.decimales).split('.');var e=f.miles?s[0].replace(/\\B(?=(\\d{3})+(?!\\d))/g,f.miles):s[0];return f.pre+(v<0?'-':'')+e+(f.decimales?f.decimal+s[1]:'')+f.post}
 function aplicar(t){for(var i=0;i<Z.capas.length;i++){var c=Z.capas[i],el=document.getElementById(c.id);if(!el)continue;var p=c.props;
 if(p.escala||p.mover_x||p.mover_y||p.girar){el.style.transform='translate('+r4(valor(p.mover_x,t,0)*Z.ancho)+'px,'+r4(valor(p.mover_y,t,0)*Z.alto)+'px) scale('+r4(valor(p.escala,t,1))+') rotate('+r4(valor(p.girar,t,0))+'deg)'}
-if(p.opacidad){el.style.opacity=String(r4(valor(p.opacidad,t,1)))}}}
+if(p.opacidad){el.style.opacity=String(r4(valor(p.opacidad,t,1)))}
+if(p.cifra){if(c.f===undefined){try{c.f=JSON.parse(el.getAttribute('data-cifra')||'null')}catch(e){c.f=null}}if(c.f)el.textContent=cifra(valor(p.cifra,t,0),c.f)}}}
 var ahora=0;
 var linea={seek:function(t){if(arguments.length===0)return ahora;var n=Number(t);ahora=n>0?(n<Z.segundos?n:Z.segundos):0;aplicar(ahora);return linea},
 time:function(){return ahora},pause:function(){return linea},play:function(){return linea},paused:function(){return true},
