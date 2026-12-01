@@ -116,8 +116,10 @@ describe('los subtítulos los pide la mesa en el guion (sección «## Subtítulo
     const lineas = ['## Subtítulos   (opcional: solo si la pieza tiene voz y los quieres; si no, no escribas esta sección)', 'sí · Energía: alta | conversacion | calma · Idioma: <el de la voz, en dos letras: es, en, pt…>']
     expect(encendida).toContain(['<lo que suena: música, ambiente, voz, diálogo o locución, lo que pida la pieza>', ...lineas, '## Pie'].join('\n'))
     expect(encendida.replace(lineas.join('\n') + '\n', '')).toBe(apagada)
-    // con varias propuestas, igual
-    expect(convencionDelGuion({ ...v, propuestas: 2 })).not.toMatch(/Subt[ií]tulos/)
+    // 30-nov · decisión de Emilio: con varias propuestas el dueño elige «con texto animado» al aprobar, así que la hoja ofrece los subtítulos (las mismas 2 líneas)
+    const conPropuestas = convencionDelGuion({ ...v, propuestas: 2 })
+    expect(conPropuestas).toContain(lineas.join('\n'))
+    expect(convencionDelGuion({ ...v, propuestas: 2, componer: true })).toBe(conPropuestas)
     expect(convencionDelGuion({ ...v, propuestas: 2, componer: true })).toMatch(/## Subtítulos/)
   })
   it('🔴 la plantilla dice si compone: solo `componer: true` (booleano) lo enciende', () => {

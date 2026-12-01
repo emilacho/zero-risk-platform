@@ -285,6 +285,43 @@ describe('las acciones del tablero (tarjeta «Propuestas» de CC5 · contrato AD
   })
 })
 
+describe('30-nov · decisión de Emilio · el texto animado se elige en cada propuesta al aprobar', () => {
+  const ctxDe = (T: Awaited<ReturnType<typeof montar>>) => ({ db: { from: () => { throw new Error('el tablero no lee la base aquí') } }, puertos: () => T.M.P, ahora: () => new Date('2026-11-30T18:00:00Z') })
+  const aprobacion = (T: Awaited<ReturnType<typeof montar>>) => estado(T.M, T.id).artefactos.aprobacion_propuestas.datos as Record<string, unknown>
+  it.each([[true], [false]])('🔴 aprobar con `texto_animado: %s` lo guarda en la aprobación del encargo', async (v) => {
+    const T = await montar()
+    await T.seguir(T.a)
+    const s = await propuestasAprobar(ctxDe(T), { cuerpo: { encargo_id: T.id, ronda: 1, propuesta_id: 'P2', texto_animado: v }, reviewer: 'emilio' })
+    expect(s.status).toBe(200)
+    expect(s.cuerpo).toEqual({ ok: true, encargo_id: T.id, propuesta_id: 'P2', estado: 'aprobada' })
+    expect(aprobacion(T)).toMatchObject({ estado: 'aprobada', propuesta_id: 'P2', ronda: 1, texto_animado: v })
+  })
+  it('🔴 sin `texto_animado` (el tablero de antes): la aprobación queda IGUAL que hoy, sin el campo', async () => {
+    const T = await montar()
+    await T.seguir(T.a)
+    await propuestasAprobar(ctxDe(T), { cuerpo: { encargo_id: T.id, ronda: 1, propuesta_id: 'P1' }, reviewer: 'emilio' })
+    expect(aprobacion(T)).not.toHaveProperty('texto_animado')
+    expect(aprobacion(T)).toMatchObject({ estado: 'aprobada', propuesta_id: 'P1', ronda: 1 })
+  })
+  it('🔴 `texto_animado` que no es verdadero/falso → 400 `entrada_invalida` y el encargo sigue esperando al dueño', async () => {
+    const T = await montar()
+    await T.seguir(T.a)
+    for (const texto_animado of ['true', 1, 0, null, 'con', {}]) {
+      const s = await propuestasAprobar(ctxDe(T), { cuerpo: { encargo_id: T.id, ronda: 1, propuesta_id: 'P1', texto_animado }, reviewer: 'emilio' })
+      expect(s.status, JSON.stringify(texto_animado)).toBe(400)
+      expect(s.cuerpo.error).toBe('entrada_invalida')
+    }
+    expect((await avanzar(T.M.P, T.id)).cuerpo.accion).toBe('esperar_dueno')
+  })
+  it('🔴 pedir cambios no guarda ninguna elección de texto animado (se elige al aprobar)', async () => {
+    const T = await montar()
+    await T.seguir(T.a)
+    const d = await recibirDecisionDelDueno(T.M.P, T.id, { decision: 'cambios', ronda: 1, observaciones: 'más luz' })
+    expect(d.status).toBe(200)
+    expect(aprobacion(T)).not.toHaveProperty('texto_animado')
+  })
+})
+
 describe('la migración 202611162330 (el turno del dueño)', () => {
   const RAIZ_SQL = nodePath.resolve(__dirname, '../../../../supabase')
   const MIG = nodeFs.readFileSync(nodePath.join(RAIZ_SQL, 'migrations', '202611162330_oficina_turno_del_dueno.sql'), 'utf8')
