@@ -153,6 +153,13 @@ describe('🔴 nunca frena la pieza: lo que no se dibuja sale sin ensayo, con fi
     expect(art(s).sin_dibujar).toEqual([{ n: 1, porque: 'no terminó de dibujarse a tiempo' }])
     expect(r.reloj()).toBeLessThanOrEqual(PRESUPUESTO_DEL_ENSAYO_MS)
   })
+  it('🔴 los planos sin ensayo salen en orden de plano aunque fallen en momentos distintos (el 3 al pedir, el 1 al dibujar)', async () => {
+    const s = await pasoDelEnsayo3d(montar({ rechaza: [3], estados: { 1: ['rindiendo', 'fallido'] } }).P, encargo(), relojFalso())
+    expect(art(s).sin_dibujar.map((x) => x.n)).toEqual([1, 3])
+    const f = unaFicha(s)
+    expect(f.indexOf('plano 1 (el dibujo falló')).toBeGreaterThan(-1)
+    expect(f.indexOf('plano 1 (')).toBeLessThan(f.indexOf('plano 3 ('))
+  })
   it('el almacén falla o no devuelve una dirección: esos planos salen sin ensayo', async () => {
     const f = await pasoDelEnsayo3d(montar({ guardar: 'falla' }).P, encargo(), relojFalso())
     expect(art(f).ensayos).toEqual([])
