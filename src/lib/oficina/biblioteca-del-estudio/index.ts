@@ -9,18 +9,20 @@ import type { EstiloDelCatalogo } from '../video/estilos'
 import { FICHAS_DE_GANCHO } from './ganchos'
 import { FICHAS_DE_MOTION } from './motion'
 import { FICHAS_DE_CAMARA } from './camara'
+import { FICHAS_DE_TRANSICION_Y_CIERRE } from './transiciones-y-cierres'
 
 export * from './ficha'
 export { FICHAS_DEL_ESTUDIO } from './fichas'
 export { FICHAS_DE_GANCHO } from './ganchos'
 export { FICHAS_DE_MOTION } from './motion'
 export { FICHAS_DE_CAMARA } from './camara'
+export { FICHAS_DE_TRANSICION_Y_CIERRE } from './transiciones-y-cierres'
 export { fichaDeEstilo, fichasDeOtrosCatalogos } from './de-otros-catalogos'
 
 /** todas las fichas de la biblioteca (las propias, las de otros catálogos y las extra), en el orden de sus clases.
  *  `estilos`: el catálogo de estilos de la plantilla (`limites.video.estilos`, el mismo que lee el traductor); sin él, el del estudio (🟡 de CC6 21:53Z) */
 export function bibliotecaDelEstudio(extra: readonly FichaDelEstudio[] = [], estilos?: readonly EstiloDelCatalogo[]): FichaDelEstudio[] {
-  const todas = [...FICHAS_DEL_ESTUDIO, ...FICHAS_DE_GANCHO, ...FICHAS_DE_MOTION, ...FICHAS_DE_CAMARA, ...fichasDeOtrosCatalogos(estilos), ...extra]
+  const todas = [...FICHAS_DEL_ESTUDIO, ...FICHAS_DE_GANCHO, ...FICHAS_DE_MOTION, ...FICHAS_DE_CAMARA, ...FICHAS_DE_TRANSICION_Y_CIERRE, ...fichasDeOtrosCatalogos(estilos), ...extra]
   return CLASES_DE_FICHA.flatMap((c) => todas.filter((f) => f.clase === c))
 }
 
