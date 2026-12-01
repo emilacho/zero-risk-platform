@@ -26,7 +26,8 @@ import { chequeosExactos, fichaConCierreVivo } from './exactos-de-la-ficha'
 import { fechaDeLaFila } from './piezas-por-publicar'
 import { previueloDeLaminas } from './identidad-visual'
 import { armarPedidoL, contextoDeRevisorL, decisionDeReImagenL, ejecutarCodigoL, familiaDeLaminas, procesarValorL, resumenDeCierreL, saltoL, sinLecturaDeMirarL } from './orquestador-laminas'
-import { armarPedidoV, cabeLaVuelta, contextoDeRevisorV, costoDeVolver, ejecutarCodigoV, quedaVueltaDelPaso, enviarVideo, familiaDeVideo, procesarValorV, resumenDeCierreV, sinLecturaDeMirarV, sinLecturaDeRevisarImagenesClaveV, TOPE_POR_VIDEO } from './orquestador-video'
+import { armarPedidoV, cabeLaVuelta, contextoDeRevisorV, costoDeVolver, ejecutarCodigoV, quedaVueltaDelPaso, enviarVideo, familiaDeVideo, procesarValorV, resumenDeCierreV, sinLecturaDeMirarV, sinLecturaDelDirectorV, sinLecturaDeRevisarImagenesClaveV, TOPE_POR_VIDEO } from './orquestador-video'
+import { PASO_DIRIGIR_PLANOS } from './video/director'
 import { FUNCION_BORRADOR_VIDEO } from './video/borradores'
 import { alLlegarAlPaso, decidir, FUNCION_APROBAR_PROPUESTAS, metadataDeAvisosDeConcepto, TURNO_DEL_DUENO, type DecisionDelDueno } from './video/aprobacion'
 import { PASO_MIRAR_VIDEO } from './video/mirada'
@@ -553,7 +554,8 @@ export function sinLecturaDeMirar(paso: Paso, e: Estado, errores: string[]): Res
 }
 // S2-3 · la revisión de las imágenes clave también es un «mirar»: ilegible tras su reintento, el video sigue (con su ficha de sugerencia), nunca se cae el encargo
 // 20-nov · punto 3 · la mirada del creativo sobre la imagen final también: ilegible, esa vuelta no edita nada y la mirada de otro proveedor juzga lo que hay
-const ES_MIRAR = (clave: string): boolean => clave === 'mirar' || clave === 'reimagen_mirar' || clave === PASO_MIRAR_VIDEO || clave === PASO_REVISAR_IMAGENES_CLAVE || clave === PASO_CORREGIR_IMAGEN
+// M14 · el director también: su respuesta ilegible tras el reintento NO tumba el encargo (los clips ya están pagados); se une como salió (`sinLecturaDelDirectorV`)
+const ES_MIRAR = (clave: string): boolean => clave === 'mirar' || clave === 'reimagen_mirar' || clave === PASO_MIRAR_VIDEO || clave === PASO_REVISAR_IMAGENES_CLAVE || clave === PASO_CORREGIR_IMAGEN || clave === PASO_DIRIGIR_PLANOS
 
 // ───────────────────────── funciones de código
 type SalidaCodigo = { res: ResultadoDePaso; gastos?: Cambios['gastos']; usos?: Cambios['usos_de_fotos']; imagen_generada?: boolean; fallido?: string }
@@ -984,7 +986,7 @@ export async function recibirResultado(P: Puertos, encargoId: string, n: number,
   if (!p.ok && p.accion === 'reintentar') return pedirReintento(p.mensaje_de_error, 'formato: reintento')
   // 11-nov · «mirar» ilegible tras su reintento: la pieza sigue con la imagen SIN juzgar y una ficha que bloquea (una persona mira); nunca se cae el encargo por la forma de la respuesta
   if (!p.ok && ES_MIRAR(paso.clave)) {
-    const sl = paso.clave === PASO_CORREGIR_IMAGEN ? sinLecturaDeLaCorreccion(e, p.errores) : familiaDeLaminas(pl) ? sinLecturaDeMirarL(paso, e, p.errores) : paso.clave === PASO_MIRAR_VIDEO ? sinLecturaDeMirarV(e, p.errores) : paso.clave === PASO_REVISAR_IMAGENES_CLAVE ? sinLecturaDeRevisarImagenesClaveV(e, p.errores) : sinLecturaDeMirar(paso, e, p.errores)
+    const sl = paso.clave === PASO_CORREGIR_IMAGEN ? sinLecturaDeLaCorreccion(e, p.errores) : familiaDeLaminas(pl) ? sinLecturaDeMirarL(paso, e, p.errores) : paso.clave === PASO_MIRAR_VIDEO ? sinLecturaDeMirarV(e, p.errores) : paso.clave === PASO_DIRIGIR_PLANOS ? sinLecturaDelDirectorV(p.errores) : paso.clave === PASO_REVISAR_IMAGENES_CLAVE ? sinLecturaDeRevisarImagenesClaveV(e, p.errores) : sinLecturaDeMirar(paso, e, p.errores)
     const { [`fmt:${paso.clave}`]: _fm, ...vueltasSinFmt } = e.vueltas
     void _fm
     await aplicarResultado(P, { ...enc, estado_del_motor: { ...e, vueltas: vueltasSinFmt } }, pl, sig.indice, { ...sl, costo_usd: costo }, { vuelta: sig.vuelta, turno: { ...turnoBase, estado: 'hecho', error: `formato ilegible tras ${intentos + 1} intento(s): ${p.errores.slice(0, 2).join(' · ')} · sigue sin juzgar la imagen` }, gastos: gastoModelo, n })

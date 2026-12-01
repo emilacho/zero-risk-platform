@@ -25,7 +25,7 @@ import { fotosPropiasConPersonas, type PermisoDePersonaReal } from './video/perm
 import type { Estado, Ficha, Paso, Plantilla } from './tipos'
 import { CATALOGO_POR_OMISION, RELACIONES_PERMITIDAS, RELACION_POR_FORMATO, RESOLUCION_APROBADA, fichaPorOmision, type CatalogoDeModelos } from '../video/parametros'
 import { sessionIdDeVideo } from '../video/libro'
-import { guionLegible, type PersonajeDeLaHoja, type TraduccionDeGuion } from './video/guion'
+import { guionLegible, type PersonajeDeLaHoja, type Plano, type TraduccionDeGuion } from './video/guion'
 import { LISTA_DE_FOTOS } from './mesa/pedidos'
 import { aplicarTopesPorDuracion, costoDeVolver } from './topes-por-duracion'
 import { CLAVE_DE_LA_DURACION, duracionAbierta } from './video/duracion-de-la-pieza'
@@ -46,6 +46,7 @@ import { FUNCION_LOCUCION, pasoDeLocucion } from './video/locucion'
 import { musicaPropiaEncendida } from './video/audio-del-clip'
 import { cotizarYEnviar, encuadrarFotos, leerPlanos, separarPagados, textoDeLoCobrado, unirClips, type ClipCobrado, type PlanoEnviado } from './video/motor-planos'
 import { ARTEFACTO_REARMADO } from './video/linea-editada'
+import { ARTEFACTO_DEL_DIRECTOR, dictamenLegible, directorEncendido, ESQUEMA_DIRECTOR, instantesDelClip, leerDirector, PASO_CUADROS_DE_LOS_CLIPS, PASO_DIRIGIR_PLANOS, PASO_UNIR_DIRIGIDO, planosDirigidos, tareaDelDirector, type ClipParaElDirector, type DictamenDelDirector } from './video/director'
 import { empezarComposicion, empezarRearmado, pasoDeComposicion, type LineaDeLaPieza, type ComposicionGuardada, type ContextoDeComposicion, type InfoDelCompuesto, type VideoUnido } from './video/motor-composicion'
 import type { PlanoParaComponer } from './video/composicion-del-video'
 import { comoDataUri, disenoDeAnuncio } from './composicion'
@@ -99,8 +100,14 @@ export interface VideoDelEncargo {
   planos?: Array<{ n: number; request_id: string; costo_usd: number; video_url: string }>
   /** 18-nov · T5 tramo 3 · si se compuso con la marca (y si no, por qué); solo con `limites.video.componer` */
   compuesto?: InfoDelCompuesto
+  /** M14 · con el director encendido, el paso `video` deja los clips SUELTOS (sin unir): los mira el director y los une `unir_dirigido` */
+  por_unir?: true
+  /** M14 · lo que pasó con el dictamen al unir: qué planos se rehicieron y cuáles no (con el porqué) */
+  director?: LoQueHizoElDirector
 }
-interface EnvioGuardado { request_id: string; status: string; costo_estimado_usd: number; costo_lista_usd?: number; descuento_pct?: number; enviado_en: string; n: number; /** 11-nov · camino B · un envío por plano */ planos?: PlanoEnviado[]; /** 17-nov · §2 de CC7 · el envío falló a mitad: el motivo; se espera a los enviados para anotar lo cobrado y el lote no se une */ lote_incompleto?: string; /** 18-nov · T5 tramo 3 · el video unido se está componiendo (las fases se retoman entre vueltas) */ composicion?: ComposicionGuardada }
+/** M14 · lo que `unir_dirigido` hizo con el dictamen (va al artefacto `video` y a la ficha) */
+export interface LoQueHizoElDirector { rehechos: number[]; sin_rehacer: Array<{ n: number; porque: string }>; legible: string }
+interface EnvioGuardado { request_id: string; status: string; costo_estimado_usd: number; costo_lista_usd?: number; descuento_pct?: number; enviado_en: string; n: number; /** 11-nov · camino B · un envío por plano */ planos?: PlanoEnviado[]; /** 17-nov · §2 de CC7 · el envío falló a mitad: el motivo; se espera a los enviados para anotar lo cobrado y el lote no se une */ lote_incompleto?: string; /** 18-nov · T5 tramo 3 · el video unido se está componiendo (las fases se retoman entre vueltas) */ composicion?: ComposicionGuardada; /** M14 · el director está encendido: este envío NO se une, deja los clips sueltos */ solo_clips?: true; /** M14 · lo que `unir_dirigido` hizo con el dictamen */ director?: LoQueHizoElDirector }
 
 /** 18-nov · T5 tramo 3 · se enciende por la plantilla (`limites.video.componer: true`); apagado => el video unido sale como hoy */
 export const componerEncendido = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { componer?: unknown }).componer === true
@@ -126,6 +133,7 @@ export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, p
     case 'pedido_de_video': return pedido(P, enc, pl, enc.estado_del_motor)
     case 'chequeos_video': return chequeos(enc.estado_del_motor, pl, enc)
     case 'cuadros_video': return cuadrosDelVideo(P, enc)
+    case PASO_CUADROS_DE_LOS_CLIPS: return cuadrosDeLosClips(P, enc)
     case 'imagenes_clave': return imagenesClave(P, enc, pl, paso)
     case 'empaquetar_entrega_video': return empaquetar(P, enc)
     case FUNCION_LOCUCION: return pasoDeLocucion(P, enc)
@@ -607,6 +615,14 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string): { 
     const t = tareaDeLaRevisionDeImagenesClave({ imagenes: ic?.planos ?? [], planos: (gv?.planos ?? []) as PlanoDeLaHoja[], fotos, brief_texto: bv.brief.texto, red: bv.brief.red, contrato: CONTRATOS_EN_TEXTO[esq] ?? '', ...(errorDeFormato ? { errorDeFormato } : {}) })
     return { ...t, esquema: esq }
   }
+  // M14 · el director mira cada clip suelto contra su plano y su lámina, en el orden del guion
+  if (paso.clave === PASO_DIRIGIR_PLANOS) {
+    const b = baseV(e)
+    const g = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
+    const esquema = paso.salida?.esquema ?? ESQUEMA_DIRECTOR
+    const t = tareaDelDirector({ planos: g?.planos ?? [], clips: arr<ClipParaElDirector>(datos(e, PASO_CUADROS_DE_LOS_CLIPS)?.clips), red: b.brief.red, formato: b.brief.formato, contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', vuelta: 0, ...(errorDeFormato ? { errorDeFormato } : {}) })
+    return { ...t, esquema }
+  }
   if (paso.clave !== PASO_MIRAR_VIDEO) return null
   const b = baseV(e)
   const g = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
@@ -623,6 +639,12 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string): { 
 /** lo que el agente vio → el artefacto; si NO coincide queda una ficha que bloquea con lo que faltó (la vuelta a la mesa, si la plantilla la tiene, lee `coincide`) */
 export function procesarValorV(paso: Paso, v: Record<string, unknown>, e: Estado, pl: Plantilla): { res: ResultadoDePaso } | null {
   if (paso.clave === PASO_REVISAR_IMAGENES_CLAVE) return procesarRevisionDeImagenesClave(paso, v, e, pl)
+  // M14 · el dictamen, solo sobre los clips que el director vio; lo lee `unir_dirigido` (si es de estos clips)
+  if (paso.clave === PASO_DIRIGIR_PLANOS) {
+    const cc = datos(e, PASO_CUADROS_DE_LOS_CLIPS)
+    const d = leerDirector(v, arr<ClipParaElDirector>(cc?.clips).map((c) => c.n))
+    return { res: { costo_usd: 0, artefacto: { ...d, legible: dictamenLegible(d, 0), del_video: String(cc?.del_video ?? '') } as unknown as Record<string, unknown> } }
+  }
   if (paso.clave !== PASO_MIRAR_VIDEO) return null
   const m = leerMirada(v)
   const detalle = m.faltantes.map((f) => `${f.plano !== null ? `plano ${f.plano}: ` : ''}${f.que_falta}`).join(' · ') || m.para_la_mesa || 'sin detalle'
@@ -681,6 +703,11 @@ export function quedaVueltaDelPaso(paso: Paso, e: Estado): boolean {
   return max > 0 && (e.vueltas?.[paso.clave] ?? 0) < max
 }
 
+/** M14 · el dictamen no se pudo LEER: no se rehace nada a ciegas; los clips se unen como salieron y la mirada de siempre juzga el video unido */
+export function sinLecturaDelDirectorV(errores: string[]): ResultadoDePaso {
+  return { costo_usd: 0, artefacto: { por_plano: [], rehacer: [], quitar_efecto: [], sin_veredicto: [], para_la_ficha: '', observaciones: '', sin_lectura: true, legible: `El dictamen del director no se pudo leer (${[errores[0], errores[1]].filter(Boolean).join(' · ')}): se unieron los clips como salieron.` } }
+}
+
 /** el agente contestó (con su reintento) pero no se pudo LEER: el video sigue SIN juzgar y una ficha que bloquea pide que una persona lo mire */
 export function sinLecturaDeMirarV(e: Estado, errores: string[]): ResultadoDePaso {
   return {
@@ -711,6 +738,8 @@ export const envioDe = (e: Estado): EnvioGuardado | null => {
  */
 export async function enviarVideo(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso): Promise<{ fallido?: string; esperar?: Record<string, unknown>; res?: ResultadoDePaso }> {
   if (paso.funcion === FUNCION_BORRADOR_VIDEO) return enviarBorradores(P, enc, pl, paso)
+  // M14 · el paso del director que rehace lo marcado y une
+  if (paso.clave === PASO_UNIR_DIRIGIDO) return enviarUnirDirigido(P, enc, pl, paso)
   const e = enc.estado_del_motor
   // M11a · la versión rearmada: los clips ya pagados, en el orden del dueño · no se llama al proveedor
   const rea = lineaRearmada(e)
@@ -723,7 +752,8 @@ export async function enviarVideo(P: Puertos, enc: Encargo, pl: Plantilla, paso:
   const tope = Math.max(0, Math.min(paso.tope_usd, lim.tope_por_video_usd ?? paso.tope_usd, +(pl.limites.tope_encargo_usd - e.gasto_usd).toFixed(4)))
   const n = turnoDe(e)
   const planos = pv?.planos as PedidoDePlano[] | undefined
-  if (Array.isArray(planos) && planos.length) return enviarPlanos(P, enc, paso, e, planos, tope, n)
+  // M14 · con el director encendido, el paso `video` deja los clips sueltos (no une): los mira el director y los une `unir_dirigido`
+  if (Array.isArray(planos) && planos.length) return enviarPlanos(P, enc, paso, e, planos, tope, n, 'pedido_video', directorEncendido(pl) && paso.clave === 'video' ? { soloClips: true } : {})
   const envio = await P.video.enviar({ pedido: ped, client_id: enc.client_id, encargo_id: enc.id, dry_run: enc.dry_run, tope_usd: tope, workflow_id: `oficina:${enc.familia}`, workflow_execution_id: `${enc.id}:${n}` })
   if (!envio.ok) return { fallido: `el brazo de video no aceptó el pedido: ${envio.error}${envio.descripcion ? ` · lo que dijo el proveedor sobre sus precios: «${envio.descripcion.replace(/\s+/g, ' ').slice(0, 800)}»` : ''}` }
   const ahora = P.ahora().toISOString()
@@ -817,20 +847,89 @@ async function enviarRearmado(P: Puertos, enc: Encargo, paso: Paso, e: Estado, l
   return { esperar: { accion: 'esperar_brazo', turno: { n, paso: paso.clave, tipo: 'brazo', dispatch_key, request_id: planos[0].request_id }, video: { costo_estimado_usd: 0, planos: planos.length, rearmado: true, plazo_min: MINUTOS_PARA_ESPERAR_AL_BRAZO } } }
 }
 
+/** M14 · el dictamen del director, solo si es de ESTOS clips (el de una pasada anterior, después de volver a la mesa, no vale) */
+export function dictamenVigente(e: Estado): DictamenDelDirector | null {
+  const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
+  const d = datos(e, ARTEFACTO_DEL_DIRECTOR) as unknown as (DictamenDelDirector & { del_video?: string }) | undefined
+  return v?.request_id && d && d.del_video === v.request_id && Array.isArray(d.por_plano) ? d : null
+}
+
+/**
+ * M14 · `unir_dirigido`: los clips que el director aprobó entran como YA HECHOS (su dirección, US$ 0); solo los marcados «rehacer» (con motivo, 1 vez) se vuelven a
+ * pedir, con la nota del director al final de su texto. Luego el vigía une todo como siempre. Si rehacer no cabe en el tope o el proveedor no lo acepta, se une lo que
+ * hay (US$ 0) y queda anotado por qué: nunca se pierde lo ya pagado ni se corta a medias.
+ */
+async function enviarUnirDirigido(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso): Promise<{ fallido?: string; esperar?: Record<string, unknown>; res?: ResultadoDePaso }> {
+  const e = enc.estado_del_motor
+  const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
+  const planos = arr<PedidoDePlano>(datos(e, 'pedido_video')?.planos)
+  if (!v?.por_unir || !Array.isArray(v.planos) || !v.planos.length) return { fallido: 'no hay clips sueltos que unir' }
+  if (!P.video) return { fallido: 'el puerto del brazo de video no está configurado' }
+  const d = dictamenVigente(e)
+  const tope = Math.max(0, Math.min(paso.tope_usd, +(pl.limites.tope_encargo_usd - e.gasto_usd).toFixed(4)))
+  const dir = planosDirigidos(planos, d, 0, tope > 0)
+  const hecho = (c: NonNullable<VideoDelEncargo['planos']>[number]): PlanoEnviado => {
+    const p = planos.find((x) => x.n === c.n)
+    return { n: c.n, request_id: c.request_id, costo_estimado_usd: 0, segundos: p?.segundos ?? 0, cortar_a_s: p?.cortar_a_s ?? 0, reutilizado: { video_url: c.video_url, costo_pagado_usd: 0 } }
+  }
+  const legible = d ? dictamenLegible(d, 0) : 'El director no dejó dictamen para estos clips: se unieron como salieron.'
+  const n = turnoDe(e)
+  const r = await enviarPlanos(P, enc, paso, e, dir.planos.filter((p) => dir.rehechos.includes(p.n)), tope, n, 'pedido_video', { yaHechos: v.planos.filter((c) => !dir.rehechos.includes(c.n)).map(hecho), director: { rehechos: dir.rehechos, sin_rehacer: dir.sin_rehacer, legible } })
+  if (!r.fallido || !dir.rehechos.length) return r
+  const sin_rehacer = [...dir.sin_rehacer, ...dir.rehechos.map((x) => ({ n: x, porque: `no se pudo pedir de nuevo: ${r.fallido}` }))]
+  return enviarPlanos(P, enc, paso, e, [], tope, n, 'pedido_video', { yaHechos: v.planos.map(hecho), director: { rehechos: [], sin_rehacer, legible } })
+}
+
+/**
+ * M14 · los cuadros de CADA clip suelto (inicio, medio y final de 0 a lo que dura), para el director. Sin cuadros no hay director: se une igual (el paso `unir_dirigido`
+ * no depende de él) y la mirada de siempre juzga el video unido. En ensayo no corre. US$ 0
+ */
+async function cuadrosDeLosClips(P: Puertos, enc: Encargo): Promise<SalidaCodigoV> {
+  const e = enc.estado_del_motor
+  const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
+  const planos = arr<PedidoDePlano>(datos(e, 'pedido_video')?.planos)
+  const sin = (causa: string): SalidaCodigoV => ({ res: { costo_usd: 0, artefacto: { clips: [], hay_cuadros: false, causa } } })
+  if (enc.dry_run || v?.simulado) return { res: { costo_usd: 0, artefacto: { clips: [], hay_cuadros: false, simulado: true } } }
+  if (!v?.por_unir || !Array.isArray(v.planos) || !v.planos.length) return sin('no hay clips sueltos')
+  if (!P.sacarCuadros) return sin('el sacador de cuadros no está conectado en este entorno')
+  const laminas = arr<{ n: number; url: string }>(imagenesClaveVigentes(e)?.planos)
+  const clips: ClipParaElDirector[] = []
+  for (const c of v.planos) {
+    const dura = planos.find((p) => p.n === c.n)?.segundos ?? 0
+    const bytes = dura > 0 ? await P.descargar(c.video_url) : null
+    if (!bytes) continue
+    const s = await P.sacarCuadros(bytes, [{ n: c.n, desde: 0, hasta: dura } as unknown as Plano])
+    if (!s.cuadros.length) continue
+    const gu = await P.guardarArchivos(`oficina/${enc.client_id}/${enc.id}/clip-${c.n}-${e.pasos_ejecutados}`, s.cuadros.map((x) => ({ nombre: nombreDelCuadro(x), bytes: x.bytes, tipo: 'image/jpeg' })))
+    if (!gu.ok) continue
+    const inst = instantesDelClip(c.n, dura)
+    const cuadros = s.cuadros.map((x, i) => ({ parte: x.parte ?? inst[i]?.parte ?? 'medio', segundo: x.segundo, url: gu.urls[nombreDelCuadro(x)] })).filter((x) => !!x.url)
+    if (cuadros.length) clips.push({ n: c.n, cuadros, lamina: laminas.find((l) => l.n === c.n)?.url ?? null })
+  }
+  if (!clips.length) return sin('no salió ningún cuadro de ningún clip')
+  return { res: { costo_usd: 0, artefacto: { clips, hay_cuadros: true, del_video: v.request_id, ...(clips.length < v.planos.length ? { clips_sin_cuadros: v.planos.filter((c) => !clips.some((x) => x.n === c.n)).map((c) => c.n) } : {}) } } }
+}
+
 /** 11-nov · camino B · encuadra, cotiza la suma, envía cada plano y deja el turno `brazo` esperando a TODOS (en seco: todo simulado, sin red) */
-async function enviarPlanos(P: Puertos, enc: Encargo, paso: Paso, e: Estado, planos: PedidoDePlano[], tope: number, n: number, art = 'pedido_video'): Promise<{ fallido?: string; esperar?: Record<string, unknown>; res?: ResultadoDePaso }> {
+async function enviarPlanos(P: Puertos, enc: Encargo, paso: Paso, e: Estado, planos: PedidoDePlano[], tope: number, n: number, art = 'pedido_video', /** M14 */ o: { soloClips?: boolean; yaHechos?: PlanoEnviado[]; director?: LoQueHizoElDirector } = {}): Promise<{ fallido?: string; esperar?: Record<string, unknown>; res?: ResultadoDePaso }> {
   const ahora = P.ahora()
   // 17-nov · S2-4 tramo 3 · lo pagado se reutiliza: solo lo que falta se encuadra, se cotiza (la SUMA de lo que falta contra el tope) y se envía
   const { reutilizados, faltan } = await separarPagados(P, enc, planos)
-  const juntos = (xs: PlanoEnviado[]) => [...reutilizados, ...xs].sort((a, b) => a.n - b.n)
-  const en = await encuadrarFotos(P, enc, faltan, ahora.getTime())
-  if (!en.ok) return { fallido: en.motivo }
-  const env = await cotizarYEnviar(P, enc, en.planos, tope, n)
+  // M14 · los clips que el director aprobó entran como ya hechos (su dirección, US$ 0): no dependen de hallarlos por su huella
+  const juntos = (xs: PlanoEnviado[]) => [...(o.yaHechos ?? []), ...reutilizados, ...xs].sort((a, b) => a.n - b.n)
+  const marcas = { ...(o.soloClips ? { solo_clips: true as const } : {}), ...(o.director ? { director: o.director } : {}) }
+  let env: Awaited<ReturnType<typeof cotizarYEnviar>>
+  if (!faltan.length && o.yaHechos?.length) env = { ok: true, enviados: [], simulado: enc.dry_run, costo_estimado_usd: 0 }
+  else {
+    const en = await encuadrarFotos(P, enc, faltan, ahora.getTime())
+    if (!en.ok) return { fallido: en.motivo }
+    env = await cotizarYEnviar(P, enc, en.planos, tope, n)
+  }
   if (!env.ok && !env.enviados?.length) return { fallido: env.motivo }
   const iso = ahora.toISOString()
   if (!env.ok) {
     const enviados = juntos(env.enviados!)
-    const e2 = conEnvio(e, { request_id: enviados[0].request_id, status: 'queued', costo_estimado_usd: +enviados.reduce((s, x) => s + x.costo_estimado_usd, 0).toFixed(4), enviado_en: iso, n, planos: enviados, lote_incompleto: env.motivo }, art)
+    const e2 = conEnvio(e, { request_id: enviados[0].request_id, status: 'queued', costo_estimado_usd: +enviados.reduce((s, x) => s + x.costo_estimado_usd, 0).toFixed(4), enviado_en: iso, n, planos: enviados, lote_incompleto: env.motivo, ...marcas }, art)
     const dispatch_key = `${enc.id}:${n}`
     await P.almacen.guardar({
       encargo_id: enc.id, estado_del_motor: e2, gasto_usd: e2.gasto_usd, estado: 'en_paso',
@@ -845,11 +944,12 @@ async function enviarPlanos(P: Puertos, enc: Encargo, paso: Paso, e: Estado, pla
     return { res: { costo_usd: 0, artefacto: borradoresDe(d.ids, d.resolucion, hechos, d.errores, true) as unknown as Record<string, unknown> } }
   }
   if (env.simulado) {
-    const v: VideoDelEncargo = { request_id: env.enviados[0].request_id, status: 'simulado', simulado: true, video_url: `${PREFIJO_DRY}video-unido.mp4`, url_proveedor: null, copia: 'simulada', costo_usd: 0, costo_estimado_usd: 0, expires_at: null, enviado_en: iso, terminado_en: iso, planos: env.enviados.map((x) => ({ n: x.n, request_id: x.request_id, costo_usd: 0, video_url: `${PREFIJO_DRY}plano-${x.n}.mp4` })) }
+    const clips = o.yaHechos?.length ? juntos(env.enviados) : env.enviados
+    const v: VideoDelEncargo = { request_id: clips[0].request_id, status: 'simulado', simulado: true, video_url: `${PREFIJO_DRY}video-unido.mp4`, url_proveedor: null, copia: 'simulada', costo_usd: 0, costo_estimado_usd: 0, expires_at: null, enviado_en: iso, terminado_en: iso, planos: clips.map((x) => ({ n: x.n, request_id: x.request_id, costo_usd: 0, video_url: x.reutilizado?.video_url ?? `${PREFIJO_DRY}plano-${x.n}.mp4` })), ...(o.soloClips ? { video_url: null, por_unir: true as const } : {}), ...(o.director ? { director: o.director } : {}) }
     return { res: { costo_usd: 0, artefacto: v as unknown as Record<string, unknown> } }
   }
   const todos = juntos(env.enviados)
-  const e2 = conEnvio(e, { request_id: todos[0].request_id, status: 'queued', costo_estimado_usd: env.costo_estimado_usd, enviado_en: iso, n, planos: todos }, art)
+  const e2 = conEnvio(e, { request_id: todos[0].request_id, status: 'queued', costo_estimado_usd: env.costo_estimado_usd, enviado_en: iso, n, planos: todos, ...marcas }, art)
   const dispatch_key = `${enc.id}:${n}`
   await P.almacen.guardar({
     encargo_id: enc.id, estado_del_motor: e2, gasto_usd: e2.gasto_usd, estado: 'en_paso',
@@ -868,7 +968,7 @@ export function gastosDelVideo(res: Extract<ResultadoDelBrazo, { ok: true }>, re
 
 /** lo que el brazo entregó (o no): lo trae el vigía tras sondear, o una prueba */
 export type ResultadoDelBrazo =
-  | { ok: true; status: 'completed'; video_url: string; url_proveedor: string | null; costo_usd: number; expires_at: string | null; copia: 'bucket' | 'solo_proveedor'; aviso: string | null; /** camino B · los clips unidos (cada uno es un gasto en el libro) */ planos?: Array<{ n: number; request_id: string; costo_usd: number; video_url: string }>; /** 18-nov · T5 tramo 3 */ compuesto?: InfoDelCompuesto }
+  | { ok: true; status: 'completed'; video_url: string; url_proveedor: string | null; costo_usd: number; expires_at: string | null; copia: 'bucket' | 'solo_proveedor'; aviso: string | null; /** camino B · los clips unidos (cada uno es un gasto en el libro) */ planos?: Array<{ n: number; request_id: string; costo_usd: number; video_url: string }>; /** 18-nov · T5 tramo 3 */ compuesto?: InfoDelCompuesto; /** M14 · los clips sueltos, sin unir (el director los mira antes) */ por_unir?: true }
   | { ok: false; status: string; error: string; /** 17-nov · §2 de CC7 · camino B: lo que el proveedor YA cobró aunque el video falle */ cobrado?: ClipCobrado[] }
 
 /** 17-nov · S2-4 tramo 4 · lo que vuelve del lote de borradores: uno por propuesta + los clips que se cobraron (un gasto por clip) */
@@ -903,7 +1003,7 @@ export async function recibirVideo(P: Puertos, encargoId: string, n: number, res
     return fallar(P, { ...enc, estado_del_motor: e2, gasto_usd: e2.gasto_usd }, `el brazo de video no entregó (${res.status}): ${res.error}${textoDeLoCobrado(cobrado)}`)
   }
   const costo = Math.max(0, Number(res.costo_usd) || 0)
-  const v: VideoDelEncargo = { request_id, status: 'completed', simulado: false, video_url: res.video_url, url_proveedor: res.url_proveedor, copia: res.copia, costo_usd: costo, costo_estimado_usd: envio?.costo_estimado_usd ?? 0, expires_at: res.expires_at, enviado_en: envio?.enviado_en ?? ahora, terminado_en: ahora, aviso: res.aviso, ...(res.planos ? { planos: res.planos } : {}), ...(res.compuesto ? { compuesto: res.compuesto } : {}) }
+  const v: VideoDelEncargo = { request_id, status: 'completed', simulado: false, video_url: res.por_unir ? null : res.video_url, url_proveedor: res.url_proveedor, copia: res.copia, costo_usd: costo, costo_estimado_usd: envio?.costo_estimado_usd ?? 0, expires_at: res.expires_at, enviado_en: envio?.enviado_en ?? ahora, terminado_en: ahora, aviso: res.aviso, ...(res.planos ? { planos: res.planos } : {}), ...(res.compuesto ? { compuesto: res.compuesto } : {}), ...(res.por_unir ? { por_unir: true as const } : {}), ...(envio?.director ? { director: envio.director } : {}) }
   const nuevo = registrarPaso(e, pl, sig.indice, { costo_usd: costo, artefacto: v as unknown as Record<string, unknown>, ...(sig.vuelta ? { vuelta: sig.vuelta } : {}) })
   const gastos = gastosDelVideo(res, request_id)
   await P.almacen.guardar({
@@ -969,6 +1069,11 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   // M11a · rearmado: el orden es el de la línea del dueño (`leerPlanos` los devuelve por número de plano)
   const rea = lineaRearmada(enc.estado_del_motor)
   if (rea) l.clips = rea.clips.map((c) => l.clips.find((x) => x.n === c.n)!).filter(Boolean)
+  // M14 · con el director encendido, el primer envío NO se une: los clips sueltos (ya cobrados) van al director; los une `unir_dirigido`
+  if (envioDe(enc.estado_del_motor)?.solo_clips) {
+    const vence0 = l.clips.map((c) => c.expires_at).filter((x): x is string => !!x).sort()[0] ?? null
+    return { ok: true, status: 'completed', video_url: '', url_proveedor: null, costo_usd: +l.clips.reduce((s, c) => s + c.costo_usd, 0).toFixed(4), expires_at: vence0, copia: 'bucket', aviso: null, planos: l.clips.map((c) => ({ n: c.n, request_id: c.request_id, costo_usd: c.costo_usd, video_url: c.video_url })), por_unir: true }
+  }
   const u = await unirClips(P, enc, l.clips, rea?.relacion ?? ped?.relacion ?? '9:16', rea?.resolucion ?? ped?.resolucion ?? '720p', ahora.getTime())
   if (!u.ok) return { ok: false, status: 'no_se_unio', error: u.error, cobrado: cobradosDe(l.clips) }
   const costo = +l.clips.reduce((s, c) => s + c.costo_usd, 0).toFixed(4)
