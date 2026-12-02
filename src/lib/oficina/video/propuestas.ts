@@ -158,6 +158,11 @@ export interface AprobacionDePropuestas {
   ronda: number
   /** 30-nov · decisión de Emilio · el dueño eligió, al aprobar, si el video lleva texto animado (la composición con la marca). Sin el dato (aprobaciones de antes), manda la plantilla */
   texto_animado?: boolean
+  /**
+   * 01-dic · voz a pedido (boceto aprobado por Emilio 07:56Z: «en cada pieza se puede cambiar la voz desde la biblioteca») · la voz que el dueño eligió al aprobar:
+   * el id de una voz de la biblioteca (`src/lib/voz/biblioteca.ts`), o null = «Sin voz» (la pieza sale sin locución). Sin el dato (aprobaciones de antes), manda la voz del cliente.
+   */
+  voz?: string | null
 }
 
 /**

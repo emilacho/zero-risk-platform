@@ -313,6 +313,22 @@ describe('30-nov · decisión de Emilio · el texto animado se elige en cada pro
     }
     expect((await avanzar(T.M.P, T.id)).cuerpo.accion).toBe('esperar_dueno')
   })
+  it.each([['cb_mujer_calma'], ['oa_cedar'], [null]])('🔴 01-dic · aprobar con `voz: %s` la guarda en la aprobación (null = «Sin voz»)', async (voz) => {
+    const T = await montar()
+    await T.seguir(T.a)
+    const s = await propuestasAprobar(ctxDe(T), { cuerpo: { encargo_id: T.id, ronda: 1, propuesta_id: 'P2', texto_animado: true, voz }, reviewer: 'emilio' })
+    expect(s.status).toBe(200)
+    expect(aprobacion(T)).toMatchObject({ estado: 'aprobada', propuesta_id: 'P2', texto_animado: true, voz })
+  })
+  it('🔴 01-dic · sin `voz` (el tablero de antes) la aprobación no trae el campo; una voz sin servicio → 400 y sigue esperando', async () => {
+    const T = await montar()
+    await T.seguir(T.a)
+    const mala = await propuestasAprobar(ctxDe(T), { cuerpo: { encargo_id: T.id, ronda: 1, propuesta_id: 'P1', voz: 'piper-claude' }, reviewer: 'emilio' })
+    expect(mala.status).toBe(400)
+    expect((await avanzar(T.M.P, T.id)).cuerpo.accion).toBe('esperar_dueno')
+    await propuestasAprobar(ctxDe(T), { cuerpo: { encargo_id: T.id, ronda: 1, propuesta_id: 'P1' }, reviewer: 'emilio' })
+    expect(aprobacion(T)).not.toHaveProperty('voz')
+  })
   it('🔴 pedir cambios no guarda ninguna elección de texto animado (se elige al aprobar)', async () => {
     const T = await montar()
     await T.seguir(T.a)
