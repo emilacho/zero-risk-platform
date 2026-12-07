@@ -98,6 +98,12 @@ describe('la sección del material y la paleta M17', () => {
     expect(t).toMatch(/NO para Emilio/)
     expect(t).toMatch(/CUENTAS SIN DATO SUFICIENTE[\s\S]*@poca \(tiktok\): 2 piezas medibles de las 4 mínimas/)
   })
+  it('🔴 el rótulo ⚠️ del material también mira el múltiplo SIN redondear (CC6 u2): un ×4,95 se muestra ×5 y va SIN alerta', () => {
+    // mediana de [98,100,102,500] = 101 → 500/101 = ×4,9504…: el material lo muestra ×5 (redondeado) pero NO lleva el rótulo de alerta
+    const t = seccionDeLaVara(analizarCuentas([98, 100, 102, 500].map((v, i) => pieza({ autor: 'a', post_ref: `a${i}`, vistas: v }))))
+    expect(t).toMatch(/×5(\D|$)/)
+    expect(t).not.toContain('⚠️')
+  })
   it('🔴 sin ninguna lectura: lo dice y manda no estimar (criterio 2: no concluir con poco dato)', () => {
     expect(seccionDeLaVara(analizarCuentas([]))).toMatch(/Sin lecturas por cuenta guardadas en el cerebro[\s\S]*no lo estimes/)
   })

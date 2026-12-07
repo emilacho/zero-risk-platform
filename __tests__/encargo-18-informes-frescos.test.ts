@@ -81,6 +81,17 @@ describe('2 · el adjunto NUNCA entrega un vencido como vigente: lo marca con el
     expect(a.informes).toHaveLength(1)
     expect(a.informes[0].vencido).toBe(true)
   })
+  it('🔴 el retirado no vuelve NI siendo el más nuevo de su tipo (CC6 c5): queda el vigente anterior; si era el único, no hay informe', async () => {
+    // la consulta misma excluye retirados (`is retirada_en null`): si no lo hiciera, el retirado MÁS NUEVO le ganaría el puesto al vigente
+    const a = await adjuntoDelCliente(mundo([
+      informeFila('viejo-vigente', 'competencia', '2026-11-01T00:00:00Z'),
+      informeFila('nuevo-retirado', 'competencia', '2026-11-20T00:00:00Z', { retirada_en: '2026-11-25T00:00:00Z' }),
+    ]).db as never, C, AHORA)
+    expect(a.informes).toHaveLength(1)
+    expect(a.informes[0].texto).toContain('informe competencia viejo-vigente')
+    const solo = await adjuntoDelCliente(mundo([informeFila('unico-retirado', 'mercado', '2026-11-20T00:00:00Z', { retirada_en: '2026-11-25T00:00:00Z' })]).db as never, C, AHORA)
+    expect(solo.informes).toEqual([])
+  })
 })
 
 describe('3 · qué se refresca (la decisión, pura)', () => {

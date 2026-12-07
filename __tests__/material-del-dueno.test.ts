@@ -7,14 +7,22 @@
  *  · la lectura por el portero: índice numerado · entrega por número con derivados (vigentes con texto y retirados declarados) ·
  *    cliente sin material lo DICE · regla de personas viaja.
  */
-import { describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { crearBaseFalsa } from '../src/lib/portero-alimenta/__tests__/base-falsa'
+
+// las rutas de verdad (interruptor PORTERO_DUENO · CC5 r1 y nota 5): la base llega por el mock, el resto es el código real
+const h = vi.hoisted(() => ({ base: null as unknown as ReturnType<typeof import('../src/lib/portero-alimenta/__tests__/base-falsa').crearBaseFalsa> }))
+vi.mock('@/lib/supabase', () => ({ getSupabaseAdmin: () => h.base.db }))
+vi.mock('@vercel/functions', () => ({ waitUntil: () => undefined }))
+import { POST as postDueno } from '../src/app/api/brain/alimentar/dueno/route'
+import { POST as postDerivado } from '../src/app/api/brain/alimentar/derivado-de-clip/route'
 import { rutaMaterialDelDueno, carpetaDelDueno, TIPO_DE_MATERIAL, REGLA_DE_PERSONAS } from '../src/lib/portero-alimenta/material-del-dueno'
 import { rutaDerivadoDeClip, CLASE_DE_DERIVADO, atributoDeDerivado } from '../src/lib/portero-alimenta/derivados-de-clip'
 import { listarMaterialDelDueno } from '../src/lib/cerebro/portero/material-del-dueno-lectura'
 import type { Consulta, Fila } from '../src/lib/cerebro/consulta'
 
 const CLIENTE = '11111111-1111-4111-8111-111111111111'
+const OTRO_CLIENTE = '44444444-4444-4444-8444-444444444444'
 const VIDEO = '22222222-2222-4222-8222-222222222222'
 const HASH = 'a'.repeat(64)
 const HASH_NUEVA = 'b'.repeat(64)
@@ -56,6 +64,37 @@ describe('la puerta de registro · evento material', () => {
     const r = await rutaMaterialDelDueno(base.db as never, { client_id: CLIENTE, accion: 'archivo', dry_run: true, archivo: { nombre: 'a.mp4', path: 'dueno/otro-cliente/a.mp4', bytes: 10, hash_archivo: HASH } })
     expect(r.status).toBe(400)
     expect((r.body.errores as string[]).join(' ')).toContain(carpetaDelDueno(CLIENTE))
+  })
+
+  test('🔴 una huella que NO es sha256 se rechaza (CC5 d3): ni md5 ni 64 caracteres que no son hex', async () => {
+    const base = crearBaseFalsa({ clients: [{ id: CLIENTE }], client_videos: [] })
+    for (const malHash of ['a'.repeat(32), 'g'.repeat(64)]) {
+      const r = await rutaMaterialDelDueno(base.db as never, { client_id: CLIENTE, accion: 'archivo', dry_run: true, archivo: { nombre: 'a.mp4', path: `dueno/${CLIENTE}/a.mp4`, bytes: 10, hash_archivo: malHash } })
+      expect(r.status).toBe(400)
+      expect((r.body.errores as string[]).join(' ')).toContain('sha256')
+    }
+    expect(base.escrituras).toHaveLength(0)
+  })
+
+  test('🔴 el ENSAYO del original cambiado NO escribe (CC5 d13): dice que actualizaría y la fila y los derivados quedan intactos', async () => {
+    const base = crearBaseFalsa({ clients: [{ id: CLIENTE }], client_videos: [clipDelDueno()], cerebro_fichas: [{ id: 'der-1', client_id: CLIENTE, clase: CLASE_DE_DERIVADO, atributo: atributoDeDerivado(VIDEO, 'transcripcion'), retirada_en: null }] })
+    const r = await rutaMaterialDelDueno(base.db as never, { client_id: CLIENTE, accion: 'archivo', dry_run: true, archivo: { nombre: 'IMG_8545.mp4', path: `dueno/${CLIENTE}/IMG_8545.mp4`, bytes: 510_000_000, hash_archivo: HASH_NUEVA } }, AHORA)
+    expect(r.status).toBe(200)
+    expect(r.body).toMatchObject({ dry_run: true, actualizaria: true, video_id: VIDEO })
+    expect(base.escrituras).toHaveLength(0)
+    expect(base.tablas.client_videos[0]).toMatchObject({ id: VIDEO, hash_archivo: HASH })
+    expect(base.tablas.cerebro_fichas[0]).toMatchObject({ id: 'der-1', retirada_en: null })
+  })
+
+  test('🔴 el retiro NO pisa a los YA retirados (CC5 d7): un derivado retirado antes conserva su fecha y su motivo', async () => {
+    const base = crearBaseFalsa({ clients: [{ id: CLIENTE }], client_videos: [clipDelDueno()], cerebro_fichas: [
+      { id: 'der-ya-retirado', client_id: CLIENTE, clase: CLASE_DE_DERIVADO, atributo: atributoDeDerivado(VIDEO, 'descripcion'), retirada_en: '2026-11-15T00:00:00.000Z', motivo_retirada: 'motivo original intacto' },
+      { id: 'der-vigente', client_id: CLIENTE, clase: CLASE_DE_DERIVADO, atributo: atributoDeDerivado(VIDEO, 'transcripcion'), retirada_en: null },
+    ] })
+    const r = await rutaMaterialDelDueno(base.db as never, { client_id: CLIENTE, ...firma, accion: 'archivo', archivo: { nombre: 'IMG_8545.mp4', path: `dueno/${CLIENTE}/IMG_8545.mp4`, bytes: 510_000_000, hash_archivo: HASH_NUEVA } }, AHORA)
+    expect(r.status).toBe(200)
+    expect(base.tablas.cerebro_fichas.find((f) => f.id === 'der-vigente')).toMatchObject({ retirada_en: AHORA.toISOString() })
+    expect(base.tablas.cerebro_fichas.find((f) => f.id === 'der-ya-retirado')).toMatchObject({ retirada_en: '2026-11-15T00:00:00.000Z', motivo_retirada: 'motivo original intacto' })
   })
 
   test('ensayo (dry_run): dice que el clip entraría y NO escribe', async () => {
@@ -151,6 +190,35 @@ describe('la puerta de lo derivado de un clip', () => {
     const r = await rutaDerivadoDeClip(base.db as never, entrada())
     expect(r.status).toBe(404)
     expect(base.escrituras).toHaveLength(0)
+  })
+
+  test('🔴 sin `sacado_por.agente` NO entra (CC5 c7): la oficina sola no dice quién lo sacó', async () => {
+    const base = crearBaseFalsa({ client_videos: [clipDelDueno()] })
+    const r = await rutaDerivadoDeClip(base.db as never, entrada({ sacado_por: { oficina: 'estudio' } }))
+    expect(r.status).toBe(400)
+    expect((r.body.errores as string[]).join(' ')).toContain('sacado_por')
+    expect(base.escrituras).toHaveLength(0)
+  })
+
+  test('🔴 el clip de OTRO cliente no existe para este (CC5 c8): un derivado no se cuelga de un clip ajeno', async () => {
+    const base = crearBaseFalsa({ client_videos: [clipDelDueno({ client_id: OTRO_CLIENTE })] })
+    const r = await rutaDerivadoDeClip(base.db as never, entrada())
+    expect(r.status).toBe(404)
+    expect(r.body.error).toBe('clip_inexistente')
+    expect(base.escrituras).toHaveLength(0)
+  })
+
+  test('🔴 el ENSAYO de un derivado NO escribe (CC5 c10): dice que entraría y a quién reemplazaría, y nada cambia', async () => {
+    const base = crearBaseFalsa({
+      client_videos: [clipDelDueno({ hash_archivo: HASH_NUEVA })],
+      cerebro_fichas: [{ id: 'der-viejo', client_id: CLIENTE, clase: CLASE_DE_DERIVADO, atributo: atributoDeDerivado(VIDEO, 'transcripcion'), huella: `derivado:${HASH}:transcripcion`, retirada_en: null }],
+      cerebro_ingresos: [],
+    })
+    const r = await rutaDerivadoDeClip(base.db as never, entrada({ huella_del_original: HASH_NUEVA, dry_run: true }))
+    expect(r.status).toBe(200)
+    expect(r.body).toMatchObject({ dry_run: true, entraria: true, reemplazaria: 'der-viejo' })
+    expect(base.escrituras).toHaveLength(0)
+    expect(base.tablas.cerebro_fichas[0]).toMatchObject({ id: 'der-viejo', retirada_en: null })
   })
 
   test('una huella que no coincide con el original vivo se RECHAZA (409) y dice la huella vigente', async () => {
@@ -258,6 +326,35 @@ describe('la lectura por el portero · material del dueño', () => {
     expect(String(clip2.archivo_url_detalle)).toContain('no se pudo firmar')
   })
 
+  test('🔴 el ÍNDICE no firma ninguna dirección (CC5 l5): firmar solo corre en la entrega por número (500 clips serían 500 firmas)', async () => {
+    let firmas = 0
+    const firmar = async (p: string) => { firmas += 1; return `https://firmada/${p}` }
+    const r = await listarMaterialDelDueno(consultaDe({ client_videos: [clipDelDueno()] }), { cliente: CLIENTE }, firmar)
+    expect(firmas).toBe(0)
+    expect((r.clips as Array<Record<string, unknown>>)[0].archivo_url).toBeNull()
+    await listarMaterialDelDueno(consultaDe({ client_videos: [clipDelDueno()] }), { cliente: CLIENTE, numero: 1 }, firmar)
+    expect(firmas).toBe(1)
+  })
+
+  test('🔴 el índice es SOLO material del dueño (CC5 l6): un reel raspado del mismo cliente no sale como material', async () => {
+    const reel = clipDelDueno({ id: '55555555-5555-4555-8555-555555555555', post_id: 'reel-raspado.mp4', tipo: 'reel' })
+    const r = await listarMaterialDelDueno(consultaDe({ client_videos: [clipDelDueno(), reel] }), { cliente: CLIENTE })
+    expect(r.total).toBe(1)
+    expect((r.clips as Array<Record<string, unknown>>).map((c) => c.nombre)).toEqual(['IMG_8545.mp4'])
+  })
+
+  test('🔴 los derivados son del cliente PEDIDO (CC5 l7): una ficha de otro cliente con el mismo atributo no se muestra', async () => {
+    const r = await listarMaterialDelDueno(consultaDe({ client_videos: [clipDelDueno()], cerebro_fichas: [derivada({ id: 'der-ajeno', client_id: OTRO_CLIENTE })] }), { cliente: CLIENTE, numero: 1 })
+    const clip = (r.clips as Array<Record<string, unknown>>)[0]
+    expect(clip.derivados).toEqual([])
+    expect(clip.derivados_retirados).toBe(0)
+  })
+
+  test('🔴 un `limite` que no es número no rompe la lectura (CC5 nota 4): cae al tope por omisión', async () => {
+    const r = await listarMaterialDelDueno(consultaDe({ client_videos: [clipDelDueno()] }), { cliente: CLIENTE, limite: Number('abc') })
+    expect(r).toMatchObject({ ok: true, total: 1 })
+  })
+
   test('número fuera de rango: no_consta con el total; y un fallo de la base NUNCA se lee como vacío', async () => {
     const r = await listarMaterialDelDueno(consultaDe({ client_videos: [clipDelDueno()] }), { cliente: CLIENTE, numero: 9 })
     expect(r).toMatchObject({ ok: true, no_consta: true, total: 1 })
@@ -273,5 +370,40 @@ describe('la lectura por el portero · material del dueño', () => {
     expect(r.ok).toBe(true)
     expect(r.total).toBe(1)
     expect(String(r.derivados_detalle)).toContain('no se pudieron leer')
+  })
+})
+
+describe('las rutas · el interruptor PORTERO_DUENO manda sobre TODO el sistema del material', () => {
+  const LLAVE = 'llave-interna-de-prueba'
+  const llamar = (ruta: (r: Request) => Promise<Response>, cuerpo: Record<string, unknown>) =>
+    ruta(new Request('http://local/api/brain/alimentar/x', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': LLAVE }, body: JSON.stringify(cuerpo) }))
+  const portero = process.env.PORTERO_DUENO
+  beforeEach(() => { process.env.INTERNAL_API_KEY = LLAVE; delete process.env.PORTERO_DUENO })
+  afterEach(() => { if (portero === undefined) delete process.env.PORTERO_DUENO; else process.env.PORTERO_DUENO = portero })
+
+  test('🔴 con PORTERO_DUENO apagado el material NO se registra (CC5 r1): la ruta lo dice y nada se escribe; prendido, el MISMO cuerpo sí entra', async () => {
+    const cuerpo = { evento: 'material', client_id: CLIENTE, ...firma, accion: 'archivo', archivo: { nombre: 'IMG_8545.mp4', path: `dueno/${CLIENTE}/IMG_8545.mp4`, bytes: 500_000_000, hash_archivo: HASH } }
+    h.base = crearBaseFalsa({ clients: [{ id: CLIENTE }], client_videos: [] })
+    const r = await llamar(postDueno, cuerpo)
+    expect(r.status).toBe(200)
+    expect(await r.json()).toMatchObject({ apagado: true })
+    expect(h.base.escrituras).toHaveLength(0)
+    process.env.PORTERO_DUENO = 'on'
+    const r2 = await llamar(postDueno, cuerpo)
+    expect(await r2.json()).toMatchObject({ guardado: true })
+    expect(h.base.escrituras).toHaveLength(1)
+  })
+
+  test('🔴 la puerta de DERIVADOS está detrás del mismo interruptor (CC5 nota 5, decidido: un solo interruptor para el sistema entero)', async () => {
+    const cuerpo = { client_id: CLIENTE, video_id: VIDEO, tipo_derivado: 'transcripcion', texto: '00:01 hola', huella_del_original: HASH, sacado_por: { oficina: 'estudio', agente: 'director_creativo' }, ...firma }
+    h.base = crearBaseFalsa({ client_videos: [clipDelDueno()], cerebro_fichas: [], cerebro_ingresos: [] })
+    const r = await llamar(postDerivado, cuerpo)
+    expect(r.status).toBe(200)
+    expect(await r.json()).toMatchObject({ apagado: true })
+    expect(h.base.escrituras).toHaveLength(0)
+    process.env.PORTERO_DUENO = 'on'
+    const r2 = await llamar(postDerivado, cuerpo)
+    expect(await r2.json()).toMatchObject({ guardada: true })
+    expect(h.base.escrituras.some((e) => e.tabla === 'cerebro_fichas' && e.op === 'insert')).toBe(true)
   })
 })

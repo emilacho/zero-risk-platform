@@ -47,6 +47,17 @@ const sha256 = (ruta) => new Promise((resuelve, falla) => {
   createReadStream(ruta).on('data', (t) => h.update(t)).on('end', () => resuelve(h.digest('hex'))).on('error', falla)
 })
 
+// nota 2 de CC5 (01-dic): un reintento NO vuelve a subir los 3,9 GB — si el objeto ya está en el almacén con el MISMO peso, se salta la subida
+// (peso distinto ⇒ se sube igual con x-upsert: los bytes del almacén deben ser los del registro)
+async function pesoEnElAlmacen(path) {
+  const destino = `${urlDeLaBase}/storage/v1/object/info/client-videos/${path.split('/').map(encodeURIComponent).join('/')}`
+  const r = await fetch(destino, { headers: { apikey: llaveDeServicio, Authorization: `Bearer ${llaveDeServicio}` } }).catch(() => null)
+  if (!r || !r.ok) return null
+  const j = await r.json().catch(() => null)
+  const n = Number(j?.size ?? j?.metadata?.size)
+  return Number.isFinite(n) && n > 0 ? n : null
+}
+
 async function subir(ruta, path, bytes, ext) {
   const destino = `${urlDeLaBase}/storage/v1/object/client-videos/${path.split('/').map(encodeURIComponent).join('/')}`
   const r = await fetch(destino, {
@@ -81,8 +92,15 @@ for (const nombre of lote) {
   const path = `dueno/${clientId}/${nombre}`
   totalBytes += info.size
   try {
-    if (real) await subir(ruta, path, info.size, extname(nombre).toLowerCase())
+    if (real) {
+      const ya = await pesoEnElAlmacen(path)
+      if (ya === info.size) console.log(`  · ${nombre} ya está en el almacén con el mismo peso: no se vuelve a subir`)
+      else await subir(ruta, path, info.size, extname(nombre).toLowerCase())
+    }
     const r = await registrar({ accion: 'archivo', archivo: { nombre, path, bytes: info.size, hash_archivo: hash } })
+    // nota 3 de CC5 (01-dic): la puerta responde 200 declarando si el retiro de derivados falló; el CARGADOR lo trata como falla
+    // (no se cierra la entrega con derivados viejos sin retirar; el reintento del registro cae en `repetido`, así que se dice AQUÍ)
+    if (typeof r.derivados_retirados === 'string' && r.derivados_retirados.startsWith('no se pudo')) throw new Error(`registrado, pero los derivados del original cambiado quedaron SIN retirar: ${r.derivados_retirados}`)
     dentro += 1
     console.log(`  ✔ ${nombre} · ${(info.size / 1024 ** 2).toFixed(1)} MB · ${r.repetido ? 'ya estaba (misma huella)' : r.actualizado ? 'original actualizado' : real ? 'dentro' : 'entraría'}`)
   } catch (e) {

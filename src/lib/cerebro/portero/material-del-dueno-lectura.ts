@@ -72,7 +72,9 @@ export async function listarMaterialDelDueno(
   if (!cliente) return { ok: false, error: 'entrada_invalida', detalle: 'client_id es obligatorio' }
   const pedido = opciones.numero ?? null
   if (pedido !== null && (!Number.isInteger(pedido) || pedido < 1)) return { ok: false, error: 'entrada_invalida', detalle: 'numero debe ser un entero desde 1' }
-  const limite = Math.min(Math.max(1, opciones.limite ?? LIMITE_DE_MATERIAL), LIMITE_DE_MATERIAL)
+  // un `limite` que no es número (p. ej. `limite=abc` en la ruta) NO se vuelve NaN: cae al tope por omisión (nota 4 de CC5 01-dic)
+  const crudo = Number(opciones.limite)
+  const limite = Number.isFinite(crudo) ? Math.min(Math.max(1, crudo), LIMITE_DE_MATERIAL) : LIMITE_DE_MATERIAL
 
   const v = await consulta({ tabla: 'client_videos', columnas: COLUMNAS, donde: { client_id: cliente, tipo: TIPO_DE_MATERIAL_DUENO }, orden: { columna: 'created_at', descendente: false }, limite })
   if (v.error) return { ok: false, error: 'error_de_lectura', detalle: `client_videos: ${v.error}` }
