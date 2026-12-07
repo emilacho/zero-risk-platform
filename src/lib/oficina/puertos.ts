@@ -291,7 +291,9 @@ export interface Puertos {
   /** 29-nov · Sprint 3 · M5 · la voz APROBADA del cliente (`oficina_perfiles_de_voz`, fuera del cerebro); null = no tiene. Opcional: sin él, la pieza sale sin locución */
   perfilDeVoz?(clientId: string): Promise<import('./video/locucion').PerfilDeVoz | null | { error: string }>
   /** 29-nov · Sprint 3 · M5 · el servicio de voz (`services/voz`): un tramo de locución → wav. Opcional: sin él, la pieza sale sin locución. Nunca lanza */
-  hablar?(p: { texto: string; voz: string; velocidad: number }): Promise<import('../voz/cliente').ResultadoDeVoz>
+  hablar?(p: { texto: string; voz: string; velocidad: number; /** 01-dic · voz a pedido: el servicio que lee la voz (Kokoro, Chatterbox u OpenAI) */ motor: import('../voz/biblioteca').MotorDeVoz; /** cuánto puede esperar esta locución (la voz fija tarda minutos y se sondea) */ limite_ms: number }): Promise<import('../voz/cliente').ResultadoDeVoz>
+  /** 01-dic · voz a pedido · pide de una vez todos los tramos al servicio que tarda (la voz fija), para que vaya adelantando mientras se recoge el primero. Opcional y sin respuesta: si falla, cada tramo se pide igual al recogerlo */
+  adelantarVoz?(p: { motor: import('../voz/biblioteca').MotorDeVoz; voz: string; textos: string[] }): Promise<void>
   /** salida `draft` en client_historical_outputs; NO se llama en dry_run */
   salida(p: { client_id: string; titulo: string; contenido: Record<string, unknown>; metadata: Record<string, unknown> }): Promise<{ ok: true; output_id: string } | { ok: false; error: string }>
   /** fila de la bandeja con `output_id` y `expires_at`; NO se llama en dry_run */
