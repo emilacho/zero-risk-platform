@@ -122,7 +122,7 @@ describe('M12 · leer lo que dejó el ojo', () => {
   })
 })
 
-function falsas(o: { fallaPreparar?: boolean; fallaOjo?: boolean; faltan?: string[] } = {}) {
+function falsas(o: { fallaPreparar?: boolean; fallaOjo?: boolean; faltan?: string[]; medidas?: unknown; caras?: unknown } = {}) {
   const llamadas: Array<{ bin: string; args: string[]; tope: number }> = []
   const creadas: string[] = []
   const d: DependenciasDelOjo = {
@@ -132,7 +132,7 @@ function falsas(o: { fallaPreparar?: boolean; fallaOjo?: boolean; faltan?: strin
       if (bin === RUTAS.python && o.fallaOjo) throw new Error('terminó con código 1: sin memoria')
     },
     existe: async (ruta) => !(o.faltan ?? []).some((f) => ruta.endsWith('/' + f)),
-    leer: async (ruta) => (ruta.endsWith('medidas.json') ? JSON.stringify(MEDIDAS) : JSON.stringify(CARAS)),
+    leer: async (ruta) => (ruta.endsWith('medidas.json') ? JSON.stringify(o.medidas ?? MEDIDAS) : JSON.stringify(o.caras ?? CARAS)),
     crear: async (c) => { creadas.push(c) },
     unir: posix.join,
   }
@@ -161,6 +161,10 @@ describe('M12 · el camino entero (dependencias falsas)', () => {
   it('🔴 si falta una salida (también sobre-fondo.mp4 cuando se pidió fondo), dice cuáles', async () => {
     expect(await mirar('/in/c.mp4', pedido(), '/t', RUTAS, falsas({ faltan: ['persona.webm', 'sobre-fondo.mp4'] }).d)).toEqual({ ok: false, motivo: 'el ojo no dejó persona.webm, sobre-fondo.mp4' })
     expect(await mirar('/in/c.mp4', pedido({ fondo: undefined }), '/t', RUTAS, falsas({ faltan: ['sobre-fondo.mp4'] }).d)).toMatchObject({ ok: true })
+  })
+  it('🟡 de CC5 · si el ojo dejó un resultado que no cuadra (0 cuadros o caras de más), mirar NO da ok: devuelve el motivo', async () => {
+    expect(await mirar('/in/c.mp4', pedido(), '/t', RUTAS, falsas({ medidas: { ...MEDIDAS, cuadros: 0 } }).d)).toEqual({ ok: false, motivo: 'el ojo no miró ningún cuadro' })
+    expect(await mirar('/in/c.mp4', pedido(), '/t', RUTAS, falsas({ caras: [...CARAS, CARAS[0]] }).d)).toEqual({ ok: false, motivo: 'las caras no cuadran con los cuadros del clip' })
   })
 })
 
