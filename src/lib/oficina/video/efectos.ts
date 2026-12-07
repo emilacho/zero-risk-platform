@@ -4,7 +4,7 @@
  * Fuente: las 20 recetas que el reel 17 escribe en su propia portada de diario (`raw/evidencia/2026-11-29-sprint3-reels/17-cuadro-6-press-front-22s.png`,
  * y el índice en `17-cuadro-1-lista-de-efectos-0s.png`). Cada efecto trae su receta en una línea, lo que necesita para dibujarse y, si lleva un dato, de dónde sale.
  * Más 13 del reel 08 (`DgOekXhp5zm`, cuadros en `outputs/lenovo-reels/08/`, encargo de Lenovo 1-dic 07:41Z): `DEL_REEL_08`.
- * Más las recetas de cámara de Bang Motion (MIT, reescritas; «súmale todo» parte 2a, DALE de Emilio 1-dic 08:07Z): `DE_BANG_MOTION`. Estas SÍ se dibujan (`EFECTOS_QUE_SE_DIBUJAN`).
+ * Más las recetas de cámara y de texto de Bang Motion (MIT, reescritas; «súmale todo» partes 2a y 2b, DALE de Emilio 1-dic 08:07Z): `DE_BANG_MOTION`. Estas SÍ se dibujan (`EFECTOS_QUE_SE_DIBUJAN`).
  *
  * Reglas:
  *  - **El dato es real.** Un efecto que muestra un dato (un número, unas sugerencias, los días publicados) solo se dibuja con un dato que el código puede comprobar
@@ -92,6 +92,11 @@ export const DE_BANG_MOTION: readonly RecetaDeEfecto[] = ([
   { id: 'abierto_medio_cerrado', nombre: 'Abierto, medio y cerrado', nombre_del_reel: 'Shot', receta: 'El plano pasa de abierto a medio y a cerrado en tres cortes secos.', necesita: 'encima', dato: null },
   { id: 'camara_que_sigue', nombre: 'Cámara que sigue', nombre_del_reel: 'Cam to', receta: 'El encuadre se desliza de un lado al otro, acompañando lo que pasa.', necesita: 'encima', dato: null },
   { id: 'palabra_gigante', nombre: 'Palabra gigante', nombre_del_reel: 'Giant word', receta: 'El texto del plano entra enorme y la cámara se aleja hasta dejarlo en su tamaño.', necesita: 'encima', dato: null },
+  // parte 2b · recetas de texto
+  { id: 'letra_por_letra', nombre: 'Letra por letra', nombre_del_reel: 'Letter by letter', receta: 'Las letras del texto del plano aparecen una tras otra, subiendo apenas.', necesita: 'encima', dato: null },
+  { id: 'tipeo', nombre: 'Tipeo', nombre_del_reel: 'Typewriter', receta: 'El texto se escribe letra por letra, como en un teclado, a ritmo parejo.', necesita: 'encima', dato: null },
+  { id: 'resaltar_la_palabra', nombre: 'Resaltar la palabra', nombre_del_reel: 'Highlight word', receta: 'La palabra clave del texto crece y queda marcada; es la que dice el efecto («dato: la palabra»).', necesita: 'encima', dato: { que: 'la palabra a resaltar', fuente: 'la_pieza' } },
+  { id: 'contador', nombre: 'Contador', nombre_del_reel: 'Counter', receta: 'La cifra del texto sube desde cero hasta el número exacto que dice el texto.', necesita: 'encima', dato: { que: 'la cifra', fuente: 'la_pieza' } },
 ] as Omit<RecetaDeEfecto, 'reel'>[]).map((r) => ({ ...r, reel: 'motion' as const }))
 
 export const CATALOGO_DE_EFECTOS: readonly RecetaDeEfecto[] = [...DEL_REEL_17, ...DEL_REEL_08, ...DE_BANG_MOTION]

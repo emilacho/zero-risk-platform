@@ -14,6 +14,7 @@
 import type { FontEntry } from './fonts'
 import { tamanoDeTitular, type DisenoDeAnuncio, type TextoDeAnuncio } from './anuncio'
 import { caraDeFuentes, color, escaparHtml, familia, imagenEmbebida, limpio } from './anuncio-html'
+import { cuantasPiezas, htmlEnPiezas, idDePieza, piezasConCifra, type ModoDePiezas } from './texto-en-piezas'
 import { animacionesValidas, scriptDeLaLinea, type AnimacionDeCapa } from './linea-de-animacion'
 
 /** el texto de un plano, en sus segundos del video unido */
@@ -182,7 +183,6 @@ body{font-family:'${fCuerpo}',sans-serif;-webkit-font-smoothing:antialiased}
 
   const capa = (id: string, clase: string, desde: number, hasta: number, pista: number, dentro: string, estilo = '') =>
     `<div id="${id}" class="clip ${clase}" data-start="${s(desde)}" data-duration="${s(hasta - desde)}" data-track-index="${pista}"${estilo ? ` style="${estilo}"` : ''}>${dentro}</div>`
-  const textos = capas.map((t, i) => capa(`texto-${i + 1}`, 'texto', t.desde, t.hasta, 1, htmlConLineas(t.texto), `font-size:${tamTexto(lineaMasLarga(t.texto))}px`)).join('')
   const subs = tramos.map((t, i) => capa(`sub-${i + 1}`, 'sub', t.desde, t.hasta, 3,
     t.palabras.map((w, k) => `<span class="p${k === t.resaltada ? ' ya' : ''}">${escaparHtml(w)}</span>`).join(' '), `font-size:${tamSub(t.palabras)}px`)).join('')
   let cierre = ''
@@ -198,11 +198,22 @@ body{font-family:'${fCuerpo}',sans-serif;-webkit-font-smoothing:antialiased}
     cierre = capa('cierre', 'cierre', c.desde, c.hasta, 2, `<div class="velo"></div><div class="bloque">${piezas}</div>`)
   }
   // «súmale todo» parte 1 · la línea de animación: solo si alguna animación cuadra con una capa que existe
-  const ids = new Set(['camara', ...capas.map((_, i) => `texto-${i + 1}`), ...tramos.map((_, i) => `sub-${i + 1}`), ...(c ? ['cierre'] : [])])
-  const animaciones = animacionesValidas(p.animaciones, ids, p.segundos)
+  // 2b · un texto se parte en piezas (letras o palabras) solo si alguna animación válida mueve una de sus piezas; las letras ganan a las palabras
+  const pedidas = (Array.isArray(p.animaciones) ? p.animaciones : []).map((a) => (a && typeof a === 'object' && typeof (a as { capa?: unknown }).capa === 'string' ? (a as { capa: string }).capa : ''))
+  const modoPedido = (id: string): ModoDePiezas | null => (pedidas.some((x) => x.startsWith(`${id}-l-`)) ? 'letras' : pedidas.some((x) => x.startsWith(`${id}-p-`)) ? 'palabras' : null)
+  const candidatos = capas.map((t, i) => modoPedido(`texto-${i + 1}`))
+  const piezas = capas.flatMap((t, i) => { const m = candidatos[i]; return m ? Array.from({ length: cuantasPiezas(t.texto, m) }, (_, k) => idDePieza(`texto-${i + 1}`, m, k + 1)) : [] })
+  const conCifra = new Set(capas.flatMap((t, i) => (candidatos[i] === 'palabras' ? piezasConCifra(`texto-${i + 1}`, t.texto) : [])))
+  const ids = new Set(['camara', ...capas.map((_, i) => `texto-${i + 1}`), ...tramos.map((_, i) => `sub-${i + 1}`), ...(c ? ['cierre'] : []), ...piezas])
+  // la cifra solo la escribe una palabra con cifra (el contador): en cualquier otra capa no cuadra
+  const sinCifraAjena = Array.isArray(p.animaciones) ? p.animaciones.filter((a) => !(a && typeof a === 'object' && (a as { propiedad?: unknown }).propiedad === 'cifra' && !conCifra.has(String((a as { capa?: unknown }).capa)))) : p.animaciones
+  const animaciones = animacionesValidas(sinCifraAjena, ids, p.segundos)
+  const modos = capas.map((_, i) => { const m = candidatos[i]; return m && animaciones.some((a) => a.capa.startsWith(`texto-${i + 1}-${m === 'letras' ? 'l' : 'p'}-`)) ? m : null })
+  const textos = capas.map((t, i) => { const m = modos[i]; return capa(`texto-${i + 1}`, 'texto', t.desde, t.hasta, 1, m ? htmlEnPiezas(`texto-${i + 1}`, t.texto, m) : htmlConLineas(t.texto), `font-size:${tamTexto(lineaMasLarga(t.texto))}px`) }).join('')
+  const cssPiezas = modos.some(Boolean) ? '.pz{display:inline-block}.grupo{display:inline-block;white-space:nowrap}' : ''
   const video = `<video id="base" class="clip base" src="${p.video}" data-start="0" data-duration="${s(p.segundos)}" data-track-index="0"${p.con_audio === false ? ' muted' : ' data-has-audio="true"'} playsinline></video>`
   // la cámara mueve un marco con el video adentro (el render cambia el <video> por sus cuadros como <img> hermana: el marco mueve a las dos)
   const base = animaciones.some((a) => a.capa === 'camara') ? `<div id="camara" class="base">${video}</div>` : video
   const linea = animaciones.length ? scriptDeLaLinea(animaciones, p.segundos, W, H) : ''
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>${css}</style></head><body><div id="raiz" data-composition-id="main" data-start="0" data-duration="${s(p.segundos)}" data-width="${W}" data-height="${H}"${animaciones.length ? '' : ' data-no-timeline'}>${base}${textos}${subs}${cierre}</div>${linea}</body></html>`
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>${css}${cssPiezas}</style></head><body><div id="raiz" data-composition-id="main" data-start="0" data-duration="${s(p.segundos)}" data-width="${W}" data-height="${H}"${animaciones.length ? '' : ' data-no-timeline'}>${base}${textos}${subs}${cierre}</div>${linea}</body></html>`
 }

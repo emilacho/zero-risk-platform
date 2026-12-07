@@ -22,11 +22,11 @@ const plano = (n: number, desde: number, hasta: number, ...ids: string[]): Plano
 const resumen = (m: ReturnType<typeof movimientosDeLaPieza>) => m.animaciones.map((a) => `${a.capa}:${a.propiedad}:${a.desde}-${a.hasta}:${a.de}→${a.a}:${a.curva}`)
 
 describe('«súmale todo» 2a · las cinco recetas en el catálogo', () => {
-  it('🔴 cinco, de Bang Motion, al final del catálogo, con nombre propio y el del original; son las únicas que se dibujan', () => {
-    expect(DE_BANG_MOTION.map((r) => [r.id, r.nombre_del_reel])).toEqual([['respira', 'Breathe'], ['empuje_motivado', 'Cam through'], ['abierto_medio_cerrado', 'Shot'], ['camara_que_sigue', 'Cam to'], ['palabra_gigante', 'Giant word']])
-    expect(DE_BANG_MOTION.every((r) => r.reel === 'motion' && r.necesita === 'encima' && r.dato === null)).toBe(true)
-    expect(CATALOGO_DE_EFECTOS.slice(-5)).toEqual(DE_BANG_MOTION)
-    expect(CATALOGO_DE_EFECTOS).toHaveLength(38)
+  it('🔴 cinco de cámara (y desde 2b, cuatro de texto), de Bang Motion, al final del catálogo, con nombre propio y el del original; son las únicas que se dibujan', () => {
+    expect(DE_BANG_MOTION.slice(0, 5).map((r) => [r.id, r.nombre_del_reel])).toEqual([['respira', 'Breathe'], ['empuje_motivado', 'Cam through'], ['abierto_medio_cerrado', 'Shot'], ['camara_que_sigue', 'Cam to'], ['palabra_gigante', 'Giant word']])
+    expect(DE_BANG_MOTION.slice(0, 5).every((r) => r.reel === 'motion' && r.necesita === 'encima' && r.dato === null)).toBe(true)
+    expect(CATALOGO_DE_EFECTOS.slice(-DE_BANG_MOTION.length)).toEqual(DE_BANG_MOTION)
+    expect(CATALOGO_DE_EFECTOS).toHaveLength(42)
     expect([...EFECTOS_QUE_SE_DIBUJAN]).toEqual(DE_BANG_MOTION.map((r) => r.id))
   })
   it('🔴 el guion las pide por cualquiera de sus nombres', () => {
@@ -35,7 +35,7 @@ describe('«súmale todo» 2a · las cinco recetas en el catálogo', () => {
   })
   it('🔴 cada una con su ficha de la biblioteca; la fuente dice de dónde salió', () => {
     const f = FICHAS_DE_EFECTOS.find((x) => x.id === 'empuje_motivado')!
-    expect(f.fuente).toBe('recetas de cámara de Bang Motion (MIT, reescritas) («Cam through») · catálogo M4c (`video/efectos.ts`)')
+    expect(f.fuente).toBe('recetas de cámara y de texto de Bang Motion (MIT, reescritas) («Cam through») · catálogo M4c (`video/efectos.ts`)')
     expect(f.pide.duro).toEqual([])
     expect(f.parientes).toEqual(['respira', 'palabra_gigante'])
     expect(FICHAS_DE_EFECTOS.find((x) => x.id === 'billete')!.fuente).toBe('reel 17, portada de diario («Banknote») · catálogo M4c (`video/efectos.ts`)')
@@ -80,7 +80,7 @@ describe('«súmale todo» 2a · de la receta al movimiento', () => {
     expect(roza.avisos).toEqual(['plano 2: «Palabra gigante» no se dibuja: el texto del plano dura demasiado poco'])
   })
   it('🔴 el texto del plano es la capa que más tiempo comparte con él', () => {
-    expect(textoDelPlano({ desde: 4, hasta: 8 }, [{ desde: 0, hasta: 4.5 }, { desde: 4.5, hasta: 8 }])).toEqual({ capa: 'texto-2', desde: 4.5, hasta: 8 })
+    expect(textoDelPlano({ desde: 4, hasta: 8 }, [{ desde: 0, hasta: 4.5 }, { desde: 4.5, hasta: 8 }])).toEqual({ capa: 'texto-2', desde: 4.5, hasta: 8, texto: '' })
     expect(textoDelPlano({ desde: 4, hasta: 8 }, [{ desde: 0, hasta: 4 }])).toBeNull()
   })
   it('🔴 una receta de cámara por plano (la primera); «empuje motivado» una vez por pieza; lo demás se avisa', () => {

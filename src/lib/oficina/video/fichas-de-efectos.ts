@@ -314,7 +314,44 @@ const DESCRIPCIONES: Record<string, DescripcionDelEfecto> = {
     ayuda: ['un plano con texto en pantalla corto (una o dos palabras)', 'el primer plano de la pieza'],
     riesgos: ['un texto largo: enorme no se lee', 'un plano sin texto: el efecto no va y se avisa'],
     ejemplos: ['«HOY» gigante al abrir una promoción del día', 'el nombre corto del producto en el primer plano'],
-    parientes: ['empuje_motivado'],
+    parientes: ['empuje_motivado', 'resaltar_la_palabra'],
+  },
+  // «súmale todo» parte 2b · recetas de texto de Bang Motion (mueven piezas del texto del plano)
+  letra_por_letra: {
+    que_logra: ['el texto entra con ritmo: se lee mientras aparece', 'un título que se siente cuidado'],
+    ritmo: 'menos de un segundo para todo el texto; cada letra sube y aparece',
+    como_se_ve: ['las letras aparecen de izquierda a derecha, una tras otra', 'cada una sube un poquito al entrar'],
+    ayuda: ['un texto corto en pantalla (un título, una frase breve)', 'un plano de 2 segundos o más'],
+    riesgos: ['un texto largo: tarda en leerse entero', 'sumarle otra receta de texto en el mismo texto (va una sola)'],
+    ejemplos: ['el nombre del producto al presentarlo', 'el título de la promoción'],
+    parientes: ['tipeo'],
+  },
+  tipeo: {
+    que_logra: ['se siente escrito en el momento: cercano, como un mensaje', 'marca el ritmo de lectura'],
+    ritmo: 'parejo: una letra cada pocos centésimos, sin curva',
+    como_se_ve: ['las letras aparecen de golpe, una por una, como en un teclado', 'el texto queda completo antes de que termine el plano'],
+    ayuda: ['un texto que suena a mensaje o a pregunta', 'un plano tranquilo detrás'],
+    riesgos: ['un texto muy largo: el tipeo se acelera para caber', 'usarlo en todos los planos: cansa'],
+    ejemplos: ['«¿Ya probaste el nuevo menú?»', 'una pregunta que abre la pieza'],
+    parientes: ['letra_por_letra'],
+  },
+  resaltar_la_palabra: {
+    que_logra: ['la palabra importante se lee primero', 'subraya la idea sin cambiar el texto'],
+    ritmo: 'rápido: crece en menos de medio segundo y se queda así',
+    como_se_ve: ['el texto aparece normal', 'una palabra crece un poco y queda más grande que las demás'],
+    ayuda: ['un texto de dos a seis palabras', 'una palabra que cargue la idea («gratis», «hoy», el nombre del producto)'],
+    riesgos: ['una palabra que no está en el texto: el efecto no va y se avisa', 'resaltar una palabra vacía («el», «de»)'],
+    ejemplos: ['«Envío GRATIS hoy» resaltando «gratis»', '«Abrimos el domingo» resaltando «domingo»'],
+    parientes: ['palabra_gigante', 'contador'],
+  },
+  contador: {
+    que_logra: ['la cifra impacta: se ve crecer hasta el número', 'un dato que se recuerda'],
+    ritmo: 'poco más de un segundo, frena al llegar',
+    como_se_ve: ['la cifra del texto arranca en cero', 'sube hasta el número exacto que dice el texto y se queda'],
+    ayuda: ['un texto con una cifra escrita (1.200, 35%, $49,90)', 'un plano que se quede quieto mientras sube'],
+    riesgos: ['un texto sin cifra: el efecto no va y se avisa', 'una cifra que no es real: el contador solo repite la del texto, no la comprueba'],
+    ejemplos: ['«1.200 clientes atendidos»', '«35% menos de espera»'],
+    parientes: ['resaltar_la_palabra'],
   },
 }
 
@@ -332,7 +369,7 @@ function durosDe(r: RecetaDeEfecto): string[] {
   ]
 }
 
-const FUENTE_DEL_EFECTO: Record<RecetaDeEfecto['reel'], string> = { '17': 'reel 17, portada de diario', '08': 'reel 08, índice «In this video»', motion: 'recetas de cámara de Bang Motion (MIT, reescritas)' }
+const FUENTE_DEL_EFECTO: Record<RecetaDeEfecto['reel'], string> = { '17': 'reel 17, portada de diario', '08': 'reel 08, índice «In this video»', motion: 'recetas de cámara y de texto de Bang Motion (MIT, reescritas)' }
 
 /** la ficha de un efecto del catálogo, con la forma de la biblioteca del estudio */
 export function fichaDelEfecto(r: RecetaDeEfecto): FichaDelEstudio {
