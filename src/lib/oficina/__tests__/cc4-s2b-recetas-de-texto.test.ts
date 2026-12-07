@@ -161,6 +161,15 @@ describe('«súmale todo» 2b · de la receta al movimiento', () => {
     expect(movimientosDeLaPieza([plano(1, 0, 4, 'tipeo')], []).avisos).toEqual(['plano 1: «Tipeo» no se dibuja: el plano no tiene texto en pantalla'])
     expect(movimientosDeLaPieza([plano(1, 0, 4, 'tipeo')], textos('Ya', 3.95, 4)).avisos).toEqual(['plano 1: «Tipeo» no se dibuja: el texto del plano dura demasiado poco'])
   })
+  it('🔴 🟡 de CC5 (x3) · un texto en blanco cuenta como sin texto: no se dibuja, se avisa y no toma el texto', () => {
+    const m = movimientosDeLaPieza([plano(1, 0, 2, 'letra_por_letra'), plano(2, 2, 4, 'tipeo')], textos(' ' + NL + '  '))
+    expect(m.dibujados).toEqual([])
+    expect(m.animaciones).toEqual([])
+    expect(m.avisos).toEqual([
+      'plano 1: «Letra por letra» no se dibuja: el plano no tiene texto en pantalla',
+      'plano 2: «Tipeo» no se dibuja: el plano no tiene texto en pantalla',
+    ])
+  })
   it('🔴 una receta de texto por texto (en el mismo plano o en otro que comparte el texto); convive con la cámara', () => {
     const m = movimientosDeLaPieza([plano(1, 0, 2, 'palabra_gigante', 'tipeo', 'contador'), plano(2, 2, 4, 'letra_por_letra')], textos('1.200 hoy'))
     expect(m.dibujados).toEqual([{ n: 1, id: 'palabra_gigante' }, { n: 1, id: 'tipeo' }])
