@@ -49,11 +49,11 @@ describe('M4c-4 · la hoja del guion ofrece «Efecto:» por plano', () => {
 })
 
 describe('M4c-4 · los efectos entran a la paleta del estudio (la biblioteca de CC2)', () => {
-  it('🔴 la biblioteca trae los 33 efectos del catálogo como fichas de clase «efecto», sin ids repetidos con el resto', () => {
+  it('🔴 la biblioteca trae todos los efectos del catálogo como fichas de clase «efecto», sin ids repetidos con el resto', () => {
     const B = bibliotecaDelEstudio()
     const efectos = B.filter((f) => f.clase === 'efecto').map((f) => f.id)
     expect(efectos).toEqual(CATALOGO_DE_EFECTOS.map((r) => r.id))
-    expect(efectos).toHaveLength(33)
+    expect(efectos).toHaveLength(CATALOGO_DE_EFECTOS.length)
     expect(problemasDeLaBiblioteca(B)).toEqual([])
     // también con los estilos que trae la plantilla: los efectos no dependen de ellos
     const conOtros = fichasDeOtrosCatalogos([{ ...CATALOGO_DE_ESTILOS[0], clave: 'estilo_de_la_plantilla' }])

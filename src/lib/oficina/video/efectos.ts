@@ -4,6 +4,7 @@
  * Fuente: las 20 recetas que el reel 17 escribe en su propia portada de diario (`raw/evidencia/2026-11-29-sprint3-reels/17-cuadro-6-press-front-22s.png`,
  * y el índice en `17-cuadro-1-lista-de-efectos-0s.png`). Cada efecto trae su receta en una línea, lo que necesita para dibujarse y, si lleva un dato, de dónde sale.
  * Más 13 del reel 08 (`DgOekXhp5zm`, cuadros en `outputs/lenovo-reels/08/`, encargo de Lenovo 1-dic 07:41Z): `DEL_REEL_08`.
+ * Más las recetas de cámara de Bang Motion (MIT, reescritas; «súmale todo» parte 2a, DALE de Emilio 1-dic 08:07Z): `DE_BANG_MOTION`. Estas SÍ se dibujan (`EFECTOS_QUE_SE_DIBUJAN`).
  *
  * Reglas:
  *  - **El dato es real.** Un efecto que muestra un dato (un número, unas sugerencias, los días publicados) solo se dibuja con un dato que el código puede comprobar
@@ -25,8 +26,8 @@ export interface RecetaDeEfecto {
   nombre: string
   /** el nombre con que lo escribe su reel (el guion puede usar cualquiera de los dos) */
   nombre_del_reel: string
-  /** el reel de donde sale: el 17 (portada de diario) o el 08 (índice «In this video», `DgOekXhp5zm`, encargo de Lenovo 1-dic 07:41Z) */
-  reel: '17' | '08'
+  /** de dónde sale: el reel 17 (portada de diario), el reel 08 (índice «In this video», `DgOekXhp5zm`, encargo de Lenovo 1-dic 07:41Z) o las recetas de Bang Motion (`motion`) */
+  reel: '17' | '08' | 'motion'
   /** la receta en una línea, traducida de la portada del reel */
   receta: string
   necesita: LoQueNecesita
@@ -80,13 +81,26 @@ export const DEL_REEL_08: readonly RecetaDeEfecto[] = ([
 ] as Omit<RecetaDeEfecto, 'reel'>[]).map((r) => ({ ...r, reel: '08' as const }))
 
 /** el catálogo entero: los 20 del reel 17 y los 13 del reel 08 */
-export const CATALOGO_DE_EFECTOS: readonly RecetaDeEfecto[] = [...DEL_REEL_17, ...DEL_REEL_08]
+/**
+ * «súmale todo» parte 2a · las recetas de CÁMARA de Bang Motion (repo MIT, recetas reescritas en castellano, sin su código GSAP). Se dibujan con la línea de
+ * animación propia (`packages/carousel-engine/src/linea-de-animacion.ts`): mueven el video entero o el texto del plano, sin separar a nadie.
+ * Las de texto (letra por letra, resaltar la palabra, tipeo y contador) van en la parte 2b.
+ */
+export const DE_BANG_MOTION: readonly RecetaDeEfecto[] = ([
+  { id: 'respira', nombre: 'Cámara que respira', nombre_del_reel: 'Breathe', receta: 'Un acercamiento lentísimo durante todo el plano, casi no se nota: la imagen está viva.', necesita: 'encima', dato: null },
+  { id: 'empuje_motivado', nombre: 'Empuje motivado', nombre_del_reel: 'Cam through', receta: 'La cámara entra rápido hacia el centro y vuelve suave. Uno por pieza.', necesita: 'encima', dato: null },
+  { id: 'abierto_medio_cerrado', nombre: 'Abierto, medio y cerrado', nombre_del_reel: 'Shot', receta: 'El plano pasa de abierto a medio y a cerrado en tres cortes secos.', necesita: 'encima', dato: null },
+  { id: 'camara_que_sigue', nombre: 'Cámara que sigue', nombre_del_reel: 'Cam to', receta: 'El encuadre se desliza de un lado al otro, acompañando lo que pasa.', necesita: 'encima', dato: null },
+  { id: 'palabra_gigante', nombre: 'Palabra gigante', nombre_del_reel: 'Giant word', receta: 'El texto del plano entra enorme y la cámara se aleja hasta dejarlo en su tamaño.', necesita: 'encima', dato: null },
+] as Omit<RecetaDeEfecto, 'reel'>[]).map((r) => ({ ...r, reel: 'motion' as const }))
+
+export const CATALOGO_DE_EFECTOS: readonly RecetaDeEfecto[] = [...DEL_REEL_17, ...DEL_REEL_08, ...DE_BANG_MOTION]
 
 /** M12 (la pestaña «Reel») es la que separa a la persona del fondo y ubica su cara: lo que lo necesita espera */
 export const esperaAM12 = (r: RecetaDeEfecto): boolean => r.necesita !== 'encima'
 
-/** los efectos que el código ya sabe dibujar · vacío hasta que Emilio apruebe el boceto de M4c */
-export const EFECTOS_QUE_SE_DIBUJAN: ReadonlySet<string> = new Set<string>()
+/** los efectos que el código ya sabe dibujar · «súmale todo» parte 2a: las recetas de cámara de Bang Motion (los 33 de los reels siguen esperando su boceto) */
+export const EFECTOS_QUE_SE_DIBUJAN: ReadonlySet<string> = new Set<string>(DE_BANG_MOTION.map((r) => r.id))
 
 const llave = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[`*_«»"'.]/g, '').replace(/[\s-]+/g, ' ').trim()
 const POR_NOMBRE: ReadonlyMap<string, RecetaDeEfecto> = new Map(CATALOGO_DE_EFECTOS.flatMap((r) => [[llave(r.nombre), r], [llave(r.nombre_del_reel), r], [llave(r.id), r]] as Array<[string, RecetaDeEfecto]>))

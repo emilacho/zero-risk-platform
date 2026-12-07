@@ -10,9 +10,11 @@
  *  · los subtítulos van solo si la mesa los pidió (sin rejas) y solo si la transcripción no falló (nunca se inventan).
  * Agnóstico: no sabe de rubros ni de clientes.
  */
-import { NOMBRE_DE_VIDEO, SEGUNDOS_DE_CIERRE, type CierreDelVideo, type GrupoDeSubtitulo, type PedidoDeVideoCompuesto, type TextoDelPlano } from '../../../../packages/carousel-engine/src/video-html'
+import { capasDeTexto, NOMBRE_DE_VIDEO, SEGUNDOS_DE_CIERRE, type CierreDelVideo, type GrupoDeSubtitulo, type PedidoDeVideoCompuesto, type TextoDelPlano } from '../../../../packages/carousel-engine/src/video-html'
 import type { DisenoDeAnuncio, TextoDeAnuncio } from '../../../../packages/carousel-engine/src/anuncio'
 import { avisoDeDiseno, leerTextoEnPantalla } from './texto-en-pantalla'
+import type { EfectoDelPlano } from './efectos'
+import { movimientosDeLaPieza } from './recetas-de-movimiento'
 
 /** el lado corto del video según su resolución (el mismo que usa el unidor) */
 export const LADO_CORTO: Record<string, number> = { '480p': 480, '720p': 720, '1080p': 1080 }
@@ -36,6 +38,8 @@ export interface PlanoParaComponer {
   desde?: number; hasta?: number
   /** M4a · cuándo entra y sale el texto, en segundos desde el inicio del plano (ya leídos por el traductor del guion) */
   texto_entra_s?: number; texto_sale_s?: number
+  /** «súmale todo» parte 2a · los efectos con nombre del plano (del guion guardado); las recetas de cámara se dibujan con la línea de animación */
+  efectos?: EfectoDelPlano[]
 }
 export interface ClipParaComponer { n: number; cortar_a_s: number }
 
@@ -68,9 +72,22 @@ export type VideoCompuestoArmado =
 
 const redondo = (x: number) => Math.round(x * 1000) / 1000
 
+/**
+ * «súmale todo» parte 2a · los movimientos de cámara del pedido: cada plano en sus segundos REALES (los cortes, en el orden de la unión) con los efectos que
+ * pidió el guion. Solo si alguno se dibuja se suma `animaciones` al pedido (sin ninguno, el pedido queda igual que siempre). Los avisos van a la pieza.
+ */
+function conMovimientos(pedido: PedidoDeVideoCompuesto, x: EntradaDelVideoCompuesto, clips: ClipParaComponer[], avisos: string[]): PedidoDeVideoCompuesto {
+  const efectos = new Map(x.planos.map((p) => [p.n, p.efectos ?? []]))
+  let t = 0
+  const planos = clips.map((c) => { const desde = redondo(t); t += c.cortar_a_s; return { n: c.n, desde, hasta: redondo(t), efectos: efectos.get(c.n) ?? [] } })
+  const m = movimientosDeLaPieza(planos, capasDeTexto(pedido))
+  avisos.push(...m.avisos)
+  return m.animaciones.length ? { ...pedido, animaciones: m.animaciones } : pedido
+}
+
 /** arma el pedido de `htmlDeVideo` · sin diseño de marca no se compone (el video unido sale como está) */
 /** M11a · el pedido con los textos y el cierre del dueño (nada se recalcula desde el guion) */
-function armarLoEditado(x: EntradaDelVideoCompuesto, ed: NonNullable<EntradaDelVideoCompuesto['editado']>, segundos: number, avisos: string[]): VideoCompuestoArmado {
+function armarLoEditado(x: EntradaDelVideoCompuesto, ed: NonNullable<EntradaDelVideoCompuesto['editado']>, segundos: number, avisos: string[], clips: ClipParaComponer[]): VideoCompuestoArmado {
   const marca = !!(x.logo || (x.firma ?? '').trim())
   const textos = ed.textos.map((t) => ({ desde: t.desde, hasta: t.hasta, texto: t.texto }))
   let cierre: CierreDelVideo | null = null
@@ -85,7 +102,7 @@ function armarLoEditado(x: EntradaDelVideoCompuesto, ed: NonNullable<EntradaDelV
     ...(x.con_audio === false ? { con_audio: false } : {}),
     ...(subtitulos ? { subtitulos } : {}),
   }
-  return { ok: true, pedido, textos: textos.length, con_cierre: !!cierre, avisos }
+  return { ok: true, pedido: conMovimientos(pedido, x, clips, avisos), textos: textos.length, con_cierre: !!cierre, avisos }
 }
 
 export function armarVideoCompuesto(x: EntradaDelVideoCompuesto): VideoCompuestoArmado {
@@ -95,7 +112,7 @@ export function armarVideoCompuesto(x: EntradaDelVideoCompuesto): VideoCompuesto
   if (!clips.length) return { ok: false, motivo: 'no hay clips con segundos para componer' }
   const segundos = redondo(clips.reduce((s, c) => s + c.cortar_a_s, 0))
   const avisos: string[] = []
-  if (x.editado) return armarLoEditado(x, x.editado, segundos, avisos)
+  if (x.editado) return armarLoEditado(x, x.editado, segundos, avisos, clips)
   // M4a · 29-nov · se dibujan SOLO las palabras: las notas de diseño del director se descartan con su aviso (lo limpio no cambia: idempotente)
   const leidos = new Map(x.planos.map((p) => {
     const g = Number.isFinite(p.desde) && Number.isFinite(p.hasta) && (p.desde as number) >= 0 ? { desde: p.desde as number, hasta: p.hasta as number } : null
@@ -138,5 +155,5 @@ export function armarVideoCompuesto(x: EntradaDelVideoCompuesto): VideoCompuesto
     ...(x.con_audio === false ? { con_audio: false } : {}),
     ...(subtitulos ? { subtitulos } : {}),
   }
-  return { ok: true, pedido, textos: textos.length, con_cierre: !!cierre, avisos }
+  return { ok: true, pedido: conMovimientos(pedido, x, clips, avisos), textos: textos.length, con_cierre: !!cierre, avisos }
 }
