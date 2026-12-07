@@ -18,9 +18,11 @@ export interface Trabajo<P> {
   terminado: number | null
   error: string | null
   mp4: Buffer | null
+  /** parte 4 · lo que salió distinto de lo pedido sin hacer fallar el trabajo (p. ej. la pintura que no salió) */
+  avisos: string[]
   segundos_de_render: number | null
 }
-export type Dibujante<P> = (pedido: P, id: string) => Promise<Buffer>
+export type Dibujante<P> = (pedido: P, id: string, avisar: (texto: string) => void) => Promise<Buffer>
 
 export class ColaDeRenders<P> {
   private trabajos = new Map<string, Trabajo<P>>()
@@ -33,7 +35,7 @@ export class ColaDeRenders<P> {
   agregar(pedido: P): Trabajo<P> | null {
     this.limpiar()
     if (this.fila.length >= this.filaMax) return null
-    const t: Trabajo<P> = { id: randomUUID(), estado: 'en_fila', pedido, creado: this.reloj(), empezado: null, terminado: null, error: null, mp4: null, segundos_de_render: null }
+    const t: Trabajo<P> = { id: randomUUID(), estado: 'en_fila', pedido, creado: this.reloj(), empezado: null, terminado: null, error: null, mp4: null, segundos_de_render: null, avisos: [] }
     this.trabajos.set(t.id, t)
     this.fila.push(t.id)
     void this.siguiente()
@@ -65,7 +67,7 @@ export class ColaDeRenders<P> {
     t.estado = 'rindiendo'
     t.empezado = this.reloj()
     try {
-      t.mp4 = await this.dibujar(t.pedido, id)
+      t.mp4 = await this.dibujar(t.pedido, id, (texto) => { t.avisos.push(texto) })
       t.estado = 'listo'
     } catch (e) {
       t.estado = 'fallido'
@@ -89,5 +91,5 @@ export class ColaDeRenders<P> {
 
 /** lo que se contesta del estado de un trabajo (nunca el video ni el pedido) */
 export function estadoPublico<P>(t: Trabajo<P>): Record<string, unknown> {
-  return { id: t.id, estado: t.estado, error: t.error, segundos_de_render: t.segundos_de_render, bytes: t.mp4?.length ?? null }
+  return { id: t.id, estado: t.estado, error: t.error, segundos_de_render: t.segundos_de_render, bytes: t.mp4?.length ?? null, ...(t.avisos.length ? { avisos: [...t.avisos] } : {}) }
 }
