@@ -124,6 +124,18 @@ export async function componerConServicio(s: ServicioDeRender, p: import('../../
  * 18-nov · T5 tramo 3 · el video compuesto con el servicio de render: análisis del sonido y render del documento `htmlDeVideo` (S2-5 · CC2),
  * con las mismas fuentes de marca empaquetadas que el anuncio fijo. Nunca lanza: un fallo vuelve en palabras.
  */
+/** 01-dic · M16 C2 · el ensayo 3D gris en el mismo servicio de render: un documento WebGL con three.js y GSAP (los copia el servicio), en calidad de borrador. Nunca lanza */
+export function puertoDelEnsayo3d(s: ServicioDeRender, f: Fetch = fetch): NonNullable<Puertos['ensayo3d']> {
+  return {
+    async rendir(p) {
+      try { const { iniciarVideo } = await import('../render-html/cliente'); return await iniciarVideo(s, { html: p.html, ancho: p.ancho, alto: p.alto, segundos: p.segundos, calidad: 'draft', librerias: p.librerias, archivos: [] }, f) }
+      catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e), reintentar: false } }
+    },
+    async render(id) { const { estadoDeVideo } = await import('../render-html/cliente'); return estadoDeVideo(s, id, f) },
+    async bajar(id) { const { bajarVideo } = await import('../render-html/cliente'); return bajarVideo(s, id, f) },
+  }
+}
+
 export function puertoDeComposicionDeVideo(s: ServicioDeRender, f: Fetch = fetch): NonNullable<Puertos['componerVideo']> {
   const fallo = (e: unknown) => ({ ok: false as const, error: (e instanceof Error ? e.message : String(e)).slice(0, 400), reintentar: false })
   return {
@@ -186,7 +198,7 @@ export function crearPuertos(db: Db, env: Entorno, f: Fetch = fetch, ahora: () =
     briefDeLaCampanaParaRevisar: (campanaId) => briefDeLaCampanaParaRevisar((id) => almacenDeLaCadena().pedidoDeLaCampana!(id), campanaId),
     almacen,
     // 18-nov · T5 tramo 3 · el video compuesto: solo con el servicio de render configurado (sin él, el video unido sale como hoy)
-    ...(env.renderHtml ? { componerVideo: puertoDeComposicionDeVideo(env.renderHtml, f) } : {}),
+    ...(env.renderHtml ? { componerVideo: puertoDeComposicionDeVideo(env.renderHtml, f), ensayo3d: puertoDelEnsayo3d(env.renderHtml, f) } : {}),
     // 29-nov · Sprint 3 · M5 · la voz aprobada del cliente (siempre: es lectura) y el servicio de voz (solo configurado; sin él, la pieza sale sin locución)
     perfilDeVoz: async (clientId: string) => (await import('./video/perfil-de-voz')).leerPerfilDeVoz(db, clientId),
     // 01-dic · voz a pedido: el motor del perfil elige el servicio (Kokoro `services/voz`, Chatterbox `services/voz-fija`, OpenAI de pago por uso); un motor sin su servicio responde «no conectada», sin gastar

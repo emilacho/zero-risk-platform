@@ -45,6 +45,7 @@ import { ARTEFACTO_PEDIDO_BORRADOR, avisoDeBorradorIncompleto, borradorActivo, b
 import { pedidosPorPlano, type PedidoDePlano } from './video/planos'
 import { cotizarElFinal, type CotizacionFinal } from './video/cotizacion-final'
 import { FUNCION_LOCUCION, pasoDeLocucion } from './video/locucion'
+import { ensayosParaElClip, FUNCION_ENSAYO_3D, pasoDelEnsayo3d } from './video/ensayo-del-plano'
 import { musicaPropiaEncendida } from './video/audio-del-clip'
 import { cotizarYEnviar, encuadrarFotos, leerPlanos, separarPagados, textoDeLoCobrado, unirClips, type ClipCobrado, type PlanoEnviado } from './video/motor-planos'
 import { ARTEFACTO_REARMADO } from './video/linea-editada'
@@ -140,6 +141,7 @@ export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, p
     case 'empaquetar_entrega_video': return empaquetar(P, enc)
     // 01-dic · 🟡 (a) de CC6 a #1335 · la voz de pago no pasa del tope del paso ni de lo que queda del encargo (como los cuadros)
     case FUNCION_LOCUCION: return pasoDeLocucion(P, enc, Date.now, Math.max(0, Math.min(Number(paso.tope_usd) || 0, +((Number(pl.limites?.tope_encargo_usd) || 0) - (Number(enc.estado_del_motor.gasto_usd) || 0)).toFixed(4))))
+    case FUNCION_ENSAYO_3D: return pasoDelEnsayo3d(P, enc)
     default: return { res: { costo_usd: 0 }, fallido: `función de código «${paso.funcion}» sin implementar` }
   }
 }
@@ -278,7 +280,9 @@ async function pedido(P: Puertos, enc: Encargo, pl: Plantilla, e: Estado): Promi
   if (planoPorPlanoEncendido(pl) && g.planos.length >= 2) {
     // 17-nov · S2-4 · cada clip arranca de la imagen clave FINAL de su plano (#1072/#1076); el encuadre la lleva a la proporción de la red como a cualquier foto
     const ic = imagenesClaveVigentes(e)
-    const pp = pedidosPorPlano({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...(lim.resolucion ? { resolucion: lim.resolucion } : {}), ...(ic?.planos?.length ? { imagenesClave: ic.planos.map((x) => ({ n: x.n, url: x.url })) } : {}), ...kitsDeLaHoja(ic?.kits, null), ...mp })
+    // 01-dic · M16 C2 · los ensayos dibujados viajan solo si el dueño eligió «ensayo 3D» al aprobar
+    const ensayos = ensayosParaElClip(e)
+    const pp = pedidosPorPlano({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...(ensayos ? { ensayos } : {}), ...(lim.resolucion ? { resolucion: lim.resolucion } : {}), ...(ic?.planos?.length ? { imagenesClave: ic.planos.map((x) => ({ n: x.n, url: x.url })) } : {}), ...kitsDeLaHoja(ic?.kits, null), ...mp })
     if (!pp.ok) return { res: { costo_usd: 0 }, fallido: `los pedidos por plano no son válidos: ${pp.errores.join(' · ')}` }
     planos = pp.pedidos
   }

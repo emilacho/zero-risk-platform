@@ -26,6 +26,31 @@ export interface PropuestaDeVideo {
   guion: TraduccionDeGuion
   /** el texto de ESTA propuesta tal como lo escribió la mesa (título, cabecera y hoja): al aprobarse pasa a ser el texto del guion */
   texto: string
+  /** 01-dic · M16 C2 · los planos que la mesa propone ensayar en 3D y lo que cuesta llevarlos al clip (la tarjeta lo muestra junto a «Ensayo 3D») · sin planos ensayados, no está */
+  ensayo?: EnsayoDeLaPropuesta
+}
+
+/** 01-dic · M16 C2 · lo que el dueño necesita para elegir «ensayo 3D»: qué planos, cuántos segundos van por la ruta con video de referencia y la tarifa de lista del modelo */
+export interface EnsayoDeLaPropuesta {
+  planos: number[]
+  segundos: number
+  /** precio de lista por segundo del modelo («desde»), o null si no se conoce */
+  precio_usd_s: number | null
+  /** la tarifa de lista por esos segundos, o null; la cifra que se cobra la da la cotización del proveedor antes de pedir los clips */
+  costo_de_lista_usd: number | null
+  aviso: string
+}
+
+/** los planos con ensayo de un guion y su aviso de costo · null si ninguno */
+export function ensayoDeLaPropuesta(g: Pick<TraduccionDeGuion, 'planos'>, precio_usd_s: number | null | undefined): EnsayoDeLaPropuesta | null {
+  const planos = (g.planos ?? []).filter((p) => p.ensayo)
+  if (!planos.length) return null
+  const segundos = +planos.reduce((s, p) => s + Math.max(0, p.hasta - p.desde), 0).toFixed(2)
+  const precio = typeof precio_usd_s === 'number' && Number.isFinite(precio_usd_s) && precio_usd_s > 0 ? precio_usd_s : null
+  const costo = precio === null ? null : +(segundos * precio).toFixed(2)
+  const cuales = planos.length === 1 ? `el plano ${planos[0].n}` : `los planos ${planos.map((p) => p.n).join(', ')}`
+  const tarifa = costo === null ? 'el modelo no tiene tarifa de lista conocida' : `tarifa de lista desde US$ ${costo.toFixed(2)} por esos ${segundos} s`
+  return { planos: planos.map((p) => p.n), segundos, precio_usd_s: precio, costo_de_lista_usd: costo, aviso: `Con ensayo 3D, ${cuales} (${segundos} s) van al modelo con el video gris de referencia, que cuesta más que el clip normal (${tarifa}); la cifra exacta la da la cotización del proveedor antes de pedir los clips` }
 }
 
 export interface PropuestasDelVideo {
@@ -47,7 +72,7 @@ export function parametrosDelVideo(pl: Pick<Plantilla, 'limites'>): ParametrosDe
   const min = Math.min(TECHO_DE_LA_PIEZA_S, ent(v.segundos_min) ?? VIDEO_POR_OMISION.segundos_min)
   // 19-nov · G5 · nunca más que el techo de la pieza (lo que aguanta la cadena), aunque la base diga otra cosa
   const max = Math.min(TECHO_DE_LA_PIEZA_S, Math.max(min, ent(v.segundos_max) ?? VIDEO_POR_OMISION.segundos_max))
-  return { segundos_min: min, segundos_max: max, propuestas: ent(v.propuestas) ?? VIDEO_POR_OMISION.propuestas, ...(v.componer === true ? { componer: true } : {}), ...(v.locucion === true ? { locucion: true } : {}), ...(v.sonido === true ? { sonido: true } : {}), ...(Array.isArray(v.estilos) ? { estilos: catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>) } : {}) }
+  return { segundos_min: min, segundos_max: max, propuestas: ent(v.propuestas) ?? VIDEO_POR_OMISION.propuestas, ...(v.componer === true ? { componer: true } : {}), ...(v.locucion === true ? { locucion: true } : {}), ...(v.sonido === true ? { sonido: true } : {}), ...(v.ensayo_3d === true ? { ensayo_3d: true } : {}), ...(Array.isArray(v.estilos) ? { estilos: catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>) } : {}) }
 }
 
 const esTituloDePropuesta = (l: string) => /^\s{0,3}#{1,3}\s*(propuesta|opci[oó]n|camino)\s*\d*\b/i.test(l)
@@ -129,7 +154,7 @@ export const nombreDeLaPropuesta = (titulo: string, id: string): string => limpi
  * La integración de la mesa → las propuestas. `objetivo` = cuántas pidió la plantilla. Si la dirección no escribió títulos de propuesta, el texto entero es UNA
  * propuesta (con aviso si se pedían más). Una propuesta cuyo guion no se entiende se descarta con su motivo; si ninguna se entiende, `ok: false`.
  */
-export function traducirPropuestas(md: string, o: { objetivo: number; segundosMin?: number; segundosMax?: number; ronda?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente (cada propuesta trae su «## Estilo») */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña */ estiloDeLaCampana?: string }): { ok: true; resultado: PropuestasDelVideo } | { ok: false; motivo: string; avisos: string[] } {
+export function traducirPropuestas(md: string, o: { objetivo: number; /** 01-dic · M16 C2 · la tarifa de lista por segundo del modelo del encargo (para el aviso del ensayo) */ precioUsdS?: number | null; segundosMin?: number; segundosMax?: number; ronda?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente (cada propuesta trae su «## Estilo») */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña */ estiloDeLaCampana?: string }): { ok: true; resultado: PropuestasDelVideo } | { ok: false; motivo: string; avisos: string[] } {
   const { bloques, citas, avisos } = partirEnPropuestas(md, o.objetivo)
   const propuestas: PropuestaDeVideo[] = []
   const descartadas: string[] = []
@@ -141,7 +166,8 @@ export function traducirPropuestas(md: string, o: { objetivo: number; segundosMi
     const nombre = nombreDeLaPropuesta(b.titulo, id)
     const declarados = /(\d+)\s*s\b/i.exec(c.duracion)
     if (declarados && Number(declarados[1]) !== g.segundos) g.avisos.push(`la propuesta dice ${declarados[1]} s y su guion dura ${g.segundos} s: vale el guion`)
-    propuestas.push({ id, nombre, concepto: c.concepto, segundos: g.segundos, red: c.red, objetivo: c.objetivo, por_que: c.por_que, guion: g, texto: [`# ${b.titulo}`, ...b.lineas].join('\n').trim() })
+    const ensayo = ensayoDeLaPropuesta(g, o.precioUsdS)
+    propuestas.push({ id, nombre, concepto: c.concepto, segundos: g.segundos, red: c.red, objetivo: c.objetivo, por_que: c.por_que, guion: g, texto: [`# ${b.titulo}`, ...b.lineas].join('\n').trim(), ...(ensayo ? { ensayo } : {}) })
   }
   if (!propuestas.length) return { ok: false, motivo: 'ninguna propuesta trae un guion que se entienda', avisos }
   avisos.push(...avisosDeCuantasQuedan(o.objetivo, bloques.length, propuestas.length, descartadas, 'por su guion'))
@@ -158,6 +184,8 @@ export interface AprobacionDePropuestas {
   ronda: number
   /** 30-nov · decisión de Emilio · el dueño eligió, al aprobar, si el video lleva texto animado (la composición con la marca). Sin el dato (aprobaciones de antes), manda la plantilla */
   texto_animado?: boolean
+  /** 01-dic · M16 C2 · el dueño eligió, al aprobar, que el clip lleve el ensayo 3D gris como video de referencia (cuesta más). Sin el dato: no */
+  ensayo_3d?: boolean
 }
 
 /**

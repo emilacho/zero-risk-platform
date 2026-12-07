@@ -42,6 +42,8 @@ export interface PedidoDeVideoAlServicio {
   segundos: number
   fps?: number
   calidad?: 'draft' | 'looks' | 'delivery'
+  /** 01-dic · M16 C2 · las librerías que el servicio copia junto al documento (#1325: three.js y GSAP, con versión fija dentro de su imagen) */
+  librerias?: Array<'three' | 'gsap'>
   archivos: Array<{ nombre: string; url: string }>
 }
 export type EstadoDeVideo = 'en_fila' | 'rindiendo' | 'listo' | 'fallido'

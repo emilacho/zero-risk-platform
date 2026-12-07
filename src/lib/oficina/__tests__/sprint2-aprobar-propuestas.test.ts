@@ -285,6 +285,34 @@ describe('las acciones del tablero (tarjeta «Propuestas» de CC5 · contrato AD
   })
 })
 
+describe('01-dic · M16 C2 (CC3) · el ensayo 3D en el clip se elige al aprobar, como el texto animado', () => {
+  const ctxDe = (T: Awaited<ReturnType<typeof montar>>) => ({ db: { from: () => { throw new Error('el tablero no lee la base aquí') } }, puertos: () => T.M.P, ahora: () => new Date('2026-12-01T18:00:00Z') })
+  const aprobacion = (T: Awaited<ReturnType<typeof montar>>) => estado(T.M, T.id).artefactos.aprobacion_propuestas.datos as Record<string, unknown>
+  it.each([[true], [false]])('🔴 aprobar con `ensayo_3d: %s` lo guarda en la aprobación del encargo (junto al texto animado)', async (v) => {
+    const T = await montar()
+    await T.seguir(T.a)
+    const s = await propuestasAprobar(ctxDe(T), { cuerpo: { encargo_id: T.id, ronda: 1, propuesta_id: 'P2', ensayo_3d: v, texto_animado: !v }, reviewer: 'emilio' })
+    expect(s.status).toBe(200)
+    expect(aprobacion(T)).toMatchObject({ estado: 'aprobada', propuesta_id: 'P2', ronda: 1, ensayo_3d: v, texto_animado: !v })
+  })
+  it('🔴 sin `ensayo_3d` (el tablero de antes): la aprobación queda sin el campo', async () => {
+    const T = await montar()
+    await T.seguir(T.a)
+    await propuestasAprobar(ctxDe(T), { cuerpo: { encargo_id: T.id, ronda: 1, propuesta_id: 'P1' }, reviewer: 'emilio' })
+    expect(aprobacion(T)).not.toHaveProperty('ensayo_3d')
+  })
+  it('🔴 `ensayo_3d` que no es verdadero/falso → 400 y el encargo sigue esperando al dueño', async () => {
+    const T = await montar()
+    await T.seguir(T.a)
+    for (const ensayo_3d of ['true', 1, 0, null, 'con', {}]) {
+      const s = await propuestasAprobar(ctxDe(T), { cuerpo: { encargo_id: T.id, ronda: 1, propuesta_id: 'P1', ensayo_3d }, reviewer: 'emilio' })
+      expect(s.status, JSON.stringify(ensayo_3d)).toBe(400)
+      expect(s.cuerpo.error).toBe('entrada_invalida')
+    }
+    expect((await avanzar(T.M.P, T.id)).cuerpo.accion).toBe('esperar_dueno')
+  })
+})
+
 describe('30-nov · decisión de Emilio · el texto animado se elige en cada propuesta al aprobar', () => {
   const ctxDe = (T: Awaited<ReturnType<typeof montar>>) => ({ db: { from: () => { throw new Error('el tablero no lee la base aquí') } }, puertos: () => T.M.P, ahora: () => new Date('2026-11-30T18:00:00Z') })
   const aprobacion = (T: Awaited<ReturnType<typeof montar>>) => estado(T.M, T.id).artefactos.aprobacion_propuestas.datos as Record<string, unknown>
