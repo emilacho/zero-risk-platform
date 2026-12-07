@@ -186,6 +186,11 @@ export interface AprobacionDePropuestas {
   texto_animado?: boolean
   /** 01-dic · M16 C2 · el dueño eligió, al aprobar, que el clip lleve el ensayo 3D gris como video de referencia (cuesta más). Sin el dato: no */
   ensayo_3d?: boolean
+  /**
+   * 01-dic · voz a pedido (boceto aprobado por Emilio 07:56Z: «en cada pieza se puede cambiar la voz desde la biblioteca») · la voz que el dueño eligió al aprobar:
+   * el id de una voz de la biblioteca (`src/lib/voz/biblioteca.ts`), o null = «Sin voz» (la pieza sale sin locución). Sin el dato (aprobaciones de antes), manda la voz del cliente.
+   */
+  voz?: string | null
 }
 
 /**

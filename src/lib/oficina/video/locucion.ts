@@ -6,6 +6,7 @@
  *  · NUNCA frena la pieza: si algo falta (perfil, servicio, un tramo), la pieza sigue SIN locución y queda una ficha de sugerencia que lo dice.
  *  · Todo o nada: si un tramo falla, no hay locución (una voz que se corta en un plano se oye peor que ninguna).
  *  · Sin perfil aprobado NO se elige una voz por el cliente: la voz es de la marca y la aprueba alguien con nombre.
+ *  · 01-dic · la voz que el dueño elige al aprobar la propuesta (fila «Voz» de «Opciones de la pieza») manda para ESA pieza; «Sin voz» la apaga sin ficha.
  *  · Si un tramo dura más que su plano, se avisa; no se recortan palabras ni se acelera la voz.
  *  · En seco no se llama al servicio.
  *  · 01-dic · voz a pedido (DALE de Emilio 11:11Z y 12:16Z): el motor del perfil elige el servicio — Kokoro y Chatterbox (`voz-fija`) son
@@ -17,6 +18,7 @@ import { datos, fichaNueva } from '../ayudas'
 import type { Encargo, Puertos } from '../puertos'
 import type { Ficha } from '../tipos'
 import type { Plano } from './guion'
+import { aprobacionDe } from './aprobacion'
 import { costoDeLaLocucion, vozDeLaBiblioteca } from '../../voz/biblioteca'
 
 export const FUNCION_LOCUCION = 'locucion'
@@ -73,10 +75,22 @@ export async function pasoDeLocucion(P: Puertos, enc: Encargo, reloj: () => numb
   const sinVoz = (causa: string, costo_usd = 0): Salida => fin({ hay_locucion: false, tramos: [], causa, avisos: [] }, [fichaNueva(`locucion-sin-voz-${e.pasos_ejecutados}`, 'chequeo', 'locucion', 'sugerencia', `la pieza sale sin locución: ${causa}`, 'la locución de la hoja de planos', 'revisar la voz del cliente y el servicio de voz')], costo_usd)
   if (!tramos.length) return fin({ hay_locucion: false, tramos: [], causa: 'ningún plano trae locución', avisos: [] })
   if (enc.dry_run) return fin({ hay_locucion: false, tramos: [], causa: 'en seco no se graba la voz', avisos: [], simulado: true })
-  if (!P.perfilDeVoz) return sinVoz('la lectura de la voz del cliente no está conectada en este entorno')
-  const perfil = await P.perfilDeVoz(enc.client_id)
-  if (perfil && 'error' in perfil) return sinVoz(`no se pudo leer la voz del cliente: ${perfil.error}`)
-  if (!perfil) return sinVoz('el cliente no tiene una voz aprobada')
+  // 01-dic · voz a pedido (boceto aprobado 07:56Z) · lo que el dueño eligió al aprobar ESTA pieza manda sobre la voz del cliente
+  const aprobacion = aprobacionDe(e)
+  const elegida = aprobacion?.estado === 'aprobada' && aprobacion.voz !== undefined ? aprobacion.voz : undefined
+  if (elegida === null) return fin({ hay_locucion: false, tramos: [], causa: 'el dueño eligió «Sin voz» para esta pieza', avisos: [] })
+  let perfil: PerfilDeVoz
+  if (typeof elegida === 'string') {
+    const v = vozDeLaBiblioteca(elegida)
+    if (!v?.motor) return sinVoz(`la voz elegida «${elegida}» no está en la biblioteca o no tiene servicio`)
+    perfil = { motor: v.motor, voz: v.id, velocidad: 1, aprobado_por: 'el dueño, al aprobar la propuesta', aprobado_en: '' }
+  } else {
+    if (!P.perfilDeVoz) return sinVoz('la lectura de la voz del cliente no está conectada en este entorno')
+    const leido = await P.perfilDeVoz(enc.client_id)
+    if (leido && 'error' in leido) return sinVoz(`no se pudo leer la voz del cliente: ${leido.error}`)
+    if (!leido) return sinVoz('el cliente no tiene una voz aprobada')
+    perfil = leido
+  }
   if (!P.hablar) return sinVoz('el servicio de voz no está conectado en este entorno')
   // 01-dic · voz a pedido: la voz fija tarda minutos por tramo; se le piden todos de una vez y se recogen dentro del tiempo del turno
   // 01-dic · 🟡 (a) de CC6 · una voz de pago no se pide si lo estimado no cabe en el tope del paso (tope 0 = el paso no puede gastar): sale sin locución y lo dice

@@ -23,7 +23,7 @@ export const TURNO_DEL_DUENO = 'dueno'
 export const OBSERVACIONES_MAX = TOPE_DEL_TEXTO_DEL_DUENO
 
 export type DecisionDelDueno =
-  | { decision: 'aprobar'; ronda: number; propuesta_id: string; texto_animado?: boolean; /** 01-dic · M16 C2 */ ensayo_3d?: boolean }
+  | { decision: 'aprobar'; ronda: number; propuesta_id: string; texto_animado?: boolean; /** 01-dic · M16 C2 */ ensayo_3d?: boolean; /** 01-dic · voz a pedido · id de la biblioteca, o null = «Sin voz» */ voz?: string | null }
   | { decision: 'cambios'; ronda: number; observaciones: string }
 
 export type Rechazo = { ok: false; status: number; error: 'no_espera_al_dueno' | 'ronda_vieja' | 'propuesta_inexistente' | 'propuesta_incompleta' | 'sin_vueltas' | 'entrada_invalida'; detalle: string }
@@ -158,7 +158,7 @@ export function decidir(e: Pick<Estado, 'artefactos' | 'vueltas'>, paso: Pick<Pa
     // imagen: una propuesta sin sus artefactos no se puede fabricar; se dice y no se toca nada (nunca se aprueba algo que la cola no puede producir)
     const otros = p.otros()
     if (!otros) return { ok: false, status: 409, error: 'propuesta_incompleta', detalle: `la propuesta «${p.id}» no trae lo que necesita la producción: pide cambios para que la mesa la rehaga` }
-    const aprobacion: AprobacionDePropuestas = { estado: 'aprobada', propuesta_id: p.id, ronda: pv.ronda, ...(typeof d.texto_animado === 'boolean' ? { texto_animado: d.texto_animado } : {}), ...(typeof d.ensayo_3d === 'boolean' ? { ensayo_3d: d.ensayo_3d } : {}) }
+    const aprobacion: AprobacionDePropuestas = { estado: 'aprobada', propuesta_id: p.id, ronda: pv.ronda, ...(typeof d.texto_animado === 'boolean' ? { texto_animado: d.texto_animado } : {}), ...(typeof d.ensayo_3d === 'boolean' ? { ensayo_3d: d.ensayo_3d } : {}), ...(d.voz === null || typeof d.voz === 'string' ? { voz: d.voz } : {}) }
     return { ok: true, aprobacion, res: { costo_usd: 0, artefacto: { ...aprobacion, vuelve_a_la_mesa: false }, otros_artefactos: otros } }
   }
   const obs = String(d.observaciones ?? '').trim()
