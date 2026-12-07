@@ -13,6 +13,7 @@ Corre en local, sin proveedores, a US$ 0 por pieza.
 ## Modelos
 
 Los modelos no van al repositorio. Se ponen en `ojo/modelos/` o en la carpeta que diga `OJO_MODELOS`.
+En el corredor vienen horneados en la imagen (`Dockerfile`: `/opt/ojo/modelos`, sha256 verificado al construir), con python 3.12 propio en `/opt/ojo/venv` (`requirements.txt` con `--no-deps`) y una prueba del ojo al construir: si falla, la imagen no se construye.
 
 | Archivo | Para qué | Origen | Licencia | sha256 |
 |---|---|---|---|---|

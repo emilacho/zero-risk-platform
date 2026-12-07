@@ -40,6 +40,29 @@ RUN uv tool install meta-ads-mcp==1.0.104 \
     && ln -sf /root/.local/bin/meta-ads-mcp /usr/local/bin/meta-ads-mcp \
     && meta-ads-mcp --help > /dev/null 2>&1 || true
 
+# ─── El ojo (M12 · GO Lenovo 07-dic, «dale» de Emilio) ────────────────
+# Separa a la persona del fondo y ubica la cara (`ojo/ojo.py` + `src/lib/video-ojo.ts`). Local, sin proveedores.
+#  · python 3.12 propio (versión fija, vía uv): contourpy fija no tiene rueda para el 3.11 de Debian;
+#  · librerías con lista COMPLETA y fija (`ojo/requirements.txt`) instaladas con --no-deps (cv2 sin pantalla);
+#  · modelos HORNEADOS con sha256 fijo (los de `ojo/LEEME.md`): al correr no se baja nada.
+ENV UV_PYTHON_INSTALL_DIR=/opt/uv-python \
+    PYTHON_PATH=/opt/ojo/venv/bin/python \
+    OJO_MODELOS=/opt/ojo/modelos
+ARG OJO_PYTHON=3.12.13
+ARG OJO_MULTICLASE_SHA256=c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0
+ARG OJO_FINO_SHA256=5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333
+RUN mkdir -p /opt/ojo/modelos \
+    && curl -fsSL -o /opt/ojo/modelos/selfie_multiclass_256x256.tflite \
+        "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite" \
+    && curl -fsSL -o /opt/ojo/modelos/birefnet-general-lite.onnx \
+        "https://github.com/danielgatis/rembg/releases/download/v0.0.0/BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx" \
+    && echo "${OJO_MULTICLASE_SHA256}  /opt/ojo/modelos/selfie_multiclass_256x256.tflite" | sha256sum -c - \
+    && echo "${OJO_FINO_SHA256}  /opt/ojo/modelos/birefnet-general-lite.onnx" | sha256sum -c -
+COPY ojo/requirements.txt /opt/ojo/requirements.txt
+RUN uv python install "${OJO_PYTHON}" \
+    && uv venv --python "${OJO_PYTHON}" /opt/ojo/venv \
+    && uv pip install --python /opt/ojo/venv/bin/python --no-deps --no-cache -r /opt/ojo/requirements.txt
+
 # ─── pnpm + Node deps ──────────────────────────────────────────────────
 RUN corepack enable && corepack prepare pnpm@9.15.4 --activate
 
@@ -50,6 +73,21 @@ RUN pnpm install --frozen-lockfile=false
 # ─── Application source ────────────────────────────────────────────────
 COPY tsconfig.json ./
 COPY src ./src
+COPY ojo ./ojo
+
+# Prueba del ojo AL CONSTRUIR: 3 cuadros sintéticos en modo rápido y fino, con fondo. Si algo falta (librería, modelo,
+# códec de ffmpeg), la imagen NO se construye y el corredor vivo sigue como está.
+RUN mkdir -p /tmp/ojo-prueba \
+    && ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=360x640:rate=30 -frames:v 3 -pix_fmt yuv420p /tmp/ojo-prueba/clip.mp4 \
+    && for modo in rapido fino; do \
+        "$PYTHON_PATH" -I ojo/ojo.py /tmp/ojo-prueba/clip.mp4 /tmp/ojo-prueba/$modo \
+          "{\"modo\":\"$modo\",\"modelos\":{\"multiclase\":\"$OJO_MODELOS/selfie_multiclass_256x256.tflite\",\"fino\":\"$OJO_MODELOS/birefnet-general-lite.onnx\"},\"ffmpeg\":\"ffmpeg\",\"fondo\":\"#3a4c9a\"}" \
+          || exit 1; \
+        for f in mascara.mp4 persona.webm caras.json medidas.json sobre-fondo.mp4; do test -s /tmp/ojo-prueba/$modo/$f || exit 1; done; \
+        grep -q '"cuadros": 3' /tmp/ojo-prueba/$modo/medidas.json || exit 1; \
+        cat /tmp/ojo-prueba/$modo/medidas.json; \
+      done \
+    && rm -rf /tmp/ojo-prueba
 
 ENV NODE_ENV=production
 EXPOSE 3000
