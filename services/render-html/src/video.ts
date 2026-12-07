@@ -46,7 +46,8 @@ function correrPython(args: string[], topeMs: number): Promise<void> {
   })
 }
 const FIRMA_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-async function quedoUnPng(ruta: string): Promise<boolean> {
+/** exportada para su prueba (🟡 CC5 #1339 · r3): solo cuenta un archivo que empieza con la firma PNG */
+export async function quedoUnPng(ruta: string): Promise<boolean> {
   const f = await open(ruta, 'r').catch(() => null)
   if (!f) return false
   try { const b = Buffer.alloc(8); const { bytesRead } = await f.read(b, 0, 8, 0); return bytesRead === 8 && b.equals(FIRMA_PNG) } finally { await f.close() }
@@ -58,6 +59,13 @@ const PINTURA_REAL: Omit<DependenciasDeLaPintura, 'unir'> = {
   script: join(dirname(fileURLToPath(import.meta.url)), '..', 'pintura', 'acuarela.py'),
 }
 
+/** parte 4 · el paso de pintura del render, aparte para probarlo con las dependencias reales (🟡 CC5 #1339 · r1, r2) */
+export async function pintarSiHaceFalta(p: Pick<PedidoVideo, 'pintura' | 'ancho' | 'alto'>, carpeta: string, avisar: (texto: string) => void): Promise<void> {
+  if (!p.pintura) return
+  const aviso = await pintarElFondo(p.pintura, p.ancho, p.alto, carpeta, { ...PINTURA_REAL, unir: join })
+  if (aviso) avisar(aviso)
+}
+
 export async function renderVideo(p: PedidoVideo, id: string, avisar: (texto: string) => void = () => undefined): Promise<Buffer> {
   const carpeta = join(tmpdir(), 'render-html', id)
   await mkdir(carpeta, { recursive: true })
@@ -66,10 +74,7 @@ export async function renderVideo(p: PedidoVideo, id: string, avisar: (texto: st
     // M16 · las librerías que trae el servicio (versión fija instalada), copiadas con el nombre que cita el documento
     await copiarLibrerias(p.librerias, carpeta, { carpetaDelPaquete: (paq) => dirname(require.resolve(paq)), copiar: copyFile, unir: join })
     // parte 4 · la pintura del fondo, aparte y antes del video; si falla, el color de la marca y un aviso (la pieza sigue)
-    if (p.pintura) {
-      const aviso = await pintarElFondo(p.pintura, p.ancho, p.alto, carpeta, { ...PINTURA_REAL, unir: join })
-      if (aviso) avisar(aviso)
-    }
+    await pintarSiHaceFalta(p, carpeta, avisar)
     await writeFile(join(carpeta, 'index.html'), conCsp(p.html, CSP_VIDEO), 'utf8')
     const env = entornoDeHyperframes(process.env, {
       navegador: process.env.CHROME_PATH || undefined,
