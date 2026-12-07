@@ -17,7 +17,7 @@ En el corredor vienen horneados en la imagen (`Dockerfile`: `/opt/ojo/modelos`, 
 
 | Archivo | Para qué | Origen | Licencia | sha256 |
 |---|---|---|---|---|
-| `selfie_multiclass_256x256.tflite` | modo rápido y la cara (clase «piel de la cara», sirve de perfil) | `storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/` | Apache-2.0 (Google MediaPipe) | `c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0` |
+| `selfie_multiclass_256x256.tflite` | modo rápido y la cara (clase «piel de la cara», sirve de perfil) | `storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/` | Apache-2.0 (Google MediaPipe) | `c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0` |
 | `birefnet-general-lite.onnx` | modo fino: borde fino y sin pegotes del fondo | BiRefNet general lite (`ZhengPeng7/BiRefNet`), ONNX publicado en `github.com/danielgatis/rembg/releases/download/v0.0.0/BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx` | MIT | `5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333` |
 
 ## Variables

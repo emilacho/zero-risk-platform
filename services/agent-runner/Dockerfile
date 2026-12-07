@@ -53,7 +53,7 @@ ARG OJO_MULTICLASE_SHA256=c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23
 ARG OJO_FINO_SHA256=5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333
 RUN mkdir -p /opt/ojo/modelos \
     && curl -fsSL -o /opt/ojo/modelos/selfie_multiclass_256x256.tflite \
-        "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite" \
+        "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite" \
     && curl -fsSL -o /opt/ojo/modelos/birefnet-general-lite.onnx \
         "https://github.com/danielgatis/rembg/releases/download/v0.0.0/BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx" \
     && echo "${OJO_MULTICLASE_SHA256}  /opt/ojo/modelos/selfie_multiclass_256x256.tflite" | sha256sum -c - \
