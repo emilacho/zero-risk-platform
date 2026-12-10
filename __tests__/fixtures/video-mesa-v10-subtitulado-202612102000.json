@@ -564,7 +564,7 @@
   "indicaciones": {
     "video-editor": [
       {
-        "regla": "Cuando corriges los subtítulos de un video, escribes solo lo que de verdad se dice: la Locución del guion manda en cómo se escribe cada palabra (nombres de la marca, tildes, signos) y nada que no se oiga entra en los subtítulos.",
+        "regla": "Cuando corriges los subtítulos de un video y hay Locución, la Locución manda: cada palabra del subtítulo es una palabra de la Locución, con su forma exacta aunque la voz la diga un poco distinta (singular o plural, otra persona del verbo), y nada que la Locución no traiga entra en los subtítulos.",
         "aplica": "guia"
       },
       {

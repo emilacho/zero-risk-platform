@@ -34,7 +34,7 @@ BEGIN
     RAISE EXCEPTION '202612102000 REVERSA: el margen de video_mesa no es un número; no se toca';
   END IF;
   IF (SELECT count(*) FROM public.oficina_tipos_de_grupo g, jsonb_array_elements(coalesce(g.indicaciones->'video-editor', '[]'::jsonb)) r
-       WHERE g.familia = 'video_mesa' AND r IN (SELECT jsonb_array_elements($ind$[{"regla":"Cuando corriges los subtítulos de un video, escribes solo lo que de verdad se dice: la Locución del guion manda en cómo se escribe cada palabra (nombres de la marca, tildes, signos) y nada que no se oiga entra en los subtítulos.","aplica":"guia"},{"regla":"Tu corrección de subtítulos cumple el contrato subtitulado.v1: cada palabra lleva los números del borrador de donde sale, en orden y cada número una sola vez; si no cumple, el video sale con las palabras del oído.","aplica":"codigo:salida"}]$ind$::jsonb))) IS DISTINCT FROM 2 THEN
+       WHERE g.familia = 'video_mesa' AND r IN (SELECT jsonb_array_elements($ind$[{"regla":"Cuando corriges los subtítulos de un video y hay Locución, la Locución manda: cada palabra del subtítulo es una palabra de la Locución, con su forma exacta aunque la voz la diga un poco distinta (singular o plural, otra persona del verbo), y nada que la Locución no traiga entra en los subtítulos.","aplica":"guia"},{"regla":"Tu corrección de subtítulos cumple el contrato subtitulado.v1: cada palabra lleva los números del borrador de donde sale, en orden y cada número una sola vez; si no cumple, el video sale con las palabras del oído.","aplica":"codigo:salida"}]$ind$::jsonb))) IS DISTINCT FROM 2 THEN
     RAISE EXCEPTION '202612102000 REVERSA: la indicación del subtitulado no está entera (2 reglas)';
   END IF;
 END $$;
@@ -62,7 +62,7 @@ WITH g AS (
   -- las reglas de video-editor que NO son las del subtitulado, en su orden
   SELECT coalesce(jsonb_agg(z.r ORDER BY z.o), '[]'::jsonb) AS reglas
     FROM public.oficina_tipos_de_grupo g, jsonb_array_elements(coalesce(g.indicaciones->'video-editor', '[]'::jsonb)) WITH ORDINALITY z(r, o)
-   WHERE g.familia = 'video_mesa' AND z.r NOT IN (SELECT jsonb_array_elements($ind$[{"regla":"Cuando corriges los subtítulos de un video, escribes solo lo que de verdad se dice: la Locución del guion manda en cómo se escribe cada palabra (nombres de la marca, tildes, signos) y nada que no se oiga entra en los subtítulos.","aplica":"guia"},{"regla":"Tu corrección de subtítulos cumple el contrato subtitulado.v1: cada palabra lleva los números del borrador de donde sale, en orden y cada número una sola vez; si no cumple, el video sale con las palabras del oído.","aplica":"codigo:salida"}]$ind$::jsonb))
+   WHERE g.familia = 'video_mesa' AND z.r NOT IN (SELECT jsonb_array_elements($ind$[{"regla":"Cuando corriges los subtítulos de un video y hay Locución, la Locución manda: cada palabra del subtítulo es una palabra de la Locución, con su forma exacta aunque la voz la diga un poco distinta (singular o plural, otra persona del verbo), y nada que la Locución no traiga entra en los subtítulos.","aplica":"guia"},{"regla":"Tu corrección de subtítulos cumple el contrato subtitulado.v1: cada palabra lleva los números del borrador de donde sale, en orden y cada número una sola vez; si no cumple, el video sale con las palabras del oído.","aplica":"codigo:salida"}]$ind$::jsonb))
 ), sin AS (
   SELECT jsonb_agg(z.p ORDER BY z.o) AS pasos
     FROM g, jsonb_array_elements(g.pasos) WITH ORDINALITY z(p, o)
@@ -94,7 +94,7 @@ BEGIN
     RAISE EXCEPTION '202612102000 REVERSA: cambiaron las indicaciones de otros agentes; no se aplica';
   END IF;
   IF EXISTS (SELECT 1 FROM public.oficina_tipos_de_grupo g, jsonb_array_elements(coalesce(g.indicaciones->'video-editor', '[]'::jsonb)) r
-              WHERE g.familia = 'video_mesa' AND r IN (SELECT jsonb_array_elements($ind$[{"regla":"Cuando corriges los subtítulos de un video, escribes solo lo que de verdad se dice: la Locución del guion manda en cómo se escribe cada palabra (nombres de la marca, tildes, signos) y nada que no se oiga entra en los subtítulos.","aplica":"guia"},{"regla":"Tu corrección de subtítulos cumple el contrato subtitulado.v1: cada palabra lleva los números del borrador de donde sale, en orden y cada número una sola vez; si no cumple, el video sale con las palabras del oído.","aplica":"codigo:salida"}]$ind$::jsonb))) THEN
+              WHERE g.familia = 'video_mesa' AND r IN (SELECT jsonb_array_elements($ind$[{"regla":"Cuando corriges los subtítulos de un video y hay Locución, la Locución manda: cada palabra del subtítulo es una palabra de la Locución, con su forma exacta aunque la voz la diga un poco distinta (singular o plural, otra persona del verbo), y nada que la Locución no traiga entra en los subtítulos.","aplica":"guia"},{"regla":"Tu corrección de subtítulos cumple el contrato subtitulado.v1: cada palabra lleva los números del borrador de donde sale, en orden y cada número una sola vez; si no cumple, el video sale con las palabras del oído.","aplica":"codigo:salida"}]$ind$::jsonb))) THEN
     RAISE EXCEPTION '202612102000 REVERSA: quedó una regla de la indicación del subtitulado';
   END IF;
   IF EXISTS (SELECT 1 FROM public.oficina_tipos_de_grupo g, jsonb_array_elements(g.pasos) p WHERE g.familia = 'video_mesa' AND p->>'clave' IN ('subtitular', 'componer_subtitulos')) THEN

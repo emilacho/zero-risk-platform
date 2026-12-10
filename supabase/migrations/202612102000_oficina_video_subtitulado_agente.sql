@@ -39,7 +39,7 @@ BEGIN
     RAISE EXCEPTION '202612102000: el margen de video_mesa no es un número; no se toca';
   END IF;
   IF EXISTS (SELECT 1 FROM public.oficina_tipos_de_grupo g, jsonb_array_elements(coalesce(g.indicaciones->'video-editor', '[]'::jsonb)) r
-              WHERE g.familia = 'video_mesa' AND r IN (SELECT jsonb_array_elements($ind$[{"regla":"Cuando corriges los subtítulos de un video, escribes solo lo que de verdad se dice: la Locución del guion manda en cómo se escribe cada palabra (nombres de la marca, tildes, signos) y nada que no se oiga entra en los subtítulos.","aplica":"guia"},{"regla":"Tu corrección de subtítulos cumple el contrato subtitulado.v1: cada palabra lleva los números del borrador de donde sale, en orden y cada número una sola vez; si no cumple, el video sale con las palabras del oído.","aplica":"codigo:salida"}]$ind$::jsonb))) THEN
+              WHERE g.familia = 'video_mesa' AND r IN (SELECT jsonb_array_elements($ind$[{"regla":"Cuando corriges los subtítulos de un video y hay Locución, la Locución manda: cada palabra del subtítulo es una palabra de la Locución, con su forma exacta aunque la voz la diga un poco distinta (singular o plural, otra persona del verbo), y nada que la Locución no traiga entra en los subtítulos.","aplica":"guia"},{"regla":"Tu corrección de subtítulos cumple el contrato subtitulado.v1: cada palabra lleva los números del borrador de donde sale, en orden y cada número una sola vez; si no cumple, el video sale con las palabras del oído.","aplica":"codigo:salida"}]$ind$::jsonb))) THEN
     RAISE EXCEPTION '202612102000: la indicación del subtitulado ya está; no se pisa';
   END IF;
 END $$;
@@ -79,7 +79,7 @@ WITH g AS (
 )
 UPDATE public.oficina_tipos_de_grupo t
    SET pasos = nuevos.pasos,
-       indicaciones = coalesce(t.indicaciones, '{}'::jsonb) || jsonb_build_object('video-editor', coalesce(t.indicaciones->'video-editor', '[]'::jsonb) || $ind$[{"regla":"Cuando corriges los subtítulos de un video, escribes solo lo que de verdad se dice: la Locución del guion manda en cómo se escribe cada palabra (nombres de la marca, tildes, signos) y nada que no se oiga entra en los subtítulos.","aplica":"guia"},{"regla":"Tu corrección de subtítulos cumple el contrato subtitulado.v1: cada palabra lleva los números del borrador de donde sale, en orden y cada número una sola vez; si no cumple, el video sale con las palabras del oído.","aplica":"codigo:salida"}]$ind$::jsonb),
+       indicaciones = coalesce(t.indicaciones, '{}'::jsonb) || jsonb_build_object('video-editor', coalesce(t.indicaciones->'video-editor', '[]'::jsonb) || $ind$[{"regla":"Cuando corriges los subtítulos de un video y hay Locución, la Locución manda: cada palabra del subtítulo es una palabra de la Locución, con su forma exacta aunque la voz la diga un poco distinta (singular o plural, otra persona del verbo), y nada que la Locución no traiga entra en los subtítulos.","aplica":"guia"},{"regla":"Tu corrección de subtítulos cumple el contrato subtitulado.v1: cada palabra lleva los números del borrador de donde sale, en orden y cada número una sola vez; si no cumple, el video sale con las palabras del oído.","aplica":"codigo:salida"}]$ind$::jsonb),
        limites = t.limites || jsonb_build_object(
          'video', (t.limites->'video') || '{"subtitulado": true}'::jsonb,
          'margen', (t.limites->>'margen')::numeric + 2 * c.n),
@@ -101,7 +101,7 @@ BEGIN
     RAISE EXCEPTION '202612102000: el margen no subió lo contado; no se aplica';
   END IF;
   IF (SELECT indicaciones FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa') IS DISTINCT FROM
-     (SELECT a.indicaciones || jsonb_build_object('video-editor', coalesce(a.indicaciones->'video-editor', '[]'::jsonb) || $ind$[{"regla":"Cuando corriges los subtítulos de un video, escribes solo lo que de verdad se dice: la Locución del guion manda en cómo se escribe cada palabra (nombres de la marca, tildes, signos) y nada que no se oiga entra en los subtítulos.","aplica":"guia"},{"regla":"Tu corrección de subtítulos cumple el contrato subtitulado.v1: cada palabra lleva los números del borrador de donde sale, en orden y cada número una sola vez; si no cumple, el video sale con las palabras del oído.","aplica":"codigo:salida"}]$ind$::jsonb) FROM antes_202612102000 a) THEN
+     (SELECT a.indicaciones || jsonb_build_object('video-editor', coalesce(a.indicaciones->'video-editor', '[]'::jsonb) || $ind$[{"regla":"Cuando corriges los subtítulos de un video y hay Locución, la Locución manda: cada palabra del subtítulo es una palabra de la Locución, con su forma exacta aunque la voz la diga un poco distinta (singular o plural, otra persona del verbo), y nada que la Locución no traiga entra en los subtítulos.","aplica":"guia"},{"regla":"Tu corrección de subtítulos cumple el contrato subtitulado.v1: cada palabra lleva los números del borrador de donde sale, en orden y cada número una sola vez; si no cumple, el video sale con las palabras del oído.","aplica":"codigo:salida"}]$ind$::jsonb) FROM antes_202612102000 a) THEN
     RAISE EXCEPTION '202612102000: las indicaciones cambiaron en algo más que las 2 reglas de video-editor; no se aplica';
   END IF;
   IF (SELECT jsonb_array_length(pasos) FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa') IS DISTINCT FROM (SELECT n_pasos + 2 FROM antes_202612102000) THEN

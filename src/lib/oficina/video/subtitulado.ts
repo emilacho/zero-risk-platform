@@ -185,7 +185,7 @@ export function pasosDelSubtitulado(): Paso[] {
  */
 /** la indicación de la sala para el agente que corrige (capa local encima de su identidad: la identidad no se edita) · la migración escribe estas mismas */
 export const INDICACION_DEL_SUBTITULADO: ReglaDeIndicacion[] = [
-  { regla: 'Cuando corriges los subtítulos de un video, escribes solo lo que de verdad se dice: la Locución del guion manda en cómo se escribe cada palabra (nombres de la marca, tildes, signos) y nada que no se oiga entra en los subtítulos.', aplica: 'guia' },
+  { regla: 'Cuando corriges los subtítulos de un video y hay Locución, la Locución manda: cada palabra del subtítulo es una palabra de la Locución, con su forma exacta aunque la voz la diga un poco distinta (singular o plural, otra persona del verbo), y nada que la Locución no traiga entra en los subtítulos.', aplica: 'guia' },
   { regla: 'Tu corrección de subtítulos cumple el contrato subtitulado.v1: cada palabra lleva los números del borrador de donde sale, en orden y cada número una sola vez; si no cumple, el video sale con las palabras del oído.', aplica: 'codigo:salida' },
 ]
 
@@ -248,7 +248,7 @@ export function tareaDelSubtitulado(o: { oido: OidoDeLaPieza; locucion: string |
       '- `de`: los números del borrador de los que sale la palabra, en orden y sin saltar números. Si el oído partió una palabra en dos («naufra» y «go»), los dos números van en una sola entrada. Cada número se usa una sola vez.',
       '- Si la palabra no está en el borrador pero sí en el texto oído completo, va con `de: []`: el sistema le da el tiempo entre sus vecinas.',
       conLocucion
-        ? '- Hay Locución: escribe cada palabra como la escribe la Locución (tildes, mayúsculas y signos) y solo lo que la Locución trae, en su orden. Lo que la voz dice y la Locución no trae (repeticiones, muletillas, relleno) no va en los subtítulos. Lo que la Locución trae y la voz no dijo, tampoco.'
+        ? '- Hay Locución: la Locución manda. Cada palabra del subtítulo es una palabra de la Locución, escrita como ella la escribe (tildes, mayúsculas y signos), en su orden. Si la voz dice esa palabra con otra forma (singular o plural, otra persona del verbo: «está» por «están», «sabía» por «sabías», «increíble» por «increíbles»), va la forma de la Locución, con los números de lo que se oyó. Lo que la voz dice y la Locución no trae (repeticiones, muletillas, relleno) no va en los subtítulos. Lo que la Locución trae y la voz no dijo, tampoco.'
         : '- No hay Locución: corrige la ortografía y los nombres con el texto oído completo y el vocabulario de la marca. No agregues nada que no se oiga.',
       '- `motivo`: una frase corta cuando cambias o agregas una palabra; null si queda igual al borrador.',
       '- No escribas tiempos ni comentarios fuera del JSON.',
