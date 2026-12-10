@@ -37,6 +37,10 @@ BEGIN
   END IF;
 END $$;
 
+-- foto de limites.video ANTES: el post-chequeo exige que, salvo `ensayo_3d`, quede idéntico (no se pierde `componer` ni ninguna otra llave)
+CREATE TEMP TABLE antes_202612101900 ON COMMIT DROP AS
+  SELECT limites->'video' AS video FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa';
+
 WITH g AS (
   SELECT pasos FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa'
 ), ord AS (
@@ -74,6 +78,9 @@ DECLARE
 BEGIN
   IF (SELECT limites->'video'->'ensayo_3d' FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa') IS DISTINCT FROM 'true'::jsonb THEN
     RAISE EXCEPTION '202612101900: el ensayo no quedó encendido';
+  END IF;
+  IF (SELECT (limites->'video') - 'ensayo_3d' FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa') IS DISTINCT FROM (SELECT video FROM antes_202612101900) THEN
+    RAISE EXCEPTION '202612101900: limites.video cambió en algo más que ensayo_3d; no se aplica';
   END IF;
   SELECT ',' || string_agg(coalesce(p->>'funcion', p->>'clave'), ',' ORDER BY o) || ',' INTO orden
     FROM public.oficina_tipos_de_grupo g, jsonb_array_elements(g.pasos) WITH ORDINALITY z(p, o) WHERE g.familia = 'video_mesa';

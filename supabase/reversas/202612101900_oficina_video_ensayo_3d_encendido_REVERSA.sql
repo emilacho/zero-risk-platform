@@ -30,6 +30,10 @@ BEGIN
   END IF;
 END $$;
 
+-- foto de limites.video ANTES: el post-chequeo exige que quede idéntico menos `ensayo_3d`
+CREATE TEMP TABLE antes_202612101900_rev ON COMMIT DROP AS
+  SELECT limites->'video' AS video FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa';
+
 WITH g AS (
   SELECT pasos FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa'
 ), ord AS (
@@ -57,6 +61,9 @@ DO $$
 BEGIN
   IF (SELECT limites->'video' ? 'ensayo_3d' FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa') THEN
     RAISE EXCEPTION '202612101900 REVERSA: la llave del ensayo no se quitó';
+  END IF;
+  IF (SELECT limites->'video' FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa') IS DISTINCT FROM (SELECT video - 'ensayo_3d' FROM antes_202612101900_rev) THEN
+    RAISE EXCEPTION '202612101900 REVERSA: limites.video cambió en algo más que ensayo_3d; no se aplica';
   END IF;
   IF EXISTS (SELECT 1 FROM public.oficina_tipos_de_grupo g, jsonb_array_elements(g.pasos) p WHERE g.familia = 'video_mesa' AND p->>'funcion' = 'ensayo_3d') THEN
     RAISE EXCEPTION '202612101900 REVERSA: el paso del ensayo no se quitó';

@@ -117,6 +117,21 @@ describe('fila #11 · encender el ensayo 3D: la migración y su reversa', () => 
     expect(sql).toMatch(/'margen', \(t\.limites->>'margen'\)::numeric \+ repeticiones\.n/)
     expect(rev).toMatch(/'margen', \(t\.limites->>'margen'\)::numeric - repeticiones\.n/)
   })
+  it('🔴 10-dic · REPAROS CC5 e11/e15 · ida y vuelta tocan SOLO la llave del ensayo dentro de limites.video (conservan `componer` y las demás)', () => {
+    expect(sql).toContain(`'video', (t.limites->'video') || '{"ensayo_3d": true}'::jsonb,`)
+    expect(rev).toContain(`'video', (t.limites->'video') - 'ensayo_3d',`)
+    // y el post-chequeo SQL lo exige contra una foto tomada ANTES del UPDATE (la v8 viva tiene `componer`, que el fixture v7 no trae)
+    expect(sql).toMatch(/CREATE TEMP TABLE antes_202612101900 ON COMMIT DROP AS\s+SELECT limites->'video' AS video FROM public\.oficina_tipos_de_grupo WHERE familia = 'video_mesa';\s+WITH g AS/)
+    expect(sql).toMatch(/IF \(SELECT \(limites->'video'\) - 'ensayo_3d' FROM public\.oficina_tipos_de_grupo WHERE familia = 'video_mesa'\) IS DISTINCT FROM \(SELECT video FROM antes_202612101900\) THEN\s+RAISE EXCEPTION '202612101900: limites\.video cambió/)
+    expect(rev).toMatch(/CREATE TEMP TABLE antes_202612101900_rev ON COMMIT DROP AS\s+SELECT limites->'video' AS video FROM public\.oficina_tipos_de_grupo WHERE familia = 'video_mesa';\s+WITH g AS/)
+    expect(rev).toMatch(/IF \(SELECT limites->'video' FROM public\.oficina_tipos_de_grupo WHERE familia = 'video_mesa'\) IS DISTINCT FROM \(SELECT video - 'ensayo_3d' FROM antes_202612101900_rev\) THEN\s+RAISE EXCEPTION '202612101900 REVERSA: limites\.video cambió/)
+  })
+  it('🔴 10-dic · REPAROS CC5 e9/e17 · cada guarda FRENA (RAISE EXCEPTION), no avisa', () => {
+    const frenos = (s: string, pref: string, mensajes: string[]) => { for (const m of mensajes) expect(s, m).toContain(`RAISE EXCEPTION '${pref}${m}`) }
+    frenos(sql, '202612101900: ', ['hay encargos de la oficina vivos', 'no hay exactamente una plantilla video_mesa', 'video_mesa no tiene exactamente un paso pedido_de_video', 'el paso ensayo_3d ya existe', 'limites.video.ensayo_3d ya existe', 'limites.video no es un objeto', 'el margen de video_mesa no es un número', 'el ensayo no quedó encendido', 'el paso ensayo_3d no quedó justo antes', 'limites.video cambió'])
+    frenos(rev, '202612101900 REVERSA: ', ['hay encargos de la oficina vivos', 'no hay exactamente una plantilla video_mesa', 'el ensayo no está encendido', 'no hay exactamente un paso ensayo_3d', 'el ensayo ya no está justo antes', 'la llave del ensayo no se quitó', 'el paso del ensayo no se quitó', 'limites.video cambió'])
+    expect(`${sql}\n${rev}`).not.toMatch(/RAISE (NOTICE|WARNING|INFO|LOG|DEBUG)/)
+  })
   it('🔴 el número de la migración es único en la carpeta', () => {
     expect(fs.readdirSync(path.join(RAIZ, 'supabase/migrations')).filter((f) => f.startsWith('202612101900'))).toEqual([`${NOMBRE}.sql`])
   })
