@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { NOMBRE_DE_ARCHIVO, urlPermitida, LIMITES, type Validado } from './logica'
 import { bajarArchivo } from './bajada'
-import { argumentosDelOido, argumentosDelWav, leerPalabrasConTiempo, leerTextoOido, limpiarVocabulario, MODELO_DEL_OIDO, promptDelVocabulario, RUTAS_DEL_OIDO } from './oido'
+import { inicioDeVoz, leerPalabrasConTiempo, leerTextoOido, limpiarVocabulario, MODELO_DEL_OIDO, planDelOido } from './oido'
 
 /** idiomas: código ISO 639-1 de dos letras (es, en, pt…); el pedido lo trae de la pieza */
 export const IDIOMA = /^[a-z]{2}$/
@@ -146,8 +146,20 @@ function correrProceso(programa: string, args: string[], env: NodeJS.ProcessEnv)
   })
 }
 
+/** 10-dic · lo que toca afuera (red, procesos, disco): se inyecta para probar `analizar` sin red ni whisper */
+export interface HerramientasDelAnalisis {
+  bajar(url: string): Promise<Buffer>
+  correr(programa: string, args: string[], env: NodeJS.ProcessEnv): Promise<void>
+  leer(ruta: string): Promise<string>
+}
+export const HERRAMIENTAS_REALES: HerramientasDelAnalisis = {
+  bajar: (url) => bajarArchivo(url, fetch, LIMITES.archivo_max_bytes),
+  correr: correrProceso,
+  leer: (ruta) => readFile(ruta, 'utf8'),
+}
+
 /** escucha los archivos: palabras y/o golpes. Devuelve el resultado como JSON (la fila guarda bytes). La carpeta se borra siempre */
-export async function analizar(p: PedidoDeAnalisis, id: string, env: NodeJS.ProcessEnv): Promise<Buffer> {
+export async function analizar(p: PedidoDeAnalisis, id: string, env: NodeJS.ProcessEnv, h: HerramientasDelAnalisis = HERRAMIENTAS_REALES): Promise<Buffer> {
   const carpeta = join(tmpdir(), 'render-html-analisis', id)
   await mkdir(carpeta, { recursive: true })
   const r: ResultadoDelAnalisis = { palabras: null, inicio_de_voz: null, motor: null, golpes: null, bpm: null, confianza: null, avisos: [] }
@@ -155,22 +167,20 @@ export async function analizar(p: PedidoDeAnalisis, id: string, env: NodeJS.Proc
     if (p.voz) {
       try {
         const entrada = join(carpeta, p.voz.nombre)
-        await writeFile(entrada, await bajarArchivo(p.voz.url, fetch, LIMITES.archivo_max_bytes))
+        await writeFile(entrada, await h.bajar(p.voz.url))
         // 10-dic · el OÍDO: whisper.cpp directo (hyperframes no deja pasar `--prompt`), dos pasadas sobre el mismo wav (oido.ts)
-        const wav = join(carpeta, 'voz.wav')
-        await correrProceso(env.FFMPEG_PATH || 'ffmpeg', argumentosDelWav(entrada, wav), env)
-        const prompt = promptDelVocabulario(p.vocabulario ?? [])
-        const hilos = Math.max(1, Number(env.OIDO_HILOS ?? 4) || 4)
-        const cli = env.OIDO_CLI || RUTAS_DEL_OIDO.cli
-        await correrProceso(cli, argumentosDelOido({ wav, salida: join(carpeta, 'con-tiempos'), idioma: p.idioma, prompt, hilos, conTiempos: true }), env)
-        r.palabras = leerPalabrasConTiempo(await readFile(join(carpeta, 'con-tiempos.json'), 'utf8'))
+        const plan = planDelOido({ entrada, carpeta, idioma: p.idioma, vocabulario: p.vocabulario ?? [], env })
+        await h.correr(plan.wav.programa, plan.wav.args, env)
+        await h.correr(plan.conTiempos.programa, plan.conTiempos.args, env)
+        const palabras = leerPalabrasConTiempo(await h.leer(plan.conTiempos.json))
+        r.palabras = palabras
         r.motor = `whisper.cpp ${MODELO_DEL_OIDO}`
-        if (!r.palabras) r.avisos.push('la transcripción no trae palabras legibles')
+        if (!palabras) r.avisos.push('la transcripción no trae palabras legibles')
         // el inicio de la voz: la primera palabra que el detector de voz dejó pasar (nunca un subtítulo antes)
-        r.inicio_de_voz = r.palabras && r.palabras.length ? (r.palabras[0] as { start: number }).start : null
+        r.inicio_de_voz = inicioDeVoz(palabras)
         try {
-          await correrProceso(cli, argumentosDelOido({ wav, salida: join(carpeta, 'texto'), idioma: p.idioma, prompt, hilos, conTiempos: false }), env)
-          r.texto_oido = leerTextoOido(await readFile(join(carpeta, 'texto.json'), 'utf8'))
+          await h.correr(plan.texto.programa, plan.texto.args, env)
+          r.texto_oido = leerTextoOido(await h.leer(plan.texto.json))
         } catch (e) {
           r.texto_oido = null
           r.avisos.push(`texto oído: ${e instanceof Error ? e.message : String(e)}`)
@@ -183,7 +193,7 @@ export async function analizar(p: PedidoDeAnalisis, id: string, env: NodeJS.Proc
     if (p.musica) {
       try {
         const entrada = join(carpeta, p.musica.nombre)
-        await writeFile(entrada, await bajarArchivo(p.musica.url, fetch, LIMITES.archivo_max_bytes))
+        await writeFile(entrada, await h.bajar(p.musica.url))
         const g = leerGolpes(await correrCli(carpeta, argumentosDeGolpes(p.musica.nombre), env))
         if (!g) throw new Error('no se entendió lo que devolvió el detector de golpes')
         r.golpes = g.golpes
