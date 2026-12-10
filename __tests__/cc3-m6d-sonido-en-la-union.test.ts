@@ -6,8 +6,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { abrirZip, carpetaDelKit, kitDelCliente, leerLock, pedidoDelCliente, semillaDelCliente, SEMILLA_MAX, type LockDelKit } from '../src/lib/voz/kit'
-import { AVISO_SIN_MUSICA, BASE_DE_LOS_EFECTOS_DB, mezclaDeLaPieza, mezclaDeLosEfectos, sonidoEncendido, type MezclaDelUnidor } from '../src/lib/oficina/video/mezcla'
+import { abrirZip, carpetaDelKit, kitDelCliente, leerLock, pedidoDelCliente, semillaDelCliente, SEMILLA_MAX, ZIP_MAX_BYTES, type LockDelKit } from '../src/lib/voz/kit'
+import { AVISO_SIN_MUSICA, BASE_DE_LOS_EFECTOS_DB, MAX_EFECTOS, VOLUMEN_DB_MAX, VOLUMEN_DB_MIN, mezclaDeLaPieza, mezclaDeLosEfectos, sonidoEncendido, type MezclaDelUnidor } from '../src/lib/oficina/video/mezcla'
 import { unirClips } from '../src/lib/oficina/video/motor-planos'
 import { avisoDelSonido } from '../src/lib/oficina/orquestador-video'
 import { crearPuertos } from '../src/lib/oficina/adaptadores'
@@ -59,7 +59,7 @@ describe('M6d · el kit sonoro (src/lib/voz/kit.ts)', () => {
 })
 
 type Guardado = { carpeta: string; nombres: string[] }
-function dependencias(o: { guardado?: boolean; zip?: Buffer; kitStatus?: number; servicio?: boolean; yaExiste?: string[] } = {}) {
+function dependencias(o: { guardado?: boolean; zip?: Buffer; kitStatus?: number; servicio?: boolean; yaExiste?: string[]; fallaAlGuardar?: string } = {}) {
   const llamadas: string[] = []
   const guardados: Guardado[] = []
   const cuerpos: unknown[] = []
@@ -74,6 +74,7 @@ function dependencias(o: { guardado?: boolean; zip?: Buffer; kitStatus?: number;
     urlPublica: (ruta: string) => `${ALM}/${ruta}`,
     guardar: async (carpeta: string, archivos: Array<{ nombre: string }>) => {
       guardados.push({ carpeta, nombres: archivos.map((a) => a.nombre) })
+      if (archivos.some((a) => a.nombre === o.fallaAlGuardar)) return { ok: false as const, error: 'storage 500' }
       return archivos.some((a) => o.yaExiste?.includes(a.nombre)) ? { ok: false as const, error: 'The resource already exists' } : { ok: true as const, urls: {} }
     },
     f,
@@ -274,17 +275,18 @@ describe('M6d · el orquestador: el paso final de unir lleva la mezcla y deja el
   delete video.componer
   const conSonido = (on: boolean) => ({ ...VIDEO_MESA, limites: { ...VIDEO_MESA.limites, video: { ...video, ...(on ? { sonido: true } : {}) } } })
   const urls = Object.fromEntries(Object.values(L).flatMap((p) => p.tomas).map((t) => [t, url(t)]))
-  async function correr(o: { sonido: boolean; kit?: 'ok' | 'falla'; mezclaFalla?: boolean; componer?: boolean }) {
-    const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
+  async function correr(o: { sonido: boolean; kit?: 'ok' | 'falla'; mezclaFalla?: boolean; componer?: boolean; enSeco?: boolean }) {
+    const b = brazo({ estados: (id) => (o.enSeco ? { ...hecho(Number(id.slice(4))), video_url: `https://dry.invalid/videos/${id}.mp4` } : hecho(Number(id.slice(4)))) })
+    let lecturas = 0
     const pedidos: Array<{ mezcla?: MezclaDelUnidor }> = []
     const kits: string[] = []
     const v = b.v as typeof b.v & { kitSonoro?: unknown }
     v.unir = async (p) => { pedidos.push(p); return o.mezclaFalla && p.mezcla ? { ok: false as const, error: 'ffmpeg 1' } : { ok: true as const, bytes: Buffer.from('mp4') } }
     if (o.kit) v.kitSonoro = async (c: string) => { kits.push(c); return o.kit === 'ok' ? { ok: true as const, lock: L, urls, carpeta: 'k', nuevo: false } : { ok: false as const, error: 'servicio caído' } }
     const enc = { id: 'enc1', client_id: 'cli1', brief_id: 'b', familia: 'video_mesa', estado_del_motor: { gasto_usd: 0, artefactos: { guion: { version: 1, datos: { planos: [{ n: 1, desde: 0, hasta: 4, sonido: [{ papel: 'hit', en_s: 1 }] }, { n: 2, desde: 4, hasta: 8 }, { n: 3, desde: 8, hasta: 12, sonido: [{ papel: 'pop', en_s: 0.5 }] }] } } } } }
-    const P = { video: v, ahora: () => new Date('2026-11-18T03:00:00Z'), almacen: { async leerPlantilla() { const pl = conSonido(o.sonido); return { plantilla: o.componer ? { ...pl, limites: { ...pl.limites, video: { ...(pl.limites.video as Record<string, unknown>), componer: true } } } : pl } } }, async guardarArchivos(_r: string, a: Array<{ nombre: string }>) { return { ok: true as const, urls: { [a[0].nombre]: `${ALMACEN}/x.mp4` } } } }
+    const P = { video: v, ahora: () => new Date('2026-11-18T03:00:00Z'), almacen: { async leerPlantilla() { lecturas++; const pl = conSonido(o.sonido); return { plantilla: o.componer ? { ...pl, limites: { ...pl.limites, video: { ...(pl.limites.video as Record<string, unknown>), componer: true } } } : pl } } }, async guardarArchivos(_r: string, a: Array<{ nombre: string }>) { return { ok: true as const, urls: { [a[0].nombre]: `${ALMACEN}/x.mp4` } } } }
     const r = await sondearPlanos(P as never, enc as never, enviados3, '2026-11-18T02:58:00Z', new Date('2026-11-18T03:00:00Z'))
-    return { r: r as { ok: boolean; aviso?: string | null; video_url?: string }, pedidos, kits }
+    return { r: r as { ok: boolean; aviso?: string | null; video_url?: string }, pedidos, kits, lecturas }
   }
   it('🔴 encendido: pide el kit del cliente y la unión lleva los efectos en su segundo del video (plano 3 empieza en 8 s)', async () => {
     const x = await correr({ sonido: true, kit: 'ok' })
@@ -312,5 +314,65 @@ describe('M6d · el orquestador: el paso final de unir lleva la mezcla y deja el
   it('🔴 sin kit y sin servicio de render: el video sale con LOS DOS avisos (el del sonido no se pierde)', async () => {
     const x = await correr({ sonido: true, kit: 'falla', componer: true })
     expect(x.r).toMatchObject({ ok: true, aviso: 'el video sale con el sonido de los clips, sin los efectos: no hay kit sonoro (servicio caído) · el video sale sin textos ni cierre de marca: el servicio de render no está configurado' })
+  })
+  it('🔴 o6 · en seco no sale a nada: ni lee la plantilla, ni pide el kit, ni une', async () => {
+    const x = await correr({ sonido: true, kit: 'ok', enSeco: true })
+    expect(x.lecturas).toBe(0)
+    expect(x.kits).toEqual([])
+    expect(x.pedidos).toEqual([])
+  })
+})
+
+describe('M6d · lo que faltaba probar (🟡 de CC6, 19:54Z): los bordes del kit y de la mezcla', () => {
+  const zipCon = (cambiar: (z: Buffer, central: number) => void) => {
+    const z = Buffer.from(ZIP_COMPLETO)
+    const central = z.lastIndexOf(Buffer.from('hit_1.wav')) - 46 // el registro de hit_1.wav en el directorio central
+    expect(z.readUInt32LE(central)).toBe(0x02014b50)
+    cambiar(z, central)
+    return z
+  }
+  it('🔴 k1 · la semilla nunca es 0, ni con un id cuyo hash da justo un múltiplo del máximo', () => {
+    expect(semillaDelCliente('cliente-67451')).toBe(1)
+  })
+  it('🔴 k4 · si falla guardar el LOCK (no por «ya existe»), no hay kit; si falla una toma, tampoco', async () => {
+    const x = dependencias({ fallaAlGuardar: 'kit.lock.json' })
+    expect(await kitDelCliente('cli1', x.d)).toEqual({ ok: false, error: 'no se pudo guardar el lock del kit: storage 500' })
+    const y = dependencias({ fallaAlGuardar: 'pop_1.wav' })
+    expect(await kitDelCliente('cli1', y.d)).toEqual({ ok: false, error: 'no se pudo guardar la toma pop_1.wav del kit: storage 500' })
+    expect(y.guardados.map((g) => g.nombres[0])).toEqual(['hit_1.wav', 'pop_1.wav'])
+  })
+  it('🔴 k7 · un zip con una entrada cifrada no se abre', () => {
+    expect(() => abrirZip(zipCon((z, c) => z.writeUInt16LE(z.readUInt16LE(c + 8) | 1, c + 8)))).toThrow('hit_1.wav: cifrado')
+  })
+  it('🔴 k8 · si el largo desinflado no es el que dice el zip, no se abre', () => {
+    expect(() => abrirZip(zipCon((z, c) => z.writeUInt32LE(z.readUInt32LE(c + 24) + 1, c + 24)))).toThrow('hit_1.wav: el largo no coincide')
+  })
+  it('🔴 k9 · un papel con TODAS sus tomas inválidas no entra al lock (nunca una toma vacía en la mezcla)', () => {
+    expect(leerLock({ roles: { hit: { takes: [{ file: '../x.wav' }, { file: 'y.mp3' }, {}] }, pop: { takes: [{ file: 'pop_1.wav' }] } } })).toEqual({ pop: { offset_ms: 0, level_db: 0, min_gap_ms: 0, tomas: ['pop_1.wav'] } })
+  })
+  it('🔴 k10 · una distancia mínima negativa queda en 0', () => {
+    expect(leerLock({ roles: { pop: { min_gap_ms: -50, takes: [{ file: 'pop_1.wav' }] } } }).pop.min_gap_ms).toBe(0)
+  })
+  it('🔴 k12 · una respuesta de menos de 22 bytes o de más de 40 MB no es un kit', async () => {
+    const chico = dependencias({ zip: Buffer.alloc(10) })
+    expect(await kitDelCliente('cli1', chico.d)).toEqual({ ok: false, error: 'el kit no es un zip de tamaño válido (10 bytes)' })
+    const grande = dependencias({ zip: Buffer.alloc(ZIP_MAX_BYTES + 1) })
+    expect(await kitDelCliente('cli1', grande.d)).toEqual({ ok: false, error: `el kit no es un zip de tamaño válido (${ZIP_MAX_BYTES + 1} bytes)` })
+    expect([...chico.guardados, ...grande.guardados]).toEqual([])
+  })
+  const un = (papel: Partial<LockDelKit[string]>): LockDelKit[string] => ({ offset_ms: 0, level_db: 0, min_gap_ms: 0, tomas: ['t.wav'], ...papel })
+  it('🔴 m5 · el volumen queda dentro de lo que acepta el unidor (-40 a 6)', () => {
+    const r = mezclaDeLosEfectos([{ n: 1, sonido: [efecto('fuerte', 0), efecto('bajo', 1)] }], [{ n: 1, cortar_a_s: 3 }], { fuerte: un({ level_db: 30 }), bajo: un({ level_db: -80 }) }, url)
+    expect(r.mezcla.efectos.map((e) => e.volumen_db)).toEqual([VOLUMEN_DB_MAX, VOLUMEN_DB_MIN])
+  })
+  it('🔴 m7 · manda la distancia MAYOR de los dos: previo sin distancia y el siguiente pide 100 ms → a 50 ms no entra', () => {
+    const r = mezclaDeLosEfectos([{ n: 1, sonido: [efecto('a', 1), efecto('b', 1.05)] }], [{ n: 1, cortar_a_s: 3 }], { a: un({}), b: un({ min_gap_ms: 100 }) }, url)
+    expect(r.mezcla.efectos.map((e) => e.en_s)).toEqual([1])
+    expect(r.avisos).toEqual(['plano 1: «b» se encima con «a» del plano 1; no se usa'])
+  })
+  it('🔴 m8 · nunca más de 90 efectos: los que sobran no entran y cada uno se avisa', () => {
+    const r = mezclaDeLosEfectos([{ n: 1, sonido: Array.from({ length: MAX_EFECTOS + 2 }, (_, i) => efecto('a', i / 10)) }], [{ n: 1, cortar_a_s: 10 }], { a: un({}) }, url)
+    expect(r.mezcla.efectos).toHaveLength(MAX_EFECTOS)
+    expect(r.avisos).toEqual([`más de ${MAX_EFECTOS} efectos en la pieza; «a» del plano 1 no se usa`, `más de ${MAX_EFECTOS} efectos en la pieza; «a» del plano 1 no se usa`])
   })
 })
