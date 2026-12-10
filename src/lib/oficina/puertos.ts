@@ -224,7 +224,7 @@ export interface PuertoDeComposicionDeVideo {
   analizar(p: { voz: { nombre: string; url: string } | null; musica: { nombre: string; url: string } | null; idioma: string }): Promise<{ ok: true; id: string } | FalloDelServicio>
   analisis(id: string): Promise<{ ok: true; estado: EstadoDelTrabajoDeRender; error: string | null; resultado: import('../render-html/cliente').ResultadoDelAnalisis | null } | FalloDelServicio>
   /** pide el render del documento `htmlDeVideo` armado con este pedido (el adaptador carga las fuentes de la marca); `archivos` = de dónde baja el servicio el video unido */
-  rendir(p: { pedido: import('../../../packages/carousel-engine/src/video-html').PedidoDeVideoCompuesto; archivos: Array<{ nombre: string; url: string }> }): Promise<{ ok: true; id: string; fonts_faltantes: string[] } | FalloDelServicio>
+  rendir(p: { pedido: import('../../../packages/carousel-engine/src/video-html').PedidoDeVideoCompuesto; archivos: Array<{ nombre: string; url: string }> }): Promise<{ ok: true; id: string; fonts_faltantes: string[]; aviso_fuente?: string } | FalloDelServicio>
   render(id: string): Promise<{ ok: true; estado: EstadoDelTrabajoDeRender; error: string | null; segundos_de_render: number | null } | FalloDelServicio>
   bajar(id: string): Promise<{ ok: true; mp4: Buffer } | FalloDelServicio>
 }

@@ -150,9 +150,19 @@ export function puertoDeComposicionDeVideo(s: ServicioDeRender, f: Fetch = fetch
         const { cargarFuentesDeMarca, informeDeFuentes } = await import('../../../packages/carousel-engine/src/fonts')
         const { iniciarVideo } = await import('../render-html/cliente')
         const familias = [p.pedido.diseno.tipografia.cuerpo || 'Inter', p.pedido.diseno.tipografia.titular || p.pedido.diseno.tipografia.cuerpo || 'Inter']
-        const fonts = (await cargarFuentesDeMarca(familias)).fonts
-        const r = await iniciarVideo(s, { html: htmlDeVideo(p.pedido, fonts), ancho: p.pedido.ancho, alto: p.pedido.alto, segundos: p.pedido.segundos, archivos: p.archivos }, f)
-        return r.ok ? { ok: true, id: r.id, fonts_faltantes: informeDeFuentes(familias, fonts).faltantes } : r
+        // 10-dic · los subtítulos van con la letra del titular solo si es legible; si no, con la sans gruesa de reserva (y queda el aviso)
+        let pedido = p.pedido
+        let aviso_fuente: string | undefined
+        if (pedido.subtitulos?.length) {
+          const { familiaDeSubtitulos } = await import('../../../packages/carousel-engine/src/fonts')
+          const sub = await familiaDeSubtitulos(familias[1])
+          pedido = { ...pedido, fuente_subtitulos: sub.familia }
+          if (sub.familia !== familias[1]) aviso_fuente = `subtítulos con ${sub.familia}: ${sub.motivo}`
+        }
+        const cargar = pedido.fuente_subtitulos ? [...familias, pedido.fuente_subtitulos] : familias
+        const fonts = (await cargarFuentesDeMarca(cargar)).fonts
+        const r = await iniciarVideo(s, { html: htmlDeVideo(pedido, fonts), ancho: pedido.ancho, alto: pedido.alto, segundos: pedido.segundos, archivos: p.archivos }, f)
+        return r.ok ? { ok: true, id: r.id, fonts_faltantes: informeDeFuentes(cargar, fonts).faltantes, ...(aviso_fuente ? { aviso_fuente } : {}) } : r
       } catch (e) { return fallo(e) }
     },
     async render(id) { const { estadoDeVideo } = await import('../render-html/cliente'); return estadoDeVideo(s, id, f) },

@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { agruparPalabras, energiaDe, FRACCION_MAXIMA_DE_SIMBOLOS, leerPalabras, PALABRAS_POR_GRUPO, PAUSA_QUE_CORTA_S, ENTRADA_MINIMA_S } from '../video/subtitulos'
 import { montarAlRitmo, MINIMO_POR_OMISION_S, TOLERANCIA_POR_OMISION_S } from '../video/ritmo'
-import { htmlDeVideo, tramosDeSubtitulos, type GrupoDeSubtitulo, type PedidoDeVideoCompuesto } from '../../../../packages/carousel-engine/src/video-html'
+import { coloresDeSubtitulo, htmlDeVideo, tramosDeSubtitulos, type GrupoDeSubtitulo, type PedidoDeVideoCompuesto } from '../../../../packages/carousel-engine/src/video-html'
 import { disenoDeAnuncio } from '../composicion'
 import type { MarcaParaRender } from '../puertos'
 import { estadoDeAnalisis, iniciarAnalisis } from '../../render-html/cliente'
@@ -110,10 +110,10 @@ describe('T5 · la plantilla del video con subtítulos', () => {
     expect(h).not.toMatch(/<script|https?:\/\//)
     expect((h.match(/class="clip sub"/g) ?? []).length).toBe(5)
   })
-  it('el color del resaltado sale del botón de la marca; en vertical van por encima del texto del plano', () => {
+  it('el color del resaltado sale de la marca (coloresDeSubtitulo); en vertical van por encima del texto del plano', () => {
     const d = disenoDeAnuncio(MARCA, 'BRF-T5')
     const h = htmlDeVideo(ped(), [])
-    expect(h).toContain(`.sub .ya{background:${d.boton.fondo};color:${d.boton.texto}`)
+    expect(h).toContain(`.sub .ya{color:${coloresDeSubtitulo(d).acento}}`)
     expect(h).toContain(`bottom:${Math.round(1920 * 0.34)}px;text-align:center`)
     expect(htmlDeVideo(ped({ ancho: 1920, alto: 1080 }), [])).toContain(`bottom:${Math.round(1080 * 0.08)}px;text-align:center`)
   })

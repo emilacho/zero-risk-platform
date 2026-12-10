@@ -126,6 +126,35 @@ export async function resolverFamilia(family: string, o: ResolverOpciones = {}):
   return encontrados
 }
 
+/** 10-dic · la sans gruesa de los subtítulos cuando la letra de la marca no es legible (la del hito del reel 2) */
+export const FAMILIA_DE_SUBTITULOS_DE_RESERVA = 'Poppins'
+/** las clases de letra que se leen bien en un subtítulo que pasa rápido; `handwriting` (manuscrita) y `display` (decorativa) no */
+export const CLASES_LEGIBLES = ['sans-serif', 'serif'] as const
+
+/**
+ * 10-dic · la familia de los subtítulos: la de la marca solo si es LEGIBLE (su clase en el catálogo de fontsource es sans-serif o serif)
+ * y tiene peso 700; si no, o si el catálogo no contesta, la sans gruesa de reserva. Devuelve también el porqué, para el aviso. Nunca lanza.
+ */
+export async function familiaDeSubtitulos(family: string, o: ResolverOpciones = {}): Promise<{ familia: string; motivo: string }> {
+  const reserva = (motivo: string) => ({ familia: FAMILIA_DE_SUBTITULOS_DE_RESERVA, motivo })
+  const slug = slugDeFuente(family)
+  if (!slug) return reserva('la marca no trae letra')
+  if (slug === slugDeFuente(FAMILIA_DE_SUBTITULOS_DE_RESERVA)) return { familia: FAMILIA_DE_SUBTITULOS_DE_RESERVA, motivo: 'la letra de la marca' }
+  try {
+    const f = o.fetchImpl ?? ((u: string) => fetch(u))
+    const r = await f(`https://api.fontsource.org/v1/fonts/${slug}`)
+    if (!r.ok) return reserva(`el catálogo no conoce «${family}» (HTTP ${r.status})`)
+    const j = JSON.parse(new TextDecoder().decode(await r.arrayBuffer())) as { category?: unknown; weights?: unknown }
+    const clase = typeof j.category === 'string' ? j.category : ''
+    const pesos = Array.isArray(j.weights) ? j.weights : []
+    if (!(CLASES_LEGIBLES as readonly string[]).includes(clase)) return reserva(`«${family}» es de clase ${clase || 'desconocida'}: no se lee bien en subtítulos`)
+    if (!pesos.includes(700)) return reserva(`«${family}» no tiene peso 700`)
+    return { familia: family, motivo: 'la letra de la marca' }
+  } catch (e) {
+    return reserva(`no se pudo consultar el catálogo: ${e instanceof Error ? e.message : String(e)}`)
+  }
+}
+
 export interface InformeDeFuentes {
   fonts: FontEntry[]
   /** brand families drawn with their own font (Inter always included) */

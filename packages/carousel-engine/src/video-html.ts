@@ -38,6 +38,8 @@ export interface PedidoDeVideoCompuesto {
   con_audio?: boolean
   /** Sprint 3 · T5 (CC4) · los subtítulos palabra por palabra (grupos de `agruparPalabras`); sin ellos, el video sale como siempre */
   subtitulos?: GrupoDeSubtitulo[]
+  /** 10-dic · la familia de los subtítulos (`familiaDeSubtitulos`: la del titular si es legible, si no una sans gruesa) · sin ella, la del titular */
+  fuente_subtitulos?: string
   /**
    * 1-dic · «súmale todo» parte 1 (CC4) · la línea de animación: cambios por capa (`camara` = el video, `texto-N`, `sub-N`, `cierre`).
    * Sin ellas (o si ninguna cuadra), la composición sale idéntica a la de siempre.
@@ -105,6 +107,34 @@ export function capasDeTexto(p: Pick<PedidoDeVideoCompuesto, 'segundos' | 'texto
 
 /** Sprint 3 · T5 · un tramo del subtítulo: el grupo entero con UNA palabra resaltada (la que suena), en sus segundos */
 export interface TramoDeSubtitulo { desde: number; hasta: number; grupo: number; palabras: string[]; resaltada: number }
+
+/** 10-dic · el tamaño de la letra de los subtítulos: el del hito del reel 2 (74 px a 1080 de ancho), proporcional al lado corto */
+export const PROPORCION_DE_SUBTITULO = 74 / 1080
+/** el borde de cada lado (9 px con letra de 74, como el hito); el trazo CSS es el doble porque la mitad queda bajo la letra */
+export const BORDE_DE_SUBTITULO = 9 / 74
+
+/** luminancia relativa (WCAG) de un #hex de 3 o 6 cifras · null si no es un color */
+export function luminancia(c: string): number | null {
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c)
+  if (!m) return null
+  const h = m[1].length === 3 ? m[1].replace(/./g, (x) => x + x) : m[1]
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.substring(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+  return Math.round((0.2126 * r + 0.7152 * g + 0.0722 * b) * 10000) / 10000
+}
+
+/**
+ * 10-dic · los colores de los subtítulos, de la marca:
+ *  · ACENTO (la palabra que suena): el primer color de la marca que se ve sobre el borde oscuro y no se confunde con el blanco de las demás
+ *    (luminancia entre 0,2 y 0,85), en este orden: botón, etiqueta, franja (fondo y luego texto). Si ninguno sirve, blanco.
+ *  · BORDE: el color más oscuro de la marca si es casi negro (luminancia ≤ 0,05); si no, casi negro.
+ */
+export function coloresDeSubtitulo(d: DisenoDeAnuncio): { acento: string; borde: string } {
+  const candidatos = [d.boton.fondo, d.etiqueta.fondo, d.franja.fondo, d.boton.texto, d.etiqueta.texto, d.franja.texto]
+  const conLuz = candidatos.map((c) => ({ c, l: luminancia(c) })).filter((x): x is { c: string; l: number } => x.l !== null)
+  const acento = conLuz.find((x) => x.l >= 0.2 && x.l <= 0.85)?.c ?? '#ffffff'
+  const oscuro = [...conLuz].sort((a, b) => a.l - b.l)[0]
+  return { acento, borde: oscuro && oscuro.l <= 0.05 ? oscuro.c : '#111111' }
+}
 /** un tramo más corto que esto no se dibuja (no llega a un cuadro a 24 fps) */
 export const SEGUNDOS_MINIMOS_DE_TRAMO = 0.04
 
@@ -178,8 +208,12 @@ export function htmlDeVideo(p: PedidoDeVideoCompuesto, fonts: FontEntry[]): stri
   const tramos = tramosDeSubtitulos({ segundos: p.segundos, subtitulos: p.subtitulos, cierre: c })
   const vertical = H > W
   const abajoSub = Math.round(H * (vertical ? 0.34 : 0.08))
-  const tamBaseSub = Math.round((vertical ? W : H) * (vertical ? 0.062 : 0.065))
-  const tamSub = (palabras: string[]) => Math.max(Math.round(tamBaseSub * 0.6), Math.min(tamBaseSub, Math.floor(util / Math.max(1, palabras.join(' ').length * 0.56))))
+  // 10-dic · legibles como el hito del reel 2: letra gruesa de tamaño FIJO (74 px a 1080 de ancho, proporcional), con borde oscuro;
+  // un bloque que no entra en una línea pasa a dos, nunca se achica
+  const tamSub = Math.round(Math.min(W, H) * PROPORCION_DE_SUBTITULO)
+  const bordeSub = Math.max(2, Math.round(tamSub * BORDE_DE_SUBTITULO))
+  const cs = coloresDeSubtitulo(d)
+  const fSub = familia(p.fuente_subtitulos || d.tipografia.titular)
 
   const css = `
 ${caraDeFuentes(fonts)}
@@ -197,15 +231,14 @@ body{font-family:'${fCuerpo}',sans-serif;-webkit-font-smoothing:antialiased}
 .etiqueta{padding:${Math.round(W * 0.01)}px ${Math.round(W * 0.025)}px;border-radius:999px;background:${color(d.etiqueta.fondo, '#111111')};color:${color(d.etiqueta.texto, '#ffffff')};font-size:${Math.round(W * 0.03)}px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin-bottom:${Math.round(W * 0.02)}px}
 .titular{font-family:'${fTitular}',sans-serif;font-weight:700;line-height:1.05;color:#ffffff;text-align:${alinear};text-shadow:0 2px 12px rgba(0,0,0,0.55);margin-bottom:${Math.round(W * 0.018)}px;overflow-wrap:anywhere}
 .bajada{font-size:${Math.round(util * 0.042)}px;line-height:1.3;color:#ffffff;text-align:${alinear};text-shadow:0 2px 12px rgba(0,0,0,0.55);margin-bottom:${Math.round(W * 0.03)}px}${tramos.length ? `
-.sub{position:absolute;left:${m}px;width:${util}px;bottom:${abajoSub}px;text-align:center;font-family:'${fTitular}',sans-serif;font-weight:700;line-height:1.15;color:#ffffff;text-shadow:0 2px 10px rgba(0,0,0,0.75);overflow:visible;overflow-wrap:anywhere}
-.sub .p{padding:0 0.12em;border-radius:0.18em}
-.sub .ya{background:${color(d.boton.fondo, '#111111')};color:${color(d.boton.texto, '#ffffff')};text-shadow:none}` : ''}
+.sub{position:absolute;left:${m}px;width:${util}px;bottom:${abajoSub}px;text-align:center;font-family:'${fSub}',sans-serif;font-weight:700;font-size:${tamSub}px;line-height:1.15;color:#ffffff;-webkit-text-stroke:${2 * bordeSub}px ${cs.borde};paint-order:stroke fill;text-shadow:0 2px 10px rgba(0,0,0,0.45);overflow:visible;overflow-wrap:normal}
+.sub .ya{color:${cs.acento}}` : ''}
 .boton{padding:${Math.round(W * 0.018)}px ${Math.round(W * 0.04)}px;border-radius:999px;background:${color(d.boton.fondo, '#111111')};color:${color(d.boton.texto, '#ffffff')};font-size:${Math.round(W * 0.036)}px;font-weight:700}`
 
   const capa = (id: string, clase: string, desde: number, hasta: number, pista: number, dentro: string, estilo = '') =>
     `<div id="${id}" class="clip ${clase}" data-start="${s(desde)}" data-duration="${s(hasta - desde)}" data-track-index="${pista}"${estilo ? ` style="${estilo}"` : ''}>${dentro}</div>`
   const subs = tramos.map((t, i) => capa(`sub-${i + 1}`, 'sub', t.desde, t.hasta, 3,
-    t.palabras.map((w, k) => `<span class="p${k === t.resaltada ? ' ya' : ''}">${escaparHtml(w)}</span>`).join(' '), `font-size:${tamSub(t.palabras)}px`)).join('')
+    t.palabras.map((w, k) => `<span class="p${k === t.resaltada ? ' ya' : ''}">${escaparHtml(w)}</span>`).join(' '))).join('')
   let cierre = ''
   if (c) {
     const titular = limpio(c.titular)
