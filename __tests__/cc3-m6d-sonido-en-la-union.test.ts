@@ -11,6 +11,9 @@ import { AVISO_SIN_MUSICA, BASE_DE_LOS_EFECTOS_DB, MAX_EFECTOS, VOLUMEN_DB_MAX, 
 import { unirClips } from '../src/lib/oficina/video/motor-planos'
 import { avisoDelSonido } from '../src/lib/oficina/orquestador-video'
 import { crearPuertos } from '../src/lib/oficina/adaptadores'
+import { componerConPalabras, empezarComposicion, pasoDeComposicion, type ComposicionGuardada, type ContextoDeComposicion, type VideoUnido } from '../src/lib/oficina/video/motor-composicion'
+import type { EstadoDelTrabajoDeRender, PuertoDeComposicionDeVideo } from '../src/lib/oficina/puertos'
+import { disenoDeAnuncio } from '../src/lib/oficina/composicion'
 
 const FIX = path.join(__dirname, 'fixtures')
 const LOCK_REAL = JSON.parse(fs.readFileSync(path.join(FIX, 'kit-launch-0.lock.json'), 'utf8'))
@@ -374,5 +377,50 @@ describe('M6d · lo que faltaba probar (🟡 de CC6, 19:54Z): los bordes del kit
     const r = mezclaDeLosEfectos([{ n: 1, sonido: Array.from({ length: MAX_EFECTOS + 2 }, (_, i) => efecto('a', i / 10)) }], [{ n: 1, cortar_a_s: 10 }], { a: un({}) }, url)
     expect(r.mezcla.efectos).toHaveLength(MAX_EFECTOS)
     expect(r.avisos).toEqual([`más de ${MAX_EFECTOS} efectos en la pieza; «a» del plano 1 no se usa`, `más de ${MAX_EFECTOS} efectos en la pieza; «a» del plano 1 no se usa`])
+  })
+})
+
+// ───────────── u1 de CC6 (22:45Z) · con E2 en main y la plantilla viva v10, todo video con subtítulos pasa por el camino del agente:
+// el aviso del sonido viaja SOLO dentro de `unido.aviso`; si ese camino lo suelta, el dueño ve un video sin sonido y sin explicación
+describe('u1 · el aviso del sonido sobrevive el camino del agente (oír → agente → componer con sus palabras → render)', () => {
+  const SONIDO = avisoDelSonido({ aviso: AVISO_SIN_MUSICA, avisos: ['tick_9'] })!
+  const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), Buffer.alloc(16)])
+  const AHORA = new Date('2026-12-10T20:00:00Z')
+  const UNIDO: VideoUnido = { ok: true, status: 'completed', video_url: 'https://x/unido.mp4', url_proveedor: null, costo_usd: 3.5, expires_at: null, copia: 'bucket', aviso: SONIDO, planos: [{ n: 1, request_id: 'req-1', costo_usd: 3.5, video_url: 'https://x/1.mp4' }] }
+  const ctx: ContextoDeComposicion = { planos: [], relacion: '9:16', resolucion: '720p', subtitulos: 'conversacion', idioma: 'es', async marca() { return { logo: null, firma: '@marca', diseno: disenoDeAnuncio({ colors: { primary: '#1a0828' }, fonts: { family: 'Inter' } }, 's'), avisos: [] } } }
+  const S: PuertoDeComposicionDeVideo = {
+    async analizar() { return { ok: true, id: 'an-1' } },
+    async analisis() { return { ok: true, estado: 'listo' as EstadoDelTrabajoDeRender, error: null, resultado: { palabras: [{ text: 'Pasa,', start: 0.6, end: 0.9 }, { text: 'hoy.', start: 1, end: 1.4 }], inicio_de_voz: 0.6, motor: 'whisper', golpes: null, bpm: null } } as never },
+    async rendir() { return { ok: true, id: 'r-1', fonts_faltantes: [] } },
+    async render() { return { ok: true, estado: 'listo' as EstadoDelTrabajoDeRender, error: null, segundos_de_render: 9 } },
+    async bajar() { return { ok: true, mp4: MP4 } },
+  }
+  const P = { componerVideo: S, guardarArchivos: async (_carpeta: string, archivos: Array<{ nombre: string }>) => ({ ok: true as const, urls: Object.fromEntries(archivos.map((a) => [a.nombre, 'https://x/compuesto.mp4'])) }) }
+  async function hastaElFinal(palabras: Array<{ texto: string; desde: number; hasta: number }>, avisosDelAgente: string[]) {
+    const c0: ComposicionGuardada = { ...empezarComposicion(UNIDO, [{ n: 1, cortar_a_s: 4 }], true, AHORA), para_el_agente: true }
+    const p1 = await pasoDeComposicion(P as never, { id: 'e', client_id: 'c' }, c0, ctx, AHORA)
+    if (!('sigue' in p1)) throw new Error('debía pedir el análisis')
+    const p2 = await pasoDeComposicion(P as never, { id: 'e', client_id: 'c' }, p1.sigue, ctx, AHORA)
+    if (!('fin' in p2) || !('por_subtitular' in p2.fin)) throw new Error('debía quedar por subtitular')
+    // lo que el paso del agente deja mientras espera: el video unido, todavía con el aviso
+    expect(p2.fin.aviso).toContain(SONIDO)
+    let c: ComposicionGuardada = componerConPalabras(p2.fin.subtitulado_pendiente, palabras, avisosDelAgente, { energia: 'conversacion', relacion: '9:16' }, AHORA)
+    for (let i = 0; i < 6; i++) {
+      const p = await pasoDeComposicion(P as never, { id: 'e', client_id: 'c' }, c, ctx, AHORA)
+      if ('fin' in p) return p.fin
+      c = p.sigue
+    }
+    throw new Error('la composición no terminó')
+  }
+  it('🔴 con las palabras del agente: el video final sale compuesto y su aviso TRAE el del sonido', async () => {
+    const fin = await hastaElFinal([{ texto: 'Pasa,', desde: 0.6, hasta: 0.9 }, { texto: 'hoy', desde: 1, hasta: 1.4 }], [])
+    expect(fin.compuesto, JSON.stringify(fin.compuesto)).toMatchObject({ compuesto: true })
+    expect(fin.video_url).toBe('https://x/compuesto.mp4')
+    expect(fin.aviso).toContain(SONIDO)
+  })
+  it('🔴 sin palabras que subtitular (o con las del oído y el aviso del agente): igual trae el del sonido, junto a los demás', async () => {
+    const fin = await hastaElFinal([], ['subtítulos con las palabras del oído: el agente no corrigió este video'])
+    expect(fin.aviso).toContain(SONIDO)
+    expect(fin.aviso).toContain('el agente no corrigió este video')
   })
 })
