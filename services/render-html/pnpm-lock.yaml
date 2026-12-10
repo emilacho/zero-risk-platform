@@ -12,8 +12,8 @@ importers:
         specifier: 3.12.5
         version: 3.12.5
       hyperframes:
-        specifier: 0.9.59
-        version: 0.9.59(@types/node@22.19.1)
+        specifier: 0.9.106
+        version: 0.9.106(@types/node@22.19.1)
       puppeteer-core:
         specifier: 25.17.0
         version: 25.17.0(yauzl@3.4.0)
@@ -651,8 +651,8 @@ packages:
     resolution: {integrity: sha512-KmXvQAXwcAHV+muzbIwoJ23niEB5nMoDVr9WcRkU8mvjUECm/1+7v4Jgp7P7a+H6MLFrh+vXrGonGrGS+RQfkA==}
     engines: {node: '>=16.9.0'}
 
-  hyperframes@0.9.59:
-    resolution: {integrity: sha512-13l1NnF6ll4b2QBiLy8tA6ipnNw7qcQKTJoKyNev5ISpoRGBDe6L3vzitz7K+c/pB7lY944yuSR5Aeim/l4uHw==}
+  hyperframes@0.9.106:
+    resolution: {integrity: sha512-94MmU3aHP2qJz0PzEKg6NYUoyFCtVlOPpA7o0Zq0wrNCUEHiy+ceyNU5rlEbxy0LTSMBWg/BBzaK20+nSHFvYw==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -1271,7 +1271,7 @@ snapshots:
 
   hono@4.13.19: {}
 
-  hyperframes@0.9.59(@types/node@22.19.1):
+  hyperframes@0.9.106(@types/node@22.19.1):
     dependencies:
       '@hono/node-server': 2.1.8(hono@4.13.19)
       '@puppeteer/browsers': 3.2.7(yauzl@3.4.0)
