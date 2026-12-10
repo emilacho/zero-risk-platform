@@ -205,7 +205,9 @@ export interface PuertoDeVideo {
   /** 11-nov · camino B · el unidor (Railway · ffmpeg): recorta una foto propia al centro a la proporción de la red (imagen a video no admite proporción) */
   encuadrar?(p: { url: string; relacion: string }): Promise<{ ok: true; bytes: Buffer } | { ok: false; error: string }>
   /** 11-nov · camino B · une los clips en orden, cada uno cortado a `segundos`, con el sonido fundido entre planos */
-  unir?(p: { clips: Array<{ url: string; segundos: number }>; relacion: string; resolucion: string }): Promise<{ ok: true; bytes: Buffer } | { ok: false; error: string }>
+  unir?(p: { clips: Array<{ url: string; segundos: number }>; relacion: string; resolucion: string; /** 10-dic · M6d · los efectos del kit sonoro sobre el sonido de los clips · sin ella, lo de siempre */ mezcla?: import('./video/mezcla').MezclaDelUnidor }): Promise<{ ok: true; bytes: Buffer } | { ok: false; error: string }>
+  /** 10-dic · M6d · el kit sonoro del cliente (fabricado UNA vez por el servicio de voz y guardado en el almacén de la oficina) · nunca lanza · sin el método, la pieza sale sin efectos */
+  kitSonoro?(client_id: string): Promise<({ ok: true } & import('../voz/kit').KitDelCliente) | { ok: false; error: string }>
   /**
    * 17-nov · S2-4 tramo 3 · «lo pagado se reutiliza»: los clips del cliente que el libro ya tiene TERMINADOS y COBRADOS con esa huella, con su copia en nuestro almacén
    * todavía ahí. Gratis (lee el libro). Nunca lanza: si no puede leer, devuelve [] y el clip se paga como siempre. Sin este método no se reutiliza nada.

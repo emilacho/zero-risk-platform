@@ -203,7 +203,7 @@ export function crearPuertos(db: Db, env: Entorno, f: Fetch = fetch, ahora: () =
     try { await f('https://slack.com/api/chat.postMessage', { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8', authorization: `Bearer ${env.slackToken}` }, body: JSON.stringify({ channel: alertas, text: `🔌 Slack no entregó ${que} en ${canalFallido}: ${error.slice(0, 300)}. Si dice channel_not_found o not_in_channel, hay que reinvitar al bot a ese canal.` }) }) } catch { /* sin a dónde avisar */ }
   }
   const almacen = almacenDeSupabase(db)
-  return {
+  const puertos: Puertos = {
     carpetaParaRevisar: (clientId) => carpetaParaRevisar(db, clientId),
     briefDeLaCampanaParaRevisar: (campanaId) => briefDeLaCampanaParaRevisar((id) => almacenDeLaCadena().pedidoDeLaCampana!(id), campanaId),
     almacen,
@@ -449,11 +449,19 @@ export function crearPuertos(db: Db, env: Entorno, f: Fetch = fetch, ahora: () =
         if (!base) return { ok: false, error: 'RAILWAY_AGENT_RUNNER_URL no configurado: no se pueden unir los clips' }
         const corto = { '480p': 480, '720p': 720, '1080p': 1080 }[p.resolucion.toLowerCase()] ?? 720
         try {
-          const r = await f(`${base}/video/unir`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-internal-auth': env.internalKey }, body: JSON.stringify({ clips: p.clips, relacion: p.relacion, corto }), signal: AbortSignal.timeout(600000) })
+          const r = await f(`${base}/video/unir`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-internal-auth': env.internalKey }, body: JSON.stringify({ clips: p.clips, relacion: p.relacion, corto, ...(p.mezcla && (p.mezcla.efectos.length || p.mezcla.voz.length || p.mezcla.musica) ? { mezcla: p.mezcla } : {}) }), signal: AbortSignal.timeout(600000) })
           if (!r.ok || (r.headers.get('content-type') ?? '') !== 'video/mp4') { const j = (await r.json().catch(() => ({}))) as Fila; return { ok: false, error: String(j.detail ?? (Array.isArray(j.errores) ? (j.errores as unknown[]).join(' · ') : j.error) ?? `HTTP ${r.status}`) } }
           const bytes = Buffer.from(await r.arrayBuffer())
           return bytes.length ? { ok: true, bytes } : { ok: false, error: 'el unidor devolvió un video vacío' }
         } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) } }
+      },
+      /** 10-dic · M6d · el kit sonoro del cliente: el guardado, o se fabrica UNA vez en el servicio de voz y se guarda en el almacén de la oficina */
+      async kitSonoro(clientId) {
+        const bucket = (env.bucket ?? '').trim()
+        if (!bucket) return { ok: false, error: 'OFICINA_BUCKET no configurado: el kit sonoro no tiene dónde guardarse' }
+        const storage = (db as unknown as { storage: { from(b: string): { getPublicUrl(p: string): { data: { publicUrl: string } } } } }).storage
+        const { kitDelCliente } = await import('../voz/kit')
+        return kitDelCliente(clientId, { servicio: env.voz ?? null, urlPublica: (ruta) => storage.from(bucket).getPublicUrl(ruta).data.publicUrl, guardar: (carpeta, archivos) => puertos.guardarArchivos(carpeta, archivos), f })
       },
       /** 17-nov · S2-4 tramo 3 · lo ya pagado: filas del libro del cliente terminadas y cobradas con esa huella, cuya copia en NUESTRO almacén sigue respondiendo (gratis) */
       async buscarPagados(p) {
@@ -599,4 +607,5 @@ export function crearPuertos(db: Db, env: Entorno, f: Fetch = fetch, ahora: () =
       } catch (e) { await alarmaDeSlack(`el aviso del encargo ${p.encargo_id}`, p.canal === 'alertas' ? env.slackCanalAlertas ?? 'C0B7XUUEBHA' : env.slackCanalHilo ?? CANAL_DE_LA_OFICINA, e instanceof Error ? e.message : String(e)) } // un fallo de Slack nunca frena un encargo
     },
   }
+  return puertos
 }
