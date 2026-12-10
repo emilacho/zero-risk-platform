@@ -88,6 +88,8 @@ export interface PedidoDeAnalisisAlServicio {
   musica?: { nombre: string; url: string }
   /** el idioma de la pieza (dos letras); por omisión español */
   idioma?: string
+  /** 10-dic · E2 · las palabras de la marca: el oído las usa como `--prompt` (los nombres propios salen bien escritos) */
+  vocabulario?: string[]
 }
 export interface ResultadoDelAnalisis {
   /** tal cual las da el transcriptor: las limpia `leerPalabras` (video/subtitulos.ts) */
@@ -98,6 +100,8 @@ export interface ResultadoDelAnalisis {
   bpm: number | null
   confianza: 'high' | 'low' | 'uncertain' | null
   avisos: string[]
+  /** 10-dic · E2 · la segunda escucha (sin tiempos): el texto oído completo · null si no hubo */
+  texto_oido?: string | null
 }
 
 /** encola el análisis (va en la misma fila que los renders) */
@@ -132,6 +136,7 @@ export async function estadoDeAnalisis(s: ServicioDeRender, id: string, f: Fetch
       bpm: esNumero(o.bpm) ? o.bpm : null,
       confianza: conf === 'high' || conf === 'low' || conf === 'uncertain' ? conf : null,
       avisos: lista(o.avisos, (x): x is string => typeof x === 'string') ?? [],
+      texto_oido: typeof o.texto_oido === 'string' && o.texto_oido.trim() ? o.texto_oido.trim() : null,
     } : null
     return { ok: true, estado, error: typeof j.error === 'string' ? j.error : null, resultado }
   } catch (e) { return deRed(e) }

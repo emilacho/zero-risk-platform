@@ -141,7 +141,7 @@ export function puertoDeComposicionDeVideo(s: ServicioDeRender, f: Fetch = fetch
   return {
     async analizar(p) {
       const { iniciarAnalisis } = await import('../render-html/cliente')
-      return iniciarAnalisis(s, { ...(p.voz ? { voz: p.voz } : {}), ...(p.musica ? { musica: p.musica } : {}), idioma: p.idioma }, f)
+      return iniciarAnalisis(s, { ...(p.voz ? { voz: p.voz } : {}), ...(p.musica ? { musica: p.musica } : {}), idioma: p.idioma, ...(p.vocabulario?.length ? { vocabulario: p.vocabulario } : {}) }, f)
     },
     async analisis(id) { const { estadoDeAnalisis } = await import('../render-html/cliente'); return estadoDeAnalisis(s, id, f) },
     async rendir(p) {

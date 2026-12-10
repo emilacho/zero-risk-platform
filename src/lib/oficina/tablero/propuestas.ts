@@ -4,6 +4,7 @@
  *  · `propuestas-aprobar` `{ encargo_id, ronda, propuesta_id, texto_animado? }` → la elegida pasa a ser el guion y el encargo sigue solo (imagen final, clips y lo demás, sin otra parada);
  *    `texto_animado` (30-nov, decisión de Emilio): el dueño elige si el video lleva texto animado; sin el dato, manda la plantilla (hoy: sin);
  *    `ensayo_3d` (01-dic, M16 C2): el dueño elige si el clip lleva el ensayo 3D gris como video de referencia (cuesta más); sin el dato, no;
+ *    `subtitulos` (10-dic, boceto aprobado por Emilio 18:34Z): el dueño elige si la pieza lleva subtítulos; sin el dato, manda el guion;
  *    `voz` (01-dic, boceto aprobado por Emilio 07:56Z): el id de una voz de la biblioteca para la locución de ESTA pieza, o null = «Sin voz»; sin el dato, la voz del cliente;
  *  · `propuestas-cambios` `{ encargo_id, ronda, observaciones }` → la mesa corrige y vuelve a presentar con la ronda siguiente.
  * Ninguna pide confirmación de gasto aparte: el encargo ya tiene su tope fijado al abrirse y la aprobación es el «dale» de esa pieza (lo que se fabrica no pasa de ese tope).
@@ -42,9 +43,11 @@ export const propuestasAprobar: Manejador = async (c, { cuerpo }) => {
   if (cuerpo.texto_animado !== undefined && typeof cuerpo.texto_animado !== 'boolean') return rechazo(400, 'entrada_invalida', '`texto_animado` debe ser verdadero o falso', toca)
   // 01-dic · M16 C2 · el ensayo 3D gris en el clip (la opción de la pieza, con su costo extra)
   if (cuerpo.ensayo_3d !== undefined && typeof cuerpo.ensayo_3d !== 'boolean') return rechazo(400, 'entrada_invalida', '`ensayo_3d` debe ser verdadero o falso', toca)
+  // 10-dic · botón «Subtítulos» · la pieza lleva subtítulos o no
+  if (cuerpo.subtitulos !== undefined && typeof cuerpo.subtitulos !== 'boolean') return rechazo(400, 'entrada_invalida', '`subtitulos` debe ser verdadero o falso', toca)
   // 01-dic · voz a pedido · la voz de ESTA pieza: una voz de la biblioteca que algún servicio lee, o null = «Sin voz»; una que no existe o sin motor no se adivina
   if (cuerpo.voz !== undefined && cuerpo.voz !== null && (typeof cuerpo.voz !== 'string' || !vozDeLaBiblioteca(cuerpo.voz)?.motor)) return rechazo(400, 'entrada_invalida', '`voz` debe ser el id de una voz de la biblioteca que se pueda usar, o null para «Sin voz»', toca)
-  return decidirDesdeElTablero(c, e.encargo_id, { decision: 'aprobar', ronda: e.ronda, propuesta_id: cuerpo.propuesta_id, ...(typeof cuerpo.texto_animado === 'boolean' ? { texto_animado: cuerpo.texto_animado } : {}), ...(typeof cuerpo.ensayo_3d === 'boolean' ? { ensayo_3d: cuerpo.ensayo_3d } : {}), ...(cuerpo.voz === null || typeof cuerpo.voz === 'string' ? { voz: cuerpo.voz } : {}) }, toca)
+  return decidirDesdeElTablero(c, e.encargo_id, { decision: 'aprobar', ronda: e.ronda, propuesta_id: cuerpo.propuesta_id, ...(typeof cuerpo.texto_animado === 'boolean' ? { texto_animado: cuerpo.texto_animado } : {}), ...(typeof cuerpo.ensayo_3d === 'boolean' ? { ensayo_3d: cuerpo.ensayo_3d } : {}), ...(typeof cuerpo.subtitulos === 'boolean' ? { subtitulos: cuerpo.subtitulos } : {}), ...(cuerpo.voz === null || typeof cuerpo.voz === 'string' ? { voz: cuerpo.voz } : {}) }, toca)
 }
 
 // ───────────────────────── propuestas-cambios (la mesa corrige y vuelve a presentar)

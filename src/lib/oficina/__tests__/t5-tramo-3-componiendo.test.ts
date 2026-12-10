@@ -543,6 +543,120 @@ describe('10 · 30-nov · decisión de Emilio · la composición la elige el due
   })
 })
 
+describe('10-dic · botón «Subtítulos» (boceto aprobado por Emilio 18:34Z) · el dueño elige en cada pieza si lleva subtítulos', () => {
+  const aprobo = (x: Awaited<ReturnType<typeof hastaElBrazo>>, d: { texto_animado?: boolean; subtitulos?: boolean }) => {
+    const e = x.enc().estado_del_motor as { artefactos: Record<string, unknown> }
+    e.artefactos.aprobacion_propuestas = { version: 1, version_consumida: 1, datos: { estado: 'aprobada', propuesta_id: 'P1', ronda: 1, ...d } }
+  }
+  const PALABRAS = [{ texto: 'Pasa', desde: 0.2, hasta: 0.5 }, { texto: 'y', desde: 0.5, hasta: 0.6 }, { texto: 'prueba', desde: 0.6, hasta: 1.0 }]
+  it('🔴 «sin texto animado» y «con subtítulos», el guion sin «## Subtítulos»: se transcribe y se dibujan SOLO los subtítulos (sin textos, sin cierre, sin logo)', async () => {
+    const s = servicio({ analisis: [{ estado: 'listo', palabras: PALABRAS }] })
+    const x = await hastaElBrazo({ plantilla: PLANTILLA_B, servicio: s.S })
+    aprobo(x, { texto_animado: false, subtitulos: true })
+    await x.vuelta(1)
+    expect(s.reg.analizar).toHaveLength(1)
+    await x.vuelta(2)
+    expect(s.reg.rendir).toHaveLength(1)
+    expect(s.reg.rendir[0]).toMatchObject({ textos: [], cierre: null, logo: null, firma: null })
+    expect(s.reg.rendir[0].subtitulos?.flatMap((g) => g.palabras.map((w) => w.texto))).toEqual(['Pasa', 'y', 'prueba'])
+    await x.vuelta(3)
+    expect(x.video()?.compuesto).toMatchObject({ compuesto: true, textos: 0, con_cierre: false, subtitulos: 1 })
+    expect(x.video()?.aviso).toMatch(/el guion no dijo el idioma de la voz/)
+  })
+  it('🔴 solo subtítulos y la transcripción falla: el unido tal cual, sin gastar un render, con el aviso', async () => {
+    const s = servicio({ analisis: [{ estado: 'fallido', error: 'whisper no cargó' }] })
+    const x = await hastaElBrazo({ plantilla: PLANTILLA_B, servicio: s.S })
+    aprobo(x, { texto_animado: false, subtitulos: true })
+    await x.vuelta(1)
+    await x.vuelta(2)
+    expect(s.reg.analizar).toHaveLength(1)
+    expect(s.reg.rendir).toHaveLength(0)
+    expect(x.video()?.video_url).toMatch(/video-unido-/)
+    expect(x.video()?.compuesto).toMatchObject({ compuesto: false, motivo: 'sin subtítulos: la transcripción falló (whisper no cargó)' })
+    expect(x.video()?.aviso).toMatch(/el video sale sin subtítulos: la transcripción falló/)
+    expect(x.alarmas()).toHaveLength(0)
+  })
+  it('🔴 «con texto animado» y «sin subtítulos», aunque el guion los pida: se compone sin transcribir', async () => {
+    const s = servicio({ analisis: [{ estado: 'listo', palabras: PALABRAS }] })
+    const x = await hastaElBrazo({ plantilla: PLANTILLA_B, servicio: s.S, guion: guion(['## Subtítulos', 'sí']) })
+    aprobo(x, { texto_animado: true, subtitulos: false })
+    await x.vuelta(1)
+    expect(s.reg.analizar).toHaveLength(0)
+    expect(s.reg.rendir).toHaveLength(1)
+    expect(s.reg.rendir[0].textos).toEqual([{ desde: 0, hasta: 4, texto: 'Pan del día' }])
+    expect(s.reg.rendir[0]).not.toHaveProperty('subtitulos')
+  })
+  it('🔴 «con texto animado» y «con subtítulos», el guion sin «## Subtítulos»: textos, cierre y subtítulos', async () => {
+    const s = servicio({ analisis: [{ estado: 'listo', palabras: PALABRAS }] })
+    const x = await hastaElBrazo({ plantilla: PLANTILLA_B, servicio: s.S })
+    aprobo(x, { texto_animado: true, subtitulos: true })
+    await x.vuelta(1)
+    expect(s.reg.analizar).toHaveLength(1)
+    await x.vuelta(2)
+    expect(s.reg.rendir[0].textos).toHaveLength(1)
+    expect(s.reg.rendir[0].cierre).not.toBeNull()
+    expect(s.reg.rendir[0].subtitulos).toHaveLength(1)
+  })
+  it('🔴 «sin» y «sin»: el unido como hoy y el servicio no se llama', async () => {
+    const s = servicio()
+    const x = await hastaElBrazo({ plantilla: PLANTILLA_C, servicio: s.S, guion: guion(['## Subtítulos', 'sí']) })
+    aprobo(x, { texto_animado: false, subtitulos: false })
+    await x.vuelta(1)
+    expect(x.video()?.video_url).toMatch(/video-unido-/)
+    expect(s.reg).toMatchObject({ analizar: [], rendir: [], render: 0, bajar: 0 })
+  })
+  it('🔴 (p3 de CC6) una aprobación que NO es «aprobada» (pidió cambios) con `subtitulos: true` no cuenta: manda el guion', async () => {
+    const s = servicio({ analisis: [{ estado: 'listo', palabras: PALABRAS }] })
+    const x = await hastaElBrazo({ plantilla: PLANTILLA_C, servicio: s.S })
+    const e = x.enc().estado_del_motor as { artefactos: Record<string, unknown> }
+    e.artefactos.aprobacion_propuestas = { version: 1, version_consumida: 1, datos: { estado: 'observaciones', observaciones: 'x', ronda: 1, subtitulos: true } }
+    await x.vuelta(1)
+    expect(s.reg.analizar).toHaveLength(0)
+    expect(s.reg.rendir).toHaveLength(1)
+    expect(s.reg.rendir[0]).not.toHaveProperty('subtitulos')
+  })
+  /** (p7 de CC6) compone la original con la aprobación dada, y abre la versión REARMADA (M11a) desde su línea */
+  async function rearmarCon(d: { texto_animado?: boolean; subtitulos?: boolean }, conGuion: boolean) {
+    const s = servicio({ analisis: [{ estado: 'listo', palabras: [] }] })
+    const x = await hastaElBrazo({ plantilla: PLANTILLA_C, servicio: s.S, ...(conGuion ? { guion: guion(['## Subtítulos', 'sí']) } : {}) })
+    aprobo(x, d)
+    for (let m = 1; m <= 4 && !x.video(); m++) await x.vuelta(m)
+    const original = lineaGuardada(x.enc().estado_del_motor)!
+    expect(original.subtitulos).toBeNull()
+    const rev = revisarLineaEditada(original, { ...original, clips: [original.clips[2], original.clips[0]], cierre: { ...original.cierre!, desde: 5 } })
+    if (!rev.ok) throw new Error(rev.errores.join('; '))
+    const sem = estadoParaRearmar(PLANTILLA_C, x.enc().estado_del_motor, rev.linea, x.id)
+    if (!sem.ok) throw new Error(sem.error)
+    const e0 = x.enc()
+    const c = await x.M.P.almacen.crearEncargo({ client_id: e0.client_id, parte_id: e0.parte_id, brief_id: e0.brief_id, tipo_de_grupo: e0.tipo_de_grupo, familia: e0.familia, tope_usd: e0.tope_usd, dry_run: false, prueba: false, sala_ref: null, estado_del_motor: sem.estado, rearmado: { desde_encargo: x.id, desde_hitl: 'h', pedido_por: 'emilio' } })
+    if (!c.ok) throw new Error(c.error)
+    const id2 = c.encargo.id
+    const r = await avanzar(x.M.P, id2)
+    const n2 = Number((r.cuerpo.turno as { n: number }).n)
+    const antes = s.reg.analizar.length
+    await sondearVideos(x.M.P, [{ encargo_id: id2, n: n2, paso: 'video', inicio: '2026-11-18T04:00:00Z' }], new Date('2026-11-18T04:01:00Z'))
+    return { pidioTranscripcion: s.reg.analizar.length > antes }
+  }
+  it('🔴 (p7 de CC6) al REARMAR manda la elección del dueño: eligió «Sin» y el guion trae «## Subtítulos» → no se transcribe', async () => {
+    expect((await rearmarCon({ texto_animado: true, subtitulos: false }, true)).pidioTranscripcion).toBe(false)
+  })
+  it('🔴 (p7 de CC6) al REARMAR, al revés: eligió «Con» y el guion no los trae → se vuelven a sacar de la voz', async () => {
+    expect((await rearmarCon({ texto_animado: true, subtitulos: true }, false)).pidioTranscripcion).toBe(true)
+  })
+  it('🔴 sin elección de subtítulos (aprobaciones de antes): como antes · el guion los pide y solo si se compone', async () => {
+    const con = servicio({ analisis: [{ estado: 'listo', palabras: PALABRAS }] })
+    const x = await hastaElBrazo({ plantilla: PLANTILLA_B, servicio: con.S, guion: guion(['## Subtítulos', 'sí']) })
+    aprobo(x, { texto_animado: true })
+    await x.vuelta(1)
+    expect(con.reg.analizar).toHaveLength(1)
+    const sin = servicio({ analisis: [{ estado: 'listo', palabras: PALABRAS }] })
+    const y = await hastaElBrazo({ plantilla: PLANTILLA_B, servicio: sin.S, guion: guion(['## Subtítulos', 'sí']) })
+    aprobo(y, { texto_animado: false })
+    await y.vuelta(1)
+    expect(sin.reg).toMatchObject({ analizar: [], rendir: [] })
+  })
+})
+
 describe('«súmale todo» 2a (CC4 · 2-dic) · las recetas de cámara por el camino entero', () => {
   const conEfectos = () => guion().replace('Texto en pantalla: Pan del día', 'Texto en pantalla: Pan del día' + String.fromCharCode(10) + 'Efecto: Cámara que respira').replace('Movimiento: cámara fija', 'Movimiento: cámara fija' + String.fromCharCode(10) + 'Efecto: Empuje motivado')
   it('🔴 la línea «Efecto:» del guion llega al pedido del render como movimientos de la cámara, en los segundos de los cortes', async () => {

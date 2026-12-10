@@ -13,10 +13,11 @@
  */
 import type { Puertos } from '../puertos'
 import type { DisenoDeAnuncio } from '../../../../packages/carousel-engine/src/anuncio'
-import type { CierreDelVideo, GrupoDeSubtitulo, TextoDelPlano } from '../../../../packages/carousel-engine/src/video-html'
+import type { CierreDelVideo, GrupoDeSubtitulo, PalabraConTiempo, TextoDelPlano } from '../../../../packages/carousel-engine/src/video-html'
 // el armado se carga solo al rendir: la plantilla del video arrastra el motor de dibujo (satori), que no debe cargarse con el orquestador
 import type { PlanoParaComponer } from './composicion-del-video'
 import { agruparPalabras, leerPalabras, type EnergiaDeSubtitulos } from './subtitulos'
+import type { OidoDeLaPieza } from './subtitulado'
 
 export const MINUTOS_PARA_ANALIZAR = 10
 export const MINUTOS_PARA_RENDIR = 20
@@ -68,6 +69,10 @@ export interface ComposicionGuardada {
   textos: number
   con_cierre: boolean
   avisos: string[]
+  /** 10-dic · botón «Subtítulos» · el dueño pidió subtítulos y no texto animado: se dibujan SOLO los subtítulos (sin textos ni cierre) y, si no hay subtítulos, no se compone */
+  solo_subtitulos?: true
+  /** 10-dic · E2 · subtitulado encendido: al oír la voz NO se rinde; el paso termina con el borrador del oído para el agente (`por_subtitular`) */
+  para_el_agente?: true
   /** M11a · lo que se pidió dibujar (textos y cierre del último pedido de render) */
   dibujado?: { textos: TextoDelPlano[]; cierre: CierreDelVideo | null }
   /** M11a · «Rearmar»: los textos y el cierre que dejó el dueño (van tal cual; el guion no se vuelve a leer) */
@@ -84,13 +89,19 @@ export interface ContextoDeComposicion {
   idioma: string
   /** el idioma no vino del guion (se transcribe en el de por omisión): queda en los avisos de la pieza */
   aviso_idioma?: string
+  /** 10-dic · E2 · las palabras de la marca: van al oído como `--prompt` */
+  vocabulario?: string[]
   /** la marca se lee solo al pedir el render (baja el logo) */
   marca(): Promise<MarcaDelVideo>
 }
 
+/** 10-dic · E2 · el paso que une termina con el borrador del oído: lo corrige el agente (`subtitular`) y lo rinde `componer_subtitulos` */
+export interface PorSubtitular { por_subtitular: true; oido: OidoDeLaPieza; subtitulado_pendiente: ComposicionGuardada }
+
 export type PasoDeComposicion =
   | { sigue: ComposicionGuardada }
   | { fin: VideoUnido & { compuesto: InfoDelCompuesto }; alarma: string | null }
+  | { fin: VideoUnido & PorSubtitular & { compuesto?: undefined }; alarma: null }
 
 type PuertosDeComposicion = Pick<Puertos, 'componerVideo' | 'guardarArchivos'>
 
@@ -128,6 +139,18 @@ export function empezarRearmado(unido: VideoUnido, linea: LineaDeLaPieza, pideSu
   return { ...c, subtitulos: linea.subtitulos, editado: { textos: linea.textos, cierre: linea.cierre } }
 }
 
+/**
+ * 10-dic · E2 · `componer_subtitulos`: la composición que dejó el paso que une, ahora con las palabras corregidas (las del agente si cumplen; si no, las del oído).
+ * Los clips ya se pagaron en el paso que une: aquí el video cuesta US$ 0 (nunca se cuentan dos veces en el libro).
+ */
+export function componerConPalabras(pendiente: ComposicionGuardada, palabras: PalabraConTiempo[], avisos: string[], o: { energia: EnergiaDeSubtitulos | null; relacion: string }, ahora: Date): ComposicionGuardada {
+  const iso = ahora.toISOString()
+  const grupos = palabras.length ? agruparPalabras(palabras, o.energia ?? 'conversacion', { vertical: esVertical(o.relacion) }) : []
+  const unido: VideoUnido = { ...pendiente.unido, costo_usd: 0, ...(pendiente.unido.planos ? { planos: pendiente.unido.planos.map((x) => ({ ...x, costo_usd: 0 })) } : {}) }
+  const sinPalabras = grupos.length ? [] : ['el video sale sin subtítulos: no quedaron palabras que subtitular']
+  return { ...pendiente, fase: 'rindiendo', iniciado_en: iso, desde: iso, unido, render_id: null, pedidos_de_render: 0, subtitulos: grupos.length ? grupos : null, avisos: sinRepetir([...pendiente.avisos, ...avisos, ...sinPalabras]) }
+}
+
 /** el video unido sale tal cual, con el motivo; `alarma` = el texto para #alertas (null = solo aviso en la pieza) */
 function sinComponer(c: ComposicionGuardada, motivo: string, alarma: boolean): PasoDeComposicion {
   const texto = `el video sale sin textos ni cierre de marca: ${motivo}`
@@ -154,9 +177,12 @@ async function paso(P: PuertosDeComposicion, enc: { id: string; client_id: strin
 
   if (c.fase === 'analizando') {
     // sin subtítulos: se sigue a rendir en la MISMA vuelta, con el aviso (nunca se inventan)
-    const sinSubtitulos = (motivo: string) => paso(P, enc, { ...c, fase: 'rindiendo', desde: iso, subtitulos: null, avisos: [...c.avisos, `el video sale sin subtítulos: ${motivo}`] }, ctx, ahora)
+    // 10-dic · solo subtítulos: sin ellos no hay nada que dibujar, el video unido sale tal cual (sin gastar un render)
+    const sinSubtitulos = (motivo: string): Promise<PasoDeComposicion> => c.solo_subtitulos
+      ? Promise.resolve({ fin: { ...c.unido, aviso: juntar(c.unido.aviso, ...c.avisos, `el video sale sin subtítulos: ${motivo}`), compuesto: { compuesto: false, motivo: `sin subtítulos: ${motivo}`, pedidos_de_render: c.pedidos_de_render, avisos: c.avisos } }, alarma: null })
+      : paso(P, enc, { ...c, fase: 'rindiendo', desde: iso, subtitulos: null, avisos: [...c.avisos, `el video sale sin subtítulos: ${motivo}`] }, ctx, ahora)
     if (!c.analisis_id) {
-      const a = await S.analizar({ voz: { nombre: NOMBRE_DEL_UNIDO, url: c.unido.video_url }, musica: null, idioma: ctx.idioma })
+      const a = await S.analizar({ voz: { nombre: NOMBRE_DEL_UNIDO, url: c.unido.video_url }, musica: null, idioma: ctx.idioma, ...(ctx.vocabulario?.length ? { vocabulario: ctx.vocabulario } : {}) })
       if (a.ok) return { sigue: { ...c, analisis_id: a.id, desde: iso, avisos: ctx.aviso_idioma ? [...c.avisos, ctx.aviso_idioma] : c.avisos } }
       if (a.reintentar && !vencida(MINUTOS_PARA_ANALIZAR)) return { sigue: c }
       return sinSubtitulos(`no se pudo pedir la transcripción (${a.error})`)
@@ -168,9 +194,16 @@ async function paso(P: PuertosDeComposicion, enc: { id: string; client_id: strin
     const segundos = c.clips.reduce((s, x) => s + x.cortar_a_s, 0)
     const l = leerPalabras(a.resultado?.palabras ?? null, { segundos })
     if (!l.ok) return sinSubtitulos(l.motivo)
+    const descarte = l.descartadas ? [`la transcripción traía ${l.descartadas} palabra${l.descartadas === 1 ? '' : 's'} sin tiempo válido: no se muestran`] : []
+    // 10-dic · E2 · el subtitulado encendido: el borrador va al agente y la composición sigue en `componer_subtitulos` (que rinde con lo que él corrija)
+    if (c.para_el_agente) {
+      const { para_el_agente: _pa, ...resto } = c
+      void _pa
+      const oido: OidoDeLaPieza = { palabras: l.palabras.map((p) => ({ texto: p.texto, desde: p.desde, hasta: p.hasta })), texto_oido: a.resultado?.texto_oido ?? null, inicio_de_voz: a.resultado?.inicio_de_voz ?? null }
+      return { fin: { ...c.unido, por_subtitular: true, oido, subtitulado_pendiente: { ...resto, fase: 'rindiendo', analisis_id: c.analisis_id, subtitulos: null, avisos: [...c.avisos, ...descarte] } }, alarma: null }
+    }
     const grupos = agruparPalabras(l.palabras, ctx.subtitulos ?? 'conversacion', { vertical: esVertical(ctx.relacion) })
     if (!grupos.length) return sinSubtitulos('la transcripción no trajo palabras')
-    const descarte = l.descartadas ? [`la transcripción traía ${l.descartadas} palabra${l.descartadas === 1 ? '' : 's'} sin tiempo válido: no se muestran`] : []
     return paso(P, enc, { ...c, fase: 'rindiendo', desde: iso, subtitulos: grupos, avisos: [...c.avisos, ...descarte] }, ctx, ahora)
   }
 
@@ -179,7 +212,7 @@ async function paso(P: PuertosDeComposicion, enc: { id: string; client_id: strin
     if (c.pedidos_de_render >= PEDIDOS_DE_RENDER_MAX) return sinComponer(c, `el render falló ${c.pedidos_de_render} veces`, true)
     const m = await ctx.marca()
     const { armarVideoCompuesto } = await import('./composicion-del-video')
-    const arm = armarVideoCompuesto({ planos: ctx.planos, clips: c.clips, relacion: ctx.relacion, resolucion: ctx.resolucion, nombre_del_video: NOMBRE_DEL_UNIDO, logo: m.logo, firma: m.firma, diseno: m.diseno, subtitulos: c.subtitulos, ...(c.editado ? { editado: c.editado } : {}) })
+    const arm = armarVideoCompuesto({ planos: ctx.planos, clips: c.clips, relacion: ctx.relacion, resolucion: ctx.resolucion, nombre_del_video: NOMBRE_DEL_UNIDO, logo: m.logo, firma: m.firma, diseno: m.diseno, subtitulos: c.subtitulos, ...(c.editado ? { editado: c.editado } : {}), ...(c.solo_subtitulos ? { solo_subtitulos: true } : {}) })
     if (!arm.ok) return sinComponer({ ...c, avisos: sinRepetir([...c.avisos, ...m.avisos]) }, arm.motivo, false)
     const r = await S.rendir({ pedido: arm.pedido, archivos: [{ nombre: NOMBRE_DEL_UNIDO, url: c.unido.video_url }] })
     const pedidos = c.pedidos_de_render + 1
