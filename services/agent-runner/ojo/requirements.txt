@@ -1,5 +1,21 @@
-# el ojo (M12) · versiones con las que se midió la prueba de aceptación (07-dic, Windows, python 3.12)
+# el ojo (M12) · lista COMPLETA y fija; se instala con --no-deps (Dockerfile del corredor).
+# mediapipe pide opencv-contrib-python (con ventanas, unos 300 MB más y libGL); el ojo usa solo cv2 sin pantalla,
+# así que va opencv-python-headless y mediapipe sin sus dependencias. Medido 07-dic: misma máscara (diferencia media 0,0009).
+absl-py==2.5.1
+certifi==2026.11.20
+contourpy==1.4.0
+cycler==0.12.1
+flatbuffers==25.12.19
+fonttools==4.69.1
+kiwisolver==1.5.1
+matplotlib==3.11.2
 mediapipe==1.3.0
+numpy==2.5.5
 onnxruntime==1.32.0
 opencv-python-headless==5.1.0.95
-numpy==2.5.5
+packaging==26.4
+pillow==13.0.0
+protobuf==7.36.2
+pyparsing==3.3.3
+python-dateutil==4.0.0
+tzdata==2026.6
