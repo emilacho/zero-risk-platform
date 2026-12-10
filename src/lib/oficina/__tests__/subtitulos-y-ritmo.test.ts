@@ -235,10 +235,15 @@ describe('T5 · el cliente del análisis', () => {
   it('estado: listo trae el resultado; lo que no tiene forma queda en null (no se inventa)', async () => {
     const resultado = { palabras: [{ text: 'hola', start: 0.2, end: 0.5 }], inicio_de_voz: 0.2, motor: 'whisper', golpes: [0.5, 'x', 1], bpm: 120, confianza: 'high', avisos: ['a', 3] }
     const { f, llamadas } = falso({ [`/analisis/${id}`]: () => jsonR(200, { id, estado: 'listo', error: null, resultado }) })
-    expect(await estadoDeAnalisis(S, id, f)).toEqual({ ok: true, estado: 'listo', error: null, resultado: { ...resultado, golpes: [0.5, 1], avisos: ['a'] } })
+    expect(await estadoDeAnalisis(S, id, f)).toEqual({ ok: true, estado: 'listo', error: null, resultado: { ...resultado, golpes: [0.5, 1], avisos: ['a'], texto_oido: null } })
+    // 10-dic · E2 · la segunda escucha (sin tiempos) llega recortada; vacía o de otro tipo = null
+    const conTexto = (t: unknown) => estadoDeAnalisis(S, id, falso({ [`/analisis/${id}`]: () => jsonR(200, { estado: 'listo', resultado: { ...resultado, texto_oido: t } }) }).f)
+    expect(await conTexto('  Oye, ¿y cómo están las olas?  ')).toMatchObject({ ok: true, resultado: { texto_oido: 'Oye, ¿y cómo están las olas?' } })
+    expect(await conTexto('   ')).toMatchObject({ ok: true, resultado: { texto_oido: null } })
+    expect(await conTexto(7)).toMatchObject({ ok: true, resultado: { texto_oido: null } })
     expect(llamadas[0]).toMatchObject({ url: `https://render.test/analisis/${id}`, metodo: 'GET', llave: 'k-1' })
     const raro = { palabras: 'no', inicio_de_voz: 'x', motor: 1, golpes: null, bpm: 'r', confianza: 'alta', avisos: null }
-    expect(await estadoDeAnalisis(S, id, falso({ [`/analisis/${id}`]: () => jsonR(200, { estado: 'listo', resultado: raro }) }).f)).toEqual({ ok: true, estado: 'listo', error: null, resultado: { palabras: null, inicio_de_voz: null, motor: null, golpes: null, bpm: null, confianza: null, avisos: [] } })
+    expect(await estadoDeAnalisis(S, id, falso({ [`/analisis/${id}`]: () => jsonR(200, { estado: 'listo', resultado: raro }) }).f)).toEqual({ ok: true, estado: 'listo', error: null, resultado: { palabras: null, inicio_de_voz: null, motor: null, golpes: null, bpm: null, confianza: null, avisos: [], texto_oido: null } })
   })
   it('estado: en fila sin resultado; listo sin resultado o estado raro = error; 404 no se reintenta', async () => {
     expect(await estadoDeAnalisis(S, id, falso({ [`/analisis/${id}`]: () => jsonR(200, { estado: 'rindiendo' }) }).f)).toEqual({ ok: true, estado: 'rindiendo', error: null, resultado: null })

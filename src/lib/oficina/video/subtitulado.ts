@@ -14,6 +14,7 @@
  * Puro: sin red, sin base, sin modelo. Agnóstico: no sabe de idiomas ni de clientes.
  */
 import type { PalabraConTiempo } from '../../../../packages/carousel-engine/src/video-html'
+import type { Condicion, Paso, Plantilla, ReglaDeIndicacion } from '../tipos'
 
 export const ESQUEMA_SUBTITULADO = 'subtitulado.v1'
 /** el paso de la plantilla donde el agente corrige */
@@ -59,7 +60,7 @@ export const sinPuntoFinal = (t: string): string => t.replace(/([\p{L}\p{N}])\.$
 /** las palabras del oído tal cual, como subtítulos (la salida cuando el agente no cumple) */
 export const palabrasDelOido = (oidas: EntradaDelSubtitulado['oidas']): PalabraConTiempo[] => oidas.map((o) => ({ texto: sinPuntoFinal(o.texto), desde: ms(o.desde), hasta: ms(Math.max(o.desde, o.hasta)) }))
 
-const listaDeAvisos = (xs: string[]): string[] => (xs.length <= AVISOS_MAX_DEL_SUBTITULADO ? xs : [...xs.slice(0, AVISOS_MAX_DEL_SUBTITULADO), `y ${xs.length - AVISOS_MAX_DEL_SUBTITULADO} cambios más en los subtítulos`])
+const listaDeAvisos = (xs: string[]): string[] => (xs.length <= AVISOS_MAX_DEL_SUBTITULADO ? xs : [...xs.filter((_, i) => i < AVISOS_MAX_DEL_SUBTITULADO),`y ${xs.length - AVISOS_MAX_DEL_SUBTITULADO} cambios más en los subtítulos`])
 
 /** lee y valida lo que devolvió el agente; si no cumple, las palabras del oído con el motivo */
 export function validarSubtitulado(e: EntradaDelSubtitulado, respuesta: unknown): ResultadoDelSubtitulado {
@@ -132,4 +133,143 @@ export function validarSubtitulado(e: EntradaDelSubtitulado, respuesta: unknown)
   }
   for (const [x, o] of e.oidas.entries()) if (!usadas.has(x)) avisos.push(`subtítulo «${o.texto}» (${ms(o.desde)} s) quitado: no va en los subtítulos`)
   return { ok: true, palabras: salida, avisos: listaDeAvisos(avisos) }
+}
+
+// ───────────────────────── E2 · paso 2 · los pasos en la plantilla de video (lo mismo escribe la migración 202612102000)
+/**
+ * Cuando la pieza lleva subtítulos y el subtitulado está encendido (`limites.video.subtitulado: true`), el paso que une los clips (`video`, o
+ * `unir_dirigido` con el director) oye la voz y NO rinde: deja en el artefacto `video` el borrador del oído (`por_subtitular: true`). Después:
+ *  · `subtitular` (agente, con su turno, su workflow y su tope): corrige las palabras con la Locución y el vocabulario de la marca;
+ *  · `componer_subtitulos` (un paso `video`: la misma máquina del brazo, US$ 0, no paga clips): valida lo del agente y rinde con esas palabras.
+ * Sin subtítulos, o con el subtitulado apagado, la pieza compone como siempre y los dos pasos se saltan.
+ */
+/** el paso que compone con las palabras del agente */
+export const PASO_COMPONER_SUBTITULOS = 'componer_subtitulos'
+/** el artefacto con lo que devolvió el agente (lo lee `componer_subtitulos`, solo si es de ESTE video) */
+export const ARTEFACTO_SUBTITULADO = 'subtitulado'
+/** quién corrige (DATO: se cambia aquí y en la migración): el editor de video de la mesa, que escribió el guion y su Locución */
+export const AGENTE_QUE_SUBTITULA = 'video-editor'
+/**
+ * el tope del turno: UNA llamada de solo texto. Un reel de 24 s son ≈ 70 palabras: ≈ 3 mil fichas de entrada y ≈ 4 mil de salida (el JSON por palabra).
+ * Este tope también CORTA la corrida (`max_budget_usd` = tope del paso): con 0,5 cabe un reel de 90 s en el modelo más caro del registro, con razonamiento.
+ */
+export const TOPE_DEL_TURNO_DEL_SUBTITULADO_USD = 0.5
+/** palabras de la marca que se mandan (al oído como `--prompt` y al agente) */
+export const VOCABULARIO_MAX = 40
+
+/** se enciende por dato (`limites.video.subtitulado: true`); apagado => los subtítulos salen del oído, como antes */
+export const subtituladoEncendido = (pl: Pick<Plantilla, 'limites'>): boolean => ((pl.limites.video ?? {}) as { subtitulado?: unknown }).subtitulado === true
+
+/** lo que el oído dejó para el agente (en el artefacto `video`, campo `oido`) */
+export interface OidoDeLaPieza {
+  /** pasada 1: las palabras con su tiempo, numeradas por su posición */
+  palabras: Array<{ texto: string; desde: number; hasta: number }>
+  /** pasada 2: el texto oído completo · null si no hubo */
+  texto_oido: string | null
+  inicio_de_voz: number | null
+}
+
+const porSubtitular: Condicion = { tipo: 'si_artefacto', artefacto: 'video', campo: 'por_subtitular', igual: true }
+
+/** los 2 pasos, que van justo después del paso que une (`video`, o `unir_dirigido` si está el director) */
+export function pasosDelSubtitulado(): Paso[] {
+  return [
+    { clave: PASO_SUBTITULAR, tipo: 'agente', quien: AGENTE_QUE_SUBTITULA, condicion: porSubtitular, entrada: ['video', 'guion'], salida_artefacto: ARTEFACTO_SUBTITULADO, tope_usd: TOPE_DEL_TURNO_DEL_SUBTITULADO_USD, salida: { esquema: ESQUEMA_SUBTITULADO, reintento_formato: 1 } },
+    { clave: PASO_COMPONER_SUBTITULOS, tipo: 'codigo', quien: 'sala', funcion: 'video', condicion: porSubtitular, entrada: ['video', ARTEFACTO_SUBTITULADO], salida_artefacto: 'video', tope_usd: 0 },
+  ]
+}
+
+/**
+ * la plantilla con el subtitulado encendido (la gemela de la migración): los 2 pasos justo después del ÚLTIMO paso que une (`unir_dirigido` si existe, si no `video`),
+ * `limites.video.subtitulado = true` y el margen sube lo que los 2 pasos pueden repetirse: por cada paso POSTERIOR que vuelve a uno anterior o igual al que une, su `max` × 2.
+ */
+/** la indicación de la sala para el agente que corrige (capa local encima de su identidad: la identidad no se edita) · la migración escribe estas mismas */
+export const INDICACION_DEL_SUBTITULADO: ReglaDeIndicacion[] = [
+  { regla: 'Cuando corriges los subtítulos de un video, escribes solo lo que de verdad se dice: la Locución del guion manda en cómo se escribe cada palabra (nombres de la marca, tildes, signos) y nada que no se oiga entra en los subtítulos.', aplica: 'guia' },
+  { regla: 'Tu corrección de subtítulos cumple el contrato subtitulado.v1: cada palabra lleva los números del borrador de donde sale, en orden y cada número una sola vez; si no cumple, el video sale con las palabras del oído.', aplica: 'codigo:salida' },
+]
+
+export function conSubtitulado(pl: Plantilla): Plantilla {
+  const claves0 = pl.pasos.map((p) => p.clave)
+  const i = Math.max(claves0.lastIndexOf('video'), claves0.lastIndexOf('unir_dirigido'))
+  if (i < 0) throw new Error(`la plantilla ${pl.familia} no tiene el paso que une los clips («video»)`)
+  if (pl.pasos.some((p) => p.clave === PASO_SUBTITULAR || p.clave === PASO_COMPONER_SUBTITULOS)) throw new Error(`la plantilla ${pl.familia} ya tiene los pasos del subtitulado`)
+  const video = (pl.limites.video ?? {}) as Record<string, unknown>
+  if ('subtitulado' in video) throw new Error(`la plantilla ${pl.familia} ya tiene limites.video.subtitulado`)
+  if (typeof pl.limites.margen !== 'number') throw new Error(`la plantilla ${pl.familia}: el margen no es un número`)
+  const previas = pl.indicaciones?.[AGENTE_QUE_SUBTITULA] ?? []
+  if (previas.some((r) => INDICACION_DEL_SUBTITULADO.some((x) => x.regla === r.regla))) throw new Error(`la plantilla ${pl.familia} ya tiene la indicación del subtitulado`)
+  const nuevos = pasosDelSubtitulado()
+  const pasos = [...pl.pasos]
+  pasos.splice(i + 1, 0, ...structuredClone(nuevos))
+  const claves = pasos.map((p) => p.clave)
+  const repeticiones = pasos.reduce((s, p, k) => {
+    const destino = p.vuelve_a ? claves.indexOf(p.vuelve_a.paso) : -1
+    return s + (k > i + nuevos.length && destino >= 0 && destino <= i ? Number(p.vuelve_a?.max) || 0 : 0)
+  }, 0)
+  return {
+    ...pl, pasos,
+    // las reglas del que corrige se SUMAN a las que ya tenga en esta sala (no se pisan)
+    indicaciones: { ...(pl.indicaciones ?? {}), [AGENTE_QUE_SUBTITULA]: [...previas, ...structuredClone(INDICACION_DEL_SUBTITULADO)] },
+    limites: { ...pl.limites, margen: pl.limites.margen + nuevos.length * repeticiones, video: { ...video, subtitulado: true } } as Plantilla['limites'],
+  }
+}
+
+/** la Locución de la pieza: la de cada plano del guion, en su orden · null si ningún plano la trae */
+export function locucionDeLaPieza(planos: Array<{ n: number; locucion?: string | null }> | undefined): string | null {
+  const t = [...(planos ?? [])].sort((a, b) => a.n - b.n).map((p) => (typeof p.locucion === 'string' ? p.locucion.trim() : '')).filter(Boolean).join(' ')
+  return t || null
+}
+
+/** las palabras de la marca: el nombre del cliente, su usuario en redes y sus productos · sin repetidos, como mucho `VOCABULARIO_MAX` */
+export function vocabularioDeLaMarca(f: { cliente_nombre?: string | null; marca?: { brand_handle?: string | null } | null; vocabulario_de_productos?: string[] | null } | null | undefined): string[] {
+  const vistos = new Set<string>()
+  const xs = [f?.cliente_nombre, (f?.marca?.brand_handle ?? '').replace(/^@+/, ''), ...(f?.vocabulario_de_productos ?? [])]
+  return xs.flatMap((x) => {
+    const t = typeof x === 'string' ? x.replace(/\s+/g, ' ').trim() : ''
+    const k = t.toLowerCase()
+    if (!t || vistos.has(k)) return []
+    vistos.add(k)
+    return [t]
+  }).filter((_, i) => i < VOCABULARIO_MAX)
+}
+
+/** el pedido del agente: el borrador numerado, el texto oído, la Locución y el vocabulario. Juzga él; el código verifica lo exacto (`validarSubtitulado`) */
+export function tareaDelSubtitulado(o: { oido: OidoDeLaPieza; locucion: string | null; vocabulario: string[]; contrato: string; errorDeFormato?: string }): { task: string; images: string[] } {
+  const borrador = o.oido.palabras.map((p, i) => `${i} · ${p.texto} · ${p.desde.toFixed(2)}–${p.hasta.toFixed(2)} s`).join('\n')
+  const conLocucion = !!o.locucion
+  const task = [
+    '# Corrige los subtítulos del video',
+    'Un oído automático escuchó la voz del video y dejó un borrador: cada palabra con su número y sus segundos. Devuelve las palabras que van en los subtítulos, bien escritas y en el orden en que se dicen. Juzgas tú qué se dijo y cómo se escribe; el sistema verifica lo exacto y pone los tiempos.',
+    [
+      '## Reglas',
+      '- Una entrada por palabra del subtítulo, en el orden en que se dice.',
+      '- `texto`: la palabra con sus signos pegados («Oye,», «¿y», «allá?»), sin espacios. Nunca dos palabras en una: «Oye,¿y» van como «Oye,» y «¿y». Sin punto al final de la palabra; comas, preguntas y exclamaciones sí.',
+      '- `de`: los números del borrador de los que sale la palabra, en orden y sin saltar números. Si el oído partió una palabra en dos («naufra» y «go»), los dos números van en una sola entrada. Cada número se usa una sola vez.',
+      '- Si la palabra no está en el borrador pero sí en el texto oído completo, va con `de: []`: el sistema le da el tiempo entre sus vecinas.',
+      conLocucion
+        ? '- Hay Locución: escribe cada palabra como la escribe la Locución (tildes, mayúsculas y signos) y solo lo que la Locución trae, en su orden. Lo que la voz dice y la Locución no trae (repeticiones, muletillas, relleno) no va en los subtítulos. Lo que la Locución trae y la voz no dijo, tampoco.'
+        : '- No hay Locución: corrige la ortografía y los nombres con el texto oído completo y el vocabulario de la marca. No agregues nada que no se oiga.',
+      '- `motivo`: una frase corta cuando cambias o agregas una palabra; null si queda igual al borrador.',
+      '- No escribas tiempos ni comentarios fuera del JSON.',
+    ].join('\n'),
+    `## Locución del guion\n${o.locucion ?? '(la pieza no trae Locución)'}`,
+    `## Texto oído completo (segunda escucha, sin tiempos)\n${o.oido.texto_oido ?? '(no hubo segunda escucha)'}`,
+    `## Borrador por palabra (número · palabra · segundos)\n${borrador}`,
+    `## Vocabulario de la marca\n${o.vocabulario.length ? o.vocabulario.join(', ') : '(ninguno)'}`,
+    ...(o.errorDeFormato ? [`## Corrige el formato\n${o.errorDeFormato}`] : []),
+    `## Formato de tu respuesta\nSolo este JSON:\n${o.contrato}`,
+  ].join('\n\n')
+  return { task, images: [] }
+}
+
+/** lo que queda en el artefacto `subtitulado`: la respuesta del agente tal cual, y de qué video es (lo valida `componer_subtitulos` contra SU oído) */
+export interface SubtituladoGuardado { respuesta: unknown; del_video: string; sin_lectura?: true; motivo?: string }
+
+/** las palabras con que se compone: las del agente si cumplen; si no (o si no hay respuesta de ESTE video), las del oído, con el aviso de por qué */
+export function palabrasParaComponer(oido: OidoDeLaPieza, s: SubtituladoGuardado | null, delVideo: string, o: { locucion: string | null; vocabulario: string[] }): ResultadoDelSubtitulado {
+  const e: EntradaDelSubtitulado = { oidas: oido.palabras, texto_oido: oido.texto_oido, locucion: o.locucion, vocabulario: o.vocabulario }
+  if (!s || s.del_video !== delVideo) return { ok: false, motivo: 'el agente no corrigió este video', palabras: palabrasDelOido(oido.palabras), avisos: ['subtítulos con las palabras del oído: el agente no corrigió este video'] }
+  if (s.sin_lectura) return { ok: false, motivo: s.motivo ?? 'la respuesta del agente no se pudo leer', palabras: palabrasDelOido(oido.palabras), avisos: [`subtítulos con las palabras del oído: ${s.motivo ?? 'la respuesta del agente no se pudo leer'}`] }
+  return validarSubtitulado(e, s.respuesta)
 }

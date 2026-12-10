@@ -48,6 +48,8 @@ export const ESQUEMAS_REGISTRADOS = [
   'director_planos.v1',
   // 20-nov · punto 3 · el creativo pide cambios sobre la imagen final
   'correccion_imagen.v1',
+  // 10-dic · E2 · el agente corrige los subtítulos del oído
+  'subtitulado.v1',
 ] as const
 /** quién puede hacer cumplir una regla de indicación */
 export const APLICADORES_DE_CODIGO = [

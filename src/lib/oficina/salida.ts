@@ -157,6 +157,13 @@ ESQUEMAS['director_planos.v1'] = {
     observaciones: str(0, 2000),
   },
 }
+// 10-dic · E2 · el agente corrige los subtítulos (ver `video/subtitulado.ts`): JUZGA él qué se dijo; el código verifica lo exacto (`validarSubtitulado`)
+ESQUEMAS['subtitulado.v1'] = {
+  t: 'obj', req: ['palabras'],
+  props: {
+    palabras: { t: 'arr', min: 1, max: 600, de: { t: 'obj', req: ['texto', 'de'], props: { texto: str(1, 80), de: { t: 'arr', max: 20, de: { t: 'num', min: 0, max: 5000 } }, motivo: str(0, 300) } } },
+  },
+}
 // S2-3 · un agente revisa las imágenes clave antes de filmar (ver `video/imagen-clave.ts`): JUZGA él; el código solo lee `coincide`
 ESQUEMAS['revision_imagenes_clave.v1'] = {
   t: 'obj', req: ['coincide', 'por_plano'],

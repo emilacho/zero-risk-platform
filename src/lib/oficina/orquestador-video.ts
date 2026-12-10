@@ -50,7 +50,8 @@ import { musicaPropiaEncendida } from './video/audio-del-clip'
 import { cotizarYEnviar, encuadrarFotos, leerPlanos, separarPagados, textoDeLoCobrado, unirClips, type ClipCobrado, type PlanoEnviado } from './video/motor-planos'
 import { ARTEFACTO_REARMADO } from './video/linea-editada'
 import { ARTEFACTO_DEL_DIRECTOR, dictamenLegible, directorEncendido, efectosDeLosPlanos, efectosParaElDirector, efectosQueQuedan, ESQUEMA_DIRECTOR, instantesDelClip, leerDirector, PASO_CUADROS_DE_LOS_CLIPS, PASO_DIRIGIR_PLANOS, PASO_UNIR_DIRIGIDO, planosDirigidos, tareaDelDirector, type ClipParaElDirector, type DictamenDelDirector } from './video/director'
-import { empezarComposicion, empezarRearmado, pasoDeComposicion, type LineaDeLaPieza, type ComposicionGuardada, type ContextoDeComposicion, type InfoDelCompuesto, type VideoUnido } from './video/motor-composicion'
+import { componerConPalabras, empezarComposicion, empezarRearmado, pasoDeComposicion, type LineaDeLaPieza, type ComposicionGuardada, type ContextoDeComposicion, type InfoDelCompuesto, type VideoUnido } from './video/motor-composicion'
+import { ARTEFACTO_SUBTITULADO, ESQUEMA_SUBTITULADO, locucionDeLaPieza, palabrasParaComponer, PASO_COMPONER_SUBTITULOS, PASO_SUBTITULAR, subtituladoEncendido, tareaDelSubtitulado, vocabularioDeLaMarca, type OidoDeLaPieza, type SubtituladoGuardado } from './video/subtitulado'
 import type { PlanoParaComponer } from './video/composicion-del-video'
 import { comoDataUri, disenoDeAnuncio } from './composicion'
 
@@ -105,6 +106,10 @@ export interface VideoDelEncargo {
   compuesto?: InfoDelCompuesto
   /** M14 · con el director encendido, el paso `video` deja los clips SUELTOS (sin unir): los mira el director y los une `unir_dirigido` */
   por_unir?: true
+  /** 10-dic · E2 · el subtitulado encendido: el paso que une dejó el borrador del oído; lo corrige `subtitular` y lo rinde `componer_subtitulos` */
+  por_subtitular?: true
+  oido?: OidoDeLaPieza
+  subtitulado_pendiente?: ComposicionGuardada
   /** M14 · lo que pasó con el dictamen al unir: qué planos se rehicieron y cuáles no (con el porqué) */
   director?: LoQueHizoElDirector
 }
@@ -657,6 +662,14 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string): { 
     const t = tareaDelDirector({ planos: g?.planos ?? [], clips: arr<ClipParaElDirector>(datos(e, PASO_CUADROS_DE_LOS_CLIPS)?.clips), red: b.brief.red, formato: b.brief.formato, contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', vuelta: 0, ...(ef.propuestos.length ? { efectos: ef.propuestos, fichas_de_efectos: ef.fichas } : {}), ...(errorDeFormato ? { errorDeFormato } : {}) })
     return { ...t, esquema }
   }
+  // 10-dic · E2 · el agente corrige los subtítulos: el borrador del oído, la Locución del guion y las palabras de la marca
+  if (paso.clave === PASO_SUBTITULAR) {
+    const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
+    const g = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
+    const esquema = paso.salida?.esquema ?? ESQUEMA_SUBTITULADO
+    const t = tareaDelSubtitulado({ oido: v?.oido ?? { palabras: [], texto_oido: null, inicio_de_voz: null }, locucion: locucionDeLaPieza(g?.planos), vocabulario: vocabularioDeLaMarca(baseV(e)?.F), contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', ...(errorDeFormato ? { errorDeFormato } : {}) })
+    return { ...t, esquema }
+  }
   if (paso.clave !== PASO_MIRAR_VIDEO) return null
   const b = baseV(e)
   const g = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
@@ -682,6 +695,12 @@ export function procesarValorV(paso: Paso, v: Record<string, unknown>, e: Estado
     // los efectos que quedan para componer (menos los que frenó el código y los que el director quitó con motivo); sin efectos, el artefacto de siempre
     const efectos = ef.propuestos.length ? { efectos: efectosQueQuedan(ef.propuestos, ef.fichas, d) } : {}
     return { res: { costo_usd: 0, artefacto: { ...d, ...efectos, legible: dictamenLegible(d, 0), del_video: String(cc?.del_video ?? '') } as unknown as Record<string, unknown> } }
+  }
+  // 10-dic · E2 · la respuesta del agente se guarda TAL CUAL con el video que corrigió; la valida `componer_subtitulos` contra el oído de ESE video
+  if (paso.clave === PASO_SUBTITULAR) {
+    const vid = datos(e, 'video') as unknown as VideoDelEncargo | undefined
+    const s: SubtituladoGuardado = { respuesta: v, del_video: String(vid?.video_url ?? '') }
+    return { res: { costo_usd: 0, artefacto: s as unknown as Record<string, unknown> } }
   }
   if (paso.clave !== PASO_MIRAR_VIDEO) return null
   const m = leerMirada(v)
@@ -742,6 +761,13 @@ export function quedaVueltaDelPaso(paso: Paso, e: Estado): boolean {
 }
 
 /** M14 · el dictamen no se pudo LEER: no se rehace nada a ciegas; los clips se unen como salieron y la mirada de siempre juzga el video unido */
+/** 10-dic · E2 · la respuesta del agente que subtitula no se pudo leer (con su reintento): el video se compone con las palabras del oído, con el aviso */
+export function sinLecturaDelSubtituladoV(e: Estado, errores: string[]): ResultadoDePaso {
+  const vid = datos(e, 'video') as unknown as VideoDelEncargo | undefined
+  const s: SubtituladoGuardado = { respuesta: null, del_video: String(vid?.video_url ?? ''), sin_lectura: true, motivo: `la respuesta del agente no se pudo leer (${[errores[0], errores[1]].filter(Boolean).join(' · ')})` }
+  return { costo_usd: 0, artefacto: s as unknown as Record<string, unknown> }
+}
+
 export function sinLecturaDelDirectorV(errores: string[]): ResultadoDePaso {
   return { costo_usd: 0, artefacto: { por_plano: [], rehacer: [], quitar_efecto: [], sin_veredicto: [], para_la_ficha: '', observaciones: '', sin_lectura: true, legible: `El dictamen del director no se pudo leer (${[errores[0], errores[1]].filter(Boolean).join(' · ')}): se unieron los clips como salieron.` } }
 }
@@ -778,6 +804,8 @@ export async function enviarVideo(P: Puertos, enc: Encargo, pl: Plantilla, paso:
   if (paso.funcion === FUNCION_BORRADOR_VIDEO) return enviarBorradores(P, enc, pl, paso)
   // M14 · el paso del director que rehace lo marcado y une
   if (paso.clave === PASO_UNIR_DIRIGIDO) return enviarUnirDirigido(P, enc, pl, paso)
+  // 10-dic · E2 · el paso que rinde con las palabras que corrigió el agente
+  if (paso.clave === PASO_COMPONER_SUBTITULOS) return enviarComponerSubtitulos(P, enc, paso)
   const e = enc.estado_del_motor
   // M11a · la versión rearmada: los clips ya pagados, en el orden del dueño · no se llama al proveedor
   const rea = lineaRearmada(e)
@@ -883,6 +911,37 @@ async function enviarRearmado(P: Puertos, enc: Encargo, paso: Paso, e: Estado, l
     artefacto: { tipo: 'pedido_video', version: e2.artefactos['pedido_video'].version, contenido: e2.artefactos['pedido_video'].datos, sha256: sha(e2.artefactos['pedido_video'].datos), autor: 'sala' },
   })
   return { esperar: { accion: 'esperar_brazo', turno: { n, paso: paso.clave, tipo: 'brazo', dispatch_key, request_id: planos[0].request_id }, video: { costo_estimado_usd: 0, planos: planos.length, rearmado: true, plazo_min: MINUTOS_PARA_ESPERAR_AL_BRAZO } } }
+}
+
+/**
+ * 10-dic · E2 · `componer_subtitulos`: el paso que unió dejó el borrador del oído (`por_subtitular`) y el agente lo corrigió (`subtitulado`). Aquí se validan sus palabras
+ * contra ESE oído (si no cumplen, las del oído con el aviso de por qué) y la composición sigue a rendir: un turno `brazo` sin proveedor (cada clip reutilizado,
+ * US$ 0), que el vigía retoma como cualquier composición. Los clips ya se pagaron en el paso que unió: aquí no se cuentan otra vez.
+ */
+async function enviarComponerSubtitulos(P: Puertos, enc: Encargo, paso: Paso): Promise<{ fallido?: string; esperar?: Record<string, unknown>; res?: ResultadoDePaso }> {
+  const e = enc.estado_del_motor
+  const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
+  const pend = v?.subtitulado_pendiente
+  if (!v?.por_subtitular || !v.oido || !pend) return { fallido: 'no hay video esperando sus subtítulos' }
+  if (!e.artefactos['pedido_video']) return { fallido: 'el encargo no tiene el pedido de video' }
+  const g = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
+  const ped = datos(e, 'pedido_video')?.pedido as PedidoDeVideoDeLaOficina | undefined
+  const s = (datos(e, ARTEFACTO_SUBTITULADO) as unknown as SubtituladoGuardado | undefined) ?? null
+  const r = palabrasParaComponer(v.oido, s, String(v.video_url ?? ''), { locucion: locucionDeLaPieza(g?.planos), vocabulario: vocabularioDeLaMarca(baseV(e)?.F) })
+  const ahora = P.ahora()
+  const c = componerConPalabras(pend, r.palabras, r.avisos, { energia: g?.subtitulos?.energia ?? null, relacion: ped?.relacion ?? '9:16' }, ahora)
+  const porPlano = new Map((pend.unido.planos ?? []).map((x) => [x.n, x.video_url]))
+  const planos: PlanoEnviado[] = c.clips.map((x) => ({ n: x.n, request_id: `componer-p${x.n}`, costo_estimado_usd: 0, segundos: x.cortar_a_s, cortar_a_s: x.cortar_a_s, reutilizado: { video_url: porPlano.get(x.n) ?? pend.unido.video_url, costo_pagado_usd: 0 } }))
+  if (!planos.length) return { fallido: 'el video esperando sus subtítulos no trae sus clips' }
+  const n = turnoDe(e)
+  const e2 = conEnvio(e, { request_id: planos[0].request_id, status: 'componiendo', costo_estimado_usd: 0, enviado_en: ahora.toISOString(), n, planos, composicion: c })
+  const dispatch_key = `${enc.id}:${n}`
+  await P.almacen.guardar({
+    encargo_id: enc.id, estado_del_motor: e2, gasto_usd: e2.gasto_usd, estado: 'en_paso',
+    turno: { n, paso: paso.clave, tipo: 'brazo', agente: null, estado: 'corriendo', dispatch_key, cost_usd: 0 },
+    artefacto: { tipo: 'pedido_video', version: e2.artefactos['pedido_video'].version, contenido: e2.artefactos['pedido_video'].datos, sha256: sha(e2.artefactos['pedido_video'].datos), autor: 'sala' },
+  })
+  return { esperar: { accion: 'esperar_brazo', turno: { n, paso: paso.clave, tipo: 'brazo', dispatch_key, request_id: planos[0].request_id }, video: { costo_estimado_usd: 0, planos: planos.length, subtitulos: r.ok ? 'del_agente' : 'del_oido', plazo_min: MINUTOS_PARA_ESPERAR_AL_BRAZO } } }
 }
 
 /** M14 · el dictamen del director, solo si es de ESTOS clips (el de una pasada anterior, después de volver a la mesa, no vale) */
@@ -1006,7 +1065,7 @@ export function gastosDelVideo(res: Extract<ResultadoDelBrazo, { ok: true }>, re
 
 /** lo que el brazo entregó (o no): lo trae el vigía tras sondear, o una prueba */
 export type ResultadoDelBrazo =
-  | { ok: true; status: 'completed'; video_url: string; url_proveedor: string | null; costo_usd: number; expires_at: string | null; copia: 'bucket' | 'solo_proveedor'; aviso: string | null; /** camino B · los clips unidos (cada uno es un gasto en el libro) */ planos?: Array<{ n: number; request_id: string; costo_usd: number; video_url: string }>; /** 18-nov · T5 tramo 3 */ compuesto?: InfoDelCompuesto; /** M14 · los clips sueltos, sin unir (el director los mira antes) */ por_unir?: true }
+  | { ok: true; status: 'completed'; video_url: string; url_proveedor: string | null; costo_usd: number; expires_at: string | null; copia: 'bucket' | 'solo_proveedor'; aviso: string | null; /** camino B · los clips unidos (cada uno es un gasto en el libro) */ planos?: Array<{ n: number; request_id: string; costo_usd: number; video_url: string }>; /** 18-nov · T5 tramo 3 */ compuesto?: InfoDelCompuesto; /** M14 · los clips sueltos, sin unir (el director los mira antes) */ por_unir?: true; /** 10-dic · E2 · el borrador del oído para el agente */ por_subtitular?: true; oido?: OidoDeLaPieza; subtitulado_pendiente?: ComposicionGuardada }
   | { ok: false; status: string; error: string; /** 17-nov · §2 de CC7 · camino B: lo que el proveedor YA cobró aunque el video falle */ cobrado?: ClipCobrado[] }
 
 /** 17-nov · S2-4 tramo 4 · lo que vuelve del lote de borradores: uno por propuesta + los clips que se cobraron (un gasto por clip) */
@@ -1041,7 +1100,7 @@ export async function recibirVideo(P: Puertos, encargoId: string, n: number, res
     return fallar(P, { ...enc, estado_del_motor: e2, gasto_usd: e2.gasto_usd }, `el brazo de video no entregó (${res.status}): ${res.error}${textoDeLoCobrado(cobrado)}`)
   }
   const costo = Math.max(0, Number(res.costo_usd) || 0)
-  const v: VideoDelEncargo = { request_id, status: 'completed', simulado: false, video_url: res.por_unir ? null : res.video_url, url_proveedor: res.url_proveedor, copia: res.copia, costo_usd: costo, costo_estimado_usd: envio?.costo_estimado_usd ?? 0, expires_at: res.expires_at, enviado_en: envio?.enviado_en ?? ahora, terminado_en: ahora, aviso: res.aviso, ...(res.planos ? { planos: res.planos } : {}), ...(res.compuesto ? { compuesto: res.compuesto } : {}), ...(res.por_unir ? { por_unir: true as const } : {}), ...(envio?.director ? { director: envio.director } : {}) }
+  const v: VideoDelEncargo = { request_id, status: 'completed', simulado: false, video_url: res.por_unir ? null : res.video_url, url_proveedor: res.url_proveedor, copia: res.copia, costo_usd: costo, costo_estimado_usd: envio?.costo_estimado_usd ?? 0, expires_at: res.expires_at, enviado_en: envio?.enviado_en ?? ahora, terminado_en: ahora, aviso: res.aviso, ...(res.planos ? { planos: res.planos } : {}), ...(res.compuesto ? { compuesto: res.compuesto } : {}), ...(res.por_unir ? { por_unir: true as const } : {}), ...(res.por_subtitular ? { por_subtitular: true as const, oido: res.oido, subtitulado_pendiente: res.subtitulado_pendiente } : {}), ...(envio?.director ? { director: envio.director } : {}) }
   const nuevo = registrarPaso(e, pl, sig.indice, { costo_usd: costo, artefacto: v as unknown as Record<string, unknown>, ...(sig.vuelta ? { vuelta: sig.vuelta } : {}) })
   const gastos = gastosDelVideo(res, request_id)
   await P.almacen.guardar({
@@ -1129,7 +1188,9 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   if (!conTexto && !conSub) return unido
   if (!P.componerVideo) return { ...unido, aviso: 'el video sale sin textos ni cierre de marca: el servicio de render no está configurado', compuesto: { compuesto: false, motivo: 'el servicio de render no está configurado', pedidos_de_render: 0, avisos: [] } }
   const c = rea ? empezarRearmado(unido, rea, conSub, ahora) : empezarComposicion(unido, l.clips, conSub, ahora)
-  return seguirComponiendo(P, enc, conTexto ? c : { ...c, solo_subtitulos: true }, ahora)
+  const c1 = conTexto ? c : { ...c, solo_subtitulos: true as const }
+  // 10-dic · E2 · subtitulado encendido: el borrador del oído va al agente (`subtitular`) y se rinde en `componer_subtitulos`. El rearmado no (sigue sin agentes: decisión de Emilio 29-nov)
+  return seguirComponiendo(P, enc, !rea && c1.fase === 'analizando' && subtituladoEncendido(pl) ? { ...c1, para_el_agente: true } : c1, ahora)
 }
 
 /**
@@ -1165,6 +1226,8 @@ async function seguirComponiendo(P: Puertos, enc: Encargo, c: ComposicionGuardad
     // la plataforma es agnóstica: el idioma de la voz lo escribe la mesa en «## Subtítulos»; si no lo dijo, español y se avisa
     idioma: g?.subtitulos?.idioma ?? 'es',
     // (el aviso solo se usa si se transcribe: también cuando el dueño pidió subtítulos y el guion no trae «## Subtítulos»)
+    // 10-dic · E2 · las palabras de la marca van al oído como `--prompt`
+    vocabulario: vocabularioDeLaMarca(b?.F),
     ...(!g?.subtitulos?.idioma ? { aviso_idioma: 'el guion no dijo el idioma de la voz: la transcripción se hizo en español' } : {}),
     async marca() {
       const marca = b?.F?.marca ?? null
