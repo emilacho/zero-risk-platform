@@ -69,6 +69,10 @@ describe('10-dic · E3 · colores de la marca', () => {
     expect(coloresDeSubtitulo(diseno()).acento).toBe('#51d4b4')
     // botón oscuro: pasa al siguiente que sirve
     expect(coloresDeSubtitulo(diseno({ boton: { fondo: '#111111', texto: '#ffffff' }, etiqueta: { fondo: '#e8a33d', texto: '#000000' } })).acento).toBe('#e8a33d')
+    // un botón casi blanco no es acento (no se distingue del blanco de las demás): pasa a la etiqueta (v10 de CC6)
+    expect(coloresDeSubtitulo(diseno({ boton: { fondo: '#f5f5f5', texto: '#111111' }, etiqueta: { fondo: '#e8a33d', texto: '#000000' } })).acento).toBe('#e8a33d')
+    // botón y etiqueta válidos a la vez: gana el botón (v11 de CC6)
+    expect(coloresDeSubtitulo(diseno({ boton: { fondo: '#51d4b4', texto: '#111111' }, etiqueta: { fondo: '#e8a33d', texto: '#000000' } })).acento).toBe('#51d4b4')
     // todo negro o blanco: blanco
     expect(coloresDeSubtitulo(diseno({ boton: { fondo: '#000000', texto: '#ffffff' }, etiqueta: { fondo: '#000000', texto: '#ffffff' }, franja: { fondo: '#111111', texto: '#ffffff' } })).acento).toBe('#ffffff')
   })
