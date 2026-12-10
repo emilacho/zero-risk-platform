@@ -79,6 +79,12 @@ export const PUEDEN_NOMBRARLAS = [
   /^supabase\/reversas\/202611011500_pasos_diarios_y_retencion_bodega_REVERSA\.sql$/,
   // 31-oct · VOZ DEL PÚBLICO Y RESUMEN SIEMPRE: su prueba arma fichas de prueba con columnas de la tabla (informes y resumen vivo)
   /^__tests__\/voz-del-publico-y-resumen-siempre\.test\.ts$/,
+  // 01-dic · encargo 18 (informes frescos y vigía de tendencias): su prueba siembra informes y fichas en una base falsa para ejercer vencimiento, base y refresco; no toca la real
+  /^__tests__\/encargo-18-informes-frescos\.test\.ts$/,
+  // 01-dic · encargo 18 Parte 2 (lectura por cuenta): su prueba siembra fichas de cuentas referentes e ingresos en una base falsa; no toca la real
+  /^__tests__\/lectura-por-cuenta\.test\.ts$/,
+  // 01-dic · encargo 19 Fase B (material del dueño): su prueba siembra fichas de derivados e ingresos en una base falsa para probar las puertas y la lectura; no toca la real
+  /^__tests__\/material-del-dueno\.test\.ts$/,
   // 01-nov · MESA DE ANÁLISIS + CARPETA AL PLAN (FIRMA 08:42Z): sus pruebas arman una base falsa con fichas del cerebro (resumen vivo, informes, material) para probar
   // las puertas de planeación, que solo LEEN por las funciones públicas del portero (`adjuntoDelCliente`, `rutaConsultar`) y no nombran la tabla en código
   /^src\/lib\/planeacion\/__tests__\/(brazo-cerebro-carpeta|mesa-de-analisis-ruta)\.test\.ts$/,
