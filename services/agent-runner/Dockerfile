@@ -24,9 +24,13 @@ RUN apt-get update \
         ca-certificates \
         curl \
         ffmpeg \
+        libegl1 \
+        libgles2 \
     && rm -rf /var/lib/apt/lists/* \
     && ffmpeg -hide_banner -version | head -1
 # ffmpeg (paquete oficial de Debian · 11-nov OK Lenovo 16:58): el unidor de video plano por plano (`src/lib/video-unir.ts`)
+# libegl1 + libgles2: el ojo (mediapipe) abre libEGL.so.1 y libGLESv2.so.2 al cargar el segmentador, aunque corra en CPU.
+# Son las únicas librerías del sistema que piden los .so del venv del ojo y que la imagen slim no trae (revisado por DT_NEEDED).
 
 # Astral `uv` for fast Python tool installs (used by meta-ads-mcp).
 RUN curl -LsSf https://astral.sh/uv/install.sh | sh \
