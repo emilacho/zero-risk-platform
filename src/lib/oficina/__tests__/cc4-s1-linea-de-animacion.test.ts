@@ -28,8 +28,11 @@ const huella = (s: string) => createHash('sha256').update(s).digest('hex')
  * Fijada contra main `f04d1e4` (antes de la línea) como `45f2745b…de254`; re-fijada el 10-dic (CC4 · E3 «subtítulos legibles») porque `pedido()`
  * trae subtítulos y su estilo cambió a propósito (letra fija con borde, acento sin píldora). Lo que se prueba aquí no cambia: las animaciones
  * vacías o que no cuadran no tocan el documento.
+ * Re-fijada otra vez el 10-dic (CC4 · altura de los subtítulos, firma de Emilio): en vertical van al centro. La prueba de abajo muestra que
+ * es el ÚNICO cambio: volviendo la regla de lugar a la de antes, la huella es la anterior.
  */
-const HUELLA_DE_MAIN = 'e9433ceb06daac258e2f43e7dcdfc8d2618534d61d7cc5d54d3b4ffc4a32373e'
+const HUELLA_DE_MAIN = 'e82658c35b9ea7f88ab1933b10f56ea5982907a3634cd41a328e1a959036cb14'
+const HUELLA_ANTES_DE_LA_ALTURA = 'e9433ceb06daac258e2f43e7dcdfc8d2618534d61d7cc5d54d3b4ffc4a32373e'
 
 const anim = (o: Partial<AnimacionDeCapa> = {}): AnimacionDeCapa => ({ capa: 'camara', propiedad: 'escala', desde: 0, hasta: 12, de: 1, a: 1.1, curva: 'lineal', ...o })
 
@@ -47,6 +50,7 @@ function pagina(html: string, ids: string[]) {
 describe('«súmale todo» parte 1 · sin animaciones la pieza sale idéntica', () => {
   it('🔴 la huella del documento es la de main, con y sin el campo, con lista vacía o con animaciones que no cuadran', () => {
     expect(huella(htmlDeVideo(pedido(), FUENTES))).toBe(HUELLA_DE_MAIN)
+    expect(huella(htmlDeVideo(pedido(), FUENTES).replace(`top:${Math.round(1280 * 878 / 1920)}px;translate:0 -50%;`, `bottom:${Math.round(1280 * 0.34)}px;`))).toBe(HUELLA_ANTES_DE_LA_ALTURA)
     for (const animaciones of [[], [anim({ capa: 'texto-9' })], [anim({ capa: 'base' })], [anim({ propiedad: 'saltar' as never })], [anim({ desde: 5, hasta: 5 })]])
       expect(huella(htmlDeVideo(pedido({ animaciones }), FUENTES)), JSON.stringify(animaciones)).toBe(HUELLA_DE_MAIN)
   })

@@ -110,11 +110,11 @@ describe('T5 · la plantilla del video con subtítulos', () => {
     expect(h).not.toMatch(/<script|https?:\/\//)
     expect((h.match(/class="clip sub"/g) ?? []).length).toBe(5)
   })
-  it('el color del resaltado sale de la marca (coloresDeSubtitulo); en vertical van por encima del texto del plano', () => {
+  it('el color del resaltado sale de la marca (coloresDeSubtitulo); en vertical van al centro (10-dic, como el hito), por encima del texto del plano', () => {
     const d = disenoDeAnuncio(MARCA, 'BRF-T5')
     const h = htmlDeVideo(ped(), [])
     expect(h).toContain(`.sub .ya{color:${coloresDeSubtitulo(d).acento}}`)
-    expect(h).toContain(`bottom:${Math.round(1920 * 0.34)}px;text-align:center`)
+    expect(h).toContain(`top:${Math.round(1920 * 878 / 1920)}px;translate:0 -50%;text-align:center`)
     expect(htmlDeVideo(ped({ ancho: 1920, alto: 1080 }), [])).toContain(`bottom:${Math.round(1080 * 0.08)}px;text-align:center`)
   })
   it('un cierre vacío (sin texto, logo ni firma) no corta los subtítulos', () => {
