@@ -47,6 +47,7 @@ import { cotizarElFinal, type CotizacionFinal } from './video/cotizacion-final'
 import { FUNCION_LOCUCION, pasoDeLocucion } from './video/locucion'
 import { ensayosParaElClip, FUNCION_ENSAYO_3D, pasoDelEnsayo3d } from './video/ensayo-del-plano'
 import { musicaPropiaEncendida } from './video/audio-del-clip'
+import { mezclaDeLaPieza, sonidoEncendido } from './video/mezcla'
 import { cotizarYEnviar, encuadrarFotos, leerPlanos, separarPagados, textoDeLoCobrado, unirClips, type ClipCobrado, type PlanoEnviado } from './video/motor-planos'
 import { ARTEFACTO_REARMADO } from './video/linea-editada'
 import { ARTEFACTO_DEL_DIRECTOR, dictamenLegible, directorEncendido, efectosDeLosPlanos, efectosParaElDirector, efectosQueQuedan, ESQUEMA_DIRECTOR, instantesDelClip, leerDirector, PASO_CUADROS_DE_LOS_CLIPS, PASO_DIRIGIR_PLANOS, PASO_UNIR_DIRIGIDO, planosDirigidos, tareaDelDirector, type ClipParaElDirector, type DictamenDelDirector } from './video/director'
@@ -1086,6 +1087,16 @@ export async function sondearVideos(P: Puertos, turnos: Array<{ encargo_id: stri
   return { reanudar, fallidos, cierres }
 }
 
+/**
+ * 10-dic · M6d · el aviso del sonido para el unido: la mezcla que no se pudo hacer (o que falló al unir), más los efectos sueltos que no entraron · null = nada que decir
+ */
+export function avisoDelSonido(son: { aviso?: string; avisos: string[] }, falloAlUnir?: string): string | null {
+  const partes = [falloAlUnir ?? son.aviso]
+  if (son.avisos.length) partes.push(`${son.avisos.length} efecto(s) de la hoja no entraron: ${son.avisos.join(' · ')}`)
+  const t = partes.filter(Boolean).join(' · ')
+  return t || null
+}
+
 /** 11-nov · camino B · lee el estado de cada plano; cuando volvieron TODOS, los une (Railway) y devuelve el video unido; null = todavía no */
 export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnviado[], inicio: string, ahora: Date): Promise<ResultadoDelBrazo | ResultadoDeLosBorradores | null> {
   if (enviados.some((p) => p.propuesta)) return sondearBorradores(P, enc, enviados, inicio, ahora)
@@ -1112,22 +1123,28 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
     const vence0 = l.clips.map((c) => c.expires_at).filter((x): x is string => !!x).sort()[0] ?? null
     return { ok: true, status: 'completed', video_url: '', url_proveedor: null, costo_usd: +l.clips.reduce((s, c) => s + c.costo_usd, 0).toFixed(4), expires_at: vence0, copia: 'bucket', aviso: null, planos: l.clips.map((c) => ({ n: c.n, request_id: c.request_id, costo_usd: c.costo_usd, video_url: c.video_url })), por_unir: true }
   }
-  const u = await unirClips(P, enc, l.clips, rea?.relacion ?? ped?.relacion ?? '9:16', rea?.resolucion ?? ped?.resolucion ?? '720p', ahora.getTime())
+  // 10-dic · M6d · la plantilla se lee ANTES de unir: los efectos del kit sonoro van en la unión (si no se puede leer, se une como hoy y el unido sale igual)
+  const enSeco = l.clips.every((c) => c.video_url.startsWith(PREFIJO_DRY))
+  const pl = enSeco ? null : await plantillaDe(P, enc).catch(() => null)
+  const g = datos(enc.estado_del_motor, 'guion') as unknown as GuionDeLaMesa | undefined
+  const video = P.video
+  const son = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: !!pl && musicaPropiaEncendida(pl), planos: g?.planos ?? [], clips: l.clips, ...(video?.kitSonoro ? { kit: () => video.kitSonoro!(enc.client_id) } : {}) })
+  const u = await unirClips(P, enc, l.clips, rea?.relacion ?? ped?.relacion ?? '9:16', rea?.resolucion ?? ped?.resolucion ?? '720p', ahora.getTime(), 'video-unido', son.mezcla)
   if (!u.ok) return { ok: false, status: 'no_se_unio', error: u.error, cobrado: cobradosDe(l.clips) }
+  const avisoDeSonido = avisoDelSonido(son, u.aviso_de_sonido)
   const costo = +l.clips.reduce((s, c) => s + c.costo_usd, 0).toFixed(4)
   const vence = l.clips.map((c) => c.expires_at).filter((x): x is string => !!x).sort()[0] ?? null
-  const unido: VideoUnido = { ok: true, status: 'completed', video_url: u.video_url, url_proveedor: null, costo_usd: costo, expires_at: vence, copia: 'bucket', aviso: null, planos: l.clips.map((c) => ({ n: c.n, request_id: c.request_id, costo_usd: c.costo_usd, video_url: c.video_url })) }
+  const unido: VideoUnido = { ok: true, status: 'completed', video_url: u.video_url, url_proveedor: null, costo_usd: costo, expires_at: vence, copia: 'bucket', aviso: avisoDeSonido, planos: l.clips.map((c) => ({ n: c.n, request_id: c.request_id, costo_usd: c.costo_usd, video_url: c.video_url })) }
   // 18-nov · T5 tramo 3 · con `componer` encendido el unido pasa por el servicio de render (en seco, nunca: no hay video real)
   if (unido.video_url.startsWith(PREFIJO_DRY)) return unido
   // la plantilla ya se leyó al abrir; si ahora no se puede leer, el unido sale como hoy (nunca se pierde el video por esto)
-  const pl = await plantillaDe(P, enc).catch(() => null)
   if (!pl) return unido
-  const g = datos(enc.estado_del_motor, 'guion') as unknown as GuionDeLaMesa | undefined
   // 10-dic · botón «Subtítulos» · se compone si el dueño eligió texto animado o subtítulos; solo subtítulos = sin textos ni cierre
   const conTexto = componerLaPieza(pl, enc.estado_del_motor)
   const conSub = subtitulosDeLaPieza(enc.estado_del_motor, g, conTexto)
   if (!conTexto && !conSub) return unido
-  if (!P.componerVideo) return { ...unido, aviso: 'el video sale sin textos ni cierre de marca: el servicio de render no está configurado', compuesto: { compuesto: false, motivo: 'el servicio de render no está configurado', pedidos_de_render: 0, avisos: [] } }
+  // M6d · el aviso del sonido no se pierde si además no se compone
+  if (!P.componerVideo) return { ...unido, aviso: [unido.aviso, 'el video sale sin textos ni cierre de marca: el servicio de render no está configurado'].filter(Boolean).join(' · '), compuesto: { compuesto: false, motivo: 'el servicio de render no está configurado', pedidos_de_render: 0, avisos: [] } }
   const c = rea ? empezarRearmado(unido, rea, conSub, ahora) : empezarComposicion(unido, l.clips, conSub, ahora)
   return seguirComponiendo(P, enc, conTexto ? c : { ...c, solo_subtitulos: true }, ahora)
 }

@@ -8,6 +8,7 @@
  *  5 · UNIR en el orden del guion (Railway · ffmpeg), cada clip cortado a su plano y con el sonido fundido; el mp4 unido se guarda y es «el video» del encargo.
  * Todo el contacto con el mundo entra por los puertos.
  */
+import type { MezclaDelUnidor } from './mezcla'
 import type { EstadoDelBrazo, Puertos } from '../puertos'
 import type { PedidoDePlano } from './planos'
 import type { PedidoDeVideoDeLaOficina } from './pedido'
@@ -149,14 +150,25 @@ export function textoDeLoCobrado(cobrados: ClipCobrado[]): string {
   return ` · ya se cobraron US$ ${suma.toFixed(4)} por ${cobrados.length} clip(s) (planos ${[...cobrados].sort((a, b) => a.n - b.n).map((c) => c.n).join(', ')}): quedan en el gasto del encargo y en el libro`
 }
 
-/** 5 · une los clips (Railway) y guarda el mp4 en el almacén de la oficina · en seco devuelve el simulado sin salir a la red */
-export async function unirClips(P: Pick<Puertos, 'video' | 'guardarArchivos'>, enc: { id: string; client_id: string }, clips: Array<{ video_url: string; cortar_a_s: number }>, relacion: string, resolucion: string, ahoraMs: number, /** 17-nov · tramo 4 · el borrador de cada propuesta lleva su nombre */ nombreBase = 'video-unido'): Promise<{ ok: true; video_url: string } | { ok: false; error: string }> {
+/**
+ * 5 · une los clips (Railway) y guarda el mp4 en el almacén de la oficina · en seco devuelve el simulado sin salir a la red.
+ * 10-dic · M6d · con `mezcla` (los efectos del kit sonoro), el unidor la suma al sonido de los clips. Si la unión CON mezcla falla, se une otra vez SIN ella
+ * (el sonido de hoy) y vuelve el aviso: la pieza nunca se pierde ni se queda sin su sonido por la mezcla.
+ */
+export async function unirClips(P: Pick<Puertos, 'video' | 'guardarArchivos'>, enc: { id: string; client_id: string }, clips: Array<{ video_url: string; cortar_a_s: number }>, relacion: string, resolucion: string, ahoraMs: number, /** 17-nov · tramo 4 · el borrador de cada propuesta lleva su nombre */ nombreBase = 'video-unido', mezcla?: MezclaDelUnidor): Promise<{ ok: true; video_url: string; /** 10-dic · M6d · la mezcla falló y el video salió con el sonido de los clips */ aviso_de_sonido?: string } | { ok: false; error: string }> {
   if (clips.every((c) => c.video_url.startsWith('https://dry.invalid/'))) return { ok: true, video_url: 'https://dry.invalid/video-unido.mp4' }
   if (!P.video?.unir) return { ok: false, error: 'el unidor de video no está conectado' }
-  const u = await P.video.unir({ clips: clips.map((c) => ({ url: c.video_url, segundos: c.cortar_a_s })), relacion, resolucion })
+  const base = { clips: clips.map((c) => ({ url: c.video_url, segundos: c.cortar_a_s })), relacion, resolucion }
+  const conMezcla = !!mezcla && (mezcla.efectos.length > 0 || mezcla.voz.length > 0 || mezcla.musica !== null)
+  let u = await P.video.unir(conMezcla ? { ...base, mezcla } : base)
+  let aviso_de_sonido: string | undefined
+  if (!u.ok && conMezcla) {
+    aviso_de_sonido = `el video sale con el sonido de los clips, sin los efectos: la mezcla falló (${u.error})`
+    u = await P.video.unir(base)
+  }
   if (!u.ok) return { ok: false, error: `no se pudieron unir los clips: ${u.error}` }
   const nombre = `${nombreBase}-${ahoraMs}.mp4`
   const g = await P.guardarArchivos(`oficina/${enc.client_id}/${enc.id}`, [{ nombre, bytes: u.bytes, tipo: 'video/mp4' }])
   if (!g.ok) return { ok: false, error: `no se pudo guardar el video unido: ${g.error}` }
-  return { ok: true, video_url: g.urls[nombre] }
+  return { ok: true, video_url: g.urls[nombre], ...(aviso_de_sonido ? { aviso_de_sonido } : {}) }
 }
