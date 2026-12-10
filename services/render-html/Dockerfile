@@ -6,7 +6,7 @@
 #  · telemetría de hyperframes APAGADA aquí y otra vez al lanzar cada render (logica.ts · entornoDeHyperframes);
 #  · modo que duerme (railway.json · sleepApplication): sin pedidos, el servidor no corre.
 #  · Sprint 3 · T5 (CC4): el transcriptor LOCAL (whisper.cpp, versión fija) y su modelo multilingüe (revisión y sha256 fijos, los mismos que fija
-#    hyperframes 0.9.59) vienen HORNEADOS: al correr no se compila, no se instala y no se baja nada. Sin proveedores que cobren.
+#    hyperframes 0.9.59 y 0.9.106, revisado el 10-dic) vienen HORNEADOS: al correr no se compila, no se instala y no se baja nada. Sin proveedores que cobren.
 
 # ── etapa 1 · whisper.cpp + el modelo «small» (multilingüe: los «.en» traducen al inglés) ──
 FROM node:22-bookworm-slim AS whisper
