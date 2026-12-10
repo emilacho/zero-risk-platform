@@ -768,6 +768,16 @@ export function sinLecturaDelSubtituladoV(e: Estado, errores: string[]): Resulta
   return { costo_usd: 0, artefacto: s as unknown as Record<string, unknown> }
 }
 
+/** 10-dic · 🟡 de CC6 21:01Z · el agente que subtitula volvió sin respuesta (su tope de gasto lo cortó, o el turno dio error): lo mismo que ilegible,
+ *  con el motivo real; `componer_subtitulos` rinde con las palabras del oído y el aviso lo dice */
+export function sinRespuestaDelSubtituladoV(e: Estado, error: string): ResultadoDePaso {
+  const vid = datos(e, 'video') as unknown as VideoDelEncargo | undefined
+  const porTope = error.startsWith('error_max_budget_usd')
+  const motivo = porTope ? 'el agente llegó a su tope de gasto antes de terminar' : `el agente no respondió (${error})`
+  const s: SubtituladoGuardado = { respuesta: null, del_video: String(vid?.video_url ?? ''), sin_lectura: true, motivo }
+  return { costo_usd: 0, artefacto: s as unknown as Record<string, unknown> }
+}
+
 export function sinLecturaDelDirectorV(errores: string[]): ResultadoDePaso {
   return { costo_usd: 0, artefacto: { por_plano: [], rehacer: [], quitar_efecto: [], sin_veredicto: [], para_la_ficha: '', observaciones: '', sin_lectura: true, legible: `El dictamen del director no se pudo leer (${[errores[0], errores[1]].filter(Boolean).join(' · ')}): se unieron los clips como salieron.` } }
 }

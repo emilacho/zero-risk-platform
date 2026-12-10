@@ -26,7 +26,7 @@ import { chequeosExactos, fichaConCierreVivo } from './exactos-de-la-ficha'
 import { fechaDeLaFila } from './piezas-por-publicar'
 import { previueloDeLaminas } from './identidad-visual'
 import { armarPedidoL, contextoDeRevisorL, decisionDeReImagenL, ejecutarCodigoL, familiaDeLaminas, procesarValorL, resumenDeCierreL, saltoL, sinLecturaDeMirarL } from './orquestador-laminas'
-import { armarPedidoV, cabeLaVuelta, contextoDeRevisorV, costoDeVolver, ejecutarCodigoV, quedaVueltaDelPaso, enviarVideo, familiaDeVideo, procesarValorV, resumenDeCierreV, sinLecturaDeMirarV, sinLecturaDelDirectorV, sinLecturaDelSubtituladoV, sinLecturaDeRevisarImagenesClaveV, TOPE_POR_VIDEO } from './orquestador-video'
+import { armarPedidoV, cabeLaVuelta, contextoDeRevisorV, costoDeVolver, ejecutarCodigoV, quedaVueltaDelPaso, enviarVideo, familiaDeVideo, procesarValorV, resumenDeCierreV, sinLecturaDeMirarV, sinRespuestaDelSubtituladoV, sinLecturaDelDirectorV, sinLecturaDelSubtituladoV, sinLecturaDeRevisarImagenesClaveV, TOPE_POR_VIDEO } from './orquestador-video'
 import { PASO_DIRIGIR_PLANOS } from './video/director'
 import { PASO_SUBTITULAR } from './video/subtitulado'
 import { FUNCION_BORRADOR_VIDEO } from './video/borradores'
@@ -959,6 +959,13 @@ export async function recibirResultado(P: Puertos, encargoId: string, n: number,
       await P.avisar({ canal: previas > 0 ? 'hilo' : 'alertas', encargo_id: enc.id, dry_run: enc.dry_run, texto: `⏸️ La pieza ${enc.brief_id} quedó EN PAUSA en el paso «${paso.clave}»: ${CAUSA_LEGIBLE[externa.clave]} (${externa.motivo}). Lo hecho sigue guardado; no se cerró como fallida. Se retoma desde ese paso cuando se resuelva.` })
     } catch { /* el aviso nunca frena la pausa */ }
     return r(200, { accion: 'en_pausa_por_causa_externa', encargo_id: enc.id, causa: externa.clave, motivo: externa.motivo, paso: paso.clave, agente: abierto.agente })
+  }
+  // 10-dic · E2 · 🟡 de CC6 21:01Z · el agente que subtitula volvió SIN respuesta (cortó por su tope de gasto, o error del turno que no es causa externa):
+  // los clips ya están pagados y el video está unido, así que el encargo NO cae: se compone con las palabras del oído y el aviso dice por qué. Sin reintento.
+  if (paso.clave === PASO_SUBTITULAR && (res.error || typeof res.texto !== 'string')) {
+    const motivo = res.error ?? 'respuesta vacía'
+    await aplicarResultado(P, enc, pl, sig.indice, { ...sinRespuestaDelSubtituladoV(e, motivo), costo_usd: costo }, { vuelta: sig.vuelta, turno: { ...turnoBase, estado: 'hecho', error: `sin respuesta del agente: ${motivo} · se compone con las palabras del oído` }, gastos: gastoModelo, n })
+    return avanzar(P, enc.id)
   }
   if (res.error || typeof res.texto !== 'string') {
     // el turno murió o devolvió error: se registra como fallo y el encargo cierra visible (el vigía reintenta UNA vez antes de llegar aquí)

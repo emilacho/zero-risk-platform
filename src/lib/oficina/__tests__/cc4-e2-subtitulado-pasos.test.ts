@@ -19,9 +19,11 @@ import type { PuertoDeComposicionDeVideo, EstadoDelTrabajoDeRender } from '../pu
 import type { Paso, Plantilla } from '../tipos'
 import { conDirector, PASO_UNIR_DIRIGIDO } from '../video/director'
 import { componerConPalabras, empezarComposicion, pasoDeComposicion, type ComposicionGuardada, type ContextoDeComposicion, type InfoDelCompuesto, type VideoUnido } from '../video/motor-composicion'
+import { aplicarTopesPorDuracion } from '../topes-por-duracion'
+import { puertoDeComposicionDeVideo } from '../adaptadores'
 import {
   AGENTE_QUE_SUBTITULA, ARTEFACTO_SUBTITULADO, conSubtitulado, ESQUEMA_SUBTITULADO, locucionDeLaPieza, palabrasParaComponer, PASO_COMPONER_SUBTITULOS, PASO_SUBTITULAR,
-  pasosDelSubtitulado, subtituladoEncendido, tareaDelSubtitulado, TOPE_DEL_TURNO_DEL_SUBTITULADO_USD, VOCABULARIO_MAX, vocabularioDeLaMarca, type OidoDeLaPieza,
+  pasosDelSubtitulado, subtituladoEncendido, tareaDelSubtitulado, TOPE_DEL_SUBTITULADO_POR_SEGUNDO_USD, TOPE_DEL_TURNO_DEL_SUBTITULADO_USD, VOCABULARIO_MAX, vocabularioDeLaMarca, type OidoDeLaPieza,
 } from '../video/subtitulado'
 import type { PedidoDeVideoCompuesto } from '../../../../packages/carousel-engine/src/video-html'
 import { disenoDeAnuncio } from '../composicion'
@@ -42,12 +44,12 @@ const LOCUCION = 'Pasa, Náufrago hoy.'
 const BIEN = { palabras: [{ texto: 'Pasa,', de: [0], motivo: null }, { texto: 'Náufrago', de: [1, 2], motivo: 'el oído la partió en dos' }, { texto: 'hoy', de: [4], motivo: null }] }
 
 /** el servicio de render falso: el análisis da OIDAS con la segunda escucha; cada render queda listo a la primera */
-function servicio(o: { texto_oido?: string | null } = {}) {
+function servicio(o: { texto_oido?: string | null; palabras?: unknown[] } = {}) {
   const reg = { analizar: [] as Array<Record<string, unknown>>, rendir: [] as PedidoDeVideoCompuesto[], archivos: [] as Array<Array<{ nombre: string; url: string }>> }
   const S: PuertoDeComposicionDeVideo = {
     async analizar(p) { reg.analizar.push(p as unknown as Record<string, unknown>); return { ok: true, id: `an-${reg.analizar.length}` } },
     async analisis() {
-      return { ok: true, estado: 'listo' as EstadoDelTrabajoDeRender, error: null, resultado: { palabras: OIDAS, inicio_de_voz: 0.6, motor: 'whisper.cpp large-v3-turbo', golpes: null, bpm: null, confianza: null, avisos: [], texto_oido: o.texto_oido === undefined ? TEXTO_OIDO : o.texto_oido } }
+      return { ok: true, estado: 'listo' as EstadoDelTrabajoDeRender, error: null, resultado: { palabras: (o.palabras ?? OIDAS) as typeof OIDAS, inicio_de_voz: 0.6, motor: 'whisper.cpp large-v3-turbo', golpes: null, bpm: null, confianza: null, avisos: [], texto_oido: o.texto_oido === undefined ? TEXTO_OIDO : o.texto_oido } }
     },
     async rendir(p) { reg.rendir.push(p.pedido); reg.archivos.push(p.archivos); return { ok: true, id: `r-${reg.rendir.length}`, fonts_faltantes: [] } },
     async render() { return { ok: true, estado: 'listo' as EstadoDelTrabajoDeRender, error: null, segundos_de_render: 42 } },
@@ -341,6 +343,11 @@ describe('E2 · por el camino entero (mesa → brazo falso → vigía → agente
     expect(r2.cuerpo).toMatchObject({ accion: 'esperar_brazo', video: { subtitulos: 'del_oido' } })
     expect(x.enc().estado).not.toBe('fallido')
     expect(datos(x.enc().estado_del_motor, ARTEFACTO_SUBTITULADO)).toMatchObject({ sin_lectura: true, respuesta: null })
+    // o10 de CC6 · el aviso de la pieza nombra la causa REAL («no se pudo leer»), no «el agente no corrigió este video»
+    await x.vuelta(3); await x.vuelta(4)
+    const av = x.video()?.compuesto?.avisos ?? []
+    expect(av.some((a) => a.startsWith('subtítulos con las palabras del oído: la respuesta del agente no se pudo leer'))).toBe(true)
+    expect(av.some((a) => a.includes('no corrigió este video'))).toBe(false)
   })
   it('🔴 apagado: el mismo camino de antes (rinde en la vuelta 2 con las palabras del oído; ni agente ni componer)', async () => {
     const x = await hastaElBrazo({ plantilla: PLANTILLA_C })
@@ -412,5 +419,100 @@ describe('E2 · por el camino entero (mesa → brazo falso → vigía → agente
     expect(x.video()?.compuesto?.compuesto).toBe(true)
     const t = await x.M.P.almacen.turnoAbierto(x.id)
     expect(t?.paso).not.toBe(PASO_SUBTITULAR)
+  })
+})
+
+// ───────────────────────────────────────────── 🟡 de CC6 21:01Z · el tope del agente y las 5 pruebas pedidas
+describe('🟡 CC6 · el tope del turno crece con la pieza y pasarse NO tumba el encargo', () => {
+  const MEDIDO_USD = 0.41 // aceptación del reel 2: 61 palabras, 35,7 s
+  it('🔴 el tope es base + por segundo × la duración de la pieza (como los demás topes de video); con 35,7 s deja más del doble de lo medido', () => {
+    const [sub] = pasosDelSubtitulado()
+    expect(sub).toMatchObject({ tope_usd: 0.25, tope_usd_por_segundo: 0.02 })
+    expect([TOPE_DEL_TURNO_DEL_SUBTITULADO_USD, TOPE_DEL_SUBTITULADO_POR_SEGUNDO_USD]).toEqual([0.25, 0.02])
+    // la plantilla viva admite hasta 120 s (`limites.video.segundos_max`); la del arnés, menos
+    const VIVA = { ...ENCENDIDA, limites: { ...ENCENDIDA.limites, video: { ...(ENCENDIDA.limites.video as Record<string, unknown>), segundos_max: 120 } } } as Plantilla
+    const topeCon = (seg?: number) => aplicarTopesPorDuracion(VIVA, seg).plantilla.pasos.find((p) => p.clave === PASO_SUBTITULAR)!.tope_usd
+    expect(aplicarTopesPorDuracion(VIVA, 35.7).errores).toEqual([])
+    expect(topeCon(35.7)).toBeCloseTo(0.964, 4)
+    expect(topeCon(35.7)).toBeGreaterThan(2 * MEDIDO_USD)
+    expect(topeCon()).toBeCloseTo(2.65, 4)
+    expect(topeCon(10_000)).toBeCloseTo(topeCon(), 6)
+  })
+  it('🔴 sin limites.video.segundos_max no se enciende (el tope por segundo no tendría techo)', () => {
+    const { segundos_max: _sm, ...sinMax } = PLANTILLA_C.limites.video as Record<string, unknown>
+    void _sm
+    expect(() => conSubtitulado({ ...PLANTILLA_C, limites: { ...PLANTILLA_C.limites, video: sinMax } } as Plantilla)).toThrow(/segundos_max/)
+  })
+  it('🔴 el agente corta por su tope (error_max_budget_usd): el encargo NO cierra fallido, no se reintenta, y se compone con las palabras del oído y el porqué', async () => {
+    const x = await hastaElBrazo()
+    await x.vuelta(1); await x.vuelta(2)
+    const gastoAntes = x.enc().estado_del_motor.gasto_usd
+    const t = (await x.M.P.almacen.turnoAbierto(x.id))!
+    const corte = 'error_max_budget_usd · el empleado alcanzó el tope de gasto de la corrida (US$ 0.96) y se DETUVO · gastado ≈ US$ 0.9700 · lo escrito hasta ahí es PARCIAL y no se da por respuesta'
+    const r = await recibirResultado(x.M.P, x.id, t.n, { error: corte, workflow_execution_id: `ex-${t.n}`, costo_usd: 0.97 })
+    expect(r.cuerpo).toMatchObject({ accion: 'esperar_brazo', turno: { paso: PASO_COMPONER_SUBTITULOS }, video: { costo_estimado_usd: 0, subtitulos: 'del_oido' } })
+    expect(x.enc().estado).not.toBe('fallido')
+    expect(datos(x.enc().estado_del_motor, ARTEFACTO_SUBTITULADO)).toEqual({ respuesta: null, del_video: x.video()!.video_url, sin_lectura: true, motivo: 'el agente llegó a su tope de gasto antes de terminar' })
+    // lo gastado se cuenta; el turno del agente queda hecho (con la causa) y no hay otro turno del agente
+    expect(+(x.enc().estado_del_motor.gasto_usd - gastoAntes).toFixed(4)).toBe(0.97)
+    const turnos = [...(x.M.turnos.get(x.id)?.values() ?? [])].filter((u) => u.paso === PASO_SUBTITULAR)
+    expect(turnos).toHaveLength(1)
+    expect(turnos[0]).toMatchObject({ estado: 'hecho', error: expect.stringContaining('sin respuesta del agente: error_max_budget_usd') })
+    await x.vuelta(3)
+    expect(x.s.reg.rendir[0].subtitulos!.flatMap((g) => g.palabras.map((p) => p.texto))).toEqual(['Pasa,', 'naufra', 'go', 'eh', 'hoy'])
+    await x.vuelta(4)
+    expect(x.video()?.compuesto?.compuesto).toBe(true)
+    expect(x.video()?.compuesto?.avisos).toContain('subtítulos con las palabras del oído: el agente llegó a su tope de gasto antes de terminar')
+  })
+  it('🔴 cualquier otro error del turno del agente (no externo) tampoco tumba el encargo: el aviso trae el error', async () => {
+    const x = await hastaElBrazo()
+    await x.vuelta(1); await x.vuelta(2)
+    const t = (await x.M.P.almacen.turnoAbierto(x.id))!
+    const r = await recibirResultado(x.M.P, x.id, t.n, { error: 'el SDK devolvió un error raro', workflow_execution_id: `ex-${t.n}`, costo_usd: 0.01 })
+    expect(r.cuerpo).toMatchObject({ accion: 'esperar_brazo', video: { subtitulos: 'del_oido' } })
+    expect(x.enc().estado).not.toBe('fallido')
+    expect(datos(x.enc().estado_del_motor, ARTEFACTO_SUBTITULADO)).toMatchObject({ sin_lectura: true, motivo: 'el agente no respondió (el SDK devolvió un error raro)' })
+  })
+})
+
+describe('🟡 CC6 · las 5 pruebas de los sabotajes que sobrevivían (s2, c4, o10, d1, a1)', () => {
+  const o = { locucion: LOCUCION, vocabulario: [] }
+  it('🔴 s2 · `de` con el número uno más que la última palabra del oído: no se lanza, sale con las del oído y el motivo', () => {
+    const n = OIDO.palabras.length
+    const con = (ultimo: number) => palabrasParaComponer(OIDO, { respuesta: { palabras: [{ texto: 'Pasa,', de: [0] }, { texto: 'Náufrago', de: [1, 2] }, { texto: 'hoy', de: [ultimo] }] }, del_video: 'u1' }, 'u1', o)
+    const r = con(n)
+    expect(r.ok).toBe(false)
+    expect(r.ok ? '' : r.motivo).toMatch(/«hoy» no dice bien de qué palabras del oído sale/)
+    expect(r.palabras.map((p) => p.texto)).toEqual(['Pasa,', 'naufra', 'go', 'eh', 'hoy'])
+    expect(con(n - 1).ok).toBe(true)
+  })
+  it('🔴 c4 · con `para_el_agente`, el aviso de las palabras sin tiempo válido llega a la composición pendiente', async () => {
+    const s = servicio({ palabras: [...OIDAS, { text: 'suelta', start: null, end: null }] })
+    const P = { componerVideo: s.S, guardarArchivos: async () => ({ ok: false as const, error: 'no' }) }
+    const c0: ComposicionGuardada = { ...empezarComposicion(UNIDO, [{ n: 1, cortar_a_s: 4 }, { n: 2, cortar_a_s: 4 }], true, AHORA), para_el_agente: true }
+    const p1 = await pasoDeComposicion(P, { id: 'e', client_id: 'c' }, c0, ctx(), AHORA)
+    if (!('sigue' in p1)) throw new Error('debía pedir el análisis')
+    const p2 = await pasoDeComposicion(P, { id: 'e', client_id: 'c' }, p1.sigue, ctx(), AHORA)
+    if (!('fin' in p2) || !('por_subtitular' in p2.fin)) throw new Error('debía terminar con el borrador')
+    expect(p2.fin.oido.palabras.map((p) => p.texto)).toEqual(OIDAS.map((x) => x.text))
+    expect(p2.fin.subtitulado_pendiente?.avisos).toContain('la transcripción traía 1 palabra sin tiempo válido: no se muestran')
+  })
+  it('🔴 d1 · el adaptador real manda el vocabulario al servicio del oído (si no, en producción corre sin --prompt)', async () => {
+    const cuerpos: Array<Record<string, unknown>> = []
+    const f = (async (_u: unknown, init?: { body?: unknown }) => {
+      cuerpos.push(JSON.parse(String(init?.body)))
+      return new Response(JSON.stringify({ id: 'an-1' }), { status: 202 })
+    }) as unknown as typeof fetch
+    const S = puertoDeComposicionDeVideo({ url: 'https://render.test', llave: 'k' }, f)
+    expect(await S.analizar({ voz: { nombre: 'video-unido.mp4', url: 'https://x/v.mp4' }, musica: null, idioma: 'es', vocabulario: ['Náufrago'] })).toEqual({ ok: true, id: 'an-1' })
+    expect(cuerpos[0]).toMatchObject({ vocabulario: ['Náufrago'], idioma: 'es' })
+    await S.analizar({ voz: { nombre: 'video-unido.mp4', url: 'https://x/v.mp4' }, musica: null, idioma: 'es' })
+    expect(cuerpos[1]).not.toHaveProperty('vocabulario')
+  })
+  it('🔴 a1 · el esquema rechaza más de 600 palabras (600 pasa)', () => {
+    const E = ESQUEMAS[ESQUEMA_SUBTITULADO]
+    const de = (k: number) => Array.from({ length: k }, (_, i) => ({ texto: 'p', de: [i] }))
+    expect(validar(E, { palabras: de(600) })).toEqual([])
+    expect(validar(E, { palabras: de(601) }).length).toBeGreaterThan(0)
   })
 })

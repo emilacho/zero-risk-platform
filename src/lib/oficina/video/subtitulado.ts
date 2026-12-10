@@ -150,10 +150,15 @@ export const ARTEFACTO_SUBTITULADO = 'subtitulado'
 /** quién corrige (DATO: se cambia aquí y en la migración): el editor de video de la mesa, que escribió el guion y su Locución */
 export const AGENTE_QUE_SUBTITULA = 'video-editor'
 /**
- * el tope del turno: UNA llamada de solo texto. Un reel de 24 s son ≈ 70 palabras: ≈ 3 mil fichas de entrada y ≈ 4 mil de salida (el JSON por palabra).
- * Este tope también CORTA la corrida (`max_budget_usd` = tope del paso): con 0,5 cabe un reel de 90 s en el modelo más caro del registro, con razonamiento.
+ * el tope del turno: UNA llamada de solo texto, que crece con el largo de la pieza (la salida es un JSON por palabra).
+ * Este tope también CORTA la corrida (`max_budget_usd` = tope del paso), así que se calcula como los demás topes de video:
+ * base + US$ por segundo × la duración de la pieza (`aplicarTopesPorDuracion`, nunca más que `limites.video.segundos_max`).
+ * Medida (aceptación del reel 2, 10-dic): 61 palabras en 35,7 s costaron US$ 0,41 (≈ 0,0115 por segundo) con el modelo del registro.
+ * Con 0,25 + 0,02/s: 8 s → 0,41 · 35,7 s → 0,96 (2,3 × lo medido) · 120 s → 2,65. 🟡 de CC6 21:01Z: con 0,5 fijo un reel largo se pasaba.
+ * Si aun así se pasa, el turno NO tumba el encargo: los subtítulos salen con las palabras del oído (`sinRespuestaDelSubtituladoV`).
  */
-export const TOPE_DEL_TURNO_DEL_SUBTITULADO_USD = 0.5
+export const TOPE_DEL_TURNO_DEL_SUBTITULADO_USD = 0.25
+export const TOPE_DEL_SUBTITULADO_POR_SEGUNDO_USD = 0.02
 /** palabras de la marca que se mandan (al oído como `--prompt` y al agente) */
 export const VOCABULARIO_MAX = 40
 
@@ -174,7 +179,7 @@ const porSubtitular: Condicion = { tipo: 'si_artefacto', artefacto: 'video', cam
 /** los 2 pasos, que van justo después del paso que une (`video`, o `unir_dirigido` si está el director) */
 export function pasosDelSubtitulado(): Paso[] {
   return [
-    { clave: PASO_SUBTITULAR, tipo: 'agente', quien: AGENTE_QUE_SUBTITULA, condicion: porSubtitular, entrada: ['video', 'guion'], salida_artefacto: ARTEFACTO_SUBTITULADO, tope_usd: TOPE_DEL_TURNO_DEL_SUBTITULADO_USD, salida: { esquema: ESQUEMA_SUBTITULADO, reintento_formato: 1 } },
+    { clave: PASO_SUBTITULAR, tipo: 'agente', quien: AGENTE_QUE_SUBTITULA, condicion: porSubtitular, entrada: ['video', 'guion'], salida_artefacto: ARTEFACTO_SUBTITULADO, tope_usd: TOPE_DEL_TURNO_DEL_SUBTITULADO_USD, tope_usd_por_segundo: TOPE_DEL_SUBTITULADO_POR_SEGUNDO_USD, salida: { esquema: ESQUEMA_SUBTITULADO, reintento_formato: 1 } },
     { clave: PASO_COMPONER_SUBTITULOS, tipo: 'codigo', quien: 'sala', funcion: 'video', condicion: porSubtitular, entrada: ['video', ARTEFACTO_SUBTITULADO], salida_artefacto: 'video', tope_usd: 0 },
   ]
 }
@@ -197,6 +202,8 @@ export function conSubtitulado(pl: Plantilla): Plantilla {
   const video = (pl.limites.video ?? {}) as Record<string, unknown>
   if ('subtitulado' in video) throw new Error(`la plantilla ${pl.familia} ya tiene limites.video.subtitulado`)
   if (typeof pl.limites.margen !== 'number') throw new Error(`la plantilla ${pl.familia}: el margen no es un número`)
+  // el tope del agente crece por segundo: sin el largo máximo de la plantilla no habría tope (`aplicarTopesPorDuracion` lo rechaza)
+  if (!(typeof video.segundos_max === 'number' && video.segundos_max > 0)) throw new Error(`la plantilla ${pl.familia} no tiene limites.video.segundos_max: el tope del subtitulado es por segundo`)
   const previas = pl.indicaciones?.[AGENTE_QUE_SUBTITULA] ?? []
   if (previas.some((r) => INDICACION_DEL_SUBTITULADO.some((x) => x.regla === r.regla))) throw new Error(`la plantilla ${pl.familia} ya tiene la indicación del subtitulado`)
   const nuevos = pasosDelSubtitulado()

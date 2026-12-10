@@ -351,14 +351,15 @@
         "video",
         "guion"
       ],
-      "tope_usd": 0.5,
+      "tope_usd": 0.25,
       "condicion": {
         "tipo": "si_artefacto",
         "campo": "por_subtitular",
         "igual": true,
         "artefacto": "video"
       },
-      "salida_artefacto": "subtitulado"
+      "salida_artefacto": "subtitulado",
+      "tope_usd_por_segundo": 0.02
     },
     {
       "tipo": "codigo",

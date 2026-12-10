@@ -38,6 +38,11 @@ BEGIN
   IF (SELECT jsonb_typeof(limites->'margen') FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa') IS DISTINCT FROM 'number' THEN
     RAISE EXCEPTION '202612102000: el margen de video_mesa no es un número; no se toca';
   END IF;
+  -- el tope del agente es por segundo (🟡 de CC6 21:01Z): sin el largo máximo no hay tope
+  IF (SELECT jsonb_typeof(limites->'video'->'segundos_max') FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa') IS DISTINCT FROM 'number'
+     OR (SELECT (limites->'video'->>'segundos_max')::numeric FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa') <= 0 THEN
+    RAISE EXCEPTION '202612102000: video_mesa no tiene limites.video.segundos_max; el tope del subtitulado es por segundo';
+  END IF;
   IF EXISTS (SELECT 1 FROM public.oficina_tipos_de_grupo g, jsonb_array_elements(coalesce(g.indicaciones->'video-editor', '[]'::jsonb)) r
               WHERE g.familia = 'video_mesa' AND r IN (SELECT jsonb_array_elements($ind$[{"regla":"Cuando corriges los subtítulos de un video y hay Locución, la Locución manda: cada palabra del subtítulo es una palabra de la Locución, con su forma exacta aunque la voz la diga un poco distinta (singular o plural, otra persona del verbo), y nada que la Locución no traiga entra en los subtítulos.","aplica":"guia"},{"regla":"Tu corrección de subtítulos cumple el contrato subtitulado.v1: cada palabra lleva los números del borrador de donde sale, en orden y cada número una sola vez; si no cumple, el video sale con las palabras del oído.","aplica":"codigo:salida"}]$ind$::jsonb))) THEN
     RAISE EXCEPTION '202612102000: la indicación del subtitulado ya está; no se pisa';
@@ -72,7 +77,7 @@ WITH g AS (
     FROM (
       SELECT ord.p, ord.o::numeric AS o FROM ord
       UNION ALL
-      SELECT $paso${"clave":"subtitular","tipo":"agente","quien":"video-editor","condicion":{"tipo":"si_artefacto","artefacto":"video","campo":"por_subtitular","igual":true},"entrada":["video","guion"],"salida_artefacto":"subtitulado","tope_usd":0.5,"salida":{"esquema":"subtitulado.v1","reintento_formato":1}}$paso$::jsonb, c.ancla + 0.3 FROM cuenta_202612102000 c
+      SELECT $paso${"clave":"subtitular","tipo":"agente","quien":"video-editor","condicion":{"tipo":"si_artefacto","artefacto":"video","campo":"por_subtitular","igual":true},"entrada":["video","guion"],"salida_artefacto":"subtitulado","tope_usd":0.25,"tope_usd_por_segundo":0.02,"salida":{"esquema":"subtitulado.v1","reintento_formato":1}}$paso$::jsonb, c.ancla + 0.3 FROM cuenta_202612102000 c
       UNION ALL
       SELECT $paso${"clave":"componer_subtitulos","tipo":"codigo","quien":"sala","funcion":"video","condicion":{"tipo":"si_artefacto","artefacto":"video","campo":"por_subtitular","igual":true},"entrada":["video","subtitulado"],"salida_artefacto":"video","tope_usd":0}$paso$::jsonb, c.ancla + 0.6 FROM cuenta_202612102000 c
     ) x

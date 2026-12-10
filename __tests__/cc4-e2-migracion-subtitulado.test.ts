@@ -62,7 +62,7 @@ describe('E2 · encender el subtitulado del agente: el código', () => {
 
 describe('E2 · la migración y su reversa: las guardas', () => {
   it('🔴 la ida se niega con encargos vivos, plantilla ausente o doble, paso video no único, pasos o llave ya puestos, margen no numérico', () => {
-    for (const g of ['hay encargos de la oficina vivos', 'no hay exactamente una plantilla video_mesa', 'no tiene exactamente un paso video', 'los pasos del subtitulado ya existen', 'limites.video.subtitulado ya existe', 'el margen de video_mesa no es un número', 'la indicación del subtitulado ya está']) expect(sql).toContain(g)
+    for (const g of ['hay encargos de la oficina vivos', 'video_mesa no tiene limites.video.segundos_max', 'no hay exactamente una plantilla video_mesa', 'no tiene exactamente un paso video', 'los pasos del subtitulado ya existen', 'limites.video.subtitulado ya existe', 'el margen de video_mesa no es un número', 'la indicación del subtitulado ya está']) expect(sql).toContain(g)
   })
   it('🔴 la ida comprueba después: llave encendida, límites intactos salvo la llave, margen exacto, 2 pasos más, en su lugar; y es una transacción', () => {
     for (const g of ['el subtitulado no quedó encendido', 'limites.video cambió en algo más que subtitulado', 'el margen no subió lo contado', 'no quedaron exactamente 2 pasos más', 'no quedaron justo después del paso que une', 'las indicaciones cambiaron en algo más']) expect(sql).toContain(g)
