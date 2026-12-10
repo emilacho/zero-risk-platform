@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { aplicar4b, CABECERA_C7, NUEVO_C7 } from './fixtures/rejas-4b'
+import { antesDelCriterio } from './fixtures/criterio-del-prompt'
 
 const RAIZ = path.resolve(__dirname, '..', '..', '..', '..')
 const leer = (rel: string) => fs.readFileSync(path.join(RAIZ, rel), 'utf8').replace(/\r\n/g, '\n')
@@ -122,7 +123,7 @@ describe('202611171700 · la migración y su reversa (protocolo identity_content
     expect(aplicar4b(archivo, antes)).toBe(nuevo)
   })
   it('donde el repo y lo vivo eran iguales, quedan iguales; el coach (sin archivo) queda con su texto en el repo', () => {
-    for (const [n, f] of [['sales_outbound_strategist', 'sales-enablement'], ['video-editor', 'video-editor'], ['design-visual-storyteller', 'design-visual-storyteller'], ['whimsy-injector', 'whimsy-injector'], ['marketing_short_video_editing_coach', 'marketing_short_video_editing_coach']]) expect(id(f), n).toBe(bloqueDe(MIG, 'ident', n))
+    for (const [n, f] of [['sales_outbound_strategist', 'sales-enablement'], ['video-editor', 'video-editor'], ['design-visual-storyteller', 'design-visual-storyteller'], ['whimsy-injector', 'whimsy-injector'], ['marketing_short_video_editing_coach', 'marketing_short_video_editing_coach']]) expect(f === 'video-editor' ? antesDelCriterio(id(f)) : id(f), n).toBe(bloqueDe(MIG, 'ident', n)) // 10-dic · video-editor sin la sección posterior (202612101600)
   })
   it('solo toca identity_content de esas 7 filas', () => {
     expect(MIG.match(/^UPDATE public\.agents SET identity_content = /gm)).toHaveLength(7)

@@ -215,6 +215,9 @@ export const CRITICAS_FIJAS: readonly string[] = [
   'el final: ¿cierra con el llamado o la idea, o se corta?',
   'la promesa cumplida: ¿el video es lo que se aprobó (la propuesta, sus movimientos de cámara) y no una versión más quieta?',
   '¿podría ser el video de otro producto o de otra marca?',
+  // 10-dic · fila #19 del inventario (ENCARGO Lenovo a CC1, orden de Emilio): criterio de color adaptado de `calesthio/generative-media-skills`
+  //   · `color-grading-finishing` (MIT, commit 8c85352). Se copia la idea, no el archivo. Juzga el agente: el código no mide color.
+  'el color entre planos: ¿las caras y el producto se ven iguales de un plano a otro (primero ellos, después el fondo)? ¿la piel se ve natural, sin verde, magenta ni naranja de más ni brillos quemados? ¿el producto conserva su color real, el de sus fotos? Si el color cambia dentro de un mismo plano es parpadeo: no se arregla en edición, hay que rehacer el plano',
 ]
 
 /** lo que la mesa recibe cuando el video vuelve (la dirección lo lee como devolución): qué faltó por plano y lo que el agente pide. Puro */
