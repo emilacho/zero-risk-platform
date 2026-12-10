@@ -20,6 +20,14 @@ describe('10-dic · botón «Subtítulos» · solo subtítulos', () => {
     expect(r.pedido).not.toHaveProperty('animaciones')
     expect(r).toMatchObject({ textos: 0, con_cierre: false, avisos: [] })
   })
+  it('(p13 de CC6) un unido sin pista de audio conserva `con_audio: false`; con audio, el pedido no trae el campo', () => {
+    const r = armarVideoCompuesto({ ...ENTRADA, con_audio: false })
+    if (!r.ok) throw new Error(r.motivo)
+    expect(r.pedido.con_audio).toBe(false)
+    const c = armarVideoCompuesto(ENTRADA)
+    if (!c.ok) throw new Error(c.motivo)
+    expect(c.pedido).not.toHaveProperty('con_audio')
+  })
   it('sin subtítulos no hay nada que dibujar', () => {
     expect(armarVideoCompuesto({ ...ENTRADA, subtitulos: [] })).toEqual({ ok: false, motivo: 'no hay subtítulos que dibujar' })
     expect(armarVideoCompuesto({ ...ENTRADA, subtitulos: null })).toEqual({ ok: false, motivo: 'no hay subtítulos que dibujar' })

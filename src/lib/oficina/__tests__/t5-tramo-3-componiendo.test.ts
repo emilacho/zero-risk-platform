@@ -605,6 +605,44 @@ describe('10-dic · botón «Subtítulos» (boceto aprobado por Emilio 18:34Z) �
     expect(x.video()?.video_url).toMatch(/video-unido-/)
     expect(s.reg).toMatchObject({ analizar: [], rendir: [], render: 0, bajar: 0 })
   })
+  it('🔴 (p3 de CC6) una aprobación que NO es «aprobada» (pidió cambios) con `subtitulos: true` no cuenta: manda el guion', async () => {
+    const s = servicio({ analisis: [{ estado: 'listo', palabras: PALABRAS }] })
+    const x = await hastaElBrazo({ plantilla: PLANTILLA_C, servicio: s.S })
+    const e = x.enc().estado_del_motor as { artefactos: Record<string, unknown> }
+    e.artefactos.aprobacion_propuestas = { version: 1, version_consumida: 1, datos: { estado: 'observaciones', observaciones: 'x', ronda: 1, subtitulos: true } }
+    await x.vuelta(1)
+    expect(s.reg.analizar).toHaveLength(0)
+    expect(s.reg.rendir).toHaveLength(1)
+    expect(s.reg.rendir[0]).not.toHaveProperty('subtitulos')
+  })
+  /** (p7 de CC6) compone la original con la aprobación dada, y abre la versión REARMADA (M11a) desde su línea */
+  async function rearmarCon(d: { texto_animado?: boolean; subtitulos?: boolean }, conGuion: boolean) {
+    const s = servicio({ analisis: [{ estado: 'listo', palabras: [] }] })
+    const x = await hastaElBrazo({ plantilla: PLANTILLA_C, servicio: s.S, ...(conGuion ? { guion: guion(['## Subtítulos', 'sí']) } : {}) })
+    aprobo(x, d)
+    for (let m = 1; m <= 4 && !x.video(); m++) await x.vuelta(m)
+    const original = lineaGuardada(x.enc().estado_del_motor)!
+    expect(original.subtitulos).toBeNull()
+    const rev = revisarLineaEditada(original, { ...original, clips: [original.clips[2], original.clips[0]], cierre: { ...original.cierre!, desde: 5 } })
+    if (!rev.ok) throw new Error(rev.errores.join('; '))
+    const sem = estadoParaRearmar(PLANTILLA_C, x.enc().estado_del_motor, rev.linea, x.id)
+    if (!sem.ok) throw new Error(sem.error)
+    const e0 = x.enc()
+    const c = await x.M.P.almacen.crearEncargo({ client_id: e0.client_id, parte_id: e0.parte_id, brief_id: e0.brief_id, tipo_de_grupo: e0.tipo_de_grupo, familia: e0.familia, tope_usd: e0.tope_usd, dry_run: false, prueba: false, sala_ref: null, estado_del_motor: sem.estado, rearmado: { desde_encargo: x.id, desde_hitl: 'h', pedido_por: 'emilio' } })
+    if (!c.ok) throw new Error(c.error)
+    const id2 = c.encargo.id
+    const r = await avanzar(x.M.P, id2)
+    const n2 = Number((r.cuerpo.turno as { n: number }).n)
+    const antes = s.reg.analizar.length
+    await sondearVideos(x.M.P, [{ encargo_id: id2, n: n2, paso: 'video', inicio: '2026-11-18T04:00:00Z' }], new Date('2026-11-18T04:01:00Z'))
+    return { pidioTranscripcion: s.reg.analizar.length > antes }
+  }
+  it('🔴 (p7 de CC6) al REARMAR manda la elección del dueño: eligió «Sin» y el guion trae «## Subtítulos» → no se transcribe', async () => {
+    expect((await rearmarCon({ texto_animado: true, subtitulos: false }, true)).pidioTranscripcion).toBe(false)
+  })
+  it('🔴 (p7 de CC6) al REARMAR, al revés: eligió «Con» y el guion no los trae → se vuelven a sacar de la voz', async () => {
+    expect((await rearmarCon({ texto_animado: true, subtitulos: true }, false)).pidioTranscripcion).toBe(true)
+  })
   it('🔴 sin elección de subtítulos (aprobaciones de antes): como antes · el guion los pide y solo si se compone', async () => {
     const con = servicio({ analisis: [{ estado: 'listo', palabras: PALABRAS }] })
     const x = await hastaElBrazo({ plantilla: PLANTILLA_B, servicio: con.S, guion: guion(['## Subtítulos', 'sí']) })
