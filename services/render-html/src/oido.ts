@@ -11,6 +11,8 @@
  * Aquí van las reglas puras (se prueban en el CI); `analisis.ts` es lo único que toca disco y procesos.
  */
 
+import { join } from 'node:path'
+
 /** dónde están el ejecutable y los modelos dentro de la imagen (Dockerfile) */
 export const RUTAS_DEL_OIDO = {
   cli: '/opt/whisper/whisper-cli',
@@ -64,6 +66,30 @@ export function argumentosDelOido(o: { wav: string; salida: string; idioma: stri
   a.push(o.wav)
   return a
 }
+
+export interface PasoDelOido { programa: string; args: string[] }
+/**
+ * el PLAN del oído (puro): los tres comandos en orden y dónde deja cada pasada su JSON.
+ *  · el wav con ffmpeg; · la pasada 1 CON detector (las palabras con tiempos); · la pasada 2 SIN detector (el texto oído). Las dos con el mismo prompt.
+ * `analisis.ts` solo los corre en este orden.
+ */
+export function planDelOido(o: { entrada: string; carpeta: string; idioma: string; vocabulario: string[]; env: Record<string, string | undefined> }): {
+  wav: PasoDelOido; conTiempos: PasoDelOido & { json: string }; texto: PasoDelOido & { json: string }
+} {
+  const wav = join(o.carpeta, 'voz.wav')
+  const prompt = promptDelVocabulario(o.vocabulario)
+  const hilos = Math.max(1, Math.floor(Number(o.env.OIDO_HILOS ?? 4)) || 4)
+  const cli = o.env.OIDO_CLI || RUTAS_DEL_OIDO.cli
+  const pasada = (nombre: string, conTiempos: boolean) => ({
+    programa: cli,
+    args: argumentosDelOido({ wav, salida: join(o.carpeta, nombre), idioma: o.idioma, prompt, hilos, conTiempos }),
+    json: join(o.carpeta, `${nombre}.json`),
+  })
+  return { wav: { programa: o.env.FFMPEG_PATH || 'ffmpeg', args: argumentosDelWav(o.entrada, wav) }, conTiempos: pasada('con-tiempos', true), texto: pasada('texto', false) }
+}
+
+/** el inicio de la voz: el `start` de la primera palabra que dejó pasar el detector (pasada 1) · null sin palabras (nunca un subtítulo antes) */
+export const inicioDeVoz = (palabras: PalabraOida[] | null): number | null => (palabras && palabras.length ? palabras[0].start : null)
 
 export interface PalabraOida { text: string; start: number; end: number }
 
