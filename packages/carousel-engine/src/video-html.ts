@@ -110,6 +110,8 @@ export interface TramoDeSubtitulo { desde: number; hasta: number; grupo: number;
 
 /** 10-dic · el tamaño de la letra de los subtítulos: el del hito del reel 2 (74 px a 1080 de ancho), proporcional al lado corto */
 export const PROPORCION_DE_SUBTITULO = 74 / 1080
+/** 10-dic · en vertical, dónde va el CENTRO del bloque de subtítulos: el del hito del reel 2 (y = 878 de 1920, ≈ 46 % desde arriba) */
+export const CENTRO_DE_SUBTITULO_VERTICAL = 878 / 1920
 /** el borde de cada lado (9 px con letra de 74, como el hito); el trazo CSS es el doble porque la mitad queda bajo la letra */
 export const BORDE_DE_SUBTITULO = 9 / 74
 
@@ -203,11 +205,16 @@ export function htmlDeVideo(p: PedidoDeVideoCompuesto, fonts: FontEntry[]): stri
   const firma = limpio(p.firma)
   // legibilidad (shotcraft): el texto de un plano mide al menos el 5 % del alto del video
   const tamTexto = (t: string) => Math.max(Math.round(H * 0.05), tamanoDeTitular(t, util))
-  // Sprint 3 · T5 · subtítulos: en vertical, por encima del texto del plano (≈ 34 % del alto desde abajo); en horizontal, bajo él (≈ 8 %)
+  // Sprint 3 · T5 · subtítulos: en horizontal, bajo el texto del plano (≈ 8 % del alto desde abajo).
+  // 10-dic (firma de Emilio, Lenovo 18:32Z) · en vertical, CENTRADOS como el hito del reel 2 (CENTRO_DE_SUBTITULO_VERTICAL), con una
+  // o dos líneas. Se centra con `translate` y no con `transform`: la línea de animación escribe `transform` en las capas `sub-N` y
+  // los dos se suman sin pisarse.
   // los subtítulos terminan donde empieza el cierre EFECTIVO (un cierre vacío no corta nada)
   const tramos = tramosDeSubtitulos({ segundos: p.segundos, subtitulos: p.subtitulos, cierre: c })
   const vertical = H > W
-  const abajoSub = Math.round(H * (vertical ? 0.34 : 0.08))
+  const abajoSub = Math.round(H * 0.08)
+  const centroSub = Math.round(H * CENTRO_DE_SUBTITULO_VERTICAL)
+  const lugarSub = vertical ? `top:${centroSub}px;translate:0 -50%` : `bottom:${abajoSub}px`
   // 10-dic · legibles como el hito del reel 2: letra gruesa de tamaño FIJO (74 px a 1080 de ancho, proporcional), con borde oscuro;
   // un bloque que no entra en una línea pasa a dos, nunca se achica
   const tamSub = Math.round(Math.min(W, H) * PROPORCION_DE_SUBTITULO)
@@ -231,7 +238,7 @@ body{font-family:'${fCuerpo}',sans-serif;-webkit-font-smoothing:antialiased}
 .etiqueta{padding:${Math.round(W * 0.01)}px ${Math.round(W * 0.025)}px;border-radius:999px;background:${color(d.etiqueta.fondo, '#111111')};color:${color(d.etiqueta.texto, '#ffffff')};font-size:${Math.round(W * 0.03)}px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin-bottom:${Math.round(W * 0.02)}px}
 .titular{font-family:'${fTitular}',sans-serif;font-weight:700;line-height:1.05;color:#ffffff;text-align:${alinear};text-shadow:0 2px 12px rgba(0,0,0,0.55);margin-bottom:${Math.round(W * 0.018)}px;overflow-wrap:anywhere}
 .bajada{font-size:${Math.round(util * 0.042)}px;line-height:1.3;color:#ffffff;text-align:${alinear};text-shadow:0 2px 12px rgba(0,0,0,0.55);margin-bottom:${Math.round(W * 0.03)}px}${tramos.length ? `
-.sub{position:absolute;left:${m}px;width:${util}px;bottom:${abajoSub}px;text-align:center;font-family:'${fSub}',sans-serif;font-weight:700;font-size:${tamSub}px;line-height:1.15;color:#ffffff;-webkit-text-stroke:${2 * bordeSub}px ${cs.borde};paint-order:stroke fill;text-shadow:0 2px 10px rgba(0,0,0,0.45);overflow:visible;overflow-wrap:normal}
+.sub{position:absolute;left:${m}px;width:${util}px;${lugarSub};text-align:center;font-family:'${fSub}',sans-serif;font-weight:700;font-size:${tamSub}px;line-height:1.15;color:#ffffff;-webkit-text-stroke:${2 * bordeSub}px ${cs.borde};paint-order:stroke fill;text-shadow:0 2px 10px rgba(0,0,0,0.45);overflow:visible;overflow-wrap:normal}
 .sub .ya{color:${cs.acento}}` : ''}
 .boton{padding:${Math.round(W * 0.018)}px ${Math.round(W * 0.04)}px;border-radius:999px;background:${color(d.boton.fondo, '#111111')};color:${color(d.boton.texto, '#ffffff')};font-size:${Math.round(W * 0.036)}px;font-weight:700}`
 
