@@ -464,6 +464,17 @@ describe('🟡 CC6 · el tope del turno crece con la pieza y pasarse NO tumba el
     expect(x.video()?.compuesto?.compuesto).toBe(true)
     expect(x.video()?.compuesto?.avisos).toContain('subtítulos con las palabras del oído: el agente llegó a su tope de gasto antes de terminar')
   })
+  it('🔴 n5 de CC6 · el agente vuelve SIN error y SIN texto: tampoco tumba el encargo; se compone con las del oído y «respuesta vacía»', async () => {
+    const x = await hastaElBrazo()
+    await x.vuelta(1); await x.vuelta(2)
+    const t = (await x.M.P.almacen.turnoAbierto(x.id))!
+    const r = await recibirResultado(x.M.P, x.id, t.n, { texto: undefined, workflow_execution_id: `ex-${t.n}`, costo_usd: 0.02 } as unknown as Parameters<typeof recibirResultado>[3])
+    expect(r.cuerpo).toMatchObject({ accion: 'esperar_brazo', turno: { paso: PASO_COMPONER_SUBTITULOS }, video: { subtitulos: 'del_oido' } })
+    expect(x.enc().estado).not.toBe('fallido')
+    expect(datos(x.enc().estado_del_motor, ARTEFACTO_SUBTITULADO)).toMatchObject({ sin_lectura: true, motivo: 'el agente no respondió (respuesta vacía)' })
+    await x.vuelta(3); await x.vuelta(4)
+    expect(x.video()?.compuesto?.avisos).toContain('subtítulos con las palabras del oído: el agente no respondió (respuesta vacía)')
+  })
   it('🔴 cualquier otro error del turno del agente (no externo) tampoco tumba el encargo: el aviso trae el error', async () => {
     const x = await hastaElBrazo()
     await x.vuelta(1); await x.vuelta(2)
