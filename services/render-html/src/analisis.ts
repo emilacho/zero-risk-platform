@@ -2,9 +2,9 @@
  * EL ANÁLISIS DEL SONIDO · Sprint 3 · T5 (CC4 · GO Lenovo 17-nov 11:54 · US$ 0).
  *
  * Antes de dibujar los subtítulos y de montar al ritmo, el servicio escucha el archivo:
- *  · PALABRAS: la transcripción LOCAL de hyperframes con whisper.cpp (versión y modelo fijos, horneados en la imagen: nada se baja ni se instala
- *    al correr). El motor es SIEMPRE `whisper`: el de HeyGen cobra y queda fuera. El idioma es DATO del pedido (el de la pieza), nunca «.en»
- *    (los modelos «.en» traducen al inglés lo que no es inglés).
+ *  · PALABRAS: el OÍDO (oido.ts · 10-dic): whisper.cpp LOCAL con `large-v3-turbo` y su detector de voz, versión y modelos fijos, horneados en la
+ *    imagen (nada se baja ni se instala al correr). Un BORRADOR con tiempos + el texto oído; lo corrige un agente de la oficina. El idioma es DATO del
+ *    pedido (el de la pieza), nunca «.en» (los modelos «.en» traducen al inglés lo que no es inglés). El de HeyGen cobra y queda fuera.
  *  · GOLPES: `hyperframes beats` sobre la pista de música (local, gratis). La confianza del tempo la medimos aquí: golpes parejos = tempo claro.
  * Aquí van las reglas puras (se prueban en el CI de la raíz); `analizar` es lo único que toca disco y procesos.
  */
@@ -15,9 +15,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { NOMBRE_DE_ARCHIVO, urlPermitida, LIMITES, type Validado } from './logica'
 import { bajarArchivo } from './bajada'
+import { argumentosDelOido, argumentosDelWav, leerPalabrasConTiempo, leerTextoOido, limpiarVocabulario, MODELO_DEL_OIDO, promptDelVocabulario, RUTAS_DEL_OIDO } from './oido'
 
-/** el modelo de whisper horneado en la imagen (Dockerfile): multilingüe, nunca «.en» */
-export const MODELO_DE_WHISPER = 'small'
 /** idiomas: código ISO 639-1 de dos letras (es, en, pt…); el pedido lo trae de la pieza */
 export const IDIOMA = /^[a-z]{2}$/
 /** el análisis de un archivo largo se corta aquí (el servicio no se queda pegado) */
@@ -29,6 +28,8 @@ export interface PedidoDeAnalisis {
   /** la pista de MÚSICA cuyos golpes se miden · null = sin golpes */
   musica: { nombre: string; url: string } | null
   idioma: string
+  /** 10-dic · las palabras de la marca y del guion que el oído debe reconocer (nombres propios, productos) */
+  vocabulario?: string[]
 }
 
 const archivo = (v: unknown, hosts: Set<string>, que: string): Validado<{ nombre: string; url: string } | null> => {
@@ -51,12 +52,8 @@ export function validarPedidoDeAnalisis(b: unknown, hosts: Set<string>): Validad
   if (voz.valor && musica.valor && voz.valor.nombre.toLowerCase() === musica.valor.nombre.toLowerCase()) return { ok: false, error: 'la voz y la música no pueden llamarse igual' }
   const idioma = o.idioma === undefined ? 'es' : String(o.idioma).toLowerCase()
   if (!IDIOMA.test(idioma)) return { ok: false, error: 'idioma debe ser un código de dos letras (es, en, pt…)' }
-  return { ok: true, valor: { voz: voz.valor, musica: musica.valor, idioma } }
-}
-
-/** las opciones de la transcripción: motor whisper SIEMPRE (el de HeyGen cobra), modelo multilingüe fijo, sin instalar nada al correr */
-export function opcionesDeTranscripcion(entrada: string, carpeta: string, idioma: string): { input: string; dir: string; engine: 'whisper'; model: string; language: string; installRuntime: false; timeoutMs: number } {
-  return { input: entrada, dir: carpeta, engine: 'whisper', model: MODELO_DE_WHISPER, language: idioma, installRuntime: false, timeoutMs: ANALISIS_MAX_MS }
+  // 10-dic · las palabras de la marca y del guion: van al oído como `--prompt` (opcional; lo que no sirve se descarta)
+  return { ok: true, valor: { voz: voz.valor, musica: musica.valor, idioma, vocabulario: limpiarVocabulario(o.vocabulario) } }
 }
 
 /** los argumentos de `hyperframes beats` sobre un archivo: el resultado por JSON */
@@ -109,6 +106,8 @@ export interface ResultadoDelAnalisis {
   palabras: unknown[] | null
   /** el segundo en que empieza la voz (lo da el transcriptor) */
   inicio_de_voz: number | null
+  /** 10-dic · el texto oído de corrido (pasada sin detector de voz): la referencia de qué se dijo, para el agente que corrige */
+  texto_oido?: string | null
   motor: string | null
   golpes: number[] | null
   bpm: number | null
@@ -132,6 +131,21 @@ function correrCli(carpeta: string, args: string[], env: NodeJS.ProcessEnv): Pro
   })
 }
 
+/** 10-dic · corre un programa (ffmpeg, whisper-cli) con el tope del análisis; si falla, el error trae lo último que dijo (las últimas líneas, enteras) */
+function correrProceso(programa: string, args: string[], env: NodeJS.ProcessEnv): Promise<void> {
+  return new Promise((ok, mal) => {
+    const hijo = spawn(programa, args, { env, stdio: ['ignore', 'ignore', 'pipe'] })
+    const lineas: string[] = []
+    hijo.stderr.on('data', (d: Buffer) => {
+      for (const l of d.toString('utf8').split(/\r?\n/)) if (l.trim()) lineas.push(l.trim())
+      while (lineas.length > 12) lineas.shift()
+    })
+    const reloj = setTimeout(() => { hijo.kill('SIGKILL'); mal(new Error(`${programa} pasó de ${ANALISIS_MAX_MS / 60000} min y se cortó`)) }, ANALISIS_MAX_MS)
+    hijo.on('error', (e) => { clearTimeout(reloj); mal(e) })
+    hijo.on('close', (codigo) => { clearTimeout(reloj); codigo === 0 ? ok() : mal(new Error(`${programa} terminó con código ${codigo}: ${lineas.join(' · ')}`)) })
+  })
+}
+
 /** escucha los archivos: palabras y/o golpes. Devuelve el resultado como JSON (la fila guarda bytes). La carpeta se borra siempre */
 export async function analizar(p: PedidoDeAnalisis, id: string, env: NodeJS.ProcessEnv): Promise<Buffer> {
   const carpeta = join(tmpdir(), 'render-html-analisis', id)
@@ -142,13 +156,25 @@ export async function analizar(p: PedidoDeAnalisis, id: string, env: NodeJS.Proc
       try {
         const entrada = join(carpeta, p.voz.nombre)
         await writeFile(entrada, await bajarArchivo(p.voz.url, fetch, LIMITES.archivo_max_bytes))
-        const { transcribe } = (await import('hyperframes/api')) as unknown as { transcribe: (o: ReturnType<typeof opcionesDeTranscripcion>) => Promise<{ kind: string; engine?: string; transcriptPath?: string; speechOnsetSeconds?: number | null }> }
-        const t = await transcribe(opcionesDeTranscripcion(entrada, carpeta, p.idioma))
-        if (t.kind !== 'transcribed' || !t.transcriptPath) throw new Error('el transcriptor no transcribió')
-        r.palabras = leerTranscripcion(await readFile(t.transcriptPath, 'utf8'))
-        r.inicio_de_voz = typeof t.speechOnsetSeconds === 'number' ? t.speechOnsetSeconds : null
-        r.motor = t.engine ?? null
+        // 10-dic · el OÍDO: whisper.cpp directo (hyperframes no deja pasar `--prompt`), dos pasadas sobre el mismo wav (oido.ts)
+        const wav = join(carpeta, 'voz.wav')
+        await correrProceso(env.FFMPEG_PATH || 'ffmpeg', argumentosDelWav(entrada, wav), env)
+        const prompt = promptDelVocabulario(p.vocabulario ?? [])
+        const hilos = Math.max(1, Number(env.OIDO_HILOS ?? 4) || 4)
+        const cli = env.OIDO_CLI || RUTAS_DEL_OIDO.cli
+        await correrProceso(cli, argumentosDelOido({ wav, salida: join(carpeta, 'con-tiempos'), idioma: p.idioma, prompt, hilos, conTiempos: true }), env)
+        r.palabras = leerPalabrasConTiempo(await readFile(join(carpeta, 'con-tiempos.json'), 'utf8'))
+        r.motor = `whisper.cpp ${MODELO_DEL_OIDO}`
         if (!r.palabras) r.avisos.push('la transcripción no trae palabras legibles')
+        // el inicio de la voz: la primera palabra que el detector de voz dejó pasar (nunca un subtítulo antes)
+        r.inicio_de_voz = r.palabras && r.palabras.length ? (r.palabras[0] as { start: number }).start : null
+        try {
+          await correrProceso(cli, argumentosDelOido({ wav, salida: join(carpeta, 'texto'), idioma: p.idioma, prompt, hilos, conTiempos: false }), env)
+          r.texto_oido = leerTextoOido(await readFile(join(carpeta, 'texto.json'), 'utf8'))
+        } catch (e) {
+          r.texto_oido = null
+          r.avisos.push(`texto oído: ${e instanceof Error ? e.message : String(e)}`)
+        }
       } catch (e) {
         // sin voz el transcriptor dice «no_words»: no es una falla del servicio, es un video sin palabras
         r.avisos.push(`palabras: ${(e instanceof Error ? e.message : String(e)).slice(0, 400)}`)
