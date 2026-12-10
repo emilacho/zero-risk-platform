@@ -310,7 +310,23 @@ const PERSONAJES_DE_LA_PIEZA = [
 
 const CIERRE_DE_LA_PIEZA = ['## Audio', '<lo que suena: música, ambiente, voz, diálogo o locución, lo que pida la pieza>', '## Pie', '<el pie de foto de la publicación>', '## Etiquetas', '#una #otra']
 /** 18-nov · T5 tramo 3 · la sección de subtítulos se ofrece SOLO si el video PUEDE componerse: la plantilla lo enciende (`limites.video.componer`) o, 30-nov, hay propuestas y el dueño puede elegir «con texto animado» al aprobar. Si no, la hoja es la de siempre */
-const SUBTITULOS_DE_LA_PIEZA = ['## Subtítulos   (opcional: solo si la pieza tiene voz y los quieres; si no, no escribas esta sección)', 'sí · Energía: alta | conversacion | calma · Idioma: <el de la voz, en dos letras: es, en, pt…>']
+const LINEAS_DE_SUBTITULOS = ['## Subtítulos   (opcional: solo si la pieza tiene voz y los quieres; si no, no escribas esta sección)', 'sí · Energía: alta | conversacion | calma · Idioma: <el de la voz, en dos letras: es, en, pt…>']
+/**
+ * 10-dic · sprint de mejoras · fila #18 (ENCARGO Lenovo a CC4, orden de Emilio) · el CRITERIO de composición, junto a los subtítulos: solo cuando la pieza puede componerse.
+ * Ideas adaptadas (no archivos) de las guías `captions-overlay`, `motion-doctrine`, `seam-craft` y `cut-the-curve` de hyperframes
+ * (HeyGen · github.com/heygen-com/hyperframes · Apache-2.0 · commit 6f6448f). Criterio para que la mesa JUZGUE, no reglas que el código verifique.
+ * Lo de `seam-craft` (fondo opaco detrás del video, sin destello blanco) es del render y ya está: `video-html.ts` pinta el fondo negro.
+ */
+export const CRITERIO_DE_COMPOSICION = [
+  '## Cómo se compone   (no escribas esta sección: es criterio para tu «Texto en pantalla», tu «Efecto» y tus «Subtítulos»)',
+  '- Los subtítulos son una línea fina ENCIMA del video, abajo al centro: no reserves una franja ni subas el encuadre para dejarles lugar; el cuadro entero sigue siendo tuyo. Solo evita poner texto chico que importa (una dirección, un precio, una condición) justo abajo al centro: la línea lo tapa.',
+  '- Los subtítulos llevan las palabras de la voz; el «Texto en pantalla» no las repite: es el remate de un momento, una o pocas palabras. Que sea escaso: no en todos los planos y nunca en dos planos seguidos.',
+  '- Un efecto tiene que HACER algo que cuente lo que dice su plano (revela, compara, golpea, muestra el dato). Si solo decora o se mueve por moverse, ninguno. Pocos y separados: dos efectos en planos seguidos se pisan.',
+  '- El movimiento de la pieza va hacia un mismo lado de principio a fin; cambiar de dirección pide una causa que se vea (un golpe, un giro de la historia).',
+  '- Antes del momento clave, un respiro corto (medio segundo): la acción, la pausa, el resultado. Saltar de la acción al resultado le quita fuerza.',
+]
+/** lo que la hoja suma cuando la pieza puede componerse: los subtítulos y, debajo, el criterio */
+const SUBTITULOS_DE_LA_PIEZA = [...LINEAS_DE_SUBTITULOS, ...CRITERIO_DE_COMPOSICION]
 /** 30-nov · con varias propuestas el dueño puede elegir «con texto animado» al aprobar: la hoja ofrece los subtítulos aunque la plantilla no componga */
 const puedeComponerse = (v: ParametrosDelVideo): ParametrosDelVideo => (v.propuestas > 1 ? { ...v, componer: true } : v)
 const cierreDeLaPieza = (v: ParametrosDelVideo) => [...CIERRE_DE_LA_PIEZA.slice(0, 2), ...(v.componer ? SUBTITULOS_DE_LA_PIEZA : []), ...CIERRE_DE_LA_PIEZA.slice(2)]

@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { armarVideoCompuesto, medidasDelVideo, type EntradaDelVideoCompuesto } from '../video/composicion-del-video'
 import { disenoDeAnuncio } from '../composicion'
 import { traducirGuion, leerSubtitulos } from '../video/guion'
-import { convencionDelGuion } from '../mesa/pedidos'
+import { convencionDelGuion, CRITERIO_DE_COMPOSICION } from '../mesa/pedidos'
 import { parametrosDelVideo } from '../video/propuestas'
 import { htmlDeVideo, capasDeTexto, SEGUNDOS_DE_CIERRE } from '../../../../packages/carousel-engine/src/video-html'
 
@@ -106,7 +106,7 @@ describe('los subtítulos los pide la mesa en el guion (sección «## Subtítulo
     expect(leerSubtitulos(['**Sí** · energía: calma'])).toEqual({ energia: 'calma' })
     expect(leerSubtitulos(['tal vez · energía: alta'])).toBeUndefined()
   })
-  it('🔴 (ajuste 5 de CC7) apagado, la hoja que recibe la mesa es la de hoy LETRA POR LETRA; con `componer`, solo se suman las 2 líneas de subtítulos', () => {
+  it('🔴 (ajuste 5 de CC7) apagado, la hoja que recibe la mesa es la de hoy LETRA POR LETRA; con `componer`, solo se suman las 2 líneas de subtítulos y (10-dic, fila #18) el criterio de composición', () => {
     const v = { segundos_min: 6, segundos_max: 15, propuestas: 1 }
     const apagada = convencionDelGuion(v)
     expect(apagada).not.toMatch(/Subt[ií]tulos/)
@@ -114,8 +114,8 @@ describe('los subtítulos los pide la mesa en el guion (sección «## Subtítulo
     expect(convencionDelGuion({ ...v, componer: false })).toBe(apagada)
     const encendida = convencionDelGuion({ ...v, componer: true })
     const lineas = ['## Subtítulos   (opcional: solo si la pieza tiene voz y los quieres; si no, no escribas esta sección)', 'sí · Energía: alta | conversacion | calma · Idioma: <el de la voz, en dos letras: es, en, pt…>']
-    expect(encendida).toContain(['<lo que suena: música, ambiente, voz, diálogo o locución, lo que pida la pieza>', ...lineas, '## Pie'].join('\n'))
-    expect(encendida.replace(lineas.join('\n') + '\n', '')).toBe(apagada)
+    expect(encendida).toContain(['<lo que suena: música, ambiente, voz, diálogo o locución, lo que pida la pieza>', ...lineas, ...CRITERIO_DE_COMPOSICION, '## Pie'].join('\n'))
+    expect(encendida.replace([...lineas, ...CRITERIO_DE_COMPOSICION].join('\n') + '\n', '')).toBe(apagada)
     // 30-nov · decisión de Emilio: con varias propuestas el dueño elige «con texto animado» al aprobar, así que la hoja ofrece los subtítulos (las mismas 2 líneas)
     const conPropuestas = convencionDelGuion({ ...v, propuestas: 2 })
     expect(conPropuestas).toContain(lineas.join('\n'))
