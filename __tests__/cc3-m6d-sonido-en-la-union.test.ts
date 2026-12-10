@@ -274,7 +274,7 @@ describe('M6d · el orquestador: el paso final de unir lleva la mezcla y deja el
   delete video.componer
   const conSonido = (on: boolean) => ({ ...VIDEO_MESA, limites: { ...VIDEO_MESA.limites, video: { ...video, ...(on ? { sonido: true } : {}) } } })
   const urls = Object.fromEntries(Object.values(L).flatMap((p) => p.tomas).map((t) => [t, url(t)]))
-  async function correr(o: { sonido: boolean; kit?: 'ok' | 'falla'; mezclaFalla?: boolean }) {
+  async function correr(o: { sonido: boolean; kit?: 'ok' | 'falla'; mezclaFalla?: boolean; componer?: boolean }) {
     const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
     const pedidos: Array<{ mezcla?: MezclaDelUnidor }> = []
     const kits: string[] = []
@@ -282,7 +282,7 @@ describe('M6d · el orquestador: el paso final de unir lleva la mezcla y deja el
     v.unir = async (p) => { pedidos.push(p); return o.mezclaFalla && p.mezcla ? { ok: false as const, error: 'ffmpeg 1' } : { ok: true as const, bytes: Buffer.from('mp4') } }
     if (o.kit) v.kitSonoro = async (c: string) => { kits.push(c); return o.kit === 'ok' ? { ok: true as const, lock: L, urls, carpeta: 'k', nuevo: false } : { ok: false as const, error: 'servicio caído' } }
     const enc = { id: 'enc1', client_id: 'cli1', brief_id: 'b', familia: 'video_mesa', estado_del_motor: { gasto_usd: 0, artefactos: { guion: { version: 1, datos: { planos: [{ n: 1, desde: 0, hasta: 4, sonido: [{ papel: 'hit', en_s: 1 }] }, { n: 2, desde: 4, hasta: 8 }, { n: 3, desde: 8, hasta: 12, sonido: [{ papel: 'pop', en_s: 0.5 }] }] } } } } }
-    const P = { video: v, ahora: () => new Date('2026-11-18T03:00:00Z'), almacen: { async leerPlantilla() { return { plantilla: conSonido(o.sonido) } } }, async guardarArchivos(_r: string, a: Array<{ nombre: string }>) { return { ok: true as const, urls: { [a[0].nombre]: `${ALMACEN}/x.mp4` } } } }
+    const P = { video: v, ahora: () => new Date('2026-11-18T03:00:00Z'), almacen: { async leerPlantilla() { const pl = conSonido(o.sonido); return { plantilla: o.componer ? { ...pl, limites: { ...pl.limites, video: { ...(pl.limites.video as Record<string, unknown>), componer: true } } } : pl } } }, async guardarArchivos(_r: string, a: Array<{ nombre: string }>) { return { ok: true as const, urls: { [a[0].nombre]: `${ALMACEN}/x.mp4` } } } }
     const r = await sondearPlanos(P as never, enc as never, enviados3, '2026-11-18T02:58:00Z', new Date('2026-11-18T03:00:00Z'))
     return { r: r as { ok: boolean; aviso?: string | null; video_url?: string }, pedidos, kits }
   }
@@ -308,5 +308,9 @@ describe('M6d · el orquestador: el paso final de unir lleva la mezcla y deja el
     const x = await correr({ sonido: true, kit: 'ok', mezclaFalla: true })
     expect(x.pedidos.map((p) => 'mezcla' in p)).toEqual([true, false])
     expect(x.r).toMatchObject({ ok: true, video_url: `${ALMACEN}/x.mp4`, aviso: 'el video sale con el sonido de los clips, sin los efectos: la mezcla falló (ffmpeg 1)' })
+  })
+  it('🔴 sin kit y sin servicio de render: el video sale con LOS DOS avisos (el del sonido no se pierde)', async () => {
+    const x = await correr({ sonido: true, kit: 'falla', componer: true })
+    expect(x.r).toMatchObject({ ok: true, aviso: 'el video sale con el sonido de los clips, sin los efectos: no hay kit sonoro (servicio caído) · el video sale sin textos ni cierre de marca: el servicio de render no está configurado' })
   })
 })
