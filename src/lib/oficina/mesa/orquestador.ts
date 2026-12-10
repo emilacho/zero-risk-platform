@@ -473,11 +473,10 @@ async function cerrarLaMesa(P: Puertos, enc: Encargo, pl: Plantilla, indice: num
   // (la elegida pasa a `guion` al aprobarse). Lo que no se entiende ni en una propuesta va como texto a la jefatura, como siempre.
   if (est.tipo === 'video' && (est.video?.propuestas ?? 1) > 1) {
     const rondaAnterior = Number((enc.estado_del_motor.artefactos.propuestas_video?.datos as { ronda?: number } | undefined)?.ronda ?? 0)
-    // 01-dic · M16 C2 · la tarifa de lista del modelo del encargo, para el aviso de costo del ensayo 3D (import diferido: orquestador-video importa la mesa)
-    const { catalogoDelEncargo } = await import('../orquestador-video')
-    const { fichaPorOmision } = await import('../../video/parametros')
-    const precioUsdS = fichaPorOmision(catalogoDelEncargo(enc.estado_del_motor)).precio_usd_s
-    const tp = traducirPropuestas(textoPieza, { objetivo: est.video!.propuestas, precioUsdS, segundosMin: est.video!.segundos_min, segundosMax: est.video!.segundos_max, ronda: rondaAnterior + 1, estilos: clavesDelCatalogo(catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>)), ...(est.video?.guia?.estilo ? { estiloDeLaCampana: est.video.guia.estilo } : {}) })
+    // 10-dic · #12 · el EXTRA por segundo del clip con video de referencia, leído GRATIS al abrir (cotización): el aviso del ensayo dice cuánto más cuesta (import diferido: orquestador-video importa la mesa)
+    const { extraDelEnsayoGuardado } = await import('../orquestador-video')
+    const extraEnsayoUsdS = extraDelEnsayoGuardado(enc.estado_del_motor)
+    const tp = traducirPropuestas(textoPieza, { objetivo: est.video!.propuestas, extraEnsayoUsdS, segundosMin: est.video!.segundos_min, segundosMax: est.video!.segundos_max, ronda: rondaAnterior + 1, estilos: clavesDelCatalogo(catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>)), ...(est.video?.guia?.estilo ? { estiloDeLaCampana: est.video.guia.estilo } : {}) })
     if (!tp.ok) return aTextoParaLaJefatura(P, enc, est, textoPieza, tp.motivo)
     // 17-nov · los avisos de ritmo de la biblioteca, en el guion de CADA propuesta y, con su id (`P1 · …`), en los avisos de las propuestas: la tarjeta
     // «Propuestas» de Tu oficina lee solo esos (CC6 + CC5), y Emilio elige con ellos

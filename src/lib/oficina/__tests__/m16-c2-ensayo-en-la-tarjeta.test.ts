@@ -14,10 +14,10 @@ const hoja = (t: string, ensayo: string) => [`# Propuesta ${t}`, 'Concepto: algo
 
 describe('el ensayo de la propuesta llega a la tarjeta', () => {
   it('🔴 el camino real: la propuesta con ensayo lo lleva con su aviso de costo; la otra, no', () => {
-    const r = traducirPropuestas([hoja('A', `Ensayo 3D: ${ESCENA}`), hoja('B', 'Ensayo 3D: ninguno')].join('\n\n'), { objetivo: 2, precioUsdS: 0.118 })
+    const r = traducirPropuestas([hoja('A', `Ensayo 3D: ${ESCENA}`), hoja('B', 'Ensayo 3D: ninguno')].join('\n\n'), { objetivo: 2, extraEnsayoUsdS: 0.0617 })
     if (!r.ok) throw new Error(r.motivo)
     const l = tarjeta(r.resultado.propuestas)
-    expect(l[0].ensayo).toEqual({ planos: [1], segundos: 4, costo_de_lista_usd: 0.47, aviso: r.resultado.propuestas[0].ensayo!.aviso })
+    expect(l[0].ensayo).toEqual({ planos: [1], segundos: 4, costo_de_lista_usd: 0.25, aviso: r.resultado.propuestas[0].ensayo!.aviso })
     expect(l[0].ensayo!.aviso).toMatch(/^Con ensayo 3D, el plano 1 \(4 s\)/)
     expect(l[1]).not.toHaveProperty('ensayo')
   })
