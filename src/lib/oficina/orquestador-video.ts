@@ -22,7 +22,7 @@ import { materialDe } from './material-orquestador'
 import { avanzar, fallar, plantillaDe, type Respuesta } from './orquestador'
 import { FUNCION_DEL_BRIEF, FUNCION_DEL_MANUAL, FUNCION_DEL_PLAN, FUNCION_DEL_PORTERO } from './pedidos'
 import { FUNCION_DEL_TABLERO } from './pedidos-laminas'
-import type { Cambios, Encargo, EstadoDelBrazo, FuentesCompletas, Puertos } from './puertos'
+import type { Cambios, CotizacionDeVideo, Encargo, EstadoDelBrazo, FuentesCompletas, Puertos } from './puertos'
 import { fotosPropiasConPersonas, type PermisoDePersonaReal } from './video/permisos'
 import type { Estado, Ficha, Paso, Plantilla } from './tipos'
 import { CATALOGO_POR_OMISION, RELACIONES_PERMITIDAS, RELACION_POR_FORMATO, RESOLUCION_APROBADA, fichaPorOmision, type CatalogoDeModelos } from '../video/parametros'
@@ -45,7 +45,7 @@ import { ARTEFACTO_PEDIDO_BORRADOR, avisoDeBorradorIncompleto, borradorActivo, b
 import { pedidosPorPlano, type PedidoDePlano } from './video/planos'
 import { cotizarElFinal, type CotizacionFinal } from './video/cotizacion-final'
 import { FUNCION_LOCUCION, pasoDeLocucion } from './video/locucion'
-import { ensayosParaElClip, FUNCION_ENSAYO_3D, pasoDelEnsayo3d } from './video/ensayo-del-plano'
+import { ensayoEncendido, ensayosParaElClip, FUNCION_ENSAYO_3D, pasoDelEnsayo3d } from './video/ensayo-del-plano'
 import { musicaPropiaEncendida } from './video/audio-del-clip'
 import { cotizarYEnviar, encuadrarFotos, leerPlanos, separarPagados, textoDeLoCobrado, unirClips, type ClipCobrado, type PlanoEnviado } from './video/motor-planos'
 import { ARTEFACTO_REARMADO } from './video/linea-editada'
@@ -176,7 +176,7 @@ async function abrir(P: Puertos, enc: Encargo, pl: Plantilla): Promise<SalidaCod
   const catalogo_de_modelos = await catalogoDelBrazo(P)
   const cotizacion = enc.dry_run ? null : await cotizarPrimero(P, enc, pl, brief, fu.fotos, proporcion, catalogo_de_modelos)
   if (cotizacion && !cotizacion.ok) return { res: { costo_usd: 0 }, fallido: cotizacion.motivo }
-  return { res: { costo_usd: 0, artefacto: { brief, proporcion, ...(aviso_proporcion ? { aviso_proporcion } : {}), F: fu, familia: 'video', plataforma, elementos: [], formato_video, catalogo_de_modelos, ...(fotos_con_personas_del_cliente.length ? { fotos_con_personas_del_cliente } : {}), ...(cotizacion ? { cotizacion: cotizacion.rutas } : {}) } } }
+  return { res: { costo_usd: 0, artefacto: { brief, proporcion, ...(aviso_proporcion ? { aviso_proporcion } : {}), F: fu, familia: 'video', plataforma, elementos: [], formato_video, catalogo_de_modelos, ...(fotos_con_personas_del_cliente.length ? { fotos_con_personas_del_cliente } : {}), ...(cotizacion ? { cotizacion: cotizacion.rutas, ...(cotizacion.extra_ensayo_usd_s !== null ? { extra_ensayo_usd_s: cotizacion.extra_ensayo_usd_s } : {}) } : {}) } } }
 }
 
 /** cuánto se le deja gastar al video al cotizar: el tope por video de la plantilla, sin pasar el del encargo (el brazo además lo recorta al aprobado) */
@@ -210,7 +210,7 @@ const catalogoValido = (c: unknown): c is CatalogoDeModelos => !!c && typeof c =
  */
 export const catalogoDelEncargo = (x: BaseV | Estado): CatalogoDeModelos => { const b = (x as Estado).artefactos ? baseV(x as Estado) : (x as BaseV); return catalogoValido(b?.catalogo_de_modelos) ? b.catalogo_de_modelos : CATALOGO_POR_OMISION }
 
-async function cotizarPrimero(P: Puertos, enc: Encargo, pl: Plantilla, brief: BriefLeido, fotos: FuentesCompletas['fotos'], relacion: string, catalogo: CatalogoDeModelos = CATALOGO_POR_OMISION): Promise<{ ok: true; rutas: Array<{ ruta: string; costo_estimado_usd: number; costo_lista_usd: number | null }> } | { ok: false; motivo: string }> {
+async function cotizarPrimero(P: Puertos, enc: Encargo, pl: Plantilla, brief: BriefLeido, fotos: FuentesCompletas['fotos'], relacion: string, catalogo: CatalogoDeModelos = CATALOGO_POR_OMISION): Promise<{ ok: true; rutas: Array<{ ruta: string; costo_estimado_usd: number; costo_lista_usd: number | null }>; extra_ensayo_usd_s: number | null } | { ok: false; motivo: string }> {
   const sinGastar = 'no se gastó nada; el encargo queda recuperable'
   if (!P.video?.cotizar) return { ok: false, motivo: `no se puede cotizar el video antes de abrir la mesa: el brazo de video no está conectado (${sinGastar})` }
   const lim = (pl.limites.video ?? {}) as { resolucion?: string }
@@ -233,7 +233,39 @@ async function cotizarPrimero(P: Puertos, enc: Encargo, pl: Plantilla, brief: Br
     if (!c.ok) return { ok: false, motivo: `el brazo de video no pudo cotizar (un plano con foto propia) antes de abrir la mesa: ${c.error}${c.descripcion ? ` · lo que dijo el proveedor sobre sus precios: «${c.descripcion.replace(/\s+/g, ' ').slice(0, 800)}»` : ''} (${sinGastar})` }
     rutas.push({ ruta: 'plano_foto', costo_estimado_usd: c.costo_estimado_usd, costo_lista_usd: c.costo_lista_usd ?? null })
   }
-  return { ok: true, rutas }
+  const base = ps.pedidos.find((x) => x.ruta === 'texto')?.pedido // siempre está: es la primera ruta de `pedidosParaCotizar`, sin fotos
+  const extra_ensayo_usd_s = ensayoEncendido(pl) && base ? await extraDelEnsayo(P, enc, pl, base, catalogo) : null
+  return { ok: true, rutas, extra_ensayo_usd_s }
+}
+
+/** una dirección de video que no existe: `/estimate` solo mira que haya un video de referencia y su duración (no lo baja); jamás se envía (la cotización es en seco) */
+export const VIDEO_PARA_COTIZAR = 'https://cotizacion.invalid/ensayo-3d.mp4'
+
+/**
+ * 10-dic · #12 · lo que cuesta DE MÁS por segundo un plano con video de referencia (el ensayo 3D), a la tarifa de LISTA del proveedor: dos cotizaciones GRATIS del
+ * mismo plano solo texto (la ruta con foto cobra como sin video), con y sin el video. Si el modelo no admite videos, si alguna falla, o si no sale más caro,
+ * null: el aviso va sin cifra y el encargo abre igual (el ensayo es opcional; nunca frena la apertura). Nunca lanza.
+ */
+async function extraDelEnsayo(P: Puertos, enc: Encargo, pl: Plantilla, base: PedidoDeVideoDeLaOficina, catalogo: CatalogoDeModelos): Promise<number | null> {
+  const ficha = catalogo.fichas[base.modelo ?? catalogo.por_omision] ?? fichaPorOmision(catalogo)
+  if (!P.video?.cotizar || !ficha.videos_max || !ficha.videos_segundos_max) return null
+  const segundos = ficha.segundos_min
+  const plano = { ...base, segundos, plano: true as const }
+  const cotizar = (pedido: PedidoDeVideoDeLaOficina, sufijo: string) =>
+    P.video!.cotizar!({ pedido: { ...pedido, clave: `${base.clave}:${sufijo}` }, client_id: enc.client_id, encargo_id: enc.id, tope_usd: topeDeLaCotizacion(pl), workflow_id: `oficina:${enc.familia}`, workflow_execution_id: `${enc.id}:cotizar` })
+  try {
+    const [sin, con] = [await cotizar(plano, 'ensayo_sin'), await cotizar({ ...plano, videos: [{ url: VIDEO_PARA_COTIZAR, segundos: Math.min(segundos, ficha.videos_segundos_max) }] }, 'ensayo_con')]
+    const lista = (c: CotizacionDeVideo) => (c.ok ? (c.costo_lista_usd ?? c.costo_estimado_usd) : null)
+    const a = lista(sin), b = lista(con)
+    if (a === null || b === null || !(b > a)) return null
+    return Math.round(((b - a) / segundos) * 1e6) / 1e6
+  } catch { return null }
+}
+
+/** 10-dic · #12 · el extra por segundo del ensayo que guardó la cotización al abrir (los encargos de antes no lo traen: null, y el aviso va sin cifra) */
+export function extraDelEnsayoGuardado(e: Estado): number | null {
+  const x = (baseV(e) as unknown as { extra_ensayo_usd_s?: unknown } | undefined)?.extra_ensayo_usd_s
+  return typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : null
 }
 
 /** el guion de la mesa → el pedido al brazo (sin red): la clave idempotente es `<encargo>:<brief>:v<versión del guion>` */
