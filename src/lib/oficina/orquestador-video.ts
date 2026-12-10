@@ -123,6 +123,15 @@ export function componerLaPieza(pl: Plantilla, e: Pick<Estado, 'artefactos'>): b
   if (a?.estado === 'aprobada' && typeof a.texto_animado === 'boolean') return a.texto_animado
   return componerEncendido(pl)
 }
+/**
+ * 10-dic · botón «Subtítulos» (boceto aprobado por Emilio 18:34Z) · ¿lleva subtítulos ESTA pieza? Manda lo que el dueño eligió al aprobar;
+ * sin elección guardada (aprobaciones de antes), como antes: el guion los pide («## Subtítulos») y solo si la pieza se compone.
+ */
+export function subtitulosDeLaPieza(e: Pick<Estado, 'artefactos'>, g: Pick<GuionDeLaMesa, 'subtitulos'> | undefined, componer: boolean): boolean {
+  const a = aprobacionDe(e)
+  if (a?.estado === 'aprobada' && typeof a.subtitulos === 'boolean') return a.subtitulos
+  return componer && !!g?.subtitulos
+}
 
 /** 11-nov · camino B (GO Lenovo 16:43) · se enciende por la plantilla (`limites.video.plano_por_plano: true`); apagado => camino A (una toma), como hoy */
 export const planoPorPlanoEncendido = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { plano_por_plano?: unknown }).plano_por_plano === true
@@ -1112,10 +1121,15 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   if (unido.video_url.startsWith(PREFIJO_DRY)) return unido
   // la plantilla ya se leyó al abrir; si ahora no se puede leer, el unido sale como hoy (nunca se pierde el video por esto)
   const pl = await plantillaDe(P, enc).catch(() => null)
-  if (!pl || !componerLaPieza(pl, enc.estado_del_motor)) return unido
-  if (!P.componerVideo) return { ...unido, aviso: 'el video sale sin textos ni cierre de marca: el servicio de render no está configurado', compuesto: { compuesto: false, motivo: 'el servicio de render no está configurado', pedidos_de_render: 0, avisos: [] } }
+  if (!pl) return unido
   const g = datos(enc.estado_del_motor, 'guion') as unknown as GuionDeLaMesa | undefined
-  return seguirComponiendo(P, enc, rea ? empezarRearmado(unido, rea, !!g?.subtitulos, ahora) : empezarComposicion(unido, l.clips, !!g?.subtitulos, ahora), ahora)
+  // 10-dic · botón «Subtítulos» · se compone si el dueño eligió texto animado o subtítulos; solo subtítulos = sin textos ni cierre
+  const conTexto = componerLaPieza(pl, enc.estado_del_motor)
+  const conSub = subtitulosDeLaPieza(enc.estado_del_motor, g, conTexto)
+  if (!conTexto && !conSub) return unido
+  if (!P.componerVideo) return { ...unido, aviso: 'el video sale sin textos ni cierre de marca: el servicio de render no está configurado', compuesto: { compuesto: false, motivo: 'el servicio de render no está configurado', pedidos_de_render: 0, avisos: [] } }
+  const c = rea ? empezarRearmado(unido, rea, conSub, ahora) : empezarComposicion(unido, l.clips, conSub, ahora)
+  return seguirComponiendo(P, enc, conTexto ? c : { ...c, solo_subtitulos: true }, ahora)
 }
 
 /**
@@ -1150,7 +1164,8 @@ async function seguirComponiendo(P: Puertos, enc: Encargo, c: ComposicionGuardad
     subtitulos: g?.subtitulos?.energia ?? null,
     // la plataforma es agnóstica: el idioma de la voz lo escribe la mesa en «## Subtítulos»; si no lo dijo, español y se avisa
     idioma: g?.subtitulos?.idioma ?? 'es',
-    ...(g?.subtitulos && !g.subtitulos.idioma ? { aviso_idioma: 'el guion no dijo el idioma de la voz: la transcripción se hizo en español' } : {}),
+    // (el aviso solo se usa si se transcribe: también cuando el dueño pidió subtítulos y el guion no trae «## Subtítulos»)
+    ...(!g?.subtitulos?.idioma ? { aviso_idioma: 'el guion no dijo el idioma de la voz: la transcripción se hizo en español' } : {}),
     async marca() {
       const marca = b?.F?.marca ?? null
       if (!marca) return { logo: null, firma: null, diseno: null, avisos: [] }

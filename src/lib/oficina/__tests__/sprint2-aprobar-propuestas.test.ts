@@ -341,6 +341,29 @@ describe('30-nov · decisión de Emilio · el texto animado se elige en cada pro
     }
     expect((await avanzar(T.M.P, T.id)).cuerpo.accion).toBe('esperar_dueno')
   })
+  it.each([[true, false], [false, true]])('🔴 10-dic · botón «Subtítulos» · aprobar con `subtitulos: %s` (y texto animado %s) lo guarda en la aprobación', async (sub, ta) => {
+    const T = await montar()
+    await T.seguir(T.a)
+    const s = await propuestasAprobar(ctxDe(T), { cuerpo: { encargo_id: T.id, ronda: 1, propuesta_id: 'P2', texto_animado: ta, subtitulos: sub }, reviewer: 'emilio' })
+    expect(s.status).toBe(200)
+    expect(aprobacion(T)).toMatchObject({ estado: 'aprobada', propuesta_id: 'P2', ronda: 1, texto_animado: ta, subtitulos: sub })
+  })
+  it('🔴 10-dic · sin `subtitulos` (el tablero de antes): la aprobación no trae el campo', async () => {
+    const T = await montar()
+    await T.seguir(T.a)
+    await propuestasAprobar(ctxDe(T), { cuerpo: { encargo_id: T.id, ronda: 1, propuesta_id: 'P1', texto_animado: true }, reviewer: 'emilio' })
+    expect(aprobacion(T)).not.toHaveProperty('subtitulos')
+  })
+  it('🔴 10-dic · `subtitulos` que no es verdadero/falso → 400 `entrada_invalida` y el encargo sigue esperando al dueño', async () => {
+    const T = await montar()
+    await T.seguir(T.a)
+    for (const subtitulos of ['true', 1, 0, null, 'con', {}]) {
+      const s = await propuestasAprobar(ctxDe(T), { cuerpo: { encargo_id: T.id, ronda: 1, propuesta_id: 'P1', subtitulos }, reviewer: 'emilio' })
+      expect(s.status, JSON.stringify(subtitulos)).toBe(400)
+      expect(s.cuerpo).toMatchObject({ error: 'entrada_invalida', detalle: '`subtitulos` debe ser verdadero o falso' })
+    }
+    expect((await avanzar(T.M.P, T.id)).cuerpo.accion).toBe('esperar_dueno')
+  })
   it.each([['cb_mujer_calma'], ['oa_cedar'], [null]])('🔴 01-dic · aprobar con `voz: %s` la guarda en la aprobación (null = «Sin voz»)', async (voz) => {
     const T = await montar()
     await T.seguir(T.a)
