@@ -23,8 +23,13 @@ const pedido = (o: Partial<PedidoDeVideoCompuesto> = {}): PedidoDeVideoCompuesto
   ...o,
 })
 const huella = (s: string) => createHash('sha256').update(s).digest('hex')
-/** la huella del documento de `pedido()` tal como lo arma main `f04d1e4` (antes de la línea): sin animaciones debe seguir siendo esta */
-const HUELLA_DE_MAIN = '45f2745bf0ac63fce2ee6f81a1e98a612e5a688be105e45ab8cd6ae5db8de254'
+/**
+ * la huella del documento de `pedido()` sin animaciones: debe seguir siendo esta con y sin el campo.
+ * Fijada contra main `f04d1e4` (antes de la línea) como `45f2745b…de254`; re-fijada el 10-dic (CC4 · E3 «subtítulos legibles») porque `pedido()`
+ * trae subtítulos y su estilo cambió a propósito (letra fija con borde, acento sin píldora). Lo que se prueba aquí no cambia: las animaciones
+ * vacías o que no cuadran no tocan el documento.
+ */
+const HUELLA_DE_MAIN = 'e9433ceb06daac258e2f43e7dcdfc8d2618534d61d7cc5d54d3b4ffc4a32373e'
 
 const anim = (o: Partial<AnimacionDeCapa> = {}): AnimacionDeCapa => ({ capa: 'camara', propiedad: 'escala', desde: 0, hasta: 12, de: 1, a: 1.1, curva: 'lineal', ...o })
 
