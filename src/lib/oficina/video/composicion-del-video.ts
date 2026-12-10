@@ -64,6 +64,8 @@ export interface EntradaDelVideoCompuesto {
    * y el guion no se vuelve a leer. Sin marca en el manual, el cierre no va (igual que siempre) y se avisa.
    */
   editado?: { textos: TextoDelPlano[]; cierre: CierreDelVideo | null }
+  /** 10-dic · botón «Subtítulos» · el dueño pidió subtítulos sin texto animado: solo los subtítulos (sin textos, sin cierre ni logo) */
+  solo_subtitulos?: boolean
 }
 
 export type VideoCompuestoArmado =
@@ -113,6 +115,13 @@ export function armarVideoCompuesto(x: EntradaDelVideoCompuesto): VideoCompuesto
   const segundos = redondo(clips.reduce((s, c) => s + c.cortar_a_s, 0))
   const avisos: string[] = []
   if (x.editado) return armarLoEditado(x, x.editado, segundos, avisos, clips)
+  if (x.solo_subtitulos) {
+    const subtitulos = x.subtitulos?.length ? x.subtitulos : null
+    if (!subtitulos) return { ok: false, motivo: 'no hay subtítulos que dibujar' }
+    const { ancho, alto } = medidasDelVideo(x.relacion, x.resolucion)
+    const pedido: PedidoDeVideoCompuesto = { ancho, alto, segundos, video: x.nombre_del_video, logo: null, firma: null, diseno: x.diseno, textos: [], cierre: null, ...(x.con_audio === false ? { con_audio: false } : {}), subtitulos }
+    return { ok: true, pedido, textos: 0, con_cierre: false, avisos }
+  }
   // M4a · 29-nov · se dibujan SOLO las palabras: las notas de diseño del director se descartan con su aviso (lo limpio no cambia: idempotente)
   const leidos = new Map(x.planos.map((p) => {
     const g = Number.isFinite(p.desde) && Number.isFinite(p.hasta) && (p.desde as number) >= 0 ? { desde: p.desde as number, hasta: p.hasta as number } : null

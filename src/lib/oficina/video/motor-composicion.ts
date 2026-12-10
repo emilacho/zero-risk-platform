@@ -68,6 +68,8 @@ export interface ComposicionGuardada {
   textos: number
   con_cierre: boolean
   avisos: string[]
+  /** 10-dic · botón «Subtítulos» · el dueño pidió subtítulos y no texto animado: se dibujan SOLO los subtítulos (sin textos ni cierre) y, si no hay subtítulos, no se compone */
+  solo_subtitulos?: true
   /** M11a · lo que se pidió dibujar (textos y cierre del último pedido de render) */
   dibujado?: { textos: TextoDelPlano[]; cierre: CierreDelVideo | null }
   /** M11a · «Rearmar»: los textos y el cierre que dejó el dueño (van tal cual; el guion no se vuelve a leer) */
@@ -154,7 +156,10 @@ async function paso(P: PuertosDeComposicion, enc: { id: string; client_id: strin
 
   if (c.fase === 'analizando') {
     // sin subtítulos: se sigue a rendir en la MISMA vuelta, con el aviso (nunca se inventan)
-    const sinSubtitulos = (motivo: string) => paso(P, enc, { ...c, fase: 'rindiendo', desde: iso, subtitulos: null, avisos: [...c.avisos, `el video sale sin subtítulos: ${motivo}`] }, ctx, ahora)
+    // 10-dic · solo subtítulos: sin ellos no hay nada que dibujar, el video unido sale tal cual (sin gastar un render)
+    const sinSubtitulos = (motivo: string): Promise<PasoDeComposicion> => c.solo_subtitulos
+      ? Promise.resolve({ fin: { ...c.unido, aviso: juntar(c.unido.aviso, ...c.avisos, `el video sale sin subtítulos: ${motivo}`), compuesto: { compuesto: false, motivo: `sin subtítulos: ${motivo}`, pedidos_de_render: c.pedidos_de_render, avisos: c.avisos } }, alarma: null })
+      : paso(P, enc, { ...c, fase: 'rindiendo', desde: iso, subtitulos: null, avisos: [...c.avisos, `el video sale sin subtítulos: ${motivo}`] }, ctx, ahora)
     if (!c.analisis_id) {
       const a = await S.analizar({ voz: { nombre: NOMBRE_DEL_UNIDO, url: c.unido.video_url }, musica: null, idioma: ctx.idioma })
       if (a.ok) return { sigue: { ...c, analisis_id: a.id, desde: iso, avisos: ctx.aviso_idioma ? [...c.avisos, ctx.aviso_idioma] : c.avisos } }
@@ -179,7 +184,7 @@ async function paso(P: PuertosDeComposicion, enc: { id: string; client_id: strin
     if (c.pedidos_de_render >= PEDIDOS_DE_RENDER_MAX) return sinComponer(c, `el render falló ${c.pedidos_de_render} veces`, true)
     const m = await ctx.marca()
     const { armarVideoCompuesto } = await import('./composicion-del-video')
-    const arm = armarVideoCompuesto({ planos: ctx.planos, clips: c.clips, relacion: ctx.relacion, resolucion: ctx.resolucion, nombre_del_video: NOMBRE_DEL_UNIDO, logo: m.logo, firma: m.firma, diseno: m.diseno, subtitulos: c.subtitulos, ...(c.editado ? { editado: c.editado } : {}) })
+    const arm = armarVideoCompuesto({ planos: ctx.planos, clips: c.clips, relacion: ctx.relacion, resolucion: ctx.resolucion, nombre_del_video: NOMBRE_DEL_UNIDO, logo: m.logo, firma: m.firma, diseno: m.diseno, subtitulos: c.subtitulos, ...(c.editado ? { editado: c.editado } : {}), ...(c.solo_subtitulos ? { solo_subtitulos: true } : {}) })
     if (!arm.ok) return sinComponer({ ...c, avisos: sinRepetir([...c.avisos, ...m.avisos]) }, arm.motivo, false)
     const r = await S.rendir({ pedido: arm.pedido, archivos: [{ nombre: NOMBRE_DEL_UNIDO, url: c.unido.video_url }] })
     const pedidos = c.pedidos_de_render + 1
