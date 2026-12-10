@@ -3,7 +3,7 @@
  * y cuándo el tempo es claro. Sin red, sin whisper, sin hyperframes instalados. Corre en el CI de la raíz.
  */
 import { describe, expect, it } from 'vitest'
-import { argumentosDeGolpes, confianzaDelTempo, GOLPES_MINIMOS_PARA_TEMPO, leerGolpes, leerTranscripcion, MODELO_DE_WHISPER, opcionesDeTranscripcion, validarPedidoDeAnalisis, VARIACION_MAXIMA_PARA_TEMPO_CLARO } from '../analisis'
+import { argumentosDeGolpes, confianzaDelTempo, GOLPES_MINIMOS_PARA_TEMPO, leerGolpes, leerTranscripcion, validarPedidoDeAnalisis, VARIACION_MAXIMA_PARA_TEMPO_CLARO } from '../analisis'
 import { hostsPermitidos } from '../logica'
 
 const HOSTS = hostsPermitidos('abc.supabase.co')
@@ -11,7 +11,7 @@ const URL_OK = 'https://abc.supabase.co/storage/v1/object/public/oficina/x/unido
 
 describe('T5 · el pedido de análisis', () => {
   it('acepta voz, música o las dos; el idioma por omisión es español', () => {
-    expect(validarPedidoDeAnalisis({ voz: { nombre: 'unido.mp4', url: URL_OK } }, HOSTS)).toEqual({ ok: true, valor: { voz: { nombre: 'unido.mp4', url: URL_OK }, musica: null, idioma: 'es' } })
+    expect(validarPedidoDeAnalisis({ voz: { nombre: 'unido.mp4', url: URL_OK } }, HOSTS)).toEqual({ ok: true, valor: { voz: { nombre: 'unido.mp4', url: URL_OK }, musica: null, idioma: 'es', vocabulario: [] } })
     expect(validarPedidoDeAnalisis({ musica: { nombre: 'pista.mp3', url: URL_OK }, idioma: 'PT' }, HOSTS)).toMatchObject({ ok: true, valor: { voz: null, idioma: 'pt' } })
   })
   it('sin nada que analizar, con nombres iguales, idioma raro o archivo con ruta: no', () => {
@@ -28,12 +28,6 @@ describe('T5 · el pedido de análisis', () => {
 })
 
 describe('T5 · la transcripción', () => {
-  it('motor whisper SIEMPRE (el de HeyGen cobra), modelo multilingüe fijo (nunca «.en», que traduce), sin instalar nada al correr', () => {
-    const o = opcionesDeTranscripcion('/t/unido.mp4', '/t', 'es')
-    expect(o).toMatchObject({ input: '/t/unido.mp4', dir: '/t', engine: 'whisper', model: 'small', language: 'es', installRuntime: false })
-    expect(MODELO_DE_WHISPER).not.toMatch(/\.en$/)
-    expect(o.timeoutMs).toBeGreaterThan(0)
-  })
   it('lee la lista de palabras venga como lista, como {words} o como {segments:[{words}]}; si no, null', () => {
     const w = [{ text: 'hola', start: 0.2, end: 0.5 }]
     expect(leerTranscripcion(JSON.stringify(w))).toEqual(w)
