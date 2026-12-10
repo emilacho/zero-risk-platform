@@ -17,14 +17,16 @@ import { conEnsayoEncendido } from '../video/ensayo-del-plano'
 import { ensayoDeLaPropuesta } from '../video/propuestas'
 import type { Estado } from '../tipos'
 import { escribirHoja } from '@/lib/cadena/hoja'
+import { CATALOGO_POR_OMISION, type CatalogoDeModelos } from '@/lib/video/parametros'
 import { CLIENTE, PARTE, crearMemoria } from './memoria'
 import { INSUMOS, TRAS_2012 } from './mesa-de-video-t8.test'
 import { PLANTILLA_B, brazo, hecho } from './s2-4-arnes'
 
 const SIN = 0.2647, CON = 0.3264
 
-async function abrir(o: { encendido: boolean; falla?: 'con' | 'sin' | 'lanza'; igual?: boolean }) {
+async function abrir(o: { encendido: boolean; falla?: 'con' | 'sin' | 'lanza'; igual?: boolean; catalogo?: CatalogoDeModelos }) {
   const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
+  if (o.catalogo) { const c = o.catalogo; (b.v as { catalogo?: () => Promise<CatalogoDeModelos> }).catalogo = async () => c }
   const pedidos: Array<{ clave: string; videos?: Array<{ url: string; segundos: number }>; fotos: unknown[]; segundos: number; plano?: boolean }> = []
   b.v.cotizar = async (p) => {
     const ped = p.pedido as unknown as (typeof pedidos)[number]
@@ -72,6 +74,18 @@ describe('#12 · al abrir: el extra del ensayo, cotizado gratis', () => {
       // ni siquiera un 0 guardado: la llave no está
       expect(Object.keys(x.e.artefactos.encargo!.datos as object), JSON.stringify(o)).not.toContain('extra_ensayo_usd_s')
     }
+  })
+  it('🔴 e6 · un modelo que NO admite video de referencia: ni una cotización con video, y no queda extra (aunque el proveedor cobrara de más)', async () => {
+    const m = CATALOGO_POR_OMISION.por_omision
+    for (const sin of [{ videos_max: 0 }, { videos_segundos_max: 0 }, { videos_max: undefined, videos_segundos_max: undefined }]) {
+      const catalogo: CatalogoDeModelos = { ...CATALOGO_POR_OMISION, fichas: { ...CATALOGO_POR_OMISION.fichas, [m]: { ...CATALOGO_POR_OMISION.fichas[m], ...sin } } }
+      const x = await abrir({ encendido: true, catalogo })
+      expect(x.pedidos.filter((p) => p.videos?.length), JSON.stringify(sin)).toEqual([])
+      expect(x.pedidos.filter((p) => p.clave.includes(':ensayo_')), JSON.stringify(sin)).toEqual([])
+      expect(Object.keys(x.e.artefactos.encargo!.datos as object), JSON.stringify(sin)).not.toContain('extra_ensayo_usd_s')
+    }
+    // control: con el mismo catálogo pero admitiendo videos, sí se cotiza y queda el extra
+    expect(extraDelEnsayoGuardado((await abrir({ encendido: true, catalogo: CATALOGO_POR_OMISION })).e)).toBe(0.0617)
   })
   it('🔴 lo guardado se lee solo si es un número positivo; los encargos de antes no lo traen', () => {
     const e = (v: unknown) => ({ artefactos: { encargo: { version: 1, datos: { extra_ensayo_usd_s: v } } } }) as unknown as Estado
