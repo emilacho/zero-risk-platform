@@ -169,6 +169,7 @@ describe('10-dic · analizar con herramientas falsas (a1, a3 y a4 de CC6: lo que
   it('si la pasada 2 falla, las palabras y el inicio quedan; el texto oído es null con aviso', async () => {
     const { r } = await correr([], { fallaTexto: true })
     expect(r.inicio_de_voz).toBe(1.95)
+    expect(r.palabras).toEqual(leerPalabrasConTiempo(PASADA_1))
     expect(r.texto_oido).toBeNull()
     expect(r.avisos.join(' ')).toContain('texto oído: whisper cayó')
   })
