@@ -28,7 +28,14 @@ def cargar_motor():
         torch.set_num_threads(hilos)
     from chatterbox.mtl_tts import ChatterboxMultilingualTTS
 
-    modelo = ChatterboxMultilingualTTS.from_local(PESOS, 'cpu')
+    # s3gen.pt se guardó en GPU y chatterbox 0.1.4 lo carga sin map_location: en una máquina sin CUDA falla al arrancar
+    # (10-dic · Railway, despliegue 29eb28fc). Solo mientras se cargan los pesos, todo torch.load va a CPU; después se restaura.
+    carga = torch.load
+    torch.load = lambda *a, **k: carga(*a, **{**k, 'map_location': torch.device('cpu')})
+    try:
+        modelo = ChatterboxMultilingualTTS.from_local(PESOS, 'cpu')
+    finally:
+        torch.load = carga
     muestras = {v: str(MUESTRAS / archivo) for v, archivo in VOCES.items()}
     for v, ruta in muestras.items():
         if not Path(ruta).is_file():
