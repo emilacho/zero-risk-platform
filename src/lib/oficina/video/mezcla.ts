@@ -1,0 +1,103 @@
+/**
+ * 10-dic · Sprint 3 · M6d «sonido» (CC3) · LA MEZCLA que se le pide al unidor (`POST /video/unir`, `mezcla`, M6c): los efectos de la hoja, con las tomas del kit.
+ * Puro: sin red ni base. Recibe los planos del guion (con sus efectos ya verificados por `efectosDelPlano`), los clips EN EL ORDEN en que se unen y el kit.
+ *  · cada efecto cae en el segundo del VIDEO UNIDO: el inicio de su plano (la suma de los clips anteriores) + su segundo dentro del plano + el adelanto del kit (`offset_ms`);
+ *  · la toma: la del papel, rotando por plano para que dos planos con el mismo papel no suenen idénticos (fijo: misma pieza = mismas tomas);
+ *  · el volumen: el del papel en el kit (`level_db`) sobre la base de los efectos, dentro de lo que el unidor acepta;
+ *  · dos efectos más cerca que la distancia mínima del papel (`min_gap_ms`) se enciman: el segundo no entra, y se avisa;
+ *  · un papel que el kit no trae, o un plano que no está en el video unido, no entra, y se avisa. Nunca se adivina otro papel.
+ * La música propia NO va todavía: no hay biblioteca de música (la fuente la decide Emilio, diseño M6 §6). Sin música, la pieza conserva la del clip.
+ * Diseño: zr-vault raw/evidencia/2026-11-30-m6-sonido/M6-DISENO-sonido.md §4
+ */
+import type { Plantilla } from '../tipos'
+import type { EfectoDelPlano } from './sonido'
+import type { LockDelKit } from '../../voz/kit'
+
+/** lo que espera el unidor (services/agent-runner/src/lib/video-unir.ts · `Mezcla`) */
+export interface EfectoParaMezclar { url: string; en_s: number; volumen_db: number }
+export interface MezclaDelUnidor { voz: Array<{ url: string; en_s: number }>; musica: { url: string; volumen_db: number } | null; efectos: EfectoParaMezclar[] }
+
+/** la base de los efectos: debajo del ambiente y de la voz (el volumen parejo del final sube todo junto) · la misma `EFECTO_DB` del unidor */
+export const BASE_DE_LOS_EFECTOS_DB = -6
+/** lo que acepta el unidor (`VOLUMEN_DB_MIN` / `VOLUMEN_DB_MAX`) */
+export const VOLUMEN_DB_MIN = -40
+export const VOLUMEN_DB_MAX = 6
+/** lo que acepta el unidor: 3 por plano × 30 planos */
+export const MAX_EFECTOS = 90
+
+/** la plantilla enciende los efectos (`limites.video.sonido: true`; solo `true` de verdad) */
+export const sonidoEncendido = (pl: Pick<Plantilla, 'limites'> | null | undefined): boolean =>
+  !!pl && ((pl.limites.video ?? {}) as { sonido?: unknown }).sonido === true
+
+export interface PlanoConSonido { n: number; sonido?: EfectoDelPlano[] }
+export interface ClipEnOrden { n: number; cortar_a_s: number }
+
+const redondear = (x: number) => Math.round(x * 1000) / 1000
+
+/**
+ * los efectos de la pieza, ubicados en el video unido · `urlDeToma(archivo)` = la dirección de la toma en NUESTRO almacén (el unidor solo baja de ahí).
+ * Devuelve la mezcla (vacía si no hay efectos) y un aviso por cada efecto que no entró.
+ */
+export function mezclaDeLosEfectos(planos: PlanoConSonido[], clips: ClipEnOrden[], lock: LockDelKit, urlDeToma: (archivo: string) => string): { mezcla: MezclaDelUnidor; avisos: string[] } {
+  const avisos: string[] = []
+  const total = clips.reduce((s, c) => s + c.cortar_a_s, 0)
+  const inicio = new Map<number, number>()
+  let t = 0
+  for (const c of clips) { if (!inicio.has(c.n)) inicio.set(c.n, t); t += c.cortar_a_s }
+  const candidatos: Array<EfectoParaMezclar & { papel: string; gap_s: number; plano: number }> = []
+  for (const p of planos) {
+    const efectos = p.sonido ?? []
+    if (!efectos.length) continue
+    const desde = inicio.get(p.n)
+    if (desde === undefined) { avisos.push(`plano ${p.n}: no está en el video unido; sus efectos no se usan`); continue }
+    const dura = clips.find((c) => c.n === p.n)!.cortar_a_s
+    for (const [i, e] of efectos.entries()) {
+      const papel = lock[e.papel]
+      if (!papel) { avisos.push(`plano ${p.n}: el kit del cliente no trae «${e.papel}»; el efecto no se usa`); continue }
+      if (e.en_s > dura) { avisos.push(`plano ${p.n}: «${e.papel}» cae en ${e.en_s} s y el plano se corta en ${dura} s; no se usa`); continue }
+      const en = redondear(Math.min(Math.max(0, desde + e.en_s + papel.offset_ms / 1000), Math.max(0, total - 0.05)))
+      const toma = papel.tomas[(p.n - 1 + i) % papel.tomas.length]
+      const volumen_db = Math.min(VOLUMEN_DB_MAX, Math.max(VOLUMEN_DB_MIN, BASE_DE_LOS_EFECTOS_DB + papel.level_db))
+      candidatos.push({ url: urlDeToma(toma), en_s: en, volumen_db, papel: e.papel, gap_s: papel.min_gap_ms / 1000, plano: p.n })
+    }
+  }
+  candidatos.sort((a, b) => a.en_s - b.en_s || a.plano - b.plano)
+  const efectos: EfectoParaMezclar[] = []
+  let previo: (typeof candidatos)[number] | null = null
+  for (const c of candidatos) {
+    if (efectos.length >= MAX_EFECTOS) { avisos.push(`más de ${MAX_EFECTOS} efectos en la pieza; «${c.papel}» del plano ${c.plano} no se usa`); continue }
+    if (previo && c.en_s - previo.en_s < Math.max(previo.gap_s, c.gap_s)) { avisos.push(`plano ${c.plano}: «${c.papel}» se encima con «${previo.papel}» del plano ${previo.plano}; no se usa`); continue }
+    efectos.push({ url: c.url, en_s: c.en_s, volumen_db: c.volumen_db })
+    previo = c
+  }
+  return { mezcla: { voz: [], musica: null, efectos }, avisos }
+}
+
+/** 10-dic · M6d · lo que la música propia NO puede hacer todavía (regla de Lenovo: ningún reel sin música) */
+export const AVISO_SIN_MUSICA = 'la música propia está encendida, pero todavía no hay biblioteca de música: los clips se pidieron sin música y la pieza sale sin ella (apagar `limites.video.musica_propia` hasta tener la biblioteca)'
+
+/**
+ * la mezcla de UNA pieza: los efectos de su hoja con el kit del cliente · el kit se pide SOLO si algún plano trae efectos (no se fabrica para nada).
+ * `aviso` = lo que el dueño debe saber (la pieza sale con el sonido de los clips); `avisos` = los efectos sueltos que no entraron. Nunca lanza.
+ */
+export async function mezclaDeLaPieza(o: {
+  encendido: boolean
+  musicaPropia: boolean
+  planos: PlanoConSonido[]
+  clips: ClipEnOrden[]
+  kit?: () => Promise<{ ok: true; lock: LockDelKit; urls: Record<string, string> } | { ok: false; error: string }>
+}): Promise<{ mezcla?: MezclaDelUnidor; aviso?: string; avisos: string[] }> {
+  const sinMusica = o.musicaPropia ? { aviso: AVISO_SIN_MUSICA } : {}
+  if (!o.encendido) return { ...sinMusica, avisos: [] }
+  if (!o.planos.some((p) => (p.sonido ?? []).length)) return { ...sinMusica, avisos: [] }
+  const juntar = (a?: string) => [a, sinMusica.aviso].filter(Boolean).join(' · ') || undefined
+  if (!o.kit) return { aviso: juntar('el video sale con el sonido de los clips, sin los efectos: el kit sonoro no está conectado'), avisos: [] }
+  let k: Awaited<ReturnType<NonNullable<typeof o.kit>>>
+  try { k = await o.kit() } catch (e) { k = { ok: false, error: e instanceof Error ? e.message : String(e) } }
+  if (!k.ok) return { aviso: juntar(`el video sale con el sonido de los clips, sin los efectos: no hay kit sonoro (${k.error})`), avisos: [] }
+  const urls = k.urls
+  const r = mezclaDeLosEfectos(o.planos, o.clips, k.lock, (archivo) => urls[archivo])
+  if (!r.mezcla.efectos.length) return { aviso: juntar('el video sale con el sonido de los clips: ningún efecto de la hoja entró en la mezcla'), avisos: r.avisos }
+  const a = juntar()
+  return { mezcla: r.mezcla, ...(a ? { aviso: a } : {}), avisos: r.avisos }
+}
