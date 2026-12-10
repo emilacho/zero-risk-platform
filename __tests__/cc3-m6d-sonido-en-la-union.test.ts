@@ -261,3 +261,52 @@ describe('M6d · el adaptador: la mezcla viaja al unidor solo si trae algo', () 
     expect(await x.P.video!.kitSonoro!('cli1')).toEqual({ ok: false, error: 'OFICINA_BUCKET no configurado: el kit sonoro no tiene dónde guardarse' })
   })
 })
+
+describe('M6d · el orquestador: el paso final de unir lleva la mezcla y deja el aviso (camino real, puertos falsos)', async () => {
+  const { sondearPlanos } = await import('../src/lib/oficina/orquestador-video')
+  const { VIDEO_MESA } = await import('../src/lib/oficina/plantillas/video-mesa')
+  // lo mínimo del arnés de S2-4 (sin importarlo: trae consigo las pruebas de la mesa T8)
+  const ALMACEN = 'https://abcd.supabase.co/storage/v1/object/public/oficina'
+  const enviados3 = [1, 2, 3].map((n) => ({ n, request_id: `req-${n}`, costo_estimado_usd: 1, segundos: 4, cortar_a_s: 4 }))
+  const hecho = (n: number) => ({ ok: true, terminal: true, status: 'completed', video_url: `${ALMACEN}/videos/req-${n}.mp4`, url_proveedor: null, costo_usd: 1.06, expires_at: null, copia: 'bucket', aviso: null })
+  const brazo = (o: { estados: (id: string) => unknown }) => ({ v: { async estado(id: string) { return o.estados(id) } } as { estado(id: string): Promise<unknown>; unir?: (p: { mezcla?: MezclaDelUnidor }) => Promise<{ ok: true; bytes: Buffer } | { ok: false; error: string }> } })
+  const video: Record<string, unknown> = { ...(VIDEO_MESA.limites.video as Record<string, unknown>), plano_por_plano: true }
+  delete video.componer
+  const conSonido = (on: boolean) => ({ ...VIDEO_MESA, limites: { ...VIDEO_MESA.limites, video: { ...video, ...(on ? { sonido: true } : {}) } } })
+  const urls = Object.fromEntries(Object.values(L).flatMap((p) => p.tomas).map((t) => [t, url(t)]))
+  async function correr(o: { sonido: boolean; kit?: 'ok' | 'falla'; mezclaFalla?: boolean }) {
+    const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
+    const pedidos: Array<{ mezcla?: MezclaDelUnidor }> = []
+    const kits: string[] = []
+    const v = b.v as typeof b.v & { kitSonoro?: unknown }
+    v.unir = async (p) => { pedidos.push(p); return o.mezclaFalla && p.mezcla ? { ok: false as const, error: 'ffmpeg 1' } : { ok: true as const, bytes: Buffer.from('mp4') } }
+    if (o.kit) v.kitSonoro = async (c: string) => { kits.push(c); return o.kit === 'ok' ? { ok: true as const, lock: L, urls, carpeta: 'k', nuevo: false } : { ok: false as const, error: 'servicio caído' } }
+    const enc = { id: 'enc1', client_id: 'cli1', brief_id: 'b', familia: 'video_mesa', estado_del_motor: { gasto_usd: 0, artefactos: { guion: { version: 1, datos: { planos: [{ n: 1, desde: 0, hasta: 4, sonido: [{ papel: 'hit', en_s: 1 }] }, { n: 2, desde: 4, hasta: 8 }, { n: 3, desde: 8, hasta: 12, sonido: [{ papel: 'pop', en_s: 0.5 }] }] } } } } }
+    const P = { video: v, ahora: () => new Date('2026-11-18T03:00:00Z'), almacen: { async leerPlantilla() { return { plantilla: conSonido(o.sonido) } } }, async guardarArchivos(_r: string, a: Array<{ nombre: string }>) { return { ok: true as const, urls: { [a[0].nombre]: `${ALMACEN}/x.mp4` } } } }
+    const r = await sondearPlanos(P as never, enc as never, enviados3, '2026-11-18T02:58:00Z', new Date('2026-11-18T03:00:00Z'))
+    return { r: r as { ok: boolean; aviso?: string | null; video_url?: string }, pedidos, kits }
+  }
+  it('🔴 encendido: pide el kit del cliente y la unión lleva los efectos en su segundo del video (plano 3 empieza en 8 s)', async () => {
+    const x = await correr({ sonido: true, kit: 'ok' })
+    expect(x.kits).toEqual(['cli1'])
+    expect(x.r).toMatchObject({ ok: true, aviso: null, video_url: `${ALMACEN}/x.mp4` })
+    expect(x.pedidos).toHaveLength(1)
+    expect(x.pedidos[0].mezcla).toEqual({ voz: [], musica: null, efectos: [{ url: url('hit_1.wav'), en_s: 1, volumen_db: BASE_DE_LOS_EFECTOS_DB - 9 }, { url: url('pop_3.wav'), en_s: 8.504, volumen_db: BASE_DE_LOS_EFECTOS_DB - 8 }] })
+  })
+  it('🔴 apagado: ni kit ni mezcla, la unión de siempre y sin aviso', async () => {
+    const x = await correr({ sonido: false, kit: 'ok' })
+    expect(x.kits).toEqual([])
+    expect(x.pedidos.map((p) => 'mezcla' in p)).toEqual([false])
+    expect(x.r).toMatchObject({ ok: true, aviso: null })
+  })
+  it('🔴 sin kit: la unión de siempre y el aviso en el video', async () => {
+    const x = await correr({ sonido: true, kit: 'falla' })
+    expect(x.pedidos.map((p) => 'mezcla' in p)).toEqual([false])
+    expect(x.r).toMatchObject({ ok: true, aviso: 'el video sale con el sonido de los clips, sin los efectos: no hay kit sonoro (servicio caído)' })
+  })
+  it('🔴 la unión con mezcla falla: se une sin ella, el video sale y el aviso lo dice', async () => {
+    const x = await correr({ sonido: true, kit: 'ok', mezclaFalla: true })
+    expect(x.pedidos.map((p) => 'mezcla' in p)).toEqual([true, false])
+    expect(x.r).toMatchObject({ ok: true, video_url: `${ALMACEN}/x.mp4`, aviso: 'el video sale con el sonido de los clips, sin los efectos: la mezcla falló (ffmpeg 1)' })
+  })
+})
