@@ -1,0 +1,524 @@
+{
+ "_origen": "lo que 202612101900 escribió sobre la v7 viva en un ensayo DESHECHO (10-dic, transacción terminada en excepción; la reversa devolvió la v7 exacta) · CC3",
+ "pasos": [
+  {
+   "tipo": "codigo",
+   "clave": "abrir",
+   "quien": "sala",
+   "entrada": [],
+   "funcion": "abrir_video",
+   "tope_usd": 0,
+   "condicion": {
+    "tipo": "siempre"
+   },
+   "salida_artefacto": "encargo"
+  },
+  {
+   "tipo": "codigo",
+   "clave": "mesa",
+   "quien": "sala",
+   "entrada": [
+    "encargo"
+   ],
+   "funcion": "mesa",
+   "tope_usd": 0,
+   "condicion": {
+    "tipo": "siempre"
+   },
+   "salida_artefacto": "mesa"
+  },
+  {
+   "tipo": "codigo",
+   "clave": "imagenes_clave",
+   "quien": "sala",
+   "entrada": [
+    "guion",
+    "encargo"
+   ],
+   "funcion": "imagenes_clave",
+   "tope_usd": 0,
+   "condicion": {
+    "tipo": "siempre"
+   },
+   "salida_artefacto": "imagenes_clave",
+   "tope_usd_por_segundo": 0.2
+  },
+  {
+   "tipo": "codigo",
+   "clave": "segunda_mirada",
+   "quien": "sala",
+   "entrada": [
+    "mesa"
+   ],
+   "funcion": "segunda_mirada",
+   "tope_usd": 0.5,
+   "vuelve_a": {
+    "si": {
+     "tipo": "si_artefacto",
+     "campo": "vuelve_a_la_mesa",
+     "igual": true,
+     "artefacto": "segunda_mirada"
+    },
+    "max": 1,
+    "paso": "mesa"
+   },
+   "condicion": {
+    "tipo": "siempre"
+   },
+   "salida_artefacto": "segunda_mirada"
+  },
+  {
+   "tipo": "codigo",
+   "clave": "borrador_video",
+   "quien": "sala",
+   "entrada": [
+    "imagenes_clave"
+   ],
+   "funcion": "borrador_video",
+   "tope_usd": 0,
+   "condicion": {
+    "tipo": "siempre"
+   },
+   "salida_artefacto": "borrador_video",
+   "tope_usd_por_segundo": 0.7
+  },
+  {
+   "tipo": "codigo",
+   "clave": "aprobar_propuestas",
+   "quien": "sala",
+   "entrada": [
+    "mesa"
+   ],
+   "funcion": "aprobar_propuestas",
+   "tope_usd": 0,
+   "vuelve_a": {
+    "si": {
+     "tipo": "si_artefacto",
+     "campo": "vuelve_a_la_mesa",
+     "igual": true,
+     "artefacto": "aprobacion_propuestas"
+    },
+    "max": 2,
+    "paso": "mesa"
+   },
+   "condicion": {
+    "tipo": "siempre"
+   },
+   "salida_artefacto": "aprobacion_propuestas"
+  },
+  {
+   "tipo": "codigo",
+   "clave": "imagenes_clave_final",
+   "quien": "sala",
+   "entrada": [
+    "guion",
+    "encargo"
+   ],
+   "funcion": "imagenes_clave",
+   "tope_usd": 0,
+   "condicion": {
+    "tipo": "siempre"
+   },
+   "salida_artefacto": "imagenes_clave_final",
+   "tope_usd_por_segundo": 0.2
+  },
+  {
+   "tipo": "agente",
+   "clave": "corregir_imagen",
+   "quien": "creative-director-mesa",
+   "salida": {
+    "esquema": "correccion_imagen.v1",
+    "reintento_formato": 1
+   },
+   "entrada": [
+    "imagenes_clave_final"
+   ],
+   "tope_usd": 0.75,
+   "condicion": {
+    "tipo": "si_artefacto",
+    "campo": "hay_imagenes",
+    "igual": true,
+    "artefacto": "imagenes_clave_final"
+   },
+   "salida_artefacto": "pedido_de_correccion"
+  },
+  {
+   "tipo": "codigo",
+   "clave": "editar_imagen",
+   "quien": "sala",
+   "entrada": [
+    "pedido_de_correccion"
+   ],
+   "funcion": "editar_imagen",
+   "tope_usd": 4,
+   "condicion": {
+    "tipo": "si_artefacto",
+    "campo": "hay_imagenes",
+    "igual": true,
+    "artefacto": "imagenes_clave_final"
+   },
+   "salida_artefacto": "ediciones_de_imagen"
+  },
+  {
+   "tipo": "codigo",
+   "clave": "mirar_correccion",
+   "quien": "sala",
+   "entrada": [
+    "ediciones_de_imagen"
+   ],
+   "funcion": "mirar_correccion",
+   "tope_usd": 5.2,
+   "vuelve_a": {
+    "si": {
+     "tipo": "si_artefacto",
+     "campo": "sigue",
+     "igual": true,
+     "artefacto": "correcciones_de_imagen"
+    },
+    "max": 350,
+    "paso": "corregir_imagen"
+   },
+   "condicion": {
+    "tipo": "si_artefacto",
+    "campo": "hay_imagenes",
+    "igual": true,
+    "artefacto": "imagenes_clave_final"
+   },
+   "salida_artefacto": "correcciones_de_imagen"
+  },
+  {
+   "tipo": "agente",
+   "clave": "revisar_imagenes_clave",
+   "quien": "marketing_video_optimization_specialist",
+   "salida": {
+    "esquema": "revision_imagenes_clave.v1",
+    "reintento_formato": 1
+   },
+   "entrada": [
+    "imagenes_clave_final",
+    "guion"
+   ],
+   "tope_usd": 0.5,
+   "vuelve_a": {
+    "si": {
+     "tipo": "si_artefacto",
+     "campo": "vuelve_a_la_mesa",
+     "igual": true,
+     "artefacto": "revision_imagenes_clave"
+    },
+    "max": 1,
+    "paso": "mesa"
+   },
+   "condicion": {
+    "tipo": "si_artefacto",
+    "campo": "hay_imagenes",
+    "igual": true,
+    "artefacto": "imagenes_clave_final"
+   },
+   "salida_artefacto": "revision_imagenes_clave"
+  },
+  {
+   "tipo": "codigo",
+   "clave": "ensayo_3d",
+   "quien": "sala",
+   "entrada": [
+    "guion",
+    "encargo"
+   ],
+   "funcion": "ensayo_3d",
+   "tope_usd": 0,
+   "condicion": {
+    "tipo": "si_artefacto",
+    "campo": "ensayo_3d",
+    "igual": true,
+    "artefacto": "aprobacion_propuestas"
+   },
+   "salida_artefacto": "ensayos_3d"
+  },
+  {
+   "tipo": "codigo",
+   "clave": "pedido",
+   "quien": "sala",
+   "entrada": [
+    "guion",
+    "copy_video"
+   ],
+   "funcion": "pedido_de_video",
+   "tope_usd": 0,
+   "vuelve_a": {
+    "si": {
+     "tipo": "si_artefacto",
+     "campo": "vuelve_a_la_mesa",
+     "igual": true,
+     "artefacto": "pedido_video"
+    },
+    "max": 1,
+    "paso": "mesa"
+   },
+   "condicion": {
+    "tipo": "siempre"
+   },
+   "salida_artefacto": "pedido_video"
+  },
+  {
+   "tipo": "codigo",
+   "clave": "video",
+   "quien": "sala",
+   "entrada": [
+    "pedido_video"
+   ],
+   "funcion": "video",
+   "tope_usd": 0,
+   "condicion": {
+    "tipo": "siempre"
+   },
+   "salida_artefacto": "video",
+   "tope_usd_por_segundo": {
+    "720p": 1.96,
+    "1080p": 2
+   }
+  },
+  {
+   "tipo": "codigo",
+   "clave": "cuadros_de_los_clips",
+   "quien": "sala",
+   "entrada": [
+    "video",
+    "guion"
+   ],
+   "funcion": "cuadros_de_los_clips",
+   "tope_usd": 0,
+   "condicion": {
+    "tipo": "si_artefacto",
+    "campo": "por_unir",
+    "igual": true,
+    "artefacto": "video"
+   },
+   "salida_artefacto": "cuadros_de_los_clips"
+  },
+  {
+   "tipo": "agente",
+   "clave": "dirigir_planos",
+   "quien": "creative-director-mesa",
+   "salida": {
+    "esquema": "director_planos.v1",
+    "reintento_formato": 1
+   },
+   "entrada": [
+    "cuadros_de_los_clips",
+    "guion"
+   ],
+   "tope_usd": 1.5,
+   "condicion": {
+    "tipo": "si_artefacto",
+    "campo": "hay_cuadros",
+    "igual": true,
+    "artefacto": "cuadros_de_los_clips"
+   },
+   "salida_artefacto": "director_planos"
+  },
+  {
+   "tipo": "codigo",
+   "clave": "unir_dirigido",
+   "quien": "sala",
+   "entrada": [
+    "pedido_video",
+    "director_planos"
+   ],
+   "funcion": "video",
+   "tope_usd": 0,
+   "condicion": {
+    "tipo": "si_artefacto",
+    "campo": "por_unir",
+    "igual": true,
+    "artefacto": "video"
+   },
+   "salida_artefacto": "video",
+   "tope_usd_por_segundo": {
+    "720p": 1.96,
+    "1080p": 2
+   }
+  },
+  {
+   "tipo": "codigo",
+   "clave": "cuadros_video",
+   "quien": "sala",
+   "entrada": [
+    "video",
+    "guion"
+   ],
+   "funcion": "cuadros_video",
+   "tope_usd": 0,
+   "condicion": {
+    "tipo": "siempre"
+   },
+   "salida_artefacto": "cuadros_video"
+  },
+  {
+   "tipo": "agente",
+   "clave": "mirar_video",
+   "quien": "marketing_video_optimization_specialist",
+   "salida": {
+    "esquema": "mirada_video.v1",
+    "reintento_formato": 1
+   },
+   "entrada": [
+    "cuadros_video",
+    "guion"
+   ],
+   "tope_usd": 0.5,
+   "vuelve_a": {
+    "si": {
+     "tipo": "si_artefacto",
+     "campo": "vuelve_a_la_mesa",
+     "igual": true,
+     "artefacto": "mirada_video"
+    },
+    "max": 1,
+    "paso": "mesa"
+   },
+   "condicion": {
+    "tipo": "si_artefacto",
+    "campo": "hay_cuadros",
+    "igual": true,
+    "artefacto": "cuadros_video"
+   },
+   "salida_artefacto": "mirada_video"
+  },
+  {
+   "tipo": "codigo",
+   "clave": "chequeos",
+   "quien": "sala",
+   "entrada": [
+    "video",
+    "copy_video",
+    "pedido_video"
+   ],
+   "funcion": "chequeos_video",
+   "tope_usd": 0,
+   "condicion": {
+    "tipo": "siempre"
+   },
+   "salida_artefacto": "chequeos"
+  },
+  {
+   "tipo": "jefatura",
+   "clave": "jefatura",
+   "quien": "jefatura",
+   "entrada": [
+    "guion",
+    "copy_video",
+    "video",
+    "chequeos"
+   ],
+   "tope_usd": 0,
+   "vuelve_a": {
+    "si": {
+     "tipo": "si_artefacto",
+     "campo": "vuelve_a_la_mesa",
+     "igual": true,
+     "artefacto": "respuesta_imagen"
+    },
+    "max": 6,
+    "paso": "mesa"
+   },
+   "condicion": {
+    "tipo": "siempre"
+   },
+   "salida_artefacto": "respuesta_imagen"
+  },
+  {
+   "tipo": "codigo",
+   "clave": "chequeos_2",
+   "quien": "sala",
+   "entrada": [
+    "video",
+    "copy_video",
+    "pedido_video"
+   ],
+   "funcion": "chequeos_video",
+   "tope_usd": 0,
+   "condicion": {
+    "tipo": "si_cambio",
+    "artefacto": "copy_video"
+   },
+   "salida_artefacto": "chequeos"
+  },
+  {
+   "tipo": "codigo",
+   "clave": "entrega",
+   "quien": "sala",
+   "entrada": [
+    "copy_video",
+    "video",
+    "chequeos",
+    "guion"
+   ],
+   "funcion": "empaquetar_entrega_video",
+   "tope_usd": 0,
+   "condicion": {
+    "tipo": "siempre"
+   },
+   "salida_artefacto": "entrega"
+  },
+  {
+   "tipo": "codigo",
+   "clave": "cierre",
+   "quien": "sala",
+   "entrada": [
+    "entrega"
+   ],
+   "funcion": "cierre",
+   "tope_usd": 0,
+   "condicion": {
+    "tipo": "siempre"
+   },
+   "salida_artefacto": "cierre"
+  }
+ ],
+ "limites": {
+  "mesa": true,
+  "video": {
+   "borrador": {
+    "activo": false,
+    "resolucion": "480p"
+   },
+   "director": true,
+   "ensayo_3d": true,
+   "propuestas": 3,
+   "resolucion": "720p",
+   "segundos_max": 120,
+   "segundos_min": 8,
+   "plano_por_plano": true,
+   "duracion_por_omision_s": 15
+  },
+  "margen": 1131,
+  "max_rondas": 2,
+  "plataforma": "instagram-reel",
+  "reuso_dias": 14,
+  "hashtags_max": 30,
+  "imagen_clave": {
+   "final": {
+    "size": "1024x1536",
+    "quality": "max"
+   },
+   "borrador": {
+    "size": "1024x1536",
+    "quality": "low"
+   }
+  },
+  "pie_de_foto_max": 2200,
+  "tope_encargo_usd": 47.25,
+  "formato_por_omision": "9:16",
+  "limites_verificados": false,
+  "reserva_por_pieza_usd": 35.8,
+  "imagenes_generadas_max": 0,
+  "turnos_de_correccion_imagen": 12,
+  "tope_encargo_usd_por_segundo": {
+   "720p": 7.355,
+   "1080p": 7.435
+  },
+  "vueltas_de_correccion_imagen": 3
+ },
+ "version": 8
+}

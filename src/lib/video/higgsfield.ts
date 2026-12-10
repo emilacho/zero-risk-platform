@@ -115,6 +115,12 @@ export function costoEstimadoUsd(t: Tarifas, p: { resolucion: string; relacion: 
   return Math.round((tokens / 1000) * tarifa * 10000) / 10000
 }
 
+/** 10-dic · #1348 · el costo de UN PEDIDO: los videos de referencia (el ensayo 3D) suman sus segundos de entrada, que cambian la tarifa (la «con video») */
+export function costoDelPedido(t: Tarifas, p: { resolucion: string; relacion: string; segundos: number; videos?: Array<{ segundos: number }> }): number | null {
+  const segundosDeEntrada = (p.videos ?? []).reduce((s, v) => s + (Number.isFinite(v.segundos) && v.segundos > 0 ? v.segundos : 0), 0)
+  return costoEstimadoUsd(t, { resolucion: p.resolucion, relacion: p.relacion, segundos: p.segundos, segundosDeEntrada })
+}
+
 export interface RespuestaDeEstimacion { usd?: number; tarifas?: Tarifas; descripcion?: string; status: number; correlacion: string | null; error?: string }
 
 /** `POST /estimate/{modelo}` · gratis · no crea pedido. Devuelve `usd` si la API da un número, o `tarifas` si da la descripción con la fórmula. */

@@ -101,6 +101,14 @@ describe('el paso dibuja los planos que la mesa decidió ensayar', () => {
     await pasoDelEnsayo3d(M.P, encargo({ relacion: '16:9' }), relojFalso())
     expect(M.pedidos[0]).toMatchObject({ ancho: 1280, alto: 720 })
   })
+  it('🔴 10-dic · antes del pedido de clips (primera pasada) manda la proporción del encargo; si ya hay pedido, la del pedido', async () => {
+    const M = montar()
+    await pasoDelEnsayo3d(M.P, encargo({ artefactos: { encargo: { datos: { proporcion: '1:1' } } } }), relojFalso())
+    expect(M.pedidos[0]).toMatchObject({ ancho: 720, alto: 720 })
+    const M2 = montar()
+    await pasoDelEnsayo3d(M2.P, encargo({ relacion: '16:9', artefactos: { encargo: { datos: { proporcion: '1:1' } } } }), relojFalso())
+    expect(M2.pedidos[0]).toMatchObject({ ancho: 1280, alto: 720 })
+  })
   it('🔴 espera lo que tarda el dibujo, preguntando cada 5 s', async () => {
     const M = montar({ estados: { 1: ['en_fila', 'rindiendo', 'listo'], 3: ['rindiendo', 'listo'] } })
     const r = relojFalso()

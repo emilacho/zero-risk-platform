@@ -2,7 +2,9 @@
  * BRAZO DE VIDEO · fase 2 (31-oct): la fórmula del proveedor, lo aprobado por Emilio, el tope antes de gastar, el envío idempotente y el libro.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { costoEstimadoUsd, dimensiones, leerTarifas, tokensDeVideo, cabeceras } from '@/lib/video/higgsfield'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { costoDelPedido, costoEstimadoUsd, dimensiones, leerTarifas, tokensDeVideo, cabeceras } from '@/lib/video/higgsfield'
 import { armarPedido, cuerpoParaHiggsfield, rutaDelModelo, REGLAS_DEL_PEDIDO, TOPE_POR_VIDEO_USD } from '@/lib/video/parametros'
 import { cierreDeFila, filaDeEnvio, FLUJO_DE_VIDEO } from '@/lib/video/libro'
 
@@ -43,6 +45,23 @@ describe('la fórmula del proveedor (leída de /estimate)', () => {
   it('un video de referencia también se cobra (tarifa ×0,6 sobre entrada + salida)', () => {
     const t = leerTarifas(DESC_25)!
     expect(costoEstimadoUsd(t, { resolucion: '720p', relacion: '9:16', segundos: 8, segundosDeEntrada: 8 })).toBeCloseTo(4.4375, 3)
+  })
+  it('10-dic · #1348 · el costo de un PEDIDO con ensayo 3D (videos de referencia) usa la tarifa con video y suma sus segundos; sin videos, la de siempre', () => {
+    const t = leerTarifas(DESC_25)!
+    const p = { resolucion: '720p', relacion: '9:16', segundos: 8 }
+    expect(costoDelPedido(t, p)).toBe(costoEstimadoUsd(t, p))
+    expect(costoDelPedido(t, { ...p, videos: [] })).toBe(costoEstimadoUsd(t, p))
+    expect(costoDelPedido(t, { ...p, videos: [{ segundos: 3 }, { segundos: 5 }] })).toBe(costoEstimadoUsd(t, { ...p, segundosDeEntrada: 8 }))
+    expect(costoDelPedido(t, { ...p, videos: [{ segundos: 3 }, { segundos: 5 }] })).toBeCloseTo(4.4375, 3)
+    // tarifa por segundo (el texto que da hoy reference-to-video): con video, la tarifa «con video entrada»
+    const porSegundo = { ...t, unidad: 'segundo' as const, por_mil_tokens: { '720p': 0.2647 }, con_video_entrada: { '720p': 0.3264 } }
+    expect(costoDelPedido(porSegundo, { ...p, segundos: 5, videos: [{ segundos: 5 }] })).toBeCloseTo(1.632, 4)
+    expect(costoDelPedido(porSegundo, { ...p, segundos: 5 })).toBeCloseTo(1.3235, 4)
+  })
+  it('10-dic · #1348 · el brazo cotiza con el pedido COMPLETO (con sus videos), no solo con resolución, relación y segundos', () => {
+    const ruta = readFileSync(join(__dirname, '../src/app/api/video/generate/route.ts'), 'utf8')
+    expect(ruta).toContain('costoDelPedido(est.tarifas!, pedido)')
+    expect(ruta).not.toMatch(/costoEstimadoUsd\(/)
   })
   it('la llave se manda tal cual en `Authorization: Key <valor>` (la consola ya la entrega como id:secreto)', () => {
     expect(cabeceras('abc:def', { 'Idempotency-Key': 'k' })).toEqual({ Authorization: 'Key abc:def', 'Content-Type': 'application/json', 'Idempotency-Key': 'k' })
