@@ -6,6 +6,9 @@
  *  · el AUDIO: que haya pista, que no sature (pico de −1 dBFS o más), que el volumen ande por los −14 LUFS de redes y que no haya silencio donde la hoja pide voz;
  *  · la PROMESA cumplida: si el plano pidió movimiento de cámara, que no haya quedado quieto (OpenMontage: no caer a una foto sin aprobación).
  * Cada medida es un DATO para el agente y una ficha de SUGERENCIA (nunca frena: sin rejas). Puro salvo los filtros, que corre `cuadros.ts`.
+ * 10-dic · fila #19 (CC1): contrastado con `calesthio/generative-media-skills` · `audio-mixing-mastering` (MIT, commit 8c85352). Para video de redes con voz
+ *   propone −16 a −14 LUFS y techo de −1 a −2 dBTP, y que la voz mande bajando la música; la unión ya lo hace (`video-unir.ts`: −14 LUFS, techo −1,5,
+ *   la música baja sola con la voz) y esta revisión mide contra eso. No cambia ninguna cifra.
  */
 import { SIN_VOZ, type Plano } from './guion'
 
