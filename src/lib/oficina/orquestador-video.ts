@@ -1130,7 +1130,8 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   if (unido.video_url.startsWith(PREFIJO_DRY)) return unido
   // la plantilla ya se leyó al abrir; si ahora no se puede leer, el unido sale como hoy (nunca se pierde el video por esto)
   if (!pl || !componerLaPieza(pl, enc.estado_del_motor)) return unido
-  if (!P.componerVideo) return { ...unido, aviso: 'el video sale sin textos ni cierre de marca: el servicio de render no está configurado', compuesto: { compuesto: false, motivo: 'el servicio de render no está configurado', pedidos_de_render: 0, avisos: [] } }
+  // M6d · el aviso del sonido no se pierde si además no se compone
+  if (!P.componerVideo) return { ...unido, aviso: [unido.aviso, 'el video sale sin textos ni cierre de marca: el servicio de render no está configurado'].filter(Boolean).join(' · '), compuesto: { compuesto: false, motivo: 'el servicio de render no está configurado', pedidos_de_render: 0, avisos: [] } }
   return seguirComponiendo(P, enc, rea ? empezarRearmado(unido, rea, !!g?.subtitulos, ahora) : empezarComposicion(unido, l.clips, !!g?.subtitulos, ahora), ahora)
 }
 
