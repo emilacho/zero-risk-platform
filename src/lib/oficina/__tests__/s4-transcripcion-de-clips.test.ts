@@ -75,7 +75,7 @@ describe('S4 · transcripción con tiempos · transcripcion.v1', () => {
       [clip(), null],
       [clip(), { palabras: [], inicio_de_voz: null, avisos: ['palabras: no_words'] }],
       [clip(), { palabras: null, inicio_de_voz: null }],
-    ] as const) {
+    ] as Array<[ReturnType<typeof clip>, Parameters<typeof armarTranscripcion>[1]]>) {
       const r = armarTranscripcion(c, oido)
       expect(r.ok).toBe(true)
       if (!r.ok) continue
