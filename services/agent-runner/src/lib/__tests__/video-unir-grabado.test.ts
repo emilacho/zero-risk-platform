@@ -10,7 +10,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  FUNDIDO_DE_AUDIO_S, MAX_COLA_S, MIN_SEGUNDOS_DE_UN_CORTE, SIN_GRABADO, argumentosDeUnir, atenderUnir, comprobarLecturaPorRango, ejecutar, leerInforme,
+  FUNDIDO_DE_AUDIO_S, MAX_COLA_S, MIN_SEGUNDOS_DE_UN_CORTE, SIN_GRABADO, SIN_MEZCLA, argumentosDeUnir, atenderUnir, comprobarLecturaPorRango, ejecutar, leerInforme, unir,
   validarGrabado, validarUnir, type ClipParaUnir,
 } from '../video-unir.js'
 
@@ -106,6 +106,16 @@ describe('leer un original por rango', () => {
     await comprobarLecturaPorRango(url('a'), f)
     expect(visto?.redirect).toBe('error')
     expect((visto?.headers as Record<string, string>).Range).toBe('bytes=0-0')
+  })
+  it('unir comprueba el rango de los cortes Y de las tomas encima antes de ffmpeg: una que no se lee por rango corta con su motivo (pedido de CC6, d2)', async () => {
+    const pedidas: string[] = []
+    const f = (status: (u: string) => number) => (async (u: string) => { pedidas.push(u); return new Response(status(u) === 206 ? 'x' : null, { status: status(u) }) }) as unknown as typeof fetch
+    const encima = [{ url: url('plato'), desde: 1, segundos: 1, en_s: 0.5 }]
+    await expect(unir([corte('a', 3, 2)], 180, 320, f((u) => (u === url('plato') ? 200 : 206)), SIN_MEZCLA, { encima, cola_s: 0 })).rejects.toThrow('no se puede leer por rango (200)')
+    expect(pedidas).toEqual([url('a'), url('plato')])
+    pedidas.length = 0
+    await expect(unir([corte('a', 3, 2)], 180, 320, f((u) => (u === url('a') ? 404 : 206)), SIN_MEZCLA, { encima, cola_s: 0 })).rejects.toThrow('(404)')
+    expect(pedidas).toEqual([url('a')])
   })
   it('la ruta: el total de la cabecera cuenta la cola', async () => {
     const r = await atenderUnir({ clips: [corte('a', 0, 4)], relacion: '9:16', cola_s: 2.5 }, ALMACEN, (async () => Buffer.from('mp4')) as never)

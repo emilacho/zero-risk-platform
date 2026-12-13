@@ -110,6 +110,14 @@ describe('las palabras con tiempo, movidas a la línea (sin volver a escuchar el
     // «llegó» 30,6–31,0 (mitad 30,8: fuera) · «a» 31,0–31,3 (dentro) · «Guayaquil» 31,3–32,0 (mitad 31,65: fuera)
     expect(r.ok && r.composicion.oido.palabras).toEqual([{ desde: 0.1, hasta: 0.4, texto: 'a' }])
   })
+  it('una palabra sin texto no entra: ni a las palabras, ni al texto oído, ni corre el inicio de la voz (pedido de CC6, e5)', () => {
+    const conVacia: ClipDelMaterial = { ...toma, palabras: [{ desde: 9.95, hasta: 10.0, texto: '' }, { desde: 10.0, hasta: 10.05, texto: '  ' }, ...(toma.palabras ?? [])] }
+    const r = componerCortes(lista(), new Map([...material, ['toma-2', conVacia]]))
+    expect(r.ok && r.composicion.oido.palabras[0]).toEqual({ desde: 0.1, hasta: 0.4, texto: 'Oye,' })
+    expect(r.ok && r.composicion.oido.palabras.length).toBe(12)
+    expect(r.ok && r.composicion.oido.inicio_de_voz).toBe(0.1)
+    expect(r.ok && r.composicion.oido.texto_oido).toBe('Oye, ¿ya sabes? Ya llegó a Guayaquil con la brisa del mar')
+  })
   it('un clip sin palabras (sin voz): oído vacío, sin texto ni inicio de voz, y sin locución si nadie trae `dice`', () => {
     const l = lista({ linea: [{ orden: 1, video_id: 'fachada', desde: 0, hasta: 3, para_que: 'x', dice: null }], encima: [], gancho: null })
     const r = componerCortes(l, material)
