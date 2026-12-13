@@ -31,6 +31,8 @@ export const FUNCIONES_REGISTRADAS = [
   'locucion',
   // 01-dic · M16 C2 (CC3) · el ensayo 3D gris de los planos que la mesa decidió ensayar (`video/ensayo-del-plano.ts`; US$ 0: servicio de render propio)
   'ensayo_3d',
+  // 13-dic · Sprint 4 (CC2) · las descripciones vigentes de los clips grabados, sacadas fuera del encargo (`video/descripciones-del-material.ts`; US$ 0: solo lee)
+  'describir_clips',
 ] as const
 /** funciones de código que SÍ gastan (un proveedor de imágenes o de video, no un modelo de texto): su tope puede ser mayor que 0 */
 /** 01-dic · `locucion` gasta cuando la voz del cliente es de pago por uso (OpenAI, DALE de Emilio 12:16Z): su tope también puede ser mayor que 0 */

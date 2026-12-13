@@ -239,7 +239,17 @@ export interface PuertoDelEnsayo3d {
   bajar(id: string): Promise<{ ok: true; mp4: Buffer } | FalloDelServicio>
 }
 
+/**
+ * 13-dic · Sprint 4 (CC2, acordado con CC1 y CC3) · lo DERIVADO de los clips del dueño que ya se sacó fuera del encargo (transcripción · descripción).
+ * Un solo lector para los dos tipos: lee lo vigente del `cerebro` (`derivado_de_clip`, Fase B) o, en prueba, de copias locales. Solo lectura, US$ 0. Nunca lanza.
+ */
+export interface PuertoDeDerivados {
+  leer(p: { client_id: string; video_ids: string[]; tipo: 'transcripcion' | 'descripcion' }): Promise<{ ok: true; derivados: Array<{ video_id: string; texto: string }> } | { ok: false; error: string }>
+}
+
 export interface Puertos {
+  /** 13-dic · Sprint 4 · lo derivado de los clips grabados (transcripción y descripción) · opcional: sin él, los clips salen «sin describir» (con su ficha) */
+  derivados?: PuertoDeDerivados
   /** 01-dic · M16 C2 · el ensayo 3D gris · opcional: sin él, los planos salen sin ensayo (con su ficha) */
   ensayo3d?: PuertoDelEnsayo3d
   /** 18-nov · T5 tramo 3 · el servicio de render del video compuesto · opcional: sin él (o sin `limites.video.componer`), el video unido sale como hoy */

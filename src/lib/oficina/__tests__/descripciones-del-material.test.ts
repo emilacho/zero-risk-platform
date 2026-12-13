@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { armarDescripcion, leerDescripcion } from '../video/descripcion-de-clip'
-import { armarDescripciones, leerGuardada, paraElMontajista } from '../video/descripciones-del-material'
+import { armarDescripciones, leerGuardada, paraElMontajista, pasoDescribirClips } from '../video/descripciones-del-material'
 
 const H1 = '1'.repeat(64), H2 = '2'.repeat(64)
 const V1 = '11111111-1111-4111-8111-111111111111', V2 = '22222222-2222-4222-8222-222222222222'
@@ -58,5 +58,49 @@ describe('paraElMontajista', () => {
   })
   it('sin descripción, tramos vacíos (nunca inventados)', () => {
     expect(paraElMontajista(a, V2)).toEqual({ descripcion: [] })
+  })
+})
+
+describe('pasoDescribirClips · el paso de video_grabado (US$ 0, solo lee)', () => {
+  const material = (clips: unknown[]) => ({ client_id: 'cli', estado_del_motor: { pasos_ejecutados: 4, artefactos: { material_grabado: { datos: { clips } } } } } as never)
+  const lector = (derivados: Array<{ video_id: string; texto: string }>, espia?: unknown[]) => ({ derivados: { leer: async (p: unknown) => { espia?.push(p); return { ok: true as const, derivados } } } })
+
+  it('pide al lector SOLO las descripciones de los clips del material y arma el artefacto, sin ficha si están todas', async () => {
+    const espia: unknown[] = []
+    const r = await pasoDescribirClips(lector([{ video_id: V1, texto: JSON.stringify(desc(V1, H1)) }], espia), material([clip(V1, H1)]))
+    expect(espia).toEqual([{ client_id: 'cli', video_ids: [V1], tipo: 'descripcion' }])
+    expect(r.res.costo_usd).toBe(0)
+    expect(Object.keys((r.res.artefacto as { por_clip: object }).por_clip)).toEqual([V1])
+    expect(r.res.fichas).toBeUndefined()
+    expect(r.res.reemplazar_fichas).toEqual({ origen: 'chequeo', donde: 'descripciones' })
+  })
+  it('los clips sin descripción salen nombrados en una ficha de sugerencia (nunca frena)', async () => {
+    const r = await pasoDescribirClips(lector([]), material([clip(V1, H1), clip(V2, H2)]))
+    expect((r.res.artefacto as { sin_describir: unknown[] }).sin_describir).toHaveLength(2)
+    expect(r.res.fichas?.[0]).toMatchObject({ gravedad: 'sugerencia', donde: 'descripciones' })
+    expect(r.res.fichas?.[0].que).toContain('2 clips salen sin descripción')
+    expect(r.res.fichas?.[0].que).toContain('n-11 (todavía no se describió)')
+  })
+  it('sin lector conectado: todos sin describir, con el motivo, sin lanzar', async () => {
+    const r = await pasoDescribirClips({}, material([clip(V1, H1)]))
+    expect((r.res.artefacto as { sin_describir: Array<{ motivo: string }> }).sin_describir[0].motivo).toBe('sin_lector')
+    expect(r.res.fichas?.[0].que).toContain('no está conectado')
+  })
+  it('si el lector falla o lanza: igual, con el error en la ficha', async () => {
+    const falla = await pasoDescribirClips({ derivados: { leer: async () => ({ ok: false as const, error: 'cerebro 502' }) } }, material([clip(V1, H1)]))
+    expect(falla.res.fichas?.[0].que).toContain('cerebro 502')
+    const lanza = await pasoDescribirClips({ derivados: { leer: async () => { throw new Error('se cayó') } } }, material([clip(V1, H1)]))
+    expect(lanza.res.fichas?.[0].que).toContain('se cayó')
+  })
+  it('un clip sin huella válida no se busca y sale sin describir (nunca toma la descripción de otra versión)', async () => {
+    const espia: unknown[] = []
+    const r = await pasoDescribirClips(lector([{ video_id: V1, texto: JSON.stringify(desc(V1, H1)) }], espia), material([{ video_id: V1, nombre: 'sin', huella_del_original: 'abc' }]))
+    expect(espia).toEqual([])
+    expect((r.res.artefacto as { sin_describir: Array<{ motivo: string }> }).sin_describir).toEqual([{ video_id: V1, nombre: 'sin', motivo: 'sin_huella' }])
+  })
+  it('sin material no hay nada que leer ni ficha', async () => {
+    const r = await pasoDescribirClips(lector([]), { client_id: 'cli', estado_del_motor: { pasos_ejecutados: 1, artefactos: {} } } as never)
+    expect(r.res.artefacto).toEqual({ por_clip: {}, sin_describir: [] })
+    expect(r.res.fichas).toBeUndefined()
   })
 })
