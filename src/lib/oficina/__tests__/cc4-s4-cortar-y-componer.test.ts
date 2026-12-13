@@ -1,0 +1,170 @@
+/**
+ * 13-dic · Sprint 4 (CC4) · el paso `cortar_y_componer` del material grabado y los dos pasos de E2 detrás, por el MOTOR (puertos falsos, US$ 0):
+ * la lista del montajista (verificada) → el unidor con `desde`/`encima`/`cola_s` → el artefacto `video` listo para E2 (oído movido, sin volver a
+ * escuchar) → `subtitular` corrige contra los `dice` → `componer_subtitulos` rinde con el gancho, la placa y los subtítulos que no tapan la cara.
+ * La plantilla de la prueba es mínima (la de verdad, `video_grabado`, es de CC1): un turno de agente antes del paso deja sembrar los artefactos.
+ */
+import { describe, expect, it } from 'vitest'
+import { escribirHoja } from '@/lib/cadena/hoja'
+import { datos } from '../ayudas'
+import { abrirEncargo, recibirResultado } from '../orquestador'
+import { ejecutarCodigoV, locucionDelVideo, sondearVideos, type VideoDelEncargo } from '../orquestador-video'
+import { TARGET_STEP_PRODUCIR } from '../sobre'
+import type { PuertoDeComposicionDeVideo, EstadoDelTrabajoDeRender } from '../puertos'
+import type { Estado, Paso, Plantilla } from '../tipos'
+import { VERSION_DE_LA_LISTA_DE_CORTES, PLACA_FINAL_S, GANCHO_S } from '../video/cortes'
+import { cortarYComponer, FUNCION_CORTAR_Y_COMPONER, type VideoDelGrabado } from '../video/paso-grabado'
+import { pasosDelSubtitulado, PASO_SUBTITULAR, PASO_COMPONER_SUBTITULOS } from '../video/subtitulado'
+import type { InfoDelCompuesto } from '../video/motor-composicion'
+import type { PedidoDeVideoCompuesto } from '../../../../packages/carousel-engine/src/video-html'
+import { CLIENTE, PARTE, crearMemoria } from './memoria'
+import { INSUMOS } from './mesa-de-video-t8.test'
+import { brazo, hecho, PLANTILLA_B } from './s2-4-arnes'
+
+const ALM = 'https://abcd.supabase.co/storage/v1/object/public/oficina/grabado'
+const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), Buffer.alloc(16)])
+
+const MATERIAL = { clips: [
+  { video_id: 'toma-2', nombre: 'IMG_2.MOV', url: `${ALM}/toma-2.mov`, duracion_s: 112.4, tiene_audio: true },
+  { video_id: 'plato', nombre: 'IMG_9.MOV', url: `${ALM}/plato.mov`, duracion_s: 21, tiene_audio: true },
+], faltantes: [] }
+const TRANSCRIPCIONES = { 'toma-2': { version: 'transcripcion.v1', palabras: [
+  { desde: 10.0, hasta: 10.3, texto: 'Oye,' }, { desde: 10.4, hasta: 10.7, texto: 'ya' }, { desde: 10.7, hasta: 11.0, texto: 'llego' },
+  { desde: 30.2, hasta: 30.6, texto: 'con' }, { desde: 30.6, hasta: 31.0, texto: 'la' }, { desde: 31.0, hasta: 31.6, texto: 'brisa' },
+] } }
+const DESCRIPCIONES = { 'toma-2': { version: 'descripcion.v1', caras: [{ desde: 0, hasta: 112.4, zona: 'centro' }] }, plato: { version: 'descripcion.v1', caras: [] } }
+const LISTA = {
+  version: VERSION_DE_LA_LISTA_DE_CORTES, duracion_s: 3.4, verificada: true,
+  linea: [
+    { orden: 1, video_id: 'toma-2', desde: 9.9, hasta: 11.1, para_que: 'el dato', dice: 'Oye, ya llegó' },
+    { orden: 2, video_id: 'toma-2', desde: 30.1, hasta: 32.3, para_que: 'la promesa', dice: 'con la brisa' },
+  ],
+  encima: [{ video_id: 'plato', desde: 4, hasta: 5, en_s: 2.2, para_que: 'la comida cuando se nombra la brisa' }],
+  gancho: { en_s: 0, texto: '¿Ya sabes?' }, cierre: { texto: 'Pide el tuyo' },
+}
+
+const CORTAR: Paso = { clave: FUNCION_CORTAR_Y_COMPONER, tipo: 'codigo', quien: 'sala', funcion: FUNCION_CORTAR_Y_COMPONER, condicion: { tipo: 'si_artefacto', artefacto: 'lista_de_cortes', campo: 'verificada', igual: true }, entrada: ['lista_de_cortes'], salida_artefacto: 'video', tope_usd: 0 }
+const base = PLANTILLA_B
+const abrir = base.pasos.find((p) => p.clave === 'abrir')!
+const GRABADO: Plantilla = {
+  ...base,
+  pasos: [abrir, CORTAR, ...pasosDelSubtitulado()],
+  limites: { ...base.limites, video: { ...(base.limites.video as Record<string, unknown>), componer: true, subtitulado: true, relacion: '9:16', resolucion: '720p' } },
+}
+
+function servicio() {
+  const reg = { analizar: 0, rendir: [] as PedidoDeVideoCompuesto[], archivos: [] as Array<Array<{ nombre: string; url: string }>> }
+  const S: PuertoDeComposicionDeVideo = {
+    async analizar() { reg.analizar++; return { ok: true, id: 'an-1' } },
+    async analisis() { return { ok: false, reintentar: false, error: 'no debería oírse' } as never },
+    async rendir(p) { reg.rendir.push(p.pedido); reg.archivos.push(p.archivos); return { ok: true, id: `r-${reg.rendir.length}`, fonts_faltantes: [] } },
+    async render() { return { ok: true, estado: 'listo' as EstadoDelTrabajoDeRender, error: null, segundos_de_render: 20 } },
+    async bajar() { return { ok: true, mp4: MP4 } },
+  }
+  return { S, reg }
+}
+
+async function armar() {
+  const s = servicio()
+  const unidos: unknown[] = []
+  const M = crearMemoria({ parte: escribirHoja(INSUMOS).texto_md, plantilla: GRABADO })
+  // el brazo falso de las pruebas de video (cotiza al abrir), con el unidor que anota lo que recibe
+  const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
+  M.P.video = { ...b.v, unir: async (p: unknown) => { unidos.push(p); return { ok: true as const, bytes: MP4 } } } as never
+  M.P.componerVideo = s.S
+  // lo que dejan los pasos de antes (leer_material, transcripciones, descripciones, montar + verificar_cortes): se siembra en el estado al guardarlo
+  const sembrado: Record<string, Record<string, unknown>> = { lista_de_cortes: LISTA, material_grabado: MATERIAL, transcripciones: TRANSCRIPCIONES, descripciones: DESCRIPCIONES }
+  const guardar = M.P.almacen.guardar.bind(M.P.almacen)
+  M.P.almacen.guardar = async (c) => {
+    const e = c.estado_del_motor as Estado | undefined
+    if (e) for (const [k, v] of Object.entries(sembrado)) if (!e.artefactos[k]) e.artefactos[k] = { version: 1, datos: v } as Estado['artefactos'][string]
+    return guardar(c)
+  }
+  const a = await abrirEncargo(M.P, { cuerpo: { parte_id: PARTE, brief_id: 'F1-S1-ig-r1', dry_run: false, familia: GRABADO.familia }, client_id: CLIENTE, target_step_id: TARGET_STEP_PRODUCIR })
+  const id = String(a.cuerpo.encargo_id)
+  const enc = () => M.encargos.get(id)!
+  const turno = async () => M.P.almacen.turnoAbierto(id)
+  const responder = async (texto: string) => { const t = await turno(); return recibirResultado(M.P, id, t!.n, { texto, workflow_execution_id: `ex-${t!.n}`, costo_usd: 0.01 }) }
+  const video = () => datos(enc().estado_del_motor, 'video') as unknown as (VideoDelEncargo & VideoDelGrabado & { compuesto?: InfoDelCompuesto }) | undefined
+  const T0 = new Date('2026-12-13T12:00:00Z').getTime()
+  const vuelta = async (min: number) => { const t = await turno(); return sondearVideos(M.P, [{ encargo_id: id, n: t!.n, paso: t!.paso, inicio: new Date(T0 - 60_000).toISOString() }], new Date(T0 + min * 60_000)) }
+  return { M, id, s, unidos, enc, turno, responder, video, vuelta }
+}
+
+describe('cortar_y_componer por el motor: del montaje a la pieza compuesta', () => {
+  it('🔴 el camino entero: une con los cortes, el agente corrige contra los `dice`, se rinde con gancho, placa y subtítulos que no tapan la cara', async () => {
+    const x = await armar()
+    // 1 · el unidor recibió los cortes con su segundo, la toma encima y la placa
+    expect(x.unidos).toEqual([{
+      clips: [{ url: `${ALM}/toma-2.mov`, desde: 9.9, segundos: 1.2 }, { url: `${ALM}/toma-2.mov`, desde: 30.1, segundos: 2.2 }],
+      relacion: '9:16', resolucion: '720p', encima: [{ url: `${ALM}/plato.mov`, desde: 4, segundos: 1, en_s: 2.2 }], cola_s: PLACA_FINAL_S,
+    }])
+    // 2 · el video quedó listo para E2: el oído movido a la línea (sin volver a escuchar), los `dice` y las caras
+    const v = x.video()!
+    expect(v.por_subtitular).toBe(true)
+    expect(v.oido.palabras.map((p) => p.texto)).toEqual(['Oye,', 'ya', 'llego', 'con', 'la', 'brisa'])
+    expect(v.oido.palabras[3]).toEqual({ desde: 1.3, hasta: 1.7, texto: 'con' })
+    expect(v.locucion).toBe('Oye, ya llegó con la brisa')
+    expect(v.total_s).toBe(5.9)
+    expect(x.s.reg.analizar).toBe(0)
+    // 3 · el agente corrige: su pedido trae los `dice` como Locución
+    const t = await x.turno()
+    expect(t?.paso).toBe(PASO_SUBTITULAR)
+    expect(locucionDelVideo(v, undefined)).toBe('Oye, ya llegó con la brisa')
+    const corregido = { palabras: [{ texto: 'Oye,', de: [0], motivo: null }, { texto: 'ya', de: [1], motivo: null }, { texto: 'llegó', de: [2], motivo: 'la Locución lleva tilde' }, { texto: 'con', de: [3], motivo: null }, { texto: 'la', de: [4], motivo: null }, { texto: 'brisa', de: [5], motivo: null }] }
+    await x.responder(JSON.stringify(corregido))
+    // 4 · componer_subtitulos: un turno del brazo que rinde (US$ 0, sin pagar clips)
+    expect((await x.turno())?.paso).toBe(PASO_COMPONER_SUBTITULOS)
+    await x.vuelta(1)
+    await x.vuelta(2)
+    expect(await x.turno()).toBeNull()
+    const ped = x.s.reg.rendir[0]
+    expect(ped).toBeDefined()
+    expect(ped.textos).toEqual([{ desde: 0, hasta: GANCHO_S, texto: '¿Ya sabes?' }])
+    expect(ped.cierre?.desde).toBe(3.4)
+    expect(ped.cierre?.titular).toBe('Pide el tuyo')
+    const palabras = (ped.subtitulos ?? []).flatMap((g) => g.palabras.map((p) => p.texto))
+    expect(palabras).toContain('llegó')
+    expect(palabras).not.toContain('llego')
+    // la toma tiene la cara al centro mientras se ve: los grupos de esos segundos bajan
+    const conCara = (ped.subtitulos ?? []).filter((g) => g.hasta <= 2.2)
+    expect(conCara.length).toBeGreaterThan(0)
+    expect(conCara.map((g) => g.zona)).toEqual(conCara.map(() => 'abajo'))
+    // se rinde sobre el video unido del grabado (no se vuelve a unir ni a pagar)
+    expect(x.s.reg.archivos[0][0].url).toContain('grabado-unido-')
+  })
+})
+
+describe('cortar_y_componer: lo que no se ejecuta', () => {
+  const P = (unidos: unknown[]) => ({ ahora: () => new Date('2026-12-13T12:00:00Z'), video: { unir: async (p: unknown) => { unidos.push(p); return { ok: true as const, bytes: MP4 } } }, guardarArchivos: async (_c: string, a: Array<{ nombre: string }>) => ({ ok: true as const, urls: { [a[0].nombre]: `${ALM}/${a[0].nombre}` } }) }) as never
+  const enc = (art: Record<string, unknown>) => ({ id: 'e1', client_id: 'c1', estado_del_motor: { artefactos: Object.fromEntries(Object.entries(art).map(([k, v]) => [k, { version: 1, datos: v }])) } as unknown as Estado })
+  const pl = { limites: { video: {} } } as never
+  it('sin lista, o sin verificar: falla con el motivo y no une', async () => {
+    const u: unknown[] = []
+    expect((await cortarYComponer(P(u), enc({}), pl)).fallido).toBe('el encargo no tiene la lista de cortes')
+    expect((await cortarYComponer(P(u), enc({ lista_de_cortes: { ...LISTA, verificada: false } }), pl)).fallido).toBe('la lista de cortes no pasó la verificación')
+    expect(u).toEqual([])
+  })
+  it('un clip que no está en el material: falla con el motivo exacto y no une', async () => {
+    const u: unknown[] = []
+    const r = await cortarYComponer(P(u), enc({ lista_de_cortes: LISTA, material_grabado: { clips: [MATERIAL.clips[0]] } }), pl)
+    expect(r.fallido).toContain('el clip «plato» no está en el material')
+    expect(u).toEqual([])
+  })
+  it('sin relación ni resolución en la plantilla: 9:16 y 720p', async () => {
+    const u: unknown[] = []
+    const r = await cortarYComponer(P(u), enc({ lista_de_cortes: LISTA, material_grabado: MATERIAL }), pl)
+    expect(r.fallido).toBeUndefined()
+    expect(u[0]).toMatchObject({ relacion: '9:16', resolucion: '720p' })
+    expect((r.res.artefacto as unknown as VideoDelGrabado).subtitulado_pendiente.editado?.cierre).toEqual({ desde: 3.4, titular: 'Pide el tuyo' })
+  })
+  it('el motor lo llama por su función', async () => {
+    const r = await ejecutarCodigoV(P([]) as never, enc({}) as never, GRABADO, CORTAR)
+    expect(r.fallido).toBe('el encargo no tiene la lista de cortes')
+  })
+  it('la Locución de E2: la del video si la trae (aunque sea null); si no, la del guion', () => {
+    expect(locucionDelVideo({ locucion: 'a b' }, { planos: [] })).toBe('a b')
+    expect(locucionDelVideo({ locucion: null }, { planos: [{ n: 1, locucion: 'del guion' } as never] })).toBeNull()
+    expect(locucionDelVideo({}, { planos: [{ n: 1, locucion: 'del guion' } as never] })).toBe('del guion')
+  })
+})
