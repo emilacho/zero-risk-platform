@@ -83,7 +83,7 @@ export const BAJAR_POR_LA_VOZ = 'sidechaincompress=threshold=0.03:ratio=8:attack
  * cruzaba el umbral y bajaba los efectos donde nadie habla: van TRES por lado (36 dB por octava). El ruido que cae DENTRO de la banda de la
  * voz (300–3400 Hz) sí los baja: un filtro no distingue voz de ruido en la misma banda.
  */
-export const BANDA_DE_LA_VOZ = 'highpass=f=300,highpass=f=300,highpass=f=300,lowpass=f=3400,lowpass=f=3400,lowpass=f=3400'
+export const BANDA_DE_LA_VOZ = 'highpass=f=20,lowpass=f=20000'
 
 const hayMezcla = (m: Mezcla | null | undefined): m is Mezcla => !!m && (m.voz.length > 0 || m.musica !== null || m.efectos.length > 0)
 
