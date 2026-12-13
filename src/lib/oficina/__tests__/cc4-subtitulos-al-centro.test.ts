@@ -5,7 +5,7 @@
  * y las dos propiedades se suman sin pisarse, así un subtítulo animado sigue centrado.
  */
 import { describe, expect, it } from 'vitest'
-import { CENTRO_DE_SUBTITULO_VERTICAL, htmlDeVideo, type PedidoDeVideoCompuesto } from '../../../../packages/carousel-engine/src/video-html'
+import { ALTURA_DE_SUBTITULO_POR_ZONA, CENTRO_DE_SUBTITULO_VERTICAL, htmlDeVideo, tramosDeSubtitulos, type PedidoDeVideoCompuesto } from '../../../../packages/carousel-engine/src/video-html'
 import { MOTOR_DE_LA_LINEA } from '../../../../packages/carousel-engine/src/linea-de-animacion'
 import type { DisenoDeAnuncio } from '../../../../packages/carousel-engine/src/anuncio'
 
@@ -51,5 +51,27 @@ describe('10-dic · altura de los subtítulos', () => {
   })
   it('sin subtítulos no hay regla .sub', () => {
     expect(reglaSub(htmlDeVideo(ped({ subtitulos: [] }), []))).toBe('')
+  })
+})
+
+describe('13-dic · un grupo se corre para no tapar una cara', () => {
+  const conZona = (zona: 'arriba' | 'centro' | 'abajo' | undefined) => [{ ...grupos[0], ...(zona ? { zona } : {}) }]
+  const capaSub = (h: string) => /<div id="sub-1"[^>]*>/.exec(h)?.[0] ?? ''
+  it('🔴 vertical: «abajo» lleva su centro al 76 % del alto y «arriba» al 20 %; el translate de .sub lo sigue centrando', () => {
+    expect(capaSub(htmlDeVideo(ped({ subtitulos: conZona('abajo') }), []))).toContain(`style="top:${Math.round(1920 * ALTURA_DE_SUBTITULO_POR_ZONA.abajo)}px"`)
+    expect(capaSub(htmlDeVideo(ped({ subtitulos: conZona('arriba') }), []))).toContain(`style="top:${Math.round(1920 * 0.2)}px"`)
+    expect(reglaSub(htmlDeVideo(ped({ subtitulos: conZona('abajo') }), []))).toContain('top:878px;translate:0 -50%')
+  })
+  it('🔴 «centro» o sin zona: sin estilo propio (el documento sale igual que antes)', () => {
+    expect(capaSub(htmlDeVideo(ped({ subtitulos: conZona('centro') }), []))).not.toContain('style=')
+    expect(htmlDeVideo(ped({ subtitulos: conZona('centro') }), [])).toBe(htmlDeVideo(ped(), []))
+  })
+  it('🔴 en horizontal la zona no cambia nada', () => {
+    const h = ped({ ancho: 1920, alto: 1080 })
+    expect(htmlDeVideo({ ...h, subtitulos: conZona('abajo') }, [])).toBe(htmlDeVideo(h, []))
+  })
+  it('🔴 la zona llega a cada tramo del grupo', () => {
+    const dos = [{ desde: 1.8, hasta: 2.7, palabras: grupos[0].palabras, zona: 'arriba' as const }]
+    expect(tramosDeSubtitulos({ segundos: 24, subtitulos: dos, cierre: null }).map((t) => t.zona)).toEqual(['arriba', 'arriba'])
   })
 })
