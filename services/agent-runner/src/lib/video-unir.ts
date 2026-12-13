@@ -57,7 +57,8 @@ export interface ClipParaUnir { url: string; /** lo que dura el plano en el guio
  * Sin mezcla (o vacía) el unidor hace EXACTAMENTE lo de antes. Diseño: zr-vault raw/evidencia/2026-11-30-m6-sonido/M6-DISENO-sonido.md §4.
  *  · voz: cada tramo entra en su segundo (`en_s`); mientras suena, el ambiente y la música BAJAN solos (ducking por la voz) y vuelven después.
  *  · música: UNA sola vez sobre el video unido (nunca dentro de cada clip: se reiniciaría en cada corte), en bucle si es más corta, debajo de todo.
- *  · efectos: cada uno en su segundo, con su volumen; quien pide ya sumó el adelanto del kit (`offset_ms`) al `en_s`.
+ *  · efectos: cada uno en su segundo, con su volumen; quien pide ya sumó el adelanto del kit (`offset_ms`) al `en_s`. Mientras habla la voz BAJAN
+ *    solos, como el ambiente (13-dic): la llave es la pista de voz o, sin ella, el sonido de los clips en la banda de la voz.
  *  · todo lo baja SOLO de nuestro almacén, como los clips. Después de mezclar: el mismo apagado final y el mismo volumen parejo (-14 LUFS).
  */
 export interface TramoParaMezclar { url: string; /** el segundo del video unido en que entra */ en_s: number }
@@ -73,8 +74,16 @@ export const MUSICA_DB = -14
 export const EFECTO_DB = -6
 export const VOLUMEN_DB_MIN = -40
 export const VOLUMEN_DB_MAX = 6
-/** cuánto bajan el ambiente y la música mientras habla la voz (compresor con la voz de llave: ~8–10 dB con voz plena) */
+/** cuánto bajan el ambiente, la música y los efectos mientras habla la voz (compresor con la voz de llave: ~8–10 dB con voz plena) */
 export const BAJAR_POR_LA_VOZ = 'sidechaincompress=threshold=0.03:ratio=8:attack=15:release=350:makeup=1'
+/**
+ * 13-dic · M6d (CC3, condición de Emilio: «los efectos nunca tapan la voz») · sin pista de voz en la mezcla, la voz viene DENTRO del sonido de los clips:
+ * la llave de los efectos es ese sonido, quedándose solo con la banda de la voz (lo grave del ambiente y lo agudo no los bajan)
+ * 13-dic · CC6 halló que con UN filtro por lado (12 dB por octava) un ruido fuerte fuera de la voz (olas a 100 Hz, siseo a 6000 Hz) igual
+ * cruzaba el umbral y bajaba los efectos donde nadie habla: van TRES por lado (36 dB por octava). El ruido que cae DENTRO de la banda de la
+ * voz (300–3400 Hz) sí los baja: un filtro no distingue voz de ruido en la misma banda.
+ */
+export const BANDA_DE_LA_VOZ = 'highpass=f=300,highpass=f=300,highpass=f=300,lowpass=f=3400,lowpass=f=3400,lowpass=f=3400'
 
 const hayMezcla = (m: Mezcla | null | undefined): m is Mezcla => !!m && (m.voz.length > 0 || m.musica !== null || m.efectos.length > 0)
 
@@ -201,15 +210,23 @@ const sumar = (entradas: string[], salida: string, despues = ''): string => {
 function mezclar(args: string[], f: string[], ambiente: string, primera: number, total: number, z: { m: Mezcla; voz: string[]; musica: string | null; efectos: string[] }): string {
   let k = primera
   const pistas: string[] = []
-  // voz: los tramos juntos en una pista; si hay voz, es la llave que baja al ambiente y a la música
+  // voz: los tramos juntos en una pista; si hay voz, es la llave que baja al ambiente, a la música y a los efectos
+  // 13-dic · sin pista de voz pero con efectos, la llave de los efectos es el sonido de los clips en la banda de la voz (la voz viene ahí dentro)
+  const hayEfectos = z.m.efectos.length > 0
   let llaves: string[] = []
+  let llaveDeLosEfectos = ''
   if (z.m.voz.length) {
     const tramos: string[] = []
     for (const [i, t] of z.m.voz.entries()) { args.push('-i', z.voz[i]); f.push(`[${k++}:a]${ubicar(t.en_s, total)}[vz${i}]`); tramos.push(`[vz${i}]`) }
     f.push(sumar(tramos, '[voz]'))
-    f.push(`[voz]asplit=3[voz_a][llave_amb][llave_mus]`)
+    f.push(hayEfectos ? `[voz]asplit=4[voz_a][llave_amb][llave_mus][llave_fx]` : `[voz]asplit=3[voz_a][llave_amb][llave_mus]`)
     llaves = ['[llave_amb]', '[llave_mus]']
+    if (hayEfectos) llaveDeLosEfectos = '[llave_fx]'
     f.push(`${ambiente}${llaves[0]}${BAJAR_POR_LA_VOZ}[amb]`)
+  } else if (hayEfectos) {
+    f.push(`${ambiente}asplit=2[amb][llave_clips]`)
+    f.push(`[llave_clips]${BANDA_DE_LA_VOZ}[llave_fx]`)
+    llaveDeLosEfectos = '[llave_fx]'
   } else f.push(`${ambiente}anull[amb]`)
   pistas.push('[amb]')
   if (z.m.voz.length) pistas.push('[voz_a]')
@@ -223,7 +240,9 @@ function mezclar(args: string[], f: string[], ambiente: string, primera: number,
   if (z.m.efectos.length) {
     const fx: string[] = []
     for (const [i, e] of z.m.efectos.entries()) { args.push('-i', z.efectos[i]); f.push(`[${k++}:a]volume=${e.volumen_db}dB,${ubicar(e.en_s, total)}[fx${i}]`); fx.push(`[fx${i}]`) }
-    f.push(sumar(fx, '[efectos]'))
+    f.push(sumar(fx, '[efectos_plenos]'))
+    // los efectos nunca tapan la voz: mientras suena, bajan solos (y vuelven después)
+    f.push(`[efectos_plenos]${llaveDeLosEfectos}${BAJAR_POR_LA_VOZ}[efectos]`)
     pistas.push('[efectos]')
   }
   f.push(sumar(pistas, '[mezcla]', `atrim=duration=${total}`))
