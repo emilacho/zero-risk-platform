@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  armarTranscripcion, cuerpoDelDerivado, frasesDePalabras, FRASE_MAX_S, MOTOR_DE_LA_TRANSCRIPCION, PAUSA_QUE_CIERRA_FRASE_S, VERSION_DE_LA_TRANSCRIPCION,
+  armarTranscripcion, cuerpoDelDerivado, frasesDePalabras, transcribirClip, FRASE_MAX_S, MOTOR_DE_LA_TRANSCRIPCION, PAUSA_QUE_CIERRA_FRASE_S, VERSION_DE_LA_TRANSCRIPCION,
 } from '../video/transcripcion-de-clips'
 
 const VIDEO = '11111111-2222-4333-8444-555555555555'
@@ -105,5 +105,52 @@ describe('S4 · transcripción con tiempos · el cuerpo para la puerta derivado-
     expect(b).not.toHaveProperty('workflow_id')
     const real = cuerpoDelDerivado(r.transcripcion, { client_id: CLIENTE, dry_run: false, workflow_id: 'wf', workflow_execution_id: 'ex' })
     expect(real).toMatchObject({ dry_run: false, workflow_id: 'wf', workflow_execution_id: 'ex' })
+  })
+})
+
+describe('S4 · transcribirClip · el oído de E2 por el puerto de la composición (US$ 0)', () => {
+  const c = { ...clip(), nombre: 'toma-1.mp4', url: 'https://abcd.supabase.co/storage/v1/object/public/oficina/toma-1.mp4' }
+  const sinEsperar = async () => {}
+  const oido = (estados: Array<unknown>, espia: unknown[] = []) => {
+    let i = 0
+    return {
+      analizar: async (p: unknown) => { espia.push(p); return { ok: true as const, id: 'a1' } },
+      analisis: async () => estados[Math.min(i++, estados.length - 1)] as never,
+    }
+  }
+  const listo = { ok: true, estado: 'listo', error: null, resultado: { palabras: [w('hola', 1, 1.4)], inicio_de_voz: 1, texto_oido: 'hola' } }
+
+  it('pide la voz del clip con su idioma y el vocabulario, espera en fila y arma transcripcion.v1', async () => {
+    const espia: unknown[] = []
+    const r = await transcribirClip(oido([{ ok: true, estado: 'en_fila', error: null, resultado: null }, { ok: false, error: '503', reintentar: true }, listo], espia), c, { vocabulario: ['Náufrago'], esperar: sinEsperar })
+    expect(espia).toEqual([{ voz: { nombre: 'toma-1.mp4', url: c.url }, musica: null, idioma: 'es', vocabulario: ['Náufrago'] }])
+    expect(r.ok && r.transcripcion.palabras).toEqual([{ desde: 1, hasta: 1.4, texto: 'hola' }])
+  })
+  it('un clip sin audio no va al oído: sale sin voz, sin error', async () => {
+    const espia: unknown[] = []
+    const r = await transcribirClip(oido([listo], espia), { ...c, tiene_audio: false }, { esperar: sinEsperar })
+    expect(espia).toEqual([])
+    expect(r.ok && r.transcripcion.palabras).toEqual([])
+  })
+  it('datos del clip mal formados: no se pide nada al oído', async () => {
+    const espia: unknown[] = []
+    const r = await transcribirClip(oido([listo], espia), { ...c, huella_del_original: 'x' }, { esperar: sinEsperar })
+    expect(espia).toEqual([])
+    expect(r.ok).toBe(false)
+  })
+  it('lo que falla vuelve con el motivo, nunca lanza ni inventa', async () => {
+    const fallido = await transcribirClip(oido([{ ok: true, estado: 'fallido', error: 'whisper 1', resultado: null }]), c, { esperar: sinEsperar })
+    expect(fallido).toEqual({ ok: false, error: 'el oído falló: whisper 1' })
+    const sinRemedio = await transcribirClip(oido([{ ok: false, error: '401', reintentar: false }]), c, { esperar: sinEsperar })
+    expect(sinRemedio).toEqual({ ok: false, error: 'no se pudo consultar al oído: 401' })
+    const noToma = await transcribirClip({ analizar: async () => ({ ok: false as const, error: 'host', reintentar: false }), analisis: async () => listo as never }, c, { esperar: sinEsperar })
+    expect(noToma).toEqual({ ok: false, error: 'el oído no tomó el clip: host' })
+    const lanza = await transcribirClip({ analizar: async () => { throw new Error('red') }, analisis: async () => listo as never }, c, { esperar: sinEsperar })
+    expect(lanza).toEqual({ ok: false, error: 'el oído no respondió: red' })
+  })
+  it('si el oído no termina a tiempo, corta con el motivo', async () => {
+    let t = 0
+    const r = await transcribirClip(oido([{ ok: true, estado: 'rindiendo', error: null, resultado: null }]), c, { esperar: async () => { t += 60_000 }, ahora: () => t, maxEsperaMs: 120_000 })
+    expect(r).toEqual({ ok: false, error: 'el oído no terminó a tiempo' })
   })
 })

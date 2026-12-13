@@ -108,3 +108,47 @@ export function cuerpoDelDerivado(t: TranscripcionV1, o: { client_id: string; dr
     ...(o.workflow_execution_id ? { workflow_execution_id: o.workflow_execution_id } : {}),
   }
 }
+
+/** 13-dic · cuánto se espera, como mucho, a que el oído termine un clip (el servicio corta a los 8 min por su cuenta) */
+export const ESPERA_MAX_DEL_OIDO_MS = 9 * 60 * 1000
+export const PAUSA_ENTRE_CONSULTAS_MS = 5000
+/** el oído del servicio de render (el mismo puerto de la composición de video): pedir y consultar */
+export interface OidoDelServicio {
+  analizar(p: { voz: { nombre: string; url: string } | null; musica: null; idioma: string; vocabulario?: string[] }): Promise<{ ok: true; id: string } | { ok: false; error: string; reintentar: boolean }>
+  analisis(id: string): Promise<{ ok: true; estado: 'en_fila' | 'rindiendo' | 'listo' | 'fallido'; error: string | null; resultado: LoQueOyo | null } | { ok: false; error: string; reintentar: boolean }>
+}
+/** el clip a transcribir: lo que `leer_material` ya sabe de él (url del almacén, duración y audio medidos, huella) */
+export interface ClipParaTranscribir extends DatosDelClip { nombre: string; url: string }
+
+/**
+ * transcribe UN clip con el oído (US$ 0): pide, consulta hasta que termina y arma `transcripcion.v1`.
+ * Un clip sin audio no se manda al oído. Nunca lanza: lo que falla vuelve como `ok: false` con el motivo (sin inventar una transcripción).
+ */
+export async function transcribirClip(S: OidoDelServicio, c: ClipParaTranscribir, o: { vocabulario?: string[]; esperar?: (ms: number) => Promise<void>; ahora?: () => number; maxEsperaMs?: number } = {}): Promise<{ ok: true; transcripcion: TranscripcionV1 } | { ok: false; error: string }> {
+  const esperar = o.esperar ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  const ahora = o.ahora ?? Date.now
+  if (!c.tiene_audio) {
+    const r = armarTranscripcion(c, null)
+    return r.ok ? r : { ok: false, error: r.errores.join('; ') }
+  }
+  const previo = armarTranscripcion(c, null) // valida los datos del clip ANTES de gastar tiempo del oído
+  if (!previo.ok) return { ok: false, error: previo.errores.join('; ') }
+  try {
+    const pedido = await S.analizar({ voz: { nombre: c.nombre, url: c.url }, musica: null, idioma: c.idioma, ...(o.vocabulario?.length ? { vocabulario: o.vocabulario } : {}) })
+    if (!pedido.ok) return { ok: false, error: `el oído no tomó el clip: ${pedido.error}` }
+    const hasta = ahora() + (o.maxEsperaMs ?? ESPERA_MAX_DEL_OIDO_MS)
+    for (;;) {
+      const e = await S.analisis(pedido.id)
+      if (e.ok && e.estado === 'listo') {
+        const r = armarTranscripcion(c, e.resultado)
+        return r.ok ? r : { ok: false, error: r.errores.join('; ') }
+      }
+      if (e.ok && e.estado === 'fallido') return { ok: false, error: `el oído falló: ${e.error ?? 'sin detalle'}` }
+      if (!e.ok && !e.reintentar) return { ok: false, error: `no se pudo consultar al oído: ${e.error}` }
+      if (ahora() >= hasta) return { ok: false, error: 'el oído no terminó a tiempo' }
+      await esperar(PAUSA_ENTRE_CONSULTAS_MS)
+    }
+  } catch (err) {
+    return { ok: false, error: `el oído no respondió: ${err instanceof Error ? err.message : String(err)}` }
+  }
+}
