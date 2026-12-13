@@ -2,6 +2,8 @@
  * Sprint 4 · CC2 · la descripción de un clip grabado (`video/descripcion-de-clip.ts`) y lo medido por ffmpeg (`video/cuadros-del-clip.ts`).
  * El agente juzga; aquí se prueba solo lo exacto: instantes, pedido, lectura, verificación, entrega por la puerta y la cuenta del costo.
  */
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   AGENTE_QUE_DESCRIBE_EL_CLIP, armarDescripcion, costoDelPedido, cuerpoDelDerivado, errorDeLaVerificacion, instantesDelClip, leerDescripcion,
@@ -196,5 +198,48 @@ describe('cuadros-del-clip · lo que mide ffmpeg', () => {
     expect(deCuadros).toHaveLength(2)
     expect(deCuadros[0]).toContain('scale=512:-2')
     expect(r.causa).toBe('ffmpeg no sacó ningún cuadro del clip')
+  })
+})
+
+describe('#1360 · reparos de CC5 · medirElClip y la cuenta de imágenes', () => {
+  /** un JPEG mínimo con su marcador SOF (alto × ancho), relleno hasta `bytes` */
+  const jpeg = (ancho: number, alto: number, bytes: number) => {
+    const b = Buffer.alloc(bytes)
+    Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08]).copy(b, 0)
+    b.writeUInt16BE(alto, 7); b.writeUInt16BE(ancho, 9)
+    return b
+  }
+  const ejecutarFalso = (porCuadro: Array<'falla' | Buffer>, vistos: { dir?: string; existia?: boolean; args: string[][] }) => async (_c: string, args: string[]) => {
+    vistos.args.push(args)
+    if (args.includes('-frames:v')) {
+      const salida = args[args.length - 1]
+      vistos.dir = path.dirname(salida)
+      vistos.existia = fs.existsSync(vistos.dir)
+      const k = Number(/c-(\d+)\.jpg$/.exec(salida)?.[1])
+      const que = porCuadro[k]
+      if (!que || que === 'falla') return { ok: false, salida: '' }
+      fs.writeFileSync(salida, que)
+      return { ok: true, salida: '' }
+    }
+    if (args.includes('-vf')) return { ok: true, salida: '' }
+    return { ok: true, salida: 'Duration: 00:00:06.00, start\nStream #0:0: Video: h264' }
+  }
+
+  it('m33 · la carpeta temporal se borra al terminar, también cuando un cuadro falla (no quedan cuadros del cliente en el disco)', async () => {
+    const vistos: { dir?: string; existia?: boolean; args: string[][] } = { args: [] }
+    const r = await medirElClip({ ruta: 'x.mov', ffmpeg: 'ff', max: 3, ejecutar: ejecutarFalso(['falla', jpeg(512, 910, 1200), 'falla'], vistos) })
+    expect(vistos.existia).toBe(true)
+    expect(fs.existsSync(vistos.dir!)).toBe(false)
+    expect(r.cuadros).toHaveLength(1)
+  })
+  it('m31 + m32 · un cuadro casi vacío (≤ 1000 bytes) no se acepta; el ancho pedido llega a ffmpeg y las medidas salen del JPEG', async () => {
+    const vistos: { dir?: string; existia?: boolean; args: string[][] } = { args: [] }
+    const r = await medirElClip({ ruta: 'x.mov', ffmpeg: 'ff', max: 2, ancho: 256, ejecutar: ejecutarFalso([jpeg(256, 455, 900), jpeg(256, 455, 1500)], vistos) })
+    expect(r.cuadros.map((c) => [c.ancho, c.alto, c.bytes.length])).toEqual([[256, 455, 1500]])
+    expect(vistos.args.filter((a) => a.includes('-frames:v')).every((a) => a.includes('scale=256:-2'))).toBe(true)
+    expect(fs.existsSync(vistos.dir!)).toBe(false)
+  })
+  it('m20 · una imagen larga y fina se achica primero por el lado de 1568 px (4000×300 → 247 fichas, no 1536)', () => {
+    expect(tokensDeUnaImagen(4000, 300)).toBe(247)
   })
 })

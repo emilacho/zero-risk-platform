@@ -4,6 +4,10 @@
 import { describe, expect, it } from 'vitest'
 import { armarDescripcion, leerDescripcion } from '../video/descripcion-de-clip'
 import { armarDescripciones, leerGuardada, paraElMontajista, pasoDescribirClips } from '../video/descripciones-del-material'
+import { validarPlantilla } from '../plantilla'
+import { ejecutarCodigoV } from '../orquestador-video'
+import type { Encargo, Puertos } from '../puertos'
+import type { Paso, Plantilla } from '../tipos'
 
 const H1 = '1'.repeat(64), H2 = '2'.repeat(64)
 const V1 = '11111111-1111-4111-8111-111111111111', V2 = '22222222-2222-4222-8222-222222222222'
@@ -102,5 +106,31 @@ describe('pasoDescribirClips · el paso de video_grabado (US$ 0, solo lee)', () 
     const r = await pasoDescribirClips(lector([]), { client_id: 'cli', estado_del_motor: { pasos_ejecutados: 1, artefactos: {} } } as never)
     expect(r.res.artefacto).toEqual({ por_clip: {}, sin_describir: [] })
     expect(r.res.fichas).toBeUndefined()
+  })
+})
+
+describe('#1360 · reparos de CC5', () => {
+  it('m6 · la huella se compara sin importar mayúsculas, en los dos sentidos (hex con letras)', () => {
+    const HA = 'ab'.repeat(32)
+    const deMaterialEnMayus = armarDescripciones([clip(V1, HA.toUpperCase())], [{ video_id: V1, texto: JSON.stringify(desc(V1, HA)) }])
+    expect(Object.keys(deMaterialEnMayus.por_clip)).toEqual([V1])
+    const guardadaEnMayus = armarDescripciones([clip(V1, HA)], [{ video_id: V1, texto: JSON.stringify(desc(V1, HA.toUpperCase())) }])
+    expect(Object.keys(guardadaEnMayus.por_clip)).toEqual([V1])
+  })
+
+  it('m10 · `describir_clips` está registrada: una plantilla que la nombra no la reclama (control: una inventada sí)', () => {
+    const pl = (funcion: string) => ({ tipo: 't', familia: 'f', clase: 'video', limites: { tope_encargo_usd: 1 }, pasos: [{ clave: 'descripciones', tipo: 'codigo', quien: 'sala', funcion, condicion: { tipo: 'siempre' }, entrada: [], salida_artefacto: 'descripciones', tope_usd: 0 }] }) as unknown as Plantilla
+    expect(validarPlantilla(pl('describir_clips')).filter((x) => x.includes('no registrada'))).toEqual([])
+    expect(validarPlantilla(pl('funcion_inventada_cc2')).some((x) => x.includes('«funcion_inventada_cc2» no registrada'))).toBe(true)
+  })
+
+  it('m9 · el despacho de video corre el paso: deja `descripciones` a US$ 0, no «sin implementar»', async () => {
+    const enc = { client_id: 'cli', dry_run: true, estado_del_motor: { pasos_ejecutados: 2, gasto_usd: 0, artefactos: { material_grabado: { datos: { clips: [clip(V1, H1)] } } } } } as unknown as Encargo
+    const paso = { clave: 'descripciones', tipo: 'codigo', quien: 'sala', funcion: 'describir_clips', condicion: { tipo: 'siempre' }, entrada: ['material_grabado'], salida_artefacto: 'descripciones', tope_usd: 0 } as unknown as Paso
+    const P = { derivados: { leer: async () => ({ ok: true as const, derivados: [{ video_id: V1, texto: JSON.stringify(desc(V1, H1)) }] }) } } as unknown as Puertos
+    const s = await ejecutarCodigoV(P, enc, {} as Plantilla, paso)
+    expect(s.fallido).toBeUndefined()
+    expect(s.res.costo_usd).toBe(0)
+    expect(Object.keys((s.res.artefacto as { por_clip: object }).por_clip)).toEqual([V1])
   })
 })
