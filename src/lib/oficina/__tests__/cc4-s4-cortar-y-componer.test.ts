@@ -28,11 +28,11 @@ const MATERIAL = { clips: [
   { video_id: 'toma-2', nombre: 'IMG_2.MOV', url: `${ALM}/toma-2.mov`, duracion_s: 112.4, tiene_audio: true },
   { video_id: 'plato', nombre: 'IMG_9.MOV', url: `${ALM}/plato.mov`, duracion_s: 21, tiene_audio: true },
 ], faltantes: [] }
-const TRANSCRIPCIONES = { 'toma-2': { version: 'transcripcion.v1', palabras: [
+const TRANSCRIPCIONES = { sin_transcribir: [], por_clip: { 'toma-2': { version: 'transcripcion.v1', palabras: [
   { desde: 10.0, hasta: 10.3, texto: 'Oye,' }, { desde: 10.4, hasta: 10.7, texto: 'ya' }, { desde: 10.7, hasta: 11.0, texto: 'llego' },
   { desde: 30.2, hasta: 30.6, texto: 'con' }, { desde: 30.6, hasta: 31.0, texto: 'la' }, { desde: 31.0, hasta: 31.6, texto: 'brisa' },
-] } }
-const DESCRIPCIONES = { 'toma-2': { version: 'descripcion.v1', caras: [{ desde: 0, hasta: 112.4, zona: 'centro' }] }, plato: { version: 'descripcion.v1', caras: [] } }
+] } } }
+const DESCRIPCIONES = { sin_describir: [], por_clip: { 'toma-2': { version: 'descripcion.v1', caras: [{ desde: 0, hasta: 112.4, zona: 'centro' }] }, plato: { version: 'descripcion.v1', caras: [] } } }
 const LISTA = {
   version: VERSION_DE_LA_LISTA_DE_CORTES, duracion_s: 3.4, verificada: true,
   linea: [
@@ -49,7 +49,7 @@ const abrir = base.pasos.find((p) => p.clave === 'abrir')!
 const GRABADO: Plantilla = {
   ...base,
   pasos: [abrir, CORTAR, ...pasosDelSubtitulado()],
-  limites: { ...base.limites, video: { ...(base.limites.video as Record<string, unknown>), componer: true, subtitulado: true, relacion: '9:16', resolucion: '720p' } },
+  limites: { ...base.limites, video: { ...(base.limites.video as Record<string, unknown>), componer: true, subtitulado: true, relacion: '4:5', resolucion: '1080p' } },
 }
 
 function servicio() {
@@ -88,7 +88,7 @@ async function armar() {
   const video = () => datos(enc().estado_del_motor, 'video') as unknown as (VideoDelEncargo & VideoDelGrabado & { compuesto?: InfoDelCompuesto }) | undefined
   const T0 = new Date('2026-12-13T12:00:00Z').getTime()
   const vuelta = async (min: number) => { const t = await turno(); return sondearVideos(M.P, [{ encargo_id: id, n: t!.n, paso: t!.paso, inicio: new Date(T0 - 60_000).toISOString() }], new Date(T0 + min * 60_000)) }
-  return { M, id, s, unidos, enc, turno, responder, video, vuelta }
+  return { M, id, a, s, unidos, enc, turno, responder, video, vuelta }
 }
 
 describe('cortar_y_componer por el motor: del montaje a la pieza compuesta', () => {
@@ -97,7 +97,7 @@ describe('cortar_y_componer por el motor: del montaje a la pieza compuesta', () 
     // 1 · el unidor recibió los cortes con su segundo, la toma encima y la placa
     expect(x.unidos).toEqual([{
       clips: [{ url: `${ALM}/toma-2.mov`, desde: 9.9, segundos: 1.2 }, { url: `${ALM}/toma-2.mov`, desde: 30.1, segundos: 2.2 }],
-      relacion: '9:16', resolucion: '720p', encima: [{ url: `${ALM}/plato.mov`, desde: 4, segundos: 1, en_s: 2.2 }], cola_s: PLACA_FINAL_S,
+      relacion: '4:5', resolucion: '1080p', encima: [{ url: `${ALM}/plato.mov`, desde: 4, segundos: 1, en_s: 2.2 }], cola_s: PLACA_FINAL_S,
     }])
     // 2 · el video quedó listo para E2: el oído movido a la línea (sin volver a escuchar), los `dice` y las caras
     const v = x.video()!
@@ -111,6 +111,9 @@ describe('cortar_y_componer por el motor: del montaje a la pieza compuesta', () 
     const t = await x.turno()
     expect(t?.paso).toBe(PASO_SUBTITULAR)
     expect(locucionDelVideo(v, undefined)).toBe('Oye, ya llegó con la brisa')
+    const tarea = String((x.a.cuerpo.turno as { pedido?: { task?: string } } | undefined)?.pedido?.task ?? '')
+    expect(tarea).toContain('## Locución del guion\nOye, ya llegó con la brisa')
+    expect(tarea).toContain('0 · Oye, · 0.10–0.40 s')
     const corregido = { palabras: [{ texto: 'Oye,', de: [0], motivo: null }, { texto: 'ya', de: [1], motivo: null }, { texto: 'llegó', de: [2], motivo: 'la Locución lleva tilde' }, { texto: 'con', de: [3], motivo: null }, { texto: 'la', de: [4], motivo: null }, { texto: 'brisa', de: [5], motivo: null }] }
     await x.responder(JSON.stringify(corregido))
     // 4 · componer_subtitulos: un turno del brazo que rinde (US$ 0, sin pagar clips)
@@ -120,6 +123,9 @@ describe('cortar_y_componer por el motor: del montaje a la pieza compuesta', () 
     expect(await x.turno()).toBeNull()
     const ped = x.s.reg.rendir[0]
     expect(ped).toBeDefined()
+    // la relación y el largo de la plantilla (4:5), con la placa adentro
+    expect(ped.ancho / ped.alto).toBeCloseTo(4 / 5, 2)
+    expect(ped.segundos).toBe(5.9)
     expect(ped.textos).toEqual([{ desde: 0, hasta: GANCHO_S, texto: '¿Ya sabes?' }])
     expect(ped.cierre?.desde).toBe(3.4)
     expect(ped.cierre?.titular).toBe('Pide el tuyo')
@@ -157,6 +163,15 @@ describe('cortar_y_componer: lo que no se ejecuta', () => {
     expect(r.fallido).toBeUndefined()
     expect(u[0]).toMatchObject({ relacion: '9:16', resolucion: '720p' })
     expect((r.res.artefacto as unknown as VideoDelGrabado).subtitulado_pendiente.editado?.cierre).toEqual({ desde: 3.4, titular: 'Pide el tuyo' })
+  })
+  it('en seco (material simulado): no sale al unidor y el video queda marcado como simulado', async () => {
+    const u: unknown[] = []
+    const seco = { clips: MATERIAL.clips.map((c) => ({ ...c, url: c.url.replace(ALM, 'https://dry.invalid') })), faltantes: [] }
+    const r = await cortarYComponer(P(u), enc({ lista_de_cortes: LISTA, material_grabado: seco }), pl)
+    const v = r.res.artefacto as unknown as VideoDelGrabado
+    expect(u).toEqual([])
+    expect(v).toMatchObject({ simulado: true, copia: 'simulada', video_url: 'https://dry.invalid/grabado-unido.mp4', por_subtitular: true })
+    expect(v.subtitulado_pendiente.clips).toEqual([expect.objectContaining({ n: 1, cortar_a_s: 5.9 })])
   })
   it('el motor lo llama por su función', async () => {
     const r = await ejecutarCodigoV(P([]) as never, enc({}) as never, GRABADO, CORTAR)

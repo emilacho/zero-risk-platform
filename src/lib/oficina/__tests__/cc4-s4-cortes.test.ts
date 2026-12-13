@@ -225,8 +225,8 @@ describe('el material desde los artefactos de video_grabado', () => {
     { video_id: 'roto', nombre: 'x', url: '', duracion_s: 5, tiene_audio: true },
     { video_id: 'cero', nombre: 'y', url: plato.url, duracion_s: 0, tiene_audio: true },
   ], faltantes: [] }
-  const transcripciones = { 'toma-2': { version: 'transcripcion.v1', palabras: [{ desde: 10, hasta: 10.3, texto: 'Oye,' }, { desde: 'x', hasta: 1, texto: 'mal' }, { desde: 11, hasta: 11.2, texto: '' }] } }
-  const descripciones = { plato: { version: 'descripcion.v1', caras: [{ desde: 0, hasta: 2, zona: 'abajo' }, { desde: 3, hasta: 4, zona: 'costado' }] } }
+  const transcripciones = { por_clip: { 'toma-2': { version: 'transcripcion.v1', palabras: [{ desde: 10, hasta: 10.3, texto: 'Oye,' }, { desde: 'x', hasta: 1, texto: 'mal' }, { desde: 11, hasta: 11.2, texto: '' }] } }, sin_transcribir: [] }
+  const descripciones = { por_clip: { plato: { version: 'descripcion.v1', caras: [{ desde: 0, hasta: 2, zona: 'abajo' }, { desde: 3, hasta: 4, zona: 'costado' }] } }, sin_describir: [] }
   const m = materialDeLosArtefactos(materialGrabado, transcripciones, descripciones)
   it('cada clip con dirección y largo válido; sus palabras y caras bien formadas', () => {
     expect([...m.keys()]).toEqual(['toma-2', 'plato'])
@@ -237,6 +237,11 @@ describe('el material desde los artefactos de video_grabado', () => {
   it('sin artefactos o con basura: material vacío, sin lanzar', () => {
     expect(materialDeLosArtefactos(null, null, null).size).toBe(0)
     expect(materialDeLosArtefactos({ clips: 'no' }, [], 'x').size).toBe(0)
+  })
+  it('las transcripciones y descripciones van dentro de `por_clip` (el acuerdo con CC2 y CC3): sueltas no se leen', () => {
+    const sueltas = materialDeLosArtefactos(materialGrabado, transcripciones.por_clip, descripciones.por_clip)
+    expect(sueltas.get('toma-2')?.palabras).toEqual([])
+    expect(sueltas.get('plato')?.caras).toEqual([])
   })
   it('un clip que no entró: la lista que lo usa vuelve al montajista', () => {
     const r = componerCortes(lista({ linea: [{ orden: 1, video_id: 'roto', desde: 0, hasta: 2, para_que: 'x', dice: null }], encima: [], gancho: null }), m)

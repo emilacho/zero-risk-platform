@@ -219,15 +219,15 @@ export function ponerZonas<G extends { desde: number; hasta: number }>(grupos: G
 /**
  * 13-dic · el material para `componerCortes`, desde los artefactos de `video_grabado` (nombres fijados con CC1 en su PLAN, 09:53Z):
  *  · `material_grabado` (leer_material): `{ clips: [{ video_id, nombre, url, duracion_s, tiene_audio }] }`
- *  · `transcripciones` (CC3): un `transcripcion.v1` por `video_id` · se usan sus `palabras`
- *  · `descripciones` (CC2): un `descripcion.v1` por `video_id` · se usan sus `caras`
+ *  · `transcripciones` (CC3, PLAN 10:10Z): `{ por_clip: { [video_id]: transcripcion.v1 }, sin_transcribir }` · se usan sus `palabras`
+ *  · `descripciones` (CC2): `{ por_clip: { [video_id]: descripcion.v1 }, sin_describir }` · se usan sus `caras`
  * Lo que falta o viene mal no se inventa: un clip sin transcripción va sin palabras, sin descripción va sin caras; un clip sin dirección o sin
  * largo válido no entra (y si la lista lo usa, `componerCortes` lo marca como «no está en el material»).
  */
 export function materialDeLosArtefactos(materialGrabado: unknown, transcripciones: unknown, descripciones: unknown): Map<string, ClipDelMaterial> {
   const clips = Array.isArray(obj(materialGrabado).clips) ? (obj(materialGrabado).clips as unknown[]) : []
-  const tr = obj(transcripciones)
-  const de = obj(descripciones)
+  const tr = obj(obj(transcripciones).por_clip)
+  const de = obj(obj(descripciones).por_clip)
   const tramos = <T>(x: unknown, leer: (o: Record<string, unknown>) => T | null): T[] => (Array.isArray(x) ? x.map((y) => leer(obj(y))).filter((y): y is T => y !== null) : [])
   const zona = (z: unknown): Zona | null => (z === 'arriba' || z === 'centro' || z === 'abajo' ? z : null)
   const salida = new Map<string, ClipDelMaterial>()
