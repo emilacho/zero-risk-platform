@@ -215,3 +215,29 @@ export function ponerZonas<G extends { desde: number; hasta: number }>(grupos: G
     return g
   })
 }
+
+/**
+ * 13-dic · el material para `componerCortes`, desde los artefactos de `video_grabado` (nombres fijados con CC1 en su PLAN, 09:53Z):
+ *  · `material_grabado` (leer_material): `{ clips: [{ video_id, nombre, url, duracion_s, tiene_audio }] }`
+ *  · `transcripciones` (CC3): un `transcripcion.v1` por `video_id` · se usan sus `palabras`
+ *  · `descripciones` (CC2): un `descripcion.v1` por `video_id` · se usan sus `caras`
+ * Lo que falta o viene mal no se inventa: un clip sin transcripción va sin palabras, sin descripción va sin caras; un clip sin dirección o sin
+ * largo válido no entra (y si la lista lo usa, `componerCortes` lo marca como «no está en el material»).
+ */
+export function materialDeLosArtefactos(materialGrabado: unknown, transcripciones: unknown, descripciones: unknown): Map<string, ClipDelMaterial> {
+  const clips = Array.isArray(obj(materialGrabado).clips) ? (obj(materialGrabado).clips as unknown[]) : []
+  const tr = obj(transcripciones)
+  const de = obj(descripciones)
+  const tramos = <T>(x: unknown, leer: (o: Record<string, unknown>) => T | null): T[] => (Array.isArray(x) ? x.map((y) => leer(obj(y))).filter((y): y is T => y !== null) : [])
+  const zona = (z: unknown): Zona | null => (z === 'arriba' || z === 'centro' || z === 'abajo' ? z : null)
+  const salida = new Map<string, ClipDelMaterial>()
+  for (const c of clips) {
+    const o = obj(c)
+    const id = texto(o.video_id), url = texto(o.url), dura = num(o.duracion_s)
+    if (!id || !url || !(dura > 0)) continue
+    const palabras = tramos(obj(tr[id]).palabras, (p) => (Number.isFinite(num(p.desde)) && Number.isFinite(num(p.hasta)) && texto(p.texto) ? { desde: num(p.desde), hasta: num(p.hasta), texto: texto(p.texto) } : null))
+    const caras = tramos(obj(de[id]).caras, (p) => { const z = zona(p.zona); return z && Number.isFinite(num(p.desde)) && Number.isFinite(num(p.hasta)) ? { desde: num(p.desde), hasta: num(p.hasta), zona: z } : null })
+    salida.set(id, { video_id: id, url, duracion_s: dura, tiene_audio: o.tiene_audio === true, palabras, caras })
+  }
+  return salida
+}

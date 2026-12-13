@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  GANCHO_S, MAX_CORTES, PLACA_FINAL_S, VERSION_DE_LA_LISTA_DE_CORTES, componerCortes, leerListaDeCortes, ponerZonas,
+  GANCHO_S, MAX_CORTES, PLACA_FINAL_S, VERSION_DE_LA_LISTA_DE_CORTES, componerCortes, leerListaDeCortes, materialDeLosArtefactos, ponerZonas,
   type ClipDelMaterial, type ListaDeCortes,
 } from '../video/cortes'
 import { MAX_CLIPS } from '../../../../services/agent-runner/src/lib/video-unir'
@@ -215,5 +215,31 @@ describe('subtítulos que no tapen caras', () => {
     const r = componerCortes(lista(), material)
     const caras = r.ok ? r.composicion.caras : []
     expect(ponerZonas([g(0.1, 1.1), g(1.7, 3.0)], caras).map((x) => x.zona)).toEqual(['abajo', undefined])
+  })
+})
+
+describe('el material desde los artefactos de video_grabado', () => {
+  const materialGrabado = { clips: [
+    { video_id: 'toma-2', nombre: 'IMG_2.MOV', url: toma.url, duracion_s: 112.4, tiene_audio: true },
+    { video_id: 'plato', nombre: 'IMG_9.MOV', url: plato.url, duracion_s: 21, tiene_audio: true },
+    { video_id: 'roto', nombre: 'x', url: '', duracion_s: 5, tiene_audio: true },
+    { video_id: 'cero', nombre: 'y', url: plato.url, duracion_s: 0, tiene_audio: true },
+  ], faltantes: [] }
+  const transcripciones = { 'toma-2': { version: 'transcripcion.v1', palabras: [{ desde: 10, hasta: 10.3, texto: 'Oye,' }, { desde: 'x', hasta: 1, texto: 'mal' }, { desde: 11, hasta: 11.2, texto: '' }] } }
+  const descripciones = { plato: { version: 'descripcion.v1', caras: [{ desde: 0, hasta: 2, zona: 'abajo' }, { desde: 3, hasta: 4, zona: 'costado' }] } }
+  const m = materialDeLosArtefactos(materialGrabado, transcripciones, descripciones)
+  it('cada clip con dirección y largo válido; sus palabras y caras bien formadas', () => {
+    expect([...m.keys()]).toEqual(['toma-2', 'plato'])
+    expect(m.get('toma-2')).toEqual({ video_id: 'toma-2', url: toma.url, duracion_s: 112.4, tiene_audio: true, palabras: [{ desde: 10, hasta: 10.3, texto: 'Oye,' }], caras: [] })
+    expect(m.get('plato')?.caras).toEqual([{ desde: 0, hasta: 2, zona: 'abajo' }])
+    expect(m.get('plato')?.palabras).toEqual([])
+  })
+  it('sin artefactos o con basura: material vacío, sin lanzar', () => {
+    expect(materialDeLosArtefactos(null, null, null).size).toBe(0)
+    expect(materialDeLosArtefactos({ clips: 'no' }, [], 'x').size).toBe(0)
+  })
+  it('un clip que no entró: la lista que lo usa vuelve al montajista', () => {
+    const r = componerCortes(lista({ linea: [{ orden: 1, video_id: 'roto', desde: 0, hasta: 2, para_que: 'x', dice: null }], encima: [], gancho: null }), m)
+    expect(!r.ok && r.errores[0]).toContain('el clip «roto» no está en el material')
   })
 })
