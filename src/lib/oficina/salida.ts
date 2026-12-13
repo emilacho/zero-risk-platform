@@ -164,6 +164,19 @@ ESQUEMAS['subtitulado.v1'] = {
     palabras: { t: 'arr', min: 1, max: 600, de: { t: 'obj', req: ['texto', 'de'], props: { texto: str(1, 80), de: { t: 'arr', max: 20, de: { t: 'num', min: 0, max: 5000 } }, motivo: str(0, 300) } } },
   },
 }
+// 13-dic · S4 · el montajista arma el reel con el material grabado (ver `video/montajista.ts`): JUZGA él; el código verifica lo exacto (`verificarLista`)
+ESQUEMAS['lista_de_cortes.v1'] = {
+  t: 'obj', req: ['linea'],
+  props: {
+    duracion_s: { t: 'num', min: 0, max: 600 },
+    linea: { t: 'arr', min: 1, max: 60, de: { t: 'obj', req: ['video_id', 'desde', 'hasta'], props: { orden: { t: 'num', min: 0, max: 200 }, video_id: str(1, 200), desde: { t: 'num', min: -1, max: 36000 }, hasta: { t: 'num', min: -1, max: 36000 }, para_que: str(0, 400), dice: str(0, 1200) } } },
+    encima: { t: 'arr', max: 60, de: { t: 'obj', req: ['video_id', 'desde', 'hasta', 'en_s'], props: { video_id: str(1, 200), desde: { t: 'num', min: -1, max: 36000 }, hasta: { t: 'num', min: -1, max: 36000 }, en_s: { t: 'num', min: -1, max: 600 }, para_que: str(0, 400) } } },
+    gancho: { t: 'obj', req: ['texto'], props: { en_s: { t: 'num', min: 0, max: 600 }, texto: str(1, 200) } },
+    cierre: { t: 'obj', req: ['texto'], props: { texto: str(1, 200) } },
+    notas: { t: 'arr', max: 20, de: str(1, 600) },
+    faltantes: { t: 'arr', max: 20, de: str(1, 600) },
+  },
+}
 // S2-3 · un agente revisa las imágenes clave antes de filmar (ver `video/imagen-clave.ts`): JUZGA él; el código solo lee `coincide`
 ESQUEMAS['revision_imagenes_clave.v1'] = {
   t: 'obj', req: ['coincide', 'por_plano'],

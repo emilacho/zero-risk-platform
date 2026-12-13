@@ -11,6 +11,7 @@ import type { ReglasDeImagen } from './reglas-de-imagen'
 import { TOPE_REAL_DEL_PEDIDO } from '../limites-de-tamano'
 import { bloqueDelPerfil } from '../perfil-del-publico/lectores'
 import { textoEnImagenParaChequear } from './composicion'
+import { CONTRATO_MONTAJE, ESQUEMA_MONTAJE } from './video/montajista'
 
 /** 10-nov · perfil del público T2: el bloque del perfil para la base de la tarea; '' sin perfil (la tarea queda igual que antes) */
 export const seccionDelPerfil = (F: Pick<FuentesCompletas, 'perfil_del_publico'>): string => {
@@ -38,6 +39,8 @@ export const CONTRATOS_EN_TEXTO: Record<string, string> = {
   'director_planos.v1': '{"por_plano": [{"plano": 1, "veredicto": "aprobado", "motivo": ""}, {"plano": 2, "veredicto": "rehacer", "motivo": "…", "efectos": [{"id": "…", "veredicto": "quitar", "motivo": "…"}]}], "para_la_ficha": "…", "observaciones": "…"}  (observaciones = lo que notas de la pieza entera, no decide nada; efectos SOLO en los planos cuyos efectos se te pide juzgar, uno por efecto; un dictamen por cada plano, en orden; «rehacer» SIEMPRE con el motivo concreto que el creador pueda corregir; para_la_ficha = lo que el dueño debe saber del montaje)',
   // 10-dic · E2 · el agente corrige los subtítulos del oído (ver `video/subtitulado.ts`)
   'subtitulado.v1': '{"palabras": [{"texto": "Oye,", "de": [0], "motivo": null}, {"texto": "¿y", "de": [1], "motivo": null}, {"texto": "marinero", "de": [7, 8], "motivo": "el oído la partió en dos"}, {"texto": "ya", "de": [], "motivo": "está en la Locución y en el texto oído completo"}]}  (una entrada por palabra, en el orden en que se dice; `de` = los números del borrador, en orden, cada uno una sola vez; sin tiempos)',
+  // 13-dic · S4 · el montajista (el texto vive junto al lector: `video/montajista.ts`)
+  [ESQUEMA_MONTAJE]: CONTRATO_MONTAJE,
   'resolucion_solo.v1': '{"respuestas": [{"id": "…", "estado": "tomada|no_tomada", "razon": "…"}]}',
   'resolucion.v1': '{"respuestas": [{"id": "…", "estado": "tomada|no_tomada", "razon": "…"}], "pieza": {"pie_de_foto": "…", "hashtags": ["…"], "llamado": "…", "nota_para_quien_publica": "…", "texto_en_imagen": {"etiqueta": "…", "titular": "…", "bajada": "…", "boton": "…"}}}  (pieza solo si cambias algo)',
 }

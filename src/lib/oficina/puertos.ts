@@ -240,6 +240,8 @@ export interface PuertoDelEnsayo3d {
 }
 
 export interface Puertos {
+  /** 13-dic · S4 (CC1) · los clips GRABADOS del encargo (del `portero`; antes de la Fase B, copias locales) · opcional: sin él, `leer_material` deja la lista vacía con su ficha */
+  materialGrabado?(o: { client_id: string; encargo_id: string; brief_id: string }): Promise<{ clips: unknown[] } | { error: string }>
   /** 01-dic · M16 C2 · el ensayo 3D gris · opcional: sin él, los planos salen sin ensayo (con su ficha) */
   ensayo3d?: PuertoDelEnsayo3d
   /** 18-nov · T5 tramo 3 · el servicio de render del video compuesto · opcional: sin él (o sin `limites.video.componer`), el video unido sale como hoy */

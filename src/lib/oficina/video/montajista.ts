@@ -186,3 +186,46 @@ export function tareaDelMontajista(o: {
     `## Formato de tu respuesta\nSolo este JSON:\n${o.contrato}`,
   ].join('\n\n')
 }
+
+// ───────────────────────── el material del encargo y lo que se sabe de cada clip (los artefactos de `leer_material`, `transcripciones` y `descripciones`)
+/** un clip grabado del encargo (artefacto `material_grabado`, CC1): de dónde se lee y su huella, que ata cada derivado a ESA versión del clip */
+export interface ClipGrabado { video_id: string; nombre: string; url: string; duracion_s: number; tiene_audio: boolean; huella_del_original: string }
+export interface MaterialGrabado { clips: ClipGrabado[]; faltantes: string[] }
+
+/** lo que leyó el puerto → el artefacto: un clip sin id, sin dirección o sin duración no entra (se nombra en `faltantes`; no se adivina) */
+export function leerMaterialGrabado(crudo: unknown[]): MaterialGrabado {
+  const clips: ClipGrabado[] = []
+  const faltantes: string[] = []
+  for (const [i, x] of crudo.entries()) {
+    const o = x && typeof x === 'object' ? (x as Record<string, unknown>) : {}
+    const video_id = txt(o.video_id), url = txt(o.url), d = num(o.duracion_s)
+    if (!video_id || !url || d === null || d <= 0) { faltantes.push(`el clip ${video_id || `n.º ${i + 1}`} no trae ${!video_id ? 'id' : !url ? 'dirección' : 'duración'}: no entra al montaje`); continue }
+    clips.push({ video_id, nombre: txt(o.nombre) || video_id, url, duracion_s: d, tiene_audio: o.tiene_audio === true, huella_del_original: txt(o.huella_del_original) })
+  }
+  return { clips, faltantes }
+}
+
+const tramosDe = (v: unknown): TramoConTiempo[] =>
+  objetos(v).map((t) => ({ desde: num(t.desde), hasta: num(t.hasta), texto: txt(t.texto) })).filter((t): t is TramoConTiempo => t.desde !== null && t.hasta !== null && !!t.texto)
+
+/**
+ * lo que el montajista ve de cada clip: el material + su transcripción (`transcripcion.v1`, CC3) + su descripción (`descripcion.v1`, CC2), por `video_id`.
+ * Lo que falta queda vacío (el pedido dice «no se dice nada» o «sin descripción»): nunca se inventa.
+ */
+export function materialParaElMontajista(m: MaterialGrabado, transcripciones: Record<string, unknown> | undefined, descripciones: Record<string, unknown> | undefined): MaterialDelClip[] {
+  return m.clips.map((c) => {
+    const t = (transcripciones?.[c.video_id] ?? {}) as Record<string, unknown>
+    const d = (descripciones?.[c.video_id] ?? {}) as Record<string, unknown>
+    const calidad = objetos(d.calidad).map((q) => ({ desde: num(q.desde), hasta: num(q.hasta), nota: txt(q.nota) })).filter((q): q is { desde: number; hasta: number; nota: string } => q.desde !== null && q.hasta !== null && !!q.nota)
+    return {
+      video_id: c.video_id, nombre: c.nombre, duracion_s: c.duracion_s, tiene_audio: c.tiene_audio,
+      transcripcion: tramosDe(t.transcripcion),
+      ...(tramosDe(t.palabras).length ? { palabras: tramosDe(t.palabras) } : {}),
+      ...(txt(t.texto_oido) ? { texto_oido: txt(t.texto_oido) } : {}),
+      descripcion: tramosDe(d.descripcion),
+      ...(txt(d.resumen) ? { resumen: txt(d.resumen) } : {}),
+      ...(textos(d.etiquetas).length ? { etiquetas: textos(d.etiquetas) } : {}),
+      ...(calidad.length ? { calidad } : {}),
+    }
+  })
+}
