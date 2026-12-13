@@ -79,8 +79,11 @@ export const BAJAR_POR_LA_VOZ = 'sidechaincompress=threshold=0.03:ratio=8:attack
 /**
  * 13-dic · M6d (CC3, condición de Emilio: «los efectos nunca tapan la voz») · sin pista de voz en la mezcla, la voz viene DENTRO del sonido de los clips:
  * la llave de los efectos es ese sonido, quedándose solo con la banda de la voz (lo grave del ambiente y lo agudo no los bajan)
+ * 13-dic · CC6 halló que con UN filtro por lado (12 dB por octava) un ruido fuerte fuera de la voz (olas a 100 Hz, siseo a 6000 Hz) igual
+ * cruzaba el umbral y bajaba los efectos donde nadie habla: van TRES por lado (36 dB por octava). El ruido que cae DENTRO de la banda de la
+ * voz (300–3400 Hz) sí los baja: un filtro no distingue voz de ruido en la misma banda.
  */
-export const BANDA_DE_LA_VOZ = 'highpass=f=300,lowpass=f=3400'
+export const BANDA_DE_LA_VOZ = 'highpass=f=300,highpass=f=300,highpass=f=300,lowpass=f=3400,lowpass=f=3400,lowpass=f=3400'
 
 const hayMezcla = (m: Mezcla | null | undefined): m is Mezcla => !!m && (m.voz.length > 0 || m.musica !== null || m.efectos.length > 0)
 

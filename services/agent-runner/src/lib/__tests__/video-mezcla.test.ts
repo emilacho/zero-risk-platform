@@ -287,4 +287,49 @@ describe.skipIf(!FF)('mezcla real con ffmpeg (un tono por pista, medido por band
       expect(nivel(salida, 3000, 8.55, 0.3) - nivel(salida, 3000, 1.55, 0.3)).toBeGreaterThan(BAJA_MINIMA_DB)
     } finally { rmSync(dir, { recursive: true, force: true }) }
   }, 180_000)
+
+  it('13-dic · ruido fuerte FUERA de la voz (olas, calle, cocina) no baja los efectos: solo los baja la voz', async () => {
+    const ff = FF as string
+    const dir = mkdtempSync(join(tmpdir(), 'mezcla-test-'))
+    const correr = (args: string[]) => { const r = spawnSync(ff, ['-hide_banner', '-y', ...args]); expect(r.status, String(r.stderr).slice(-400)).toBe(0) }
+    const nivel = (archivo: string, hz: number, desde: number, dura: number): number => {
+      const r = spawnSync(ff, ['-hide_banner', '-ss', String(desde), '-t', String(dura), '-i', archivo, '-af', `bandpass=f=${hz}:width_type=q:w=10,bandpass=f=${hz}:width_type=q:w=10,volumedetect`, '-f', 'null', '-'])
+      const m = /mean_volume: (-?[\d.]+) dB/.exec(String(r.stderr))
+      return m ? Number(m[1]) : -120
+    }
+    try {
+      // los clips 1 y 2 «hablan» (1000 Hz); el 3 y el 4 NO hablan pero traen ruido FUERTE fuera de la banda de la voz (100 Hz y 6000 Hz, cada uno
+      // tan fuerte como la voz: los tres con amplitud 0,4): un grave de olas o de calle y un siseo de cocina. Ninguno de los dos es voz: el efecto ahí suena pleno
+      const clips = [0, 1, 2, 3].map((n) => {
+        const ruta = join(dir, `c${n}.mp4`)
+        const audio = n < 2 ? ['-f', 'lavfi', '-i', 'aevalsrc=0.4*sin(2*PI*1000*t):s=48000:d=4'] : ['-f', 'lavfi', '-i', 'aevalsrc=0.4*sin(2*PI*100*t)+0.4*sin(2*PI*6000*t):s=48000:d=4']
+        correr(['-f', 'lavfi', '-i', 'testsrc=size=720x1280:rate=24:duration=4', ...audio, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', ruta])
+        return ruta
+      })
+      const efecto = join(dir, 'efecto.wav'); correr(['-f', 'lavfi', '-i', 'sine=frequency=3000:duration=0.4', '-ar', '48000', efecto])
+      const m: Mezcla = { voz: [], musica: null, efectos: [{ url: url('e'), en_s: 1.5, volumen_db: 0 }, { url: url('e'), en_s: 8.5, volumen_db: 0 }] }
+      const archivos: Record<string, string> = { [url('e')]: efecto }
+      clips.forEach((ruta, k) => { archivos[clip(k + 1, 0).url] = ruta })
+      const servir = (async (u: string) => (archivos[u] ? new Response(readFileSync(archivos[u])) : new Response('', { status: 404 }))) as unknown as typeof fetch
+      const antes = process.env.FFMPEG_BIN
+      process.env.FFMPEG_BIN = ff
+      const salida = join(dir, 'mezclado.mp4')
+      try { writeFileSync(salida, await unir([clip(1, 3), clip(2, 4), clip(3, 3), clip(4, 2)], 720, 1280, servir, m)) } finally {
+        if (antes === undefined) delete process.env.FFMPEG_BIN
+        else process.env.FFMPEG_BIN = antes
+      }
+      // el ruido está de verdad (y fuerte) donde cae el segundo efecto
+      expect(nivel(salida, 100, 7.5, 1)).toBeGreaterThan(nivel(salida, 1000, 1, 1) - 3)
+      expect(nivel(salida, 6000, 7.5, 1)).toBeGreaterThan(nivel(salida, 1000, 1, 1) - 3)
+      // el efecto entre el ruido suena pleno, y mientras habla la voz, bajo. Cada efecto se mide contra SU fondo (el ruido allá, la voz acá: los
+      // dos con la misma amplitud de origen), así el volumen parejo del final, que baja más el tramo más ruidoso, se cancela
+      const efectoSobreElRuido = nivel(salida, 3000, 8.55, 0.3) - nivel(salida, 100, 7.5, 1)
+      const efectoSobreLaVoz = nivel(salida, 3000, 1.55, 0.3) - nivel(salida, 1000, 1, 0.4)
+      // en el origen el efecto (seno de amplitud 1/8) está 10,1 dB debajo de su fondo (amplitud 0,4): entre el ruido NO baja NADA (±2 dB) …
+      const DE_ORIGEN_DB = 20 * Math.log10(0.125 / 0.4)
+      expect(Math.abs(efectoSobreElRuido - DE_ORIGEN_DB)).toBeLessThan(2)
+      // … y mientras habla la voz, sí baja
+      expect(efectoSobreElRuido - efectoSobreLaVoz).toBeGreaterThan(BAJA_MINIMA_DB)
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  }, 180_000)
 })
