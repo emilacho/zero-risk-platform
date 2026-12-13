@@ -17,7 +17,7 @@ const sql = sinComentarios(fs.readFileSync(path.join(RAIZ, `supabase/migrations/
 const rev = sinComentarios(fs.readFileSync(path.join(RAIZ, `supabase/reversas/${NOMBRE}_REVERSA.sql`), 'utf8'))
 const leer = (f: string) => { const { _origen, ...x } = JSON.parse(fs.readFileSync(path.join(RAIZ, '__tests__/fixtures', f), 'utf8')); return x }
 /** la plantilla viva sobre la que corre la migración */
-const VIVA = leer('video-mesa-v10-subtitulado-202612102000.json') as Plantilla & { version: number }
+const VIVA = leer('video-mesa-v11-sonido-202612131000.json') as Plantilla & { version: number }
 const lim = (pl: Pick<Plantilla, 'limites'>) => pl.limites as unknown as Record<string, unknown>
 
 describe('M2 · encender el kit: el código', () => {
