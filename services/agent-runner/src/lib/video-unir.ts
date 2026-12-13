@@ -239,7 +239,7 @@ function mezclar(args: string[], f: string[], ambiente: string, primera: number,
     for (const [i, e] of z.m.efectos.entries()) { args.push('-i', z.efectos[i]); f.push(`[${k++}:a]volume=${e.volumen_db}dB,${ubicar(e.en_s, total)}[fx${i}]`); fx.push(`[fx${i}]`) }
     f.push(sumar(fx, '[efectos_plenos]'))
     // los efectos nunca tapan la voz: mientras suena, bajan solos (y vuelven después)
-    f.push(`[efectos_plenos]${llaveDeLosEfectos}${BAJAR_POR_LA_VOZ}[efectos]`)
+    f.push(`[efectos_plenos]${llaveDeLosEfectos}amix=inputs=2:duration=first:weights=1 0,volume=2[efectos]`)
     pistas.push('[efectos]')
   }
   f.push(sumar(pistas, '[mezcla]', `atrim=duration=${total}`))
