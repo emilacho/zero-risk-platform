@@ -16,6 +16,7 @@ import { VERSION_DE_LA_LISTA_DE_CORTES, PLACA_FINAL_S, GANCHO_S } from '../video
 import { cortarYComponer, FUNCION_CORTAR_Y_COMPONER, type VideoDelGrabado } from '../video/paso-grabado'
 import { pasosDelSubtitulado, PASO_SUBTITULAR, PASO_COMPONER_SUBTITULOS } from '../video/subtitulado'
 import type { InfoDelCompuesto } from '../video/motor-composicion'
+import { agruparPalabras } from '../video/subtitulos'
 import type { PedidoDeVideoCompuesto } from '../../../../packages/carousel-engine/src/video-html'
 import { CLIENTE, PARTE, crearMemoria } from './memoria'
 import { INSUMOS } from './mesa-de-video-t8.test'
@@ -64,16 +65,16 @@ function servicio() {
   return { S, reg }
 }
 
-async function armar() {
+async function armar(plantilla: Plantilla = GRABADO, transcripciones: Record<string, unknown> = TRANSCRIPCIONES) {
   const s = servicio()
   const unidos: unknown[] = []
-  const M = crearMemoria({ parte: escribirHoja(INSUMOS).texto_md, plantilla: GRABADO })
+  const M = crearMemoria({ parte: escribirHoja(INSUMOS).texto_md, plantilla })
   // el brazo falso de las pruebas de video (cotiza al abrir), con el unidor que anota lo que recibe
   const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
   M.P.video = { ...b.v, unir: async (p: unknown) => { unidos.push(p); return { ok: true as const, bytes: MP4 } } } as never
   M.P.componerVideo = s.S
   // lo que dejan los pasos de antes (leer_material, transcripciones, descripciones, montar + verificar_cortes): se siembra en el estado al guardarlo
-  const sembrado: Record<string, Record<string, unknown>> = { lista_de_cortes: LISTA, material_grabado: MATERIAL, transcripciones: TRANSCRIPCIONES, descripciones: DESCRIPCIONES }
+  const sembrado: Record<string, Record<string, unknown>> = { lista_de_cortes: LISTA, material_grabado: MATERIAL, transcripciones, descripciones: DESCRIPCIONES }
   const guardar = M.P.almacen.guardar.bind(M.P.almacen)
   M.P.almacen.guardar = async (c) => {
     const e = c.estado_del_motor as Estado | undefined
@@ -138,6 +139,30 @@ describe('cortar_y_componer por el motor: del montaje a la pieza compuesta', () 
     expect(conCara.map((g) => g.zona)).toEqual(conCara.map(() => 'abajo'))
     // se rinde sobre el video unido del grabado (no se vuelve a unir ni a pagar)
     expect(x.s.reg.archivos[0][0].url).toContain('grabado-unido-')
+  })
+})
+
+describe('cortar_y_componer en horizontal (16:9)', () => {
+  it('🔴 los subtítulos se agrupan como en horizontal (la relación sale del video, no hay pedido de video) y el cuadro es ancho', async () => {
+    const H: Plantilla = { ...GRABADO, limites: { ...GRABADO.limites, video: { ...(GRABADO.limites.video as Record<string, unknown>), relacion: '16:9' } } }
+    // el segundo corte dice una frase larga, sin pausas: en vertical va en bloques de pocas palabras, en horizontal en uno más largo
+    const largas = [['con', 30.2, 30.5], ['la', 30.5, 30.7], ['brisa', 30.7, 31.0], ['del', 31.0, 31.2], ['mar', 31.2, 31.5], ['en', 31.5, 31.7], ['la', 31.7, 31.9], ['mesa', 31.9, 32.2]] as const
+    const tr = { ...TRANSCRIPCIONES, por_clip: { 'toma-2': { version: 'transcripcion.v1', palabras: largas.map(([texto, desde, hasta]) => ({ texto, desde, hasta })) } } }
+    const x = await armar(H, tr)
+    expect(x.unidos[0]).toMatchObject({ relacion: '16:9' })
+    const corregido = { palabras: largas.map(([texto], i) => ({ texto, de: [i], motivo: null })) }
+    await x.responder(JSON.stringify(corregido))
+    await x.vuelta(1)
+    await x.vuelta(2)
+    const ped = x.s.reg.rendir[0]
+    expect(ped.ancho).toBeGreaterThan(ped.alto)
+    const palabras = (ped.subtitulos ?? []).flatMap((g) => g.palabras)
+    const enHorizontal = agruparPalabras(palabras, 'conversacion', { vertical: false }).map((g) => g.palabras.length)
+    // la prueba solo sirve si las dos agrupaciones difieren con estas palabras
+    expect(agruparPalabras(palabras, 'conversacion', { vertical: true }).map((g) => g.palabras.length)).not.toEqual(enHorizontal)
+    expect((ped.subtitulos ?? []).map((g) => g.palabras.length)).toEqual(enHorizontal)
+    // en horizontal los subtítulos no cambian de altura por las caras
+    expect((ped.subtitulos ?? []).every((g) => g.zona === undefined || g.zona === 'abajo' || g.zona === 'arriba')).toBe(true)
   })
 })
 
