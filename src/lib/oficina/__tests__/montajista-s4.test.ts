@@ -71,6 +71,10 @@ describe('S4 · el montajista: lo que el agente devuelve', () => {
     const l = lista({ linea: [{ video_id: 'v-toma2', desde: 1, hasta: 4 }, { video_id: 'v-toma1', desde: 2, hasta: 6.5 }] })
     expect(l.linea.map((c) => c.video_id)).toEqual(['v-toma2', 'v-toma1'])
   })
+  it('🔴 dos tramos con el mismo `orden` quedan en el orden en que llegaron (sabotaje m2)', () => {
+    const l = lista({ linea: [{ orden: 2, video_id: 'v-plato', desde: 0, hasta: 1 }, { orden: 1, video_id: 'v-toma2', desde: 1, hasta: 4 }, { orden: 1, video_id: 'v-toma1', desde: 2, hasta: 6.5 }] })
+    expect(l.linea.map((c) => c.video_id)).toEqual(['v-toma2', 'v-toma1', 'v-plato'])
+  })
   it('🔴 la duración es la suma de la línea; lo de encima no alarga', () => {
     expect(duracionDeLaLinea(lista(BUENA))).toBe(11.5)
   })
