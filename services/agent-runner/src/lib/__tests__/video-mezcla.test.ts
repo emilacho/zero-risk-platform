@@ -9,7 +9,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { EFECTO_DB, MAX_EFECTOS, MUSICA_DB, SIN_MEZCLA, VOLUMEN_DB_MAX, VOLUMEN_DB_MIN, argumentosDeUnir, atenderUnir, bajarPistas, unir, validarMezcla, validarUnir, type Mezcla } from '../video-unir.js'
+import { BAJAR_POR_LA_VOZ, BANDA_DE_LA_VOZ, EFECTO_DB, MAX_EFECTOS, MUSICA_DB, SIN_MEZCLA, VOLUMEN_DB_MAX, VOLUMEN_DB_MIN, argumentosDeUnir, atenderUnir, bajarPistas, unir, validarMezcla, validarUnir, type Mezcla } from '../video-unir.js'
 
 const ALMACEN = 'abcd.supabase.co'
 const url = (n: string) => `https://${ALMACEN}/storage/v1/object/public/oficina/audio/${n}`
@@ -103,9 +103,12 @@ describe('argumentos de la mezcla', () => {
   it('con voz: el ambiente y la música bajan con la voz de llave; las 4 pistas se suman sin achicar; después, el apagado y el volumen parejo', () => {
     const g = grafo(con(COMPLETA))
     expect(g).toContain('[vz0][vz1]amix=inputs=2:duration=first,volume=2[voz]')
-    expect(g).toContain('[voz]asplit=3[voz_a][llave_amb][llave_mus]')
+    expect(g).toContain('[voz]asplit=4[voz_a][llave_amb][llave_mus][llave_fx]')
     expect(g).toMatch(/\[x3\]\[llave_amb\]sidechaincompress=[^;]*\[amb\]/)
     expect(g).toMatch(/\[cama\]\[llave_mus\]sidechaincompress=[^;]*\[mus\]/)
+    // 13-dic · los efectos también bajan con la voz de llave (nunca la tapan)
+    expect(g).toContain(`[fx0]anull[efectos_plenos];[efectos_plenos][llave_fx]${BAJAR_POR_LA_VOZ}[efectos]`)
+    expect(g).not.toContain('[llave_clips]')
     expect(g).toContain('[amb][voz_a][mus][efectos]amix=inputs=4:duration=first,volume=4,atrim=duration=12[mezcla]')
     expect(g).toMatch(/\[mezcla\]afade=t=out:st=11\.5:d=0\.5,loudnorm=[^;]*,atrim=duration=12\[a\]$/)
   })
@@ -119,8 +122,22 @@ describe('argumentos de la mezcla', () => {
     expect(soloVoz).toContain('[llave_mus]anullsink')
     expect(soloVoz).toContain('[amb][voz_a]amix=inputs=2:duration=first,volume=2,')
     const soloEfecto = grafo(con({ voz: [], musica: null, efectos: [{ url: url('e'), en_s: 1, volumen_db: 0 }] }))
-    expect(soloEfecto).toContain('[fx0]anull[efectos]')
+    expect(soloEfecto).toContain('[fx0]anull[efectos_plenos]')
     expect(soloEfecto).toContain('[amb][efectos]amix=inputs=2:duration=first,volume=2,')
+  })
+  it('13-dic · sin pista de voz, los efectos bajan con la voz que viene DENTRO de los clips (su banda), y el ambiente pasa entero', () => {
+    const g = grafo(con({ voz: [], musica: null, efectos: [{ url: url('e1'), en_s: 1, volumen_db: 0 }, { url: url('e2'), en_s: 5, volumen_db: -3 }] }))
+    expect(g).toContain('[x3]asplit=2[amb][llave_clips]')
+    expect(g).toContain(`[llave_clips]${BANDA_DE_LA_VOZ}[llave_fx]`)
+    expect(g).toContain(`[fx0][fx1]amix=inputs=2:duration=first,volume=2[efectos_plenos];[efectos_plenos][llave_fx]${BAJAR_POR_LA_VOZ}[efectos]`)
+    expect(g).toContain('[amb][efectos]amix=inputs=2:duration=first,volume=2,')
+    // el ambiente no baja (sin voz aparte no hay a quién dejarle lugar): solo los efectos pasan por el compresor
+    expect(g.match(/sidechaincompress/g)?.length).toBe(1)
+    // con música y sin voz: la música tampoco baja; los efectos sí
+    const conMusica = grafo(con({ voz: [], musica: { url: url('m'), volumen_db: -14 }, efectos: [{ url: url('e'), en_s: 1, volumen_db: 0 }] }))
+    expect(conMusica).toContain('[cama]anull[mus]')
+    expect(conMusica).toContain(`[efectos_plenos][llave_fx]${BAJAR_POR_LA_VOZ}[efectos]`)
+    expect(conMusica.match(/sidechaincompress/g)?.length).toBe(1)
   })
 })
 
@@ -181,6 +198,8 @@ function hallarFfmpeg(): string | null {
   } catch { return null }
 }
 const FF = hallarFfmpeg()
+/** 13-dic · cuánto más bajo, como mínimo, suena un efecto mientras habla la voz que el mismo efecto donde calla (el volumen parejo del final mueve las dos medidas) */
+const BAJA_MINIMA_DB = 6
 describe.runIf(process.env.EXIGIR_FFMPEG === '1' && !FF)('ffmpeg exigido (mezcla)', () => { it('CI tiene ffmpeg', () => { expect(FF).not.toBeNull() }) })
 describe.skipIf(!FF)('mezcla real con ffmpeg (un tono por pista, medido por banda)', () => {
   it('la voz suena en su segundo, el ambiente y la música bajan mientras habla, la música dura todo el video y el efecto suena en el suyo', async () => {
@@ -204,7 +223,8 @@ describe.skipIf(!FF)('mezcla real con ffmpeg (un tono por pista, medido por band
       const voz = join(dir, 'voz.wav'); correr(['-f', 'lavfi', '-i', 'sine=frequency=1000:duration=2.5', '-ar', '24000', '-ac', '1', voz])
       const musica = join(dir, 'musica.m4a'); correr(['-f', 'lavfi', '-i', 'sine=frequency=200:duration=5', '-c:a', 'aac', musica]) // más corta que el video: va en bucle
       const efecto = join(dir, 'efecto.wav'); correr(['-f', 'lavfi', '-i', 'sine=frequency=3000:duration=0.4', '-ar', '48000', efecto])
-      const m: Mezcla = { voz: [{ url: url('voz'), en_s: 3 }], musica: { url: url('m'), volumen_db: -6 }, efectos: [{ url: url('e'), en_s: 9, volumen_db: 0 }] }
+      // 13-dic · un segundo efecto, el mismo, mientras habla la voz (en 4 s): tiene que sonar más bajo que el de los 9 s
+      const m: Mezcla = { voz: [{ url: url('voz'), en_s: 3 }], musica: { url: url('m'), volumen_db: -6 }, efectos: [{ url: url('e'), en_s: 4, volumen_db: 0 }, { url: url('e'), en_s: 9, volumen_db: 0 }] }
       // por el unidor ENTERO (`unir`): baja cada archivo de «nuestro almacén» (aquí, un fetch falso que sirve los de la carpeta) y llama a ffmpeg
       const archivos: Record<string, string> = { [url('voz')]: voz, [url('m')]: musica, [url('e')]: efecto }
       clips.forEach((ruta, k) => { archivos[clip(k + 1, 0).url] = ruta })
@@ -225,6 +245,46 @@ describe.skipIf(!FF)('mezcla real con ffmpeg (un tono por pista, medido por band
       expect(nivel(salida, 200, 10, 1)).toBeGreaterThan(-45)
       // el efecto suena en su segundo y no antes
       expect(nivel(salida, 3000, 9, 0.35) - nivel(salida, 3000, 7, 0.35)).toBeGreaterThan(25)
+      // 13-dic · el mismo efecto, mientras habla la voz, suena más bajo: no la tapa
+      expect(nivel(salida, 3000, 9.05, 0.3) - nivel(salida, 3000, 4.05, 0.3)).toBeGreaterThan(BAJA_MINIMA_DB)
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  }, 180_000)
+
+  it('13-dic · sin pista de voz, con la voz DENTRO de los clips: el efecto baja mientras los clips hablan y suena pleno donde callan', async () => {
+    const ff = FF as string
+    const dir = mkdtempSync(join(tmpdir(), 'mezcla-test-'))
+    const correr = (args: string[]) => { const r = spawnSync(ff, ['-hide_banner', '-y', ...args]); expect(r.status, String(r.stderr).slice(-400)).toBe(0) }
+    const nivel = (archivo: string, hz: number, desde: number, dura: number): number => {
+      const r = spawnSync(ff, ['-hide_banner', '-ss', String(desde), '-t', String(dura), '-i', archivo, '-af', `bandpass=f=${hz}:width_type=q:w=10,bandpass=f=${hz}:width_type=q:w=10,volumedetect`, '-f', 'null', '-'])
+      const m = /mean_volume: (-?[\d.]+) dB/.exec(String(r.stderr))
+      return m ? Number(m[1]) : -120
+    }
+    try {
+      // los clips 1 y 2 «hablan» (1000 Hz, banda de la voz); el 3 y el 4 callan
+      const clips = [0, 1, 2, 3].map((n) => {
+        const ruta = join(dir, `c${n}.mp4`)
+        const audio = n < 2 ? 'sine=frequency=1000:duration=4' : 'anullsrc=r=48000:cl=mono'
+        correr(['-f', 'lavfi', '-i', 'testsrc=size=720x1280:rate=24:duration=4', '-f', 'lavfi', '-t', '4', '-i', audio, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', ruta])
+        return ruta
+      })
+      const efecto = join(dir, 'efecto.wav'); correr(['-f', 'lavfi', '-i', 'sine=frequency=3000:duration=0.4', '-ar', '48000', efecto])
+      const m: Mezcla = { voz: [], musica: null, efectos: [{ url: url('e'), en_s: 1.5, volumen_db: 0 }, { url: url('e'), en_s: 8.5, volumen_db: 0 }] }
+      const archivos: Record<string, string> = { [url('e')]: efecto }
+      clips.forEach((ruta, k) => { archivos[clip(k + 1, 0).url] = ruta })
+      const servir = (async (u: string) => (archivos[u] ? new Response(readFileSync(archivos[u])) : new Response('', { status: 404 }))) as unknown as typeof fetch
+      const antes = process.env.FFMPEG_BIN
+      process.env.FFMPEG_BIN = ff
+      const salida = join(dir, 'mezclado.mp4')
+      try { writeFileSync(salida, await unir([clip(1, 3), clip(2, 4), clip(3, 3), clip(4, 2)], 720, 1280, servir, m)) } finally {
+        if (antes === undefined) delete process.env.FFMPEG_BIN
+        else process.env.FFMPEG_BIN = antes
+      }
+      // la voz de los clips sigue ahí, entera
+      expect(nivel(salida, 1000, 1, 1.5) - nivel(salida, 1000, 8, 1.5)).toBeGreaterThan(25)
+      // los dos efectos suenan…
+      expect(nivel(salida, 3000, 8.55, 0.3) - nivel(salida, 3000, 7.5, 0.3)).toBeGreaterThan(25)
+      // …pero el que cae mientras hablan los clips, más bajo
+      expect(nivel(salida, 3000, 8.55, 0.3) - nivel(salida, 3000, 1.55, 0.3)).toBeGreaterThan(BAJA_MINIMA_DB)
     } finally { rmSync(dir, { recursive: true, force: true }) }
   }, 180_000)
 })
