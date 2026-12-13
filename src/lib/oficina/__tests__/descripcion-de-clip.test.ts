@@ -69,6 +69,10 @@ describe('tareaDeLaDescripcion · el pedido al agente', () => {
   it('nunca pide más de 20 imágenes', () => {
     const cuadros = Array.from({ length: 25 }, (_, i) => ({ segundo: i, url: `u${i}` }))
     expect(tareaDeLaDescripcion({ nombre: 'x', duracion_s: 30, tiene_audio: true, cuadros }).images).toHaveLength(20)
+    // repartidas parejo: el primero y el ÚLTIMO van (antes se perdía el final del clip)
+    const imgs = tareaDeLaDescripcion({ nombre: 'x', duracion_s: 30, tiene_audio: true, cuadros }).images
+    expect(imgs[0]).toBe('u0')
+    expect(imgs[19]).toBe('u24')
   })
 })
 

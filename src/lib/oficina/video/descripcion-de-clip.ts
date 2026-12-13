@@ -74,8 +74,13 @@ export function instantesDelClip(duracion_s: number, cortes: number[] = [], max 
   agregar(arranque)
   deEscena.forEach(agregar)
   regulares.forEach(agregar)
-  const orden = todos.sort((a, b) => a - b)
+  return repartirParejo(todos.sort((a, b) => a - b), max)
+}
+
+/** si una lista ordenada pasa de `max`, deja `max` repartidos parejo (el primero y el último siempre van): nunca se pierde solo el final. Puro */
+export function repartirParejo<T>(orden: T[], max: number): T[] {
   if (orden.length <= max) return orden
+  if (max < 1) return []
   if (max === 1) return [orden[0]]
   const idx = new Set(Array.from({ length: max }, (_, i) => Math.round((i * (orden.length - 1)) / (max - 1))))
   return orden.filter((_, i) => idx.has(i))
@@ -87,7 +92,8 @@ export const CONTRATO_DESCRIPCION_CLIP = '{"resumen": "…", "descripcion": [{"d
 export function tareaDeLaDescripcion(o: {
   nombre: string; duracion_s: number; tiene_audio: boolean; cuadros: CuadroDelClip[]; cortes?: number[]; contrato?: string; errorDeFormato?: string
 }): { task: string; images: string[] } {
-  const cuadros = [...o.cuadros].sort((a, b) => a.segundo - b.segundo).slice(0, MAX_IMAGENES)
+  // nunca más de las que caben en un pedido: repartidas parejo por el clip (no se pierde el final)
+  const cuadros = repartirParejo([...o.cuadros].sort((a, b) => a.segundo - b.segundo), MAX_IMAGENES)
   const lineas = cuadros.map((c, i) => `- imagen ${i + 1}: segundo ${c.segundo}`)
   const cortes = (o.cortes ?? []).filter((c) => c > 0 && c < o.duracion_s).map(redondo)
   const task = [

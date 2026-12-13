@@ -74,7 +74,7 @@ export async function medirElClip(a: { ruta: string; ffmpeg?: string | null; eje
     }
     return { duracion_s: duracion, tiene_audio, cortes, cuadros, momentos: todos.length, ...(cuadros.length ? {} : { causa: 'ffmpeg no sacó ningún cuadro del clip' }) }
   } catch (err) {
-    return vacio((err instanceof Error ? err.message : String(err)).slice(0, 160))
+    return vacio(err instanceof Error ? err.message : String(err))
   } finally {
     if (dir) await rm(dir, { recursive: true, force: true }).catch(() => undefined)
   }
