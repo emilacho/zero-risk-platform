@@ -51,6 +51,39 @@ describe('DALE 13-dic · encender el sonido: el código', () => {
   })
 })
 
+/** 13-dic · 🟡 de CC6: no basta con que la condición exista; cada guarda tiene que LANZAR. `cond` y su `RAISE EXCEPTION '…msg'` en el MISMO `IF … THEN` */
+const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const guarda = (cond: string, msg: string) => new RegExp(`${esc(cond)}[^;]*?THEN\\s*RAISE EXCEPTION '[^']*${esc(msg)}`)
+/** cuántos `IF` hay y cuántos lanzan justo después del `THEN` (un IF vacío, o con el RAISE borrado, no cuenta) */
+const ifsQueLanzan = (s: string) => ({ ifs: (s.match(/(?<!END )\bIF\b/g) ?? []).length, lanzan: (s.match(/(?<!END )\bIF\b[^;]*?THEN\s*RAISE EXCEPTION/g) ?? []).length })
+
+describe('DALE 13-dic · cada guarda LANZA (🟡 de CC6 a #1361)', () => {
+  const TIPO = "FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa')"
+  it('🔴 la ida: las 5 guardas de entrada y los 4 post-chequeos lanzan su excepción', () => {
+    expect(sql).toMatch(guarda("e.estado IN ('abierto', 'en_paso')", 'hay encargos de la oficina vivos'))
+    expect(sql).toMatch(guarda(`WHERE familia = 'video_mesa') IS DISTINCT FROM 1`, 'no hay exactamente una plantilla video_mesa'))
+    expect(sql).toMatch(guarda("jsonb_typeof(limites->'video')", 'limites.video no es un objeto'))
+    expect(sql).toMatch(guarda("limites->'video' ? 'sonido'", 'limites.video.sonido ya existe; no se pisa'))
+    expect(sql).toMatch(guarda(`limites->'video'->'musica_propia' ${TIPO} = 'true'::jsonb`, 'musica_propia está encendida sin dale'))
+    expect(sql).toMatch(guarda(`limites->'video'->'sonido' ${TIPO} IS DISTINCT FROM 'true'::jsonb`, 'el sonido no quedó encendido'))
+    expect(sql).toMatch(guarda("(limites->'video') - 'sonido')", 'limites cambió en algo más que video.sonido'))
+    expect(sql).toMatch(guarda(`SELECT pasos ${TIPO} IS DISTINCT FROM (SELECT pasos FROM antes_202612131000)`, 'cambiaron los pasos o las indicaciones'))
+    expect(sql).toMatch(guarda(`SELECT version ${TIPO} IS DISTINCT FROM (SELECT version + 1 FROM antes_202612131000)`, 'la versión no subió exactamente 1'))
+  })
+  it('🔴 la reversa: sus 3 guardas y sus 2 post-chequeos lanzan; y sube la versión 1', () => {
+    expect(rev).toMatch(guarda("e.estado IN ('abierto', 'en_paso')", 'hay encargos de la oficina vivos'))
+    expect(rev).toMatch(guarda(`WHERE familia = 'video_mesa') IS DISTINCT FROM 1`, 'no hay exactamente una plantilla video_mesa'))
+    expect(rev).toMatch(guarda(`limites->'video'->'sonido' ${TIPO} IS DISTINCT FROM 'true'::jsonb`, 'el sonido no está encendido; nada que apagar'))
+    expect(rev).toMatch(guarda("limites->'video' ? 'sonido'", 'el sonido no quedó apagado'))
+    expect(rev).toMatch(guarda(`SELECT limites ${TIPO} IS DISTINCT FROM`, 'cambió algo más que video.sonido'))
+    expect(rev).toMatch(/version = t\.version \+ 1/)
+  })
+  it('🔴 ningún IF queda vacío: en la ida (9) y en la reversa (5), cada IF lanza justo después del THEN', () => {
+    expect(ifsQueLanzan(sql)).toEqual({ ifs: 9, lanzan: 9 })
+    expect(ifsQueLanzan(rev)).toEqual({ ifs: 5, lanzan: 5 })
+  })
+})
+
 describe('DALE 13-dic · encender el sonido: la migración y su reversa', () => {
   it('🔴 la ida se niega con encargos vivos, sin exactamente una video_mesa, si la llave ya existe o si la música propia está encendida', () => {
     expect(sql).toMatch(/hay encargos de la oficina vivos/)
