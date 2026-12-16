@@ -1,7 +1,7 @@
 /**
  * 13-dic · ENCENDER EL KIT DE PERSONAJE, PRODUCTO Y LUGAR (DALE de Emilio 09:25Z, vía Lenovo) · la migración 202612131200 y su gemela en código (`conKitEncendido`).
  * Fixture REAL: la plantilla `video_mesa` viva (leída por REST el 13-dic por CC1: idéntica a la foto v10 de 202612102000).
- * Orden de CC7: el kit va DESPUÉS del sonido (v10→v11); al aplicarse el sonido, esta prueba pasa a la foto v11 (una línea: `VIVA`).
+ * Orden de CC7: el kit va DESPUÉS del sonido (v10→v11). 16-dic: el sonido está aplicado (CIERRO de CC7 06:03Z, viva v11 = foto v11): la migración va sobre la v11 y deja la v12.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -19,8 +19,18 @@ const leer = (f: string) => { const { _origen, ...x } = JSON.parse(fs.readFileSy
 /** la plantilla viva sobre la que corre la migración */
 const VIVA = leer('video-mesa-v11-sonido-202612131000.json') as Plantilla & { version: number }
 const lim = (pl: Pick<Plantilla, 'limites'>) => pl.limites as unknown as Record<string, unknown>
+/** 16-dic · la foto de lo que la migración deja (v12): derivada en código de la v11 (CC7 la re-mide contra la viva al aplicar) */
+const DESPUES = leer('video-mesa-v12-kit-202612131200.json') as Plantilla & { version: number }
 
 describe('M2 · encender el kit: el código', () => {
+  it('🔴 la foto v12 es EXACTO la gemela sobre la v11: kit encendido, versión + 1, pasos e indicaciones iguales', () => {
+    expect(VIVA.version).toBe(11)
+    expect(DESPUES.version).toBe(VIVA.version + 1)
+    const { version: _v, ...gemela } = conKitEncendido(structuredClone(VIVA))
+    const { version: _d, ...foto } = DESPUES
+    expect(foto).toEqual(gemela)
+    expect((lim(DESPUES).imagen_clave as Record<string, unknown>).kit).toEqual({ encendido: true })
+  })
   it('🔴 la viva está apagada: no trae la llave `kit` y `configDelKit` da apagado', () => {
     expect(Object.keys(lim(VIVA).imagen_clave as object)).not.toContain('kit')
     expect(configDelKit(lim(VIVA)).encendido).toBe(false)
