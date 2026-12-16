@@ -4,14 +4,16 @@
  * US$ 0: puertos falsos.
  */
 import { describe, expect, it } from 'vitest'
-import { ejecutarCodigoV } from '../orquestador-video'
+import { ejecutarCodigoV, procesarValorV } from '../orquestador-video'
+import { procesarSalida } from '../salida'
 import type { Paso, Plantilla } from '../tipos'
 import type { Plano } from '../video/guion'
 import { esNumeroDePlano, leerListaDeCortes, planosConElTiempoDelCorte, planosParaLosCuadros, VERSION_DE_LA_LISTA_DE_CORTES } from '../video/cortes'
-import { CONTRATO_MONTAJE, leerListaDeCortes as leerDelEditor } from '../video/montajista'
+import { CONTRATO_MONTAJE, ESQUEMA_MONTAJE, PASO_MONTAR, leerListaDeCortes as leerDelEditor } from '../video/montajista'
 import { VIDEO_GRABADO_BORRADOR } from '../plantillas/video-grabado'
 import { crearMemoria } from './memoria'
 
+const GRABADO_PASOS = VIDEO_GRABADO_BORRADOR.pasos
 const P = (n: number, desde: number, hasta: number): Plano => ({ n, desde, hasta, se_ve: `plano ${n}` })
 /** el guion escribe 3 planos de 4 s; el editor monta con las frases reales */
 const GUION = [P(1, 0, 4), P(2, 4, 8), P(3, 8, 12)]
@@ -157,3 +159,62 @@ describe('el paso `cuadros_video` (por el motor, puertos falsos)', () => {
     expect(quieto((await correr({ ...guardada, verificada: true, linea }, conMovimiento, senales)).s)).toHaveLength(0)
   })
 })
+
+/**
+ * 16-dic 19:15Z · 🔴 de CC6: el contrato pedía `plano` y el FORMATO (`lista_de_cortes.v1` en salida.ts) lo rechazaba («campo no permitido»): el editor
+ * que obedecía caía en falla visible. Esta prueba recorre el camino REAL con la respuesta en texto del editor: formato → `montar` → `verificar_cortes`
+ * → `cuadros_video`. Ninguna lista armada a mano.
+ */
+describe('el camino real: la respuesta del editor con `plano` llega a los cuadros', () => {
+  const respuesta = (linea: unknown[]) => JSON.stringify({ duracion_s: 9.5, linea, encima: [], gancho: null, cierre: null, notas: [], faltantes: [] })
+  const conPlano = [
+    { orden: 1, video_id: 'toma', desde: 10, hasta: 12.5, para_que: 'gancho', dice: 'hola', plano: 1 },
+    { orden: 2, video_id: 'toma', desde: 30, hasta: 36.1, para_que: 'dato', plano: 2 },
+    { orden: 3, video_id: 'toma', desde: 50, hasta: 50.9, para_que: 'cierre', plano: 3 },
+  ]
+  const montar = GRABADO_PASOS.find((p) => p.clave === PASO_MONTAR)!
+  const verificar = GRABADO_PASOS.find((p) => p.clave === 'verificar_cortes')!
+  const cuadros = GRABADO_PASOS.find((p) => p.clave === 'cuadros_video')!
+
+  it('🔴 el formato acepta `plano` (entero desde 1) y rechaza 0; sin `plano` también pasa', () => {
+    expect(ESQUEMA_MONTAJE).toBe('lista_de_cortes.v1')
+    const r = procesarSalida(respuesta(conPlano), ESQUEMA_MONTAJE, 1, 0)
+    expect(r.ok).toBe(true)
+    if (r.ok) expect((r.valor.linea as Array<{ plano?: number }>).map((c) => c.plano)).toEqual([1, 2, 3])
+    expect(procesarSalida(respuesta(conPlano.map(({ plano: _p, ...c }) => c)), ESQUEMA_MONTAJE, 1, 0).ok).toBe(true)
+    expect(procesarSalida(respuesta([{ ...conPlano[0], plano: 0 }]), ESQUEMA_MONTAJE, 1, 0).ok).toBe(false)
+  })
+
+  it('🔑 formato → montar → verificar_cortes → cuadros_video: los cuadros caen en el tiempo real de cada plano', async () => {
+    const r = procesarSalida(respuesta(conPlano), ESQUEMA_MONTAJE, 1, 0)
+    if (!r.ok) throw new Error(JSON.stringify(r))
+    const M = crearMemoria({})
+    const estado = {
+      ultimo: 1, pasos_ejecutados: 6, gasto_usd: 0, vueltas: {}, fichas: [],
+      artefactos: {
+        material_grabado: { version: 1, version_consumida: 0, datos: { clips: [{ video_id: 'toma', nombre: 'IMG_1.MOV', url: 'https://bucket.test/toma.mov', duracion_s: 60, tiene_audio: true }], faltantes: [], rango: { min: 5, max: 60 } } },
+        guion: { version: 1, version_consumida: 0, datos: { planos: GUION, segundos: 12, audio: '' } },
+        video: { version: 1, version_consumida: 0, datos: { video_url: 'https://bucket.test/reel.mp4' } },
+      } as Record<string, { version: number; version_consumida: number; datos: unknown }>,
+    }
+    // montar: lo que el motor guarda de la respuesta del editor
+    const m = procesarValorV(montar, r.valor, estado as never, VIDEO_GRABADO_BORRADOR as Plantilla)
+    const lista = m!.res.artefacto as Record<string, unknown>
+    expect((lista.linea as Array<{ plano?: number }>).map((c) => c.plano)).toEqual([1, 2, 3])
+    estado.artefactos.lista_de_cortes = { version: 1, version_consumida: 0, datos: lista }
+    // verificar_cortes: pasa y conserva `plano`
+    const enc = { id: 'enc-1', client_id: 'cli-1', familia: 'video_grabado', dry_run: false, estado_del_motor: estado }
+    const v = await ejecutarCodigoV(M.P, enc as never, VIDEO_GRABADO_BORRADOR as Plantilla, verificar)
+    const verificada = v.res.artefacto as Record<string, unknown>
+    expect(verificada.verificada, JSON.stringify(verificada.errores)).toBe(true)
+    estado.artefactos.lista_de_cortes = { version: 2, version_consumida: 0, datos: verificada }
+    // cuadros_video: el sacador recibe los planos con el tiempo real
+    const pedidos: Plano[][] = []
+    M.P.descargar = async () => Buffer.from('mp4')
+    M.P.sacarCuadros = async (_b, planos) => { pedidos.push(planos); return { duracion_s: 9.5, cuadros: planos.map((p) => ({ plano: p.n, segundo: p.desde, bytes: Buffer.from('jpg') })) } }
+    const c = await ejecutarCodigoV(M.P, enc as never, VIDEO_GRABADO_BORRADOR as Plantilla, cuadros)
+    expect(pedidos[0].map((p) => [p.n, p.desde, p.hasta])).toEqual([[1, 0, 2.5], [2, 2.5, 8.6], [3, 8.6, 9.5]])
+    expect((c.res.artefacto as Record<string, unknown>).planos_con_tiempo_del_corte).toEqual([1, 2, 3])
+  })
+})
+
