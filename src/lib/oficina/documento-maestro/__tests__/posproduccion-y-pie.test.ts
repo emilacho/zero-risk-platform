@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { documentoNuevo, type DocumentoMaestro, type FilaDePlano } from '../contrato'
 import { CLAVES_DE_POSPRODUCCION, PASOS_DE_POSPRODUCCION, posproduccionDelDocumento } from '../posproduccion'
 import { copyVideoDesdeElPie, faltasDelPie, pieDesdeLaMesa } from '../pie'
+import { validarDocumento } from '../validar'
 
 const fila = (plano: number, herramienta: string, extra: Partial<FilaDePlano> = {}): FilaDePlano => ({
   plano, encuadre: 'plano medio', movimiento: 'fijo', accion: 'el plato llega a la mesa', duracion_s: 3, dialogo_o_sonido: '', herramienta, insumos: [], referencias: [],
@@ -104,6 +105,18 @@ describe('sección 7 · posproducción', () => {
   it('los planos de un paso van sin repetir y en orden', () => {
     const r = posproduccionDelDocumento(doc([fila(3, 'C1'), fila(1, 'A6', { efecto_sonoro: 'pop' }), fila(3, 'C1')]))
     expect(r.detalle.find((d) => d.clave === 'efectos_sonoros')?.planos).toEqual([1, 3])
+  })
+})
+
+describe('las secciones 7 y 8 contra la validación del contrato (CC1)', () => {
+  it('los riesgos que suman la 7 y la 8 cumplen la sección 10 del contrato', () => {
+    const d = doc([fila(1, 'C4', { voz: 'locutor grave' }), fila(2, 'C2')])
+    const pos = posproduccionDelDocumento(d)
+    expect(pos.riesgos.length).toBe(2)
+    d.secciones.posproduccion = pos.seccion
+    d.secciones.riesgos = { items: [...pos.riesgos, ...faltasDelPie(null), ...faltasDelPie({ pie_de_foto: 'x', hashtags: ['#a b'] })] }
+    const r = validarDocumento(d)
+    expect(r.problemas.filter((x: string) => x.startsWith('10 ·'))).toEqual([])
   })
 })
 
