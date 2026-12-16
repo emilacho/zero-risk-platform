@@ -135,10 +135,12 @@ describe('cortar_y_componer por el motor: del montaje a la pieza compuesta', () 
     const palabras = (ped.subtitulos ?? []).flatMap((g) => g.palabras.map((p) => p.texto))
     expect(palabras).toContain('llegó')
     expect(palabras).not.toContain('llego')
-    // la toma tiene la cara al centro mientras se ve: los grupos de esos segundos bajan
+    // la toma tiene la cara al centro mientras se ve (0–2,2 s); el gancho ocupa abajo sus primeros GANCHO_S: ahí los grupos SUBEN (no tapan ni la cara
+    // ni el gancho · 16-dic, prueba de «Pedir cambios»); después del gancho, con la cara al centro, BAJAN
     const conCara = (ped.subtitulos ?? []).filter((g) => g.hasta <= 2.2)
     expect(conCara.length).toBeGreaterThan(0)
-    expect(conCara.map((g) => g.zona)).toEqual(conCara.map(() => 'abajo'))
+    expect(conCara.map((g) => g.zona)).toEqual(conCara.map((g) => (g.desde < GANCHO_S ? 'arriba' : 'abajo')))
+    expect(conCara.some((g) => g.desde < GANCHO_S)).toBe(true)
     // se rinde sobre el video unido del grabado (no se vuelve a unir ni a pagar)
     expect(x.s.reg.archivos[0][0].url).toContain('grabado-unido-')
   })
