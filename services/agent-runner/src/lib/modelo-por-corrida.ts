@@ -16,7 +16,8 @@ export type ModeloPorCorrida = (typeof MODELOS_POR_CORRIDA)[number]
  * Ids con precio oficial que se usan SOLO por la fila del agente (`agents.model` → `MODEL_MAP`), NO por `model_override` (relevo 38 · `design-image-prompt-engineer` a Sonnet 5.5).
  * La lista de override y su copia de la ruta no cambian: abrirla a Sonnet 5.5 es una decisión aparte (y los agentes que fuerzan una herramienta fallarían: Sonnet 5.5 rechaza `tool_choice` any/tool con 400).
  */
-export const MODELOS_SOLO_POR_FILA = ['claude-sonnet-5-5'] as const
+// 16-dic · DECISION de Emilio 18:38Z: Fable 5.2 entra SOLO por la fila (el director creativo a Fable con esfuerzo máximo); la lista de override no cambia
+export const MODELOS_SOLO_POR_FILA = ['claude-sonnet-5-5', 'claude-fable-5-2'] as const
 export type ModeloSoloPorFila = (typeof MODELOS_SOLO_POR_FILA)[number]
 
 /**
@@ -35,6 +36,41 @@ export const PRECIOS_OFICIALES: Record<ModeloPorCorrida | ModeloSoloPorFila, { e
   'claude-opus-4-7': { entrada: 5, salida: 25, lecturaCache: 0.5 },
   'claude-fable-5-1': { entrada: 10, salida: 50, lecturaCache: 0.25 },
   'claude-sonnet-5-5': { entrada: 2, salida: 10, lecturaCache: 0.1 },
+  // 16-dic · precio oficial de Fable 5.2 (tabla «Model pricing», leída el 16-dic): entrada 8 · salida 40 · lectura de caché 0,20 · escritura 5 min 10 (1,25×) · 1 h 16 (2×)
+  'claude-fable-5-2': { entrada: 8, salida: 40, lecturaCache: 0.2 },
+}
+
+/**
+ * 16-dic · DECISION de Emilio 18:38Z · EL MAPA DE MODELOS: de lo que dice la fila `agents.model` al id con que corre el agente.
+ * Antes el mapa solo tenía 7 nombres y cualquier otro caía EN SILENCIO a Sonnet 4.6: el director creativo y el de la gran idea (`claude-opus-5-5`)
+ * corrieron todo noviembre y diciembre en Sonnet (`agent_invocations.model`). Ahora:
+ *   · los alias cortos y los nombres de siempre siguen igual (`claude-sonnet` → Sonnet 4.6, etc.: ningún agente que ya corría bien cambia);
+ *   · cada id con precio oficial corre con su propio nombre;
+ *   · un nombre que NO está en el mapa sigue cayendo a Sonnet 4.6 (para no dejar al agente sin correr), pero ya no en silencio: `conocido: false`, y el corredor
+ *     lo escribe en el libro (`metadata.modelo_desconocido`) y en el registro de errores.
+ */
+export const MODELO_POR_OMISION = 'claude-sonnet-4-6'
+export const MAPA_DE_MODELOS: Readonly<Record<string, string>> = {
+  // alias cortos de siempre
+  'claude-haiku': 'claude-haiku-4-5-20251001',
+  'claude-sonnet': 'claude-sonnet-4-6',
+  'claude-opus': 'claude-opus-4-6',
+  // nombres completos de siempre
+  'claude-haiku-4-5': 'claude-haiku-4-5-20251001',
+  'claude-haiku-4-5-20251001': 'claude-haiku-4-5-20251001',
+  'claude-sonnet-4-6': 'claude-sonnet-4-6',
+  'claude-opus-4-6': 'claude-opus-4-6',
+  // los ids con precio oficial, cada uno con su nombre
+  ...Object.fromEntries(Object.keys(PRECIOS_OFICIALES).map((id) => [id, id])),
+}
+
+export type ModeloDeLaFila = { id: string; conocido: boolean }
+
+/** la fila `agents.model` → el id con que corre · vacía = el alias de siempre (`claude-sonnet`) · desconocida = Sonnet 4.6 con `conocido: false` */
+export function modeloDeLaFila(fila: string | null | undefined): ModeloDeLaFila {
+  const nombre = typeof fila === 'string' && fila.trim() !== '' ? fila.trim() : 'claude-sonnet'
+  const id = MAPA_DE_MODELOS[nombre]
+  return id ? { id, conocido: true } : { id: MODELO_POR_OMISION, conocido: false }
 }
 
 export type ModeloResuelto = { ok: true; valor: ModeloPorCorrida | null } | { ok: false; motivo: string }
