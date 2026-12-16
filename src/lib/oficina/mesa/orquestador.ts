@@ -30,6 +30,9 @@ import { integracionDevuelta, pegarCitas, tableroParaLaJefatura, textoDeLoQueFal
 import { siguienteDeLaMesa, techoDe, type ContextoDeLaMesa } from './planificador'
 import { traducirPieza, hayImagenesAGenerar, pedidoDeImagen, type ConceptoDeImagen, type OpcionesDeTraduccion, type Traduccion } from './traductor'
 import { traducirGuion, type TraduccionDeGuion } from '../video/guion'
+import { clipLegible, materialParaElMontajista, type MaterialGrabado } from '../video/montajista'
+import { ARTEFACTO_DESCRIPCIONES, ARTEFACTO_MATERIAL } from '../video/descripciones-del-material'
+import { ARTEFACTO_TRANSCRIPCIONES } from '../video/transcripciones-del-material'
 import { parametrosDelVideo, traducirPropuestas, type PropuestasDelVideo } from '../video/propuestas'
 import { catalogoDeEstilos, clavesDelCatalogo, guiaDeLaCampana } from '../video/estilos'
 import { avisoDeLaParadaUnica, PREFIJO_AVISO_DE_CONCEPTO, propuestaAprobada, propuestaDeImagenAprobada, ROTULO_AVISO_DE_CONCEPTO, textosDeConcepto } from '../video/aprobacion'
@@ -100,14 +103,30 @@ function estadoInicialDeLaMesa(tipo: EstadoMesa['tipo'], directorio: Tarjeta[]):
 }
 
 // 19-nov · G5b · 🔴 de CC7: `tope` = el de ESTA pieza (`plantillaDe`: min(su duración, el encargo)); sin él, el del encargo (como antes)
-function contextoDe(enc: Encargo, est: EstadoMesa, tope: number = enc.tope_usd): ContextoDeTurno {
+/** el contexto de cada turno de la mesa · exportado para probar qué recibe cada familia (16-dic · 🟡 s1 de CC6 en #1372: el material grabado solo en `video_grabado`) */
+export function contextoDe(enc: Encargo, est: EstadoMesa, tope: number = enc.tope_usd): ContextoDeTurno {
   // 31-oct · mesas de la cadena (brief y concepto): no hay brief de la sala ni láminas; el contexto es el marco que la cadena guardó al abrir
   if (esDeLaCadena(est.tipo)) {
     const m = marcoDe(enc.estado_del_motor)
     return { ...(est.indice ? { cerebro: est.indice } : {}), cliente_nombre: m?.cliente_nombre ?? '', tipo: est.tipo, brief_id: enc.brief_id, brief_texto: m?.marco_texto ?? '(sin marco)', manual_texto: m?.manual_texto ?? '', plan_texto: m?.plan_texto ?? null, fotos: m?.fotos ?? [], tope_usd: tope, gasto_usd: enc.estado_del_motor.gasto_usd }
   }
   const b = baseDeLaminas(enc.estado_del_motor)
-  return { ...(est.indice ? { cerebro: est.indice } : {}), cliente_nombre: b.F.cliente_nombre, tipo: est.tipo, brief_id: enc.brief_id, brief_texto: b.brief.texto, manual_texto: b.F.manual_texto, plan_texto: b.F.plan_texto, fotos: b.F.fotos, tope_usd: tope, gasto_usd: enc.estado_del_motor.gasto_usd, ...(est.video ? { video: est.video } : {}), ...perfilDeLaMesa(b.F) }
+  const grabado = est.video?.material_grabado ? materialGrabadoEnTexto(enc.estado_del_motor) : ''
+  return { ...(est.indice ? { cerebro: est.indice } : {}), cliente_nombre: b.F.cliente_nombre, tipo: est.tipo, brief_id: enc.brief_id, brief_texto: b.brief.texto, manual_texto: b.F.manual_texto, plan_texto: b.F.plan_texto, fotos: b.F.fotos, tope_usd: tope, gasto_usd: enc.estado_del_motor.gasto_usd, ...(est.video ? { video: est.video } : {}), ...perfilDeLaMesa(b.F), ...(grabado ? { material_grabado_texto: grabado } : {}) }
+}
+
+/**
+ * 16-dic · DECISIÓN de Emilio 18:06Z · el material grabado del encargo, en texto, para la mesa: lo MISMO que verá el editor al montar (`materialParaElMontajista` +
+ * `clipLegible`), clip por clip, con lo que falta nombrado. Sin clips: un aviso, nunca material inventado · pura
+ */
+export function materialGrabadoEnTexto(e: Estado): string {
+  const m = (datos(e, ARTEFACTO_MATERIAL) ?? { clips: [], faltantes: [] }) as unknown as MaterialGrabado
+  const clips = materialParaElMontajista({ clips: Array.isArray(m.clips) ? m.clips : [], faltantes: [] }, datos(e, ARTEFACTO_TRANSCRIPCIONES)?.por_clip as Record<string, unknown> | undefined, datos(e, ARTEFACTO_DESCRIPCIONES)?.por_clip as Record<string, unknown> | undefined)
+  const faltan = Array.isArray(m.faltantes) ? m.faltantes.filter((x): x is string => typeof x === 'string' && !!x) : []
+  return [
+    clips.length ? clips.map(clipLegible).join('\n\n') : '(el encargo no trae tomas legibles: no hay material para montar)',
+    ...(faltan.length ? ['', 'Lo que no entró al material:', ...faltan.map((x) => `- ${x}`)] : []),
+  ].join('\n')
 }
 
 /** lo que pide ESTA pieza según su brief (puro): fotos propias etiquetadas, hechos del cliente, lo más gustado; el portero decide qué hay */

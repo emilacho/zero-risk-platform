@@ -12,7 +12,7 @@ import type { FaltanCitas } from './libro'
 /** 17-nov · `banco_mesa` (GO de Lenovo · cambio 4): la mesa de la gran idea responde, como creadora, a UNA corrección de la jefatura sobre una idea del banco; la dirige creative-director-mesa, sin miembros ni portero; entrega a la cadena */
 /** T8 · 31-oct · `video_mesa` (parte 2 del brazo de video, sobre la hoja): la mesa escribe el GUION y el brazo lo filma */
 /** 17-nov · `post_mesa` («creativos en cada paso», tramo B): la foto con su mesa corta; la cola mecánica es la de la sala 1 (`post_img`) */
-export const FAMILIAS_MESA = { carrusel_mesa: 'carrusel', kit_mesa: 'kit', post_mesa: 'post', brief_mesa: 'brief', concepto_mesa: 'concepto', video_mesa: 'video', reubicacion_mesa: 'reubicacion', fallidos_mesa: 'fallidos', banco_mesa: 'banco' } as const
+export const FAMILIAS_MESA = { carrusel_mesa: 'carrusel', kit_mesa: 'kit', post_mesa: 'post', brief_mesa: 'brief', concepto_mesa: 'concepto', video_mesa: 'video', video_grabado: 'video', reubicacion_mesa: 'reubicacion', fallidos_mesa: 'fallidos', banco_mesa: 'banco' } as const
 export type FamiliaMesa = keyof typeof FAMILIAS_MESA
 export type TipoDePieza = (typeof FAMILIAS_MESA)[FamiliaMesa]
 export const esFamiliaMesa = (f: string): f is FamiliaMesa => Object.prototype.hasOwnProperty.call(FAMILIAS_MESA, f)
