@@ -111,6 +111,12 @@ describe('sección 9 · costo del documento', () => {
     expect(c.sin_camino).toEqual([1])
     expect(c.completo).toBe(true)
   })
+  it('🟡 CC6 h19 · sin reemplazo en la fila, manda el del catálogo (A5 → A1)', () => {
+    const c = costoDelDocumento([{ plano: 1, herramienta: 'A5', duracion_s: 0, cantidad: 2 }], 45)
+    expect(herramientaDelCatalogo('A5')!.reemplazo).toBe('A1')
+    expect(c.filas[0]).toMatchObject({ cotizada_con: 'A1', usd: +((herramientaDelCatalogo('A1')!.precio as { usd: number }).usd * 2).toFixed(4), estado: 'sin_camino' })
+    expect(c.completo).toBe(true)
+  })
   it('el reemplazo que escribió el director manda sobre el del catálogo', () => {
     const c = costoDelDocumento([{ plano: 1, herramienta: 'A5', duracion_s: 0, reemplazo: 'A3' }], 45)
     expect(c.filas[0].cotizada_con).toBe('A3')
@@ -162,5 +168,8 @@ describe('sección 9 · lo real al cerrar', () => {
   it('suma lo real y dice qué falta', () => {
     expect(costoReal([{ plano: 1, costo_usd_real: 0.59 }, { plano: 2 }, { plano: 3, costo_usd_real: 0.1 }])).toEqual({ total_usd: 0.69, completo: false, faltan: [2] })
     expect(costoReal([{ plano: 1, costo_usd_real: 0 }])).toEqual({ total_usd: 0, completo: true, faltan: [] })
+  })
+  it('🟡 CC6 h11 · un costo real NaN cuenta como faltante y no ensucia el total', () => {
+    expect(costoReal([{ plano: 1, costo_usd_real: 0.5 }, { plano: 2, costo_usd_real: Number.NaN }])).toEqual({ total_usd: 0.5, completo: false, faltan: [2] })
   })
 })
