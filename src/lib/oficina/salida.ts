@@ -169,7 +169,7 @@ ESQUEMAS['lista_de_cortes.v1'] = {
   t: 'obj', req: ['linea'],
   props: {
     duracion_s: { t: 'num', min: 0, max: 600 },
-    linea: { t: 'arr', min: 1, max: 60, de: { t: 'obj', req: ['video_id', 'desde', 'hasta'], props: { orden: { t: 'num', min: 0, max: 200 }, video_id: str(1, 200), desde: { t: 'num', min: -1, max: 36000 }, hasta: { t: 'num', min: -1, max: 36000 }, para_que: str(0, 400), dice: str(0, 1200) } } },
+    linea: { t: 'arr', min: 1, max: 60, de: { t: 'obj', req: ['video_id', 'desde', 'hasta'], props: { orden: { t: 'num', min: 0, max: 200 }, video_id: str(1, 200), desde: { t: 'num', min: -1, max: 36000 }, hasta: { t: 'num', min: -1, max: 36000 }, para_que: str(0, 400), dice: str(0, 1200), sonido: str(0, 600) } } },
     encima: { t: 'arr', max: 60, de: { t: 'obj', req: ['video_id', 'desde', 'hasta', 'en_s'], props: { video_id: str(1, 200), desde: { t: 'num', min: -1, max: 36000 }, hasta: { t: 'num', min: -1, max: 36000 }, en_s: { t: 'num', min: -1, max: 600 }, para_que: str(0, 400) } } },
     gancho: { t: 'obj', req: ['texto'], props: { en_s: { t: 'num', min: 0, max: 600 }, texto: str(1, 200) } },
     cierre: { t: 'obj', req: ['texto'], props: { texto: str(1, 200) } },

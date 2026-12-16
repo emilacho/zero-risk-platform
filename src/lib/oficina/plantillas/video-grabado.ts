@@ -9,7 +9,8 @@
  */
 import type { Condicion, Plantilla } from '../tipos'
 import { AGENTE_MONTAJISTA, ESQUEMA_MONTAJE, PASO_MONTAR } from '../video/montajista'
-import { pasosDelSubtitulado } from '../video/subtitulado'
+import { AGENTE_QUE_SUBTITULA, INDICACION_DEL_SUBTITULADO, pasosDelSubtitulado } from '../video/subtitulado'
+import { AGENTE_QUE_MIRA_EL_VIDEO } from './video-mesa'
 
 const siempre: Condicion = { tipo: 'siempre' }
 const listaSinVerificar: Condicion = { tipo: 'si_artefacto', artefacto: 'lista_de_cortes', campo: 'verificada', igual: false }
@@ -82,5 +83,15 @@ export const VIDEO_GRABADO_BORRADOR: Plantilla = {
     { clave: 'entrega', tipo: 'codigo', quien: 'sala', funcion: 'empaquetar_entrega_video', condicion: siempre, entrada: ['video', 'chequeos'], salida_artefacto: 'entrega', tope_usd: 0 },
     { clave: 'cierre', tipo: 'codigo', quien: 'sala', funcion: 'cierre', condicion: siempre, entrada: ['entrega'], salida_artefacto: 'cierre', tope_usd: 0 },
   ],
-  indicaciones: {},
+  // 16-dic · las indicaciones van SOLO con el pedido de cada agente (como en `video_mesa`); el texto de su identidad no cambia
+  indicaciones: {
+    [AGENTE_MONTAJISTA]: [
+      { regla: 'Cuando montas, juzgas tú qué frase, qué toma, qué orden, qué gancho y qué efectos: usa solo lo que está en el material, no partas palabras y, si algo que pide el brief no está, nómbralo en faltantes.', aplica: 'guia' },
+      { regla: 'Tu lista cumple el contrato lista_de_cortes.v1: cada tramo existe en su clip y la duración cae en el rango del reel; si no cumple, el código te la devuelve UNA vez con el motivo exacto y, si sigue sin cumplir, el reel no se corta.', aplica: 'jefe' },
+    ],
+    [AGENTE_QUE_SUBTITULA]: structuredClone(INDICACION_DEL_SUBTITULADO),
+    [AGENTE_QUE_MIRA_EL_VIDEO]: [
+      { regla: 'Cuando miras el reel montado, juzgas tú si cuenta lo que pide el brief: describe lo que de verdad se ve y se oye en cada cuadro, sin suponer lo que no se ve, y di qué falta o qué corte sobra para que la historia se entienda.', aplica: 'guia' },
+    ],
+  },
 }

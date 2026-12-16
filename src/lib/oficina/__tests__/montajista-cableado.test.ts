@@ -89,6 +89,24 @@ describe('S4 · montajista cableado: el pedido y la respuesta', () => {
   })
 })
 
+describe('S4 · el sonido del grabado (16-dic · campo opcional `sonido` por tramo, pedido de CC4)', () => {
+  it('🔴 el pedido lleva la guía de efectos con la lista cerrada de papeles; el tramo es el «plano»', () => {
+    const t = armarPedidoV(paso(PASO_MONTAR), conMaterial())!.task
+    expect(t).toContain('## Los efectos de sonido (opcional, por tramo de la línea)')
+    expect(t).toContain('<papel> en <N> s · <para qué>')
+    expect(t).not.toContain('efectos de sonido (opcional, por tramo de la línea)\nSi un tramo gana con un efecto, escríbelo en su campo «sonido» con este formato: Sonido:')
+    expect(t).toContain('Aquí el «plano» es el tramo')
+  })
+  it('🔴 el esquema lo admite opcional; la lista lo conserva tal cual en su tramo y no lo inventa en los demás', () => {
+    const conSonido = { ...BUENA, linea: [{ ...BUENA.linea[0], sonido: 'whoosh.short en 0.2 s · entra' }, BUENA.linea[1], { ...BUENA.linea[2], sonido: '' }] }
+    expect(validar(ESQUEMAS['lista_de_cortes.v1'], conSonido)).toEqual([])
+    const l = procesarValorV(paso(PASO_MONTAR), conSonido, conMaterial(), pl)!.res.artefacto as { linea: Array<Record<string, unknown>> }
+    expect(l.linea[0].sonido).toBe('whoosh.short en 0.2 s · entra')
+    expect('sonido' in l.linea[1]).toBe(false)
+    expect('sonido' in l.linea[2]).toBe(false)
+  })
+})
+
 describe('S4 · montajista cableado: la verificación y su vuelta', () => {
   it('🔴 una lista buena queda verificada y habilita los cortes', () => {
     const r = ejecutarCodigoV(puertos(), enc(conMaterial(lista({ ...BUENA, verificada: false }))), pl, paso('verificar_cortes')) as unknown as { res: { artefacto: Record<string, unknown>; fichas: unknown[] } }

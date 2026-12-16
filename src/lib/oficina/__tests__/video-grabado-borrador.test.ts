@@ -7,14 +7,11 @@ import { ARTEFACTOS_DEL_GRABADO, FUNCIONES_NUEVAS_DEL_GRABADO, VIDEO_GRABADO_BOR
 import { pasosDelSubtitulado } from '../video/subtitulado'
 import { validarPlantilla } from '../plantilla'
 
-// 13-dic · CC1 ya registró `leer_material_grabado`, `verificar_cortes` y el esquema `lista_de_cortes.v1` (salen de la lista)
+// 16-dic · CC1 puso las indicaciones de los 3 agentes · 13-dic · CC1 ya registró `leer_material_grabado`, `verificar_cortes` y el esquema `lista_de_cortes.v1` (salen de la lista)
 const FALTA = [
   'paso «transcripciones»: función «leer_transcripciones» no registrada', // CC3
   'paso «descripciones»: función «describir_clips» no registrada', // CC2
   'paso «cortar_y_componer»: función «cortar_y_componer» no registrada', // CC4
-  'el agente «montajista» no tiene indicación', // CC1, con su identidad
-  'el agente «video-editor» no tiene indicación',
-  'el agente «marketing_video_optimization_specialist» no tiene indicación',
 ]
 const pl = VIDEO_GRABADO_BORRADOR
 const paso = (clave: string) => pl.pasos.find((p) => p.clave === clave)!
