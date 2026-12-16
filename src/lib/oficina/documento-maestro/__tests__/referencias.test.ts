@@ -171,3 +171,36 @@ describe('el enlace con el contrato de CC1: lee las secciones 3 y 5, llena estad
     expect(problemas.filter((x) => x.startsWith('3 '))).toEqual([])
   })
 })
+
+describe('🟡 de CC7 a #1382 (21:45Z): los 6 sabotajes que sobrevivían', () => {
+  it('🔴 y19 · persona real con una foto que NO dice si tiene permiso (`con_permiso` ausente) → sin permiso: no sale', () => {
+    const fotos: Record<string, FotoHallada> = { 'foto:sin-dato': { url: `${A}/f/sin-dato.jpg` } }
+    const r = fijarElemento(el({ id: 'andres', real: true, persona_real: true, fuente: 'fotos_propias', fotos_ids: ['foto:sin-dato'] }), (id) => fotos[id] ?? null)
+    expect(r).toMatchObject({ estado: 'sin_permiso', imagenes: [] })
+  })
+  it('🔴 y17 · corregir la DESCRIPCIÓN la cambia y sube la versión', () => {
+    const declarados = [el({ id: 'gaviota', descripcion: 'gaviota blanca', planos: [1, 3] })]
+    const r = fijarReferencias({ declarados, buscarFoto: buscar })
+    const c = corregirReferencia(r, 'gaviota', { descripcion: 'gaviota gris con pico naranja' }, buscar, declarados)
+    expect(c.referencias.elementos[0]).toMatchObject({ descripcion: 'gaviota gris con pico naranja', version: 1 })
+    expect(c.planos_a_rehacer).toEqual([1, 3])
+  })
+  it('🔴 y16 · en el contrato, con 2 fotos o más, la lámina es la PRIMERA', () => {
+    const r = fijarSeccion3({ referencias: { elementos: [{ id: 'local', tipo: 'lugar', nombre: 'el local', origen: 'material_del_dueno' }] }, filas: [{ plano: 1, referencias: ['local'] }], buscarFoto: buscar, fotos: { local: ['foto:local', 'foto:local2'] } })
+    expect(r.referencias.elementos[0].lamina).toBe(`${A}/f/local.jpg`)
+  })
+  it('y8 · dos fotos con el mismo permiso: el permiso se anota UNA vez', () => {
+    const fotos: Record<string, FotoHallada> = { a: { url: `${A}/f/a.jpg`, con_permiso: true, permiso_id: 'p1' }, b: { url: `${A}/f/b.jpg`, con_permiso: true, permiso_id: 'p1' } }
+    const r = fijarElemento(el({ id: 'andres', real: true, persona_real: true, fuente: 'fotos_propias', fotos_ids: ['a', 'b'] }), (id) => fotos[id] ?? null)
+    expect(r.permisos).toEqual(['p1'])
+    expect(r.imagenes).toHaveLength(2)
+  })
+  it('y4 · los planos válidos son enteros desde 1: el 0, los negativos y los decimales no cuentan', () => {
+    expect(fijarElemento(el({ id: 'gaviota', planos: [0, -1, 1.5, 2, 2] }), buscar).planos).toEqual([2])
+  })
+  it('y2 · algo creado en un solo plano con fotos nombradas que no existen: va por su descripción Y lo dice en Riesgos', () => {
+    const r = fijarReferencias({ declarados: [el({ id: 'mesa', nombre: 'la mesa', tipo: 'lugar', fuente: 'fotos_propias', fotos_ids: ['foto:nada'], planos: [2] })], buscarFoto: buscar })
+    expect(r.elementos[0]).toMatchObject({ estado: 'solo_descripcion', fotos_no_halladas: ['foto:nada'] })
+    expect(r.riesgos).toEqual(['«la mesa»: las fotos foto:nada no existen; va solo por su descripción'])
+  })
+})
