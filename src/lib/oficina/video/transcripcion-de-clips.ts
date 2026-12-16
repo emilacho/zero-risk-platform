@@ -69,6 +69,15 @@ export interface LoQueOyo { palabras: unknown[] | null; inicio_de_voz: number | 
 /** lo que se midió del archivo con ffprobe, más quién es el clip */
 export interface DatosDelClip { video_id: string; huella_del_original: string; idioma: string; duracion_s: number; tiene_audio: boolean }
 
+/**
+ * 16-dic (CC3 · GO de Lenovo) · la COBERTURA: palabras con tiempo / palabras del texto oído. Por debajo de 0,8 va un aviso: lo que se oyó sin tiempo
+ * no se puede cortar (con dos voces, la del parlante del teléfono quedó fuera hasta un 64 %: raw/evidencia/2026-12-16-s4-cinco-tomas/).
+ * Con muy pocas palabras oídas no se mide (una diferencia de 1–2 palabras no dice nada).
+ */
+export const COBERTURA_MINIMA = 0.8
+export const PALABRAS_OIDAS_PARA_MEDIR_COBERTURA = 10
+const contarPalabras = (t: string): number => t.split(/\s+/).filter((x) => /[\p{L}\p{N}]/u.test(x)).length
+
 /** arma `transcripcion.v1` · `ok: false` solo si los datos del clip están mal (eso es un error del llamador, no del clip) */
 export function armarTranscripcion(clip: DatosDelClip, oido: LoQueOyo | null): { ok: true; transcripcion: TranscripcionV1 } | { ok: false; errores: string[] } {
   const errores: string[] = []
@@ -91,6 +100,10 @@ export function armarTranscripcion(clip: DatosDelClip, oido: LoQueOyo | null): {
   const palabras = lectura.palabras.map((p) => ({ desde: r2(p.desde), hasta: r2(p.hasta), texto: p.texto }))
   if (lectura.descartadas) avisos.push(`${lectura.descartadas} palabra(s) del oído sin tiempo válido o fuera del clip: no entran`)
   const inicio = oido.inicio_de_voz != null && Number.isFinite(oido.inicio_de_voz) ? r2(oido.inicio_de_voz) : palabras[0].desde
+  const oidas = contarPalabras(oido.texto_oido ?? '')
+  if (oidas >= PALABRAS_OIDAS_PARA_MEDIR_COBERTURA && palabras.length / oidas < COBERTURA_MINIMA) {
+    avisos.push(`cobertura baja: ${palabras.length} de ${oidas} palabras oídas tienen tiempo (${Math.round((palabras.length / oidas) * 100)} %); lo que se oyó sin tiempo no se puede cortar`)
+  }
   return { ok: true, transcripcion: { ...base, inicio_de_voz: inicio, transcripcion: frasesDePalabras(lectura.palabras), palabras, texto_oido: oido.texto_oido?.trim() || null, avisos } }
 }
 
@@ -114,7 +127,7 @@ export const ESPERA_MAX_DEL_OIDO_MS = 9 * 60 * 1000
 export const PAUSA_ENTRE_CONSULTAS_MS = 5000
 /** el oído del servicio de render (el mismo puerto de la composición de video): pedir y consultar */
 export interface OidoDelServicio {
-  analizar(p: { voz: { nombre: string; url: string } | null; musica: null; idioma: string; vocabulario?: string[] }): Promise<{ ok: true; id: string } | { ok: false; error: string; reintentar: boolean }>
+  analizar(p: { voz: { nombre: string; url: string } | null; musica: null; idioma: string; vocabulario?: string[]; umbral_vad?: number }): Promise<{ ok: true; id: string } | { ok: false; error: string; reintentar: boolean }>
   analisis(id: string): Promise<{ ok: true; estado: 'en_fila' | 'rindiendo' | 'listo' | 'fallido'; error: string | null; resultado: LoQueOyo | null } | { ok: false; error: string; reintentar: boolean }>
 }
 /** el clip a transcribir: lo que `leer_material` ya sabe de él (url del almacén, duración y audio medidos, huella) */
@@ -124,7 +137,7 @@ export interface ClipParaTranscribir extends DatosDelClip { nombre: string; url:
  * transcribe UN clip con el oído (US$ 0): pide, consulta hasta que termina y arma `transcripcion.v1`.
  * Un clip sin audio no se manda al oído. Nunca lanza: lo que falla vuelve como `ok: false` con el motivo (sin inventar una transcripción).
  */
-export async function transcribirClip(S: OidoDelServicio, c: ClipParaTranscribir, o: { vocabulario?: string[]; esperar?: (ms: number) => Promise<void>; ahora?: () => number; maxEsperaMs?: number } = {}): Promise<{ ok: true; transcripcion: TranscripcionV1 } | { ok: false; error: string }> {
+export async function transcribirClip(S: OidoDelServicio, c: ClipParaTranscribir, o: { vocabulario?: string[]; umbralVad?: number; esperar?: (ms: number) => Promise<void>; ahora?: () => number; maxEsperaMs?: number } = {}): Promise<{ ok: true; transcripcion: TranscripcionV1 } | { ok: false; error: string }> {
   const esperar = o.esperar ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   const ahora = o.ahora ?? Date.now
   if (!c.tiene_audio) {
@@ -134,7 +147,7 @@ export async function transcribirClip(S: OidoDelServicio, c: ClipParaTranscribir
   const previo = armarTranscripcion(c, null) // valida los datos del clip ANTES de gastar tiempo del oído
   if (!previo.ok) return { ok: false, error: previo.errores.join('; ') }
   try {
-    const pedido = await S.analizar({ voz: { nombre: c.nombre, url: c.url }, musica: null, idioma: c.idioma, ...(o.vocabulario?.length ? { vocabulario: o.vocabulario } : {}) })
+    const pedido = await S.analizar({ voz: { nombre: c.nombre, url: c.url }, musica: null, idioma: c.idioma, ...(o.vocabulario?.length ? { vocabulario: o.vocabulario } : {}), ...(o.umbralVad !== undefined ? { umbral_vad: o.umbralVad } : {}) })
     if (!pedido.ok) return { ok: false, error: `el oído no tomó el clip: ${pedido.error}` }
     const hasta = ahora() + (o.maxEsperaMs ?? ESPERA_MAX_DEL_OIDO_MS)
     for (;;) {

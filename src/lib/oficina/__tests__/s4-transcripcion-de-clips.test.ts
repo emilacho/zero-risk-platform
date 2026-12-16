@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  armarTranscripcion, cuerpoDelDerivado, frasesDePalabras, transcribirClip, ESPERA_MAX_DEL_OIDO_MS, FRASE_MAX_S, MOTOR_DE_LA_TRANSCRIPCION, PAUSA_QUE_CIERRA_FRASE_S, VERSION_DE_LA_TRANSCRIPCION,
+  armarTranscripcion, cuerpoDelDerivado, frasesDePalabras, transcribirClip, COBERTURA_MINIMA, ESPERA_MAX_DEL_OIDO_MS, PALABRAS_OIDAS_PARA_MEDIR_COBERTURA, FRASE_MAX_S, MOTOR_DE_LA_TRANSCRIPCION, PAUSA_QUE_CIERRA_FRASE_S, VERSION_DE_LA_TRANSCRIPCION,
 } from '../video/transcripcion-de-clips'
 
 const VIDEO = '11111111-2222-4333-8444-555555555555'
@@ -187,5 +187,47 @@ describe('S4 · transcripción · lo que la certificación pidió fijar', () => 
     const r = await transcribirClip({ analizar: async (p: unknown) => { espia.push(p); return { ok: true as const, id: 'a1' } }, analisis: async () => listo as never }, { ...c, idioma: 'en' }, { esperar: async () => {} })
     expect(espia).toEqual([{ voz: { nombre: 'toma-1.mp4', url: c.url }, musica: null, idioma: 'en' }])
     expect(r.ok && r.transcripcion.idioma).toBe('en')
+  })
+})
+
+/** 16-dic (CC3 · GO de Lenovo) · el umbral del detector viaja al oído; el aviso de cobertura baja */
+describe('16-dic · oído · umbral del detector y cobertura', () => {
+  const c = { ...clip(), nombre: 'toma-1.mp4', url: 'https://abcd.supabase.co/storage/v1/object/public/oficina/toma-1.mp4' }
+  const listo = { ok: true, estado: 'listo', error: null, resultado: { palabras: [w('hola', 1, 1.4)], inicio_de_voz: 1, texto_oido: 'hola' } }
+  // n palabras con tiempo; el texto oído trae `oidas` palabras
+  const oido = (n: number, oidas: number) => ({ palabras: Array.from({ length: n }, (_, i) => w(`p${i}`, i * 0.5, i * 0.5 + 0.4)), inicio_de_voz: 0, texto_oido: Array.from({ length: oidas }, (_, i) => `p${i}`).join(' ') })
+  const avisosDe = (n: number, oidas: number) => { const r = armarTranscripcion(clip(), oido(n, oidas)); if (!r.ok) throw new Error('debía armar'); return r.transcripcion.avisos }
+  it('el umbral llega al pedido solo si se da (sin él, el pedido es el de antes)', async () => {
+    const espia: unknown[] = []
+    const S = { analizar: async (p: unknown) => { espia.push(p); return { ok: true as const, id: 'a1' } }, analisis: async () => listo as never }
+    await transcribirClip(S, c, { esperar: async () => {}, umbralVad: 0.35 })
+    await transcribirClip(S, c, { esperar: async () => {} })
+    expect(espia).toEqual([
+      { voz: { nombre: 'toma-1.mp4', url: c.url }, musica: null, idioma: 'es', umbral_vad: 0.35 },
+      { voz: { nombre: 'toma-1.mp4', url: c.url }, musica: null, idioma: 'es' },
+    ])
+  })
+  it('los números: 0,8 y desde 10 palabras oídas', () => {
+    expect(COBERTURA_MINIMA).toBe(0.8)
+    expect(PALABRAS_OIDAS_PARA_MEDIR_COBERTURA).toBe(10)
+  })
+  it('cobertura baja: 7 de 10 (70 %) avisa, con los números; 8 de 10 (80 %) no', () => {
+    expect(avisosDe(7, 10)).toEqual(['cobertura baja: 7 de 10 palabras oídas tienen tiempo (70 %); lo que se oyó sin tiempo no se puede cortar'])
+    expect(avisosDe(8, 10)).toEqual([])
+  })
+  it('con menos de 10 palabras oídas no se mide (9 oídas, 1 con tiempo: sin aviso); sin texto oído, tampoco', () => {
+    expect(avisosDe(1, 9)).toEqual([])
+    const r = armarTranscripcion(clip(), { ...oido(1, 0), texto_oido: null })
+    expect(r.ok && r.transcripcion.avisos).toEqual([])
+  })
+  it('cuenta palabras, no signos sueltos ni espacios dobles («—», «¿», «…» no son palabras)', () => {
+    const r = armarTranscripcion(clip(), { ...oido(9, 0), texto_oido: 'p0  p1 — p2 ¿ p3 p4 … p5 p6 p7 p8 p9 p10' })
+    expect(r.ok && r.transcripcion.avisos).toEqual([]) // 9 de 11 = 82 %
+    const r2 = armarTranscripcion(clip(), { ...oido(8, 0), texto_oido: 'p0  p1 — p2 ¿ p3 p4 … p5 p6 p7 p8 p9 p10' })
+    expect(r2.ok && r2.transcripcion.avisos).toEqual(['cobertura baja: 8 de 11 palabras oídas tienen tiempo (73 %); lo que se oyó sin tiempo no se puede cortar'])
+  })
+  it('el aviso no reemplaza los del oído: se suma al final', () => {
+    const r = armarTranscripcion(clip(), { ...oido(2, 20), avisos: ['del oído'] })
+    expect(r.ok && r.transcripcion.avisos).toEqual(['del oído', 'cobertura baja: 2 de 20 palabras oídas tienen tiempo (10 %); lo que se oyó sin tiempo no se puede cortar'])
   })
 })

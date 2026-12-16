@@ -520,6 +520,18 @@ describe('🟡 CC6 · las 5 pruebas de los sabotajes que sobrevivían (s2, c4, o
     await S.analizar({ voz: { nombre: 'video-unido.mp4', url: 'https://x/v.mp4' }, musica: null, idioma: 'es' })
     expect(cuerpos[1]).not.toHaveProperty('vocabulario')
   })
+  it('16-dic (CC3) · el adaptador real manda el umbral del detector solo si viene (si no, el servicio usa el suyo)', async () => {
+    const cuerpos: Array<Record<string, unknown>> = []
+    const f = (async (_u: unknown, init?: { body?: unknown }) => {
+      cuerpos.push(JSON.parse(String(init?.body)))
+      return new Response(JSON.stringify({ id: 'an-1' }), { status: 202 })
+    }) as unknown as typeof fetch
+    const S = puertoDeComposicionDeVideo({ url: 'https://render.test', llave: 'k' }, f)
+    await S.analizar({ voz: { nombre: 'toma.mp4', url: 'https://x/v.mp4' }, musica: null, idioma: 'es', umbral_vad: 0.35 })
+    expect(cuerpos[0]).toMatchObject({ umbral_vad: 0.35 })
+    await S.analizar({ voz: { nombre: 'toma.mp4', url: 'https://x/v.mp4' }, musica: null, idioma: 'es' })
+    expect(cuerpos[1]).not.toHaveProperty('umbral_vad')
+  })
   it('🔴 a1 · el esquema rechaza más de 600 palabras (600 pasa)', () => {
     const E = ESQUEMAS[ESQUEMA_SUBTITULADO]
     const de = (k: number) => Array.from({ length: k }, (_, i) => ({ texto: 'p', de: [i] }))

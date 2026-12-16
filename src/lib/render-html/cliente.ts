@@ -90,6 +90,8 @@ export interface PedidoDeAnalisisAlServicio {
   idioma?: string
   /** 10-dic · E2 · las palabras de la marca: el oído las usa como `--prompt` (los nombres propios salen bien escritos) */
   vocabulario?: string[]
+  /** 16-dic · el umbral del detector de voz de la pasada con tiempos (0,1–0,9) · sin él, el de whisper (0,5) */
+  umbral_vad?: number
 }
 export interface ResultadoDelAnalisis {
   /** tal cual las da el transcriptor: las limpia `leerPalabras` (video/subtitulos.ts) */

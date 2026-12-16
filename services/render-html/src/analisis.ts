@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { NOMBRE_DE_ARCHIVO, urlPermitida, LIMITES, type Validado } from './logica'
 import { bajarArchivo } from './bajada'
-import { inicioDeVoz, leerPalabrasConTiempo, leerTextoOido, limpiarVocabulario, MODELO_DEL_OIDO, planDelOido } from './oido'
+import { inicioDeVoz, leerPalabrasConTiempo, leerTextoOido, limpiarVocabulario, MODELO_DEL_OIDO, planDelOido, UMBRAL_VAD_MAX, UMBRAL_VAD_MIN } from './oido'
 
 /** idiomas: código ISO 639-1 de dos letras (es, en, pt…); el pedido lo trae de la pieza */
 export const IDIOMA = /^[a-z]{2}$/
@@ -30,6 +30,8 @@ export interface PedidoDeAnalisis {
   idioma: string
   /** 10-dic · las palabras de la marca y del guion que el oído debe reconocer (nombres propios, productos) */
   vocabulario?: string[]
+  /** 16-dic · el umbral del detector de voz de la pasada con tiempos (oido.ts) · sin él, el de whisper */
+  umbral_vad?: number
 }
 
 const archivo = (v: unknown, hosts: Set<string>, que: string): Validado<{ nombre: string; url: string } | null> => {
@@ -52,8 +54,15 @@ export function validarPedidoDeAnalisis(b: unknown, hosts: Set<string>): Validad
   if (voz.valor && musica.valor && voz.valor.nombre.toLowerCase() === musica.valor.nombre.toLowerCase()) return { ok: false, error: 'la voz y la música no pueden llamarse igual' }
   const idioma = o.idioma === undefined ? 'es' : String(o.idioma).toLowerCase()
   if (!IDIOMA.test(idioma)) return { ok: false, error: 'idioma debe ser un código de dos letras (es, en, pt…)' }
+  // 16-dic · el umbral del detector: opcional; si viene, número entre 0,1 y 0,9 (no se adivina ni se recorta: un valor fuera es un error del pedido)
+  let umbral_vad: number | undefined
+  if (o.umbral_vad !== undefined && o.umbral_vad !== null) {
+    const u = o.umbral_vad
+    if (typeof u !== 'number' || !Number.isFinite(u) || u < UMBRAL_VAD_MIN || u > UMBRAL_VAD_MAX) return { ok: false, error: `umbral_vad debe ser un número entre ${UMBRAL_VAD_MIN} y ${UMBRAL_VAD_MAX}` }
+    umbral_vad = u
+  }
   // 10-dic · las palabras de la marca y del guion: van al oído como `--prompt` (opcional; lo que no sirve se descarta)
-  return { ok: true, valor: { voz: voz.valor, musica: musica.valor, idioma, vocabulario: limpiarVocabulario(o.vocabulario) } }
+  return { ok: true, valor: { voz: voz.valor, musica: musica.valor, idioma, vocabulario: limpiarVocabulario(o.vocabulario), ...(umbral_vad !== undefined ? { umbral_vad } : {}) } }
 }
 
 /** los argumentos de `hyperframes beats` sobre un archivo: el resultado por JSON */
@@ -169,7 +178,7 @@ export async function analizar(p: PedidoDeAnalisis, id: string, env: NodeJS.Proc
         const entrada = join(carpeta, p.voz.nombre)
         await writeFile(entrada, await h.bajar(p.voz.url))
         // 10-dic · el OÍDO: whisper.cpp directo (hyperframes no deja pasar `--prompt`), dos pasadas sobre el mismo wav (oido.ts)
-        const plan = planDelOido({ entrada, carpeta, idioma: p.idioma, vocabulario: p.vocabulario ?? [], env })
+        const plan = planDelOido({ entrada, carpeta, idioma: p.idioma, vocabulario: p.vocabulario ?? [], ...(p.umbral_vad !== undefined ? { umbralVad: p.umbral_vad } : {}), env })
         await h.correr(plan.wav.programa, plan.wav.args, env)
         await h.correr(plan.conTiempos.programa, plan.conTiempos.args, env)
         const palabras = leerPalabrasConTiempo(await h.leer(plan.conTiempos.json))
