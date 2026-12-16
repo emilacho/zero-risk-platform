@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { construirDescribirClips, N, NOMBRE, PUERTA } from '../scripts/worker-staging/estudio-describir-clips/construir-describir-clips.mjs'
 
 type Nodo = { name: string; type: string; parameters: Record<string, unknown>; retryOnFail?: boolean; disabled?: boolean }
-const flujo = construirDescribirClips() as { name: string; nodes: Nodo[]; connections: Record<string, { main: Array<Array<{ node: string }>> }>; active?: boolean }
+const flujo = construirDescribirClips() as unknown as { name: string; nodes: Nodo[]; connections: Record<string, { main: Array<Array<{ node: string }>> }>; active?: boolean }
 const nodo = (n: string) => flujo.nodes.find((x) => x.name === n)!
 const salidas = (n: string, i: number) => (flujo.connections[n]?.main[i] ?? []).map((x) => x.node)
 const DIR = join(__dirname, '..', 'scripts', 'worker-staging', 'estudio-describir-clips')
