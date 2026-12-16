@@ -95,8 +95,14 @@ export function efectosDelPlano(v: string, dura: number, n: number): { efectos: 
   return { efectos, avisos }
 }
 
-/** la línea de la hoja que pide los efectos (con la lista cerrada de papeles y su guía) */
+/**
+ * 13-dic · criterio de Emilio: la mesa decide PLANO POR PLANO y pone efectos SOLO DONDE SUMAN (un criterio, no una regla: como el ensayo 3D)
+ * Lo que la hoja le dice a la mesa sobre el sonido del plano.
+ */
+export const CRITERIO_DEL_SONIDO = 'decide tú plano por plano: un efecto va solo donde suma (un corte, algo que entra o aparece, el cierre con el logo); la mayoría de los planos no lleva ninguno, y un efecto de más estorba'
+
+/** la línea de la hoja que pide los efectos (con el criterio, la lista cerrada de papeles y su guía) */
 export function lineaDeSonidoDeLaHoja(): string {
   const lista = (Object.entries(PAPELES_DEL_KIT) as Array<[string, string]>).map(([k, g]) => `${k} (${g})`).join(', ')
-  return `Sonido: <papel> en <N> s · <para qué>; … (hasta ${MAX_EFECTOS_POR_PLANO} efectos del plano, N = segundo dentro del plano; papeles: ${lista}; ninguno si el plano no lleva efectos)`
+  return `Sonido: ninguno | <papel> en <N> s · <para qué>; … (${CRITERIO_DEL_SONIDO}. Hasta ${MAX_EFECTOS_POR_PLANO} efectos del plano, N = segundo dentro del plano; papeles: ${lista}; ninguno si el plano no lleva efectos)`
 }

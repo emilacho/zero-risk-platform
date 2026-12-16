@@ -31,6 +31,8 @@ export const FUNCIONES_REGISTRADAS = [
   'locucion',
   // 01-dic · M16 C2 (CC3) · el ensayo 3D gris de los planos que la mesa decidió ensayar (`video/ensayo-del-plano.ts`; US$ 0: servicio de render propio)
   'ensayo_3d',
+  // 13-dic · S4 (CC1) · el material grabado del encargo y la verificación de lo exacto de la lista del montajista (`video/montajista.ts`; US$ 0)
+  'leer_material_grabado', 'verificar_cortes',
   // 13-dic · Sprint 4 (CC2) · las descripciones vigentes de los clips grabados, sacadas fuera del encargo (`video/descripciones-del-material.ts`; US$ 0: solo lee)
   'describir_clips',
 ] as const
@@ -52,6 +54,8 @@ export const ESQUEMAS_REGISTRADOS = [
   'correccion_imagen.v1',
   // 10-dic · E2 · el agente corrige los subtítulos del oído
   'subtitulado.v1',
+  // 13-dic · S4 · el montajista arma el reel con el material grabado
+  'lista_de_cortes.v1',
 ] as const
 /** quién puede hacer cumplir una regla de indicación */
 export const APLICADORES_DE_CODIGO = [

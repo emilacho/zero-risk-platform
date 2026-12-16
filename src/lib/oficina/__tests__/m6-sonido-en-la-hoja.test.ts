@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { convencionDelGuion, VIDEO_POR_OMISION } from '../mesa/pedidos'
 import { traducirGuion } from '../video/guion'
 import { parametrosDelVideo } from '../video/propuestas'
-import { efectosDelPlano, MAX_EFECTOS_POR_PLANO, PAPELES_DEL_KIT, papelDelKit, SEPARACION_MINIMA_S } from '../video/sonido'
+import { CRITERIO_DEL_SONIDO, efectosDelPlano, MAX_EFECTOS_POR_PLANO, PAPELES_DEL_KIT, papelDelKit, SEPARACION_MINIMA_S } from '../video/sonido'
 
 const hoja = (...lineasDelPlano1: string[]) => ['## Plano 1 · 0–4 s', 'Se ve: el bowl en macro', ...lineasDelPlano1, '## Plano 2 · 4–8 s', 'Se ve: la terraza frente al mar'].join('\n')
 
@@ -19,10 +19,20 @@ describe('la hoja pide el sonido solo si la plantilla lo enciende', () => {
   it('encendido: cada plano pide sus efectos con la lista cerrada de papeles, en el guion único y en las propuestas', () => {
     for (const v of [{ ...VIDEO_POR_OMISION, sonido: true }, { ...VIDEO_POR_OMISION, propuestas: 3, sonido: true }]) {
       const c = convencionDelGuion(v)
-      expect(c).toMatch(/^Sonido: <papel> en <N> s · <para qué>/m)
+      expect(c).toMatch(/^Sonido: ninguno \| <papel> en <N> s · <para qué>/m)
       for (const papel of Object.keys(PAPELES_DEL_KIT)) expect(c).toContain(`${papel} (`)
       expect(c).not.toMatch(/^Locución:/m)
     }
+  })
+  it('13-dic · criterio de Emilio: la línea del sonido dice que se decide plano por plano y que los efectos van SOLO donde suman', () => {
+    const linea = convencionDelGuion({ ...VIDEO_POR_OMISION, sonido: true }).split('\n').find((l) => l.startsWith('Sonido:')) ?? ''
+    expect(linea).toContain(CRITERIO_DEL_SONIDO)
+    expect(CRITERIO_DEL_SONIDO).toMatch(/plano por plano/)
+    expect(CRITERIO_DEL_SONIDO).toMatch(/solo donde suma/)
+    expect(CRITERIO_DEL_SONIDO).toMatch(/la mayoría de los planos no lleva ninguno/)
+    // «ninguno» es una respuesta válida del campo, y el traductor la lee como plano sin efectos y sin aviso
+    expect(linea).toMatch(/^Sonido: ninguno \|/)
+    expect(efectosDelPlano('ninguno', 3, 1)).toEqual({ efectos: [], avisos: [] })
   })
   it('con locución y sonido encendidos, van las dos líneas', () => {
     const c = convencionDelGuion({ ...VIDEO_POR_OMISION, locucion: true, sonido: true })

@@ -248,6 +248,8 @@ export interface PuertoDeDerivados {
 }
 
 export interface Puertos {
+  /** 13-dic · S4 (CC1) · los clips GRABADOS del encargo (del `portero`; antes de la Fase B, copias locales) · opcional: sin él, `leer_material` deja la lista vacía con su ficha */
+  materialGrabado?(o: { client_id: string; encargo_id: string; brief_id: string }): Promise<{ clips: unknown[] } | { error: string }>
   /** 13-dic · Sprint 4 · lo derivado de los clips grabados (transcripción y descripción) · opcional: sin él, los clips salen «sin describir» (con su ficha) */
   derivados?: PuertoDeDerivados
   /** 01-dic · M16 C2 · el ensayo 3D gris · opcional: sin él, los planos salen sin ensayo (con su ficha) */
