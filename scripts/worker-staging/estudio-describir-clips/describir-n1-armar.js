@@ -7,6 +7,7 @@ const r = e.body ? e.body : e
 const pedido = r.pedido, contexto = r.contexto
 const dry_run = $('Webhook · describir un clip').first().json.body.dry_run !== false
 if (!pedido || !contexto) throw new Error('DESCRIBIR_SIN_PEDIDO · la plataforma no devolvió pedido y contexto · se DETIENE')
+if (typeof pedido.step_name !== 'string' || !pedido.step_name.startsWith('describir_clip:')) throw new Error('DESCRIBIR_SIN_PASO · el pedido no trae su step_name propio · se DETIENE sin pagar (sin él, el corredor podría devolver la descripción de otro clip)')
 if (!(contexto.intento >= 1 && contexto.intento <= INTENTOS)) throw new Error('DESCRIBIR_TOPE_DE_VUELTAS · intento ' + JSON.stringify(contexto.intento) + ' · se DETIENE sin pagar')
 
 if (dry_run) {
@@ -20,6 +21,7 @@ const cuerpo = {
   client_id: pedido.client_id,
   workflow_id: $workflow.id,
   workflow_execution_id: $execution.id,
+  step_name: pedido.step_name,
   callback_url: $execution.resumeUrl,
   force_restart: true,
   dry_run: false,
