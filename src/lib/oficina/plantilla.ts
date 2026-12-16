@@ -35,6 +35,8 @@ export const FUNCIONES_REGISTRADAS = [
   'leer_material_grabado', 'verificar_cortes',
   // 13-dic · Sprint 4 (CC2) · las descripciones vigentes de los clips grabados, sacadas fuera del encargo (`video/descripciones-del-material.ts`; US$ 0: solo lee)
   'describir_clips',
+  // 13-dic · Sprint 4 (CC4) · cortar y componer el material grabado según la lista verificada del montajista (`video/paso-grabado.ts`; US$ 0: código y el unidor propio)
+  'cortar_y_componer',
 ] as const
 /** funciones de código que SÍ gastan (un proveedor de imágenes o de video, no un modelo de texto): su tope puede ser mayor que 0 */
 /** 01-dic · `locucion` gasta cuando la voz del cliente es de pago por uso (OpenAI, DALE de Emilio 12:16Z): su tope también puede ser mayor que 0 */

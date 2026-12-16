@@ -64,6 +64,30 @@ describe('unir el material grabado', () => {
   })
 })
 
+describe('reparos de CC5 a #1364 (16-dic)', () => {
+  it('🔴 g7 · una mezcla con SOLO voz, o con SOLO música, también viaja al unidor (no solo la de efectos)', async () => {
+    const soloVoz: MezclaDelUnidor = { voz: [{ url: `${ALM}/voz.wav`, en_s: 0 }], musica: null, efectos: [] }
+    const soloMusica: MezclaDelUnidor = { voz: [], musica: { url: `${ALM}/musica.mp3`, volumen_db: -18 }, efectos: [] }
+    for (const m of [soloVoz, soloMusica]) {
+      const x = puertos([{ ok: true, bytes: Buffer.from('mp4') }])
+      await unirElGrabado(x.P, enc, pedido, '9:16', '720p', 6, m)
+      expect((x.pedidos[0] as { mezcla?: unknown }).mezcla).toEqual(m)
+    }
+  })
+  it('🔴 g6 · material mezclado (uno de práctica y uno real): NO es seco, se llama al unidor', async () => {
+    const x = puertos([{ ok: true, bytes: Buffer.from('mp4') }])
+    const mezclado: PedidoDeCortes = { clips: [{ url: 'https://dry.invalid/a.mov', desde: 0, segundos: 2 }, pedido.clips[0]], encima: [], cola_s: 0 }
+    const r = await unirElGrabado(x.P, enc, mezclado, '9:16', '720p', 7)
+    expect(x.pedidos.length).toBe(1)
+    expect(r.ok && r.video_url).not.toBe(VIDEO_SIMULADO_DEL_GRABADO)
+  })
+  it('🔴 g9 · si el mp4 no se puede guardar, vuelve el error (nunca una dirección vacía)', async () => {
+    const x = puertos([{ ok: true, bytes: Buffer.from('mp4') }])
+    const P = { ...(x.P as object), guardarArchivos: async () => ({ ok: false as const, error: 'almacén lleno' }) }
+    expect(await unirElGrabado(P as never, enc, pedido, '9:16', '720p', 8)).toEqual({ ok: false, error: 'no se pudo guardar el video unido: almacén lleno' })
+  })
+})
+
 describe('el adaptador: encima y cola viajan al unidor solo si traen algo', () => {
   const armar = () => {
     const cuerpos: Array<Record<string, unknown>> = []

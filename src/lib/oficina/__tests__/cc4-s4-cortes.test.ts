@@ -234,6 +234,11 @@ describe('el material desde los artefactos de video_grabado', () => {
     expect(m.get('plato')?.caras).toEqual([{ desde: 0, hasta: 2, zona: 'abajo' }])
     expect(m.get('plato')?.palabras).toEqual([])
   })
+  it('🔴 k4 · un clip sin `tiene_audio` (o con un valor que no es `true`) queda SIN audio (pedido de CC5)', () => {
+    const sin = materialDeLosArtefactos({ clips: [{ video_id: 'a', url: toma.url, duracion_s: 3 }, { video_id: 'b', url: toma.url, duracion_s: 3, tiene_audio: 'si' }] }, null, null)
+    expect(sin.get('a')?.tiene_audio).toBe(false)
+    expect(sin.get('b')?.tiene_audio).toBe(false)
+  })
   it('sin artefactos o con basura: material vacío, sin lanzar', () => {
     expect(materialDeLosArtefactos(null, null, null).size).toBe(0)
     expect(materialDeLosArtefactos({ clips: 'no' }, [], 'x').size).toBe(0)

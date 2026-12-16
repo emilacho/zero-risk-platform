@@ -198,6 +198,23 @@ describe('cortar_y_componer: lo que no se ejecuta', () => {
     expect(v).toMatchObject({ simulado: true, copia: 'simulada', video_url: 'https://dry.invalid/grabado-unido.mp4', por_subtitular: true })
     expect(v.subtitulado_pendiente.clips).toEqual([expect.objectContaining({ n: 1, cortar_a_s: 5.9 })])
   })
+  it('🔴 c12 · una lista marcada `verificada` pero ilegible: falla con «no se puede leer» y no une (pedido de CC5)', async () => {
+    const u: unknown[] = []
+    const r = await cortarYComponer(P(u), enc({ lista_de_cortes: { verificada: true, version: VERSION_DE_LA_LISTA_DE_CORTES, linea: [] }, material_grabado: MATERIAL }), pl)
+    expect(r.fallido).toContain('la lista de cortes no se puede leer')
+    expect(u).toEqual([])
+  })
+  it('🔴 o5 · sin pedido de video, la composición usa la resolución del VIDEO del grabado (1080p), no 720p', async () => {
+    const x = await armar()
+    expect(x.video()!.resolucion).toBe('1080p')
+    const corregido = { palabras: ['Oye,', 'ya', 'llegó', 'con', 'la', 'brisa'].map((texto, i) => ({ texto, de: [i], motivo: null })) }
+    await x.responder(JSON.stringify(corregido))
+    await x.vuelta(1)
+    await x.vuelta(2)
+    const ped = x.s.reg.rendir[0]
+    expect(datos(x.enc().estado_del_motor, 'pedido_video')?.pedido).toBeUndefined()
+    expect(Math.min(ped.ancho, ped.alto)).toBe(1080)
+  })
   it('el motor lo llama por su función', async () => {
     const r = await ejecutarCodigoV(P([]) as never, enc({}) as never, GRABADO, CORTAR)
     expect(r.fallido).toBe('el encargo no tiene la lista de cortes')
@@ -206,5 +223,55 @@ describe('cortar_y_componer: lo que no se ejecuta', () => {
     expect(locucionDelVideo({ locucion: 'a b' }, { planos: [] })).toBe('a b')
     expect(locucionDelVideo({ locucion: null }, { planos: [{ n: 1, locucion: 'del guion' } as never] })).toBeNull()
     expect(locucionDelVideo({}, { planos: [{ n: 1, locucion: 'del guion' } as never] })).toBe('del guion')
+  })
+})
+
+describe('el sonido del grabado (M6d · reparo c10 de CC5 a #1364)', () => {
+  const KIT = { hit: { offset_ms: 0, level_db: -9, min_gap_ms: 300, tomas: ['hit_1.wav'] } }
+  const enc = (lista: Record<string, unknown>) => ({ id: 'e1', client_id: 'c1', estado_del_motor: { artefactos: { lista_de_cortes: { version: 1, datos: lista }, material_grabado: { version: 1, datos: MATERIAL } } } as unknown as Estado })
+  const conSonido = { limites: { video: { sonido: true } } } as never
+  const lista = (sonido: string) => ({ ...LISTA, linea: [{ ...LISTA.linea[0], sonido }, LISTA.linea[1]] })
+  const P = (unidos: unknown[], kit?: () => Promise<unknown>) => ({
+    ahora: () => new Date('2026-12-13T12:00:00Z'),
+    video: { unir: async (p: unknown) => { unidos.push(p); return { ok: true as const, bytes: MP4 } }, ...(kit ? { kitSonoro: kit } : {}) },
+    guardarArchivos: async (_c: string, a: Array<{ nombre: string }>) => ({ ok: true as const, urls: { [a[0].nombre]: `${ALM}/${a[0].nombre}` } }),
+  }) as never
+  const kitBueno = async () => ({ ok: true, lock: KIT, urls: { 'hit_1.wav': `${ALM}/kit/hit_1.wav` }, carpeta: 'k', nuevo: false })
+  const aviso = (r: Awaited<ReturnType<typeof cortarYComponer>>) => (r.res.artefacto as unknown as VideoDelGrabado).aviso
+
+  it('🔴 el efecto de un corte viaja en la mezcla al unidor, en su segundo de la línea, con el kit del cliente', async () => {
+    const u: unknown[] = []
+    const r = await cortarYComponer(P(u, kitBueno), enc(lista('hit en 0.5 s · el dato')), conSonido)
+    expect(r.fallido).toBeUndefined()
+    expect((u[0] as { mezcla?: { efectos: Array<{ url: string; en_s: number }> } }).mezcla?.efectos).toEqual([expect.objectContaining({ url: `${ALM}/kit/hit_1.wav`, en_s: 0.5 })])
+    expect(aviso(r)).toBeNull()
+  })
+  it('🔴 sin kit conectado: se une con el sonido de las tomas y el AVISO llega al video', async () => {
+    const u: unknown[] = []
+    const r = await cortarYComponer(P(u), enc(lista('hit en 0.5 s')), conSonido)
+    expect((u[0] as { mezcla?: unknown }).mezcla).toBeUndefined()
+    expect(aviso(r)).toContain('el kit sonoro no está conectado')
+  })
+  it('🔴 la mezcla que falla en el unidor: se une sin ella y el aviso «la mezcla falló» llega al video', async () => {
+    const u: unknown[] = []
+    let n = 0
+    const Pf = { ...(P(u, kitBueno) as object), video: { kitSonoro: kitBueno, unir: async (p: unknown) => { u.push(p); return ++n === 1 ? { ok: false as const, error: 'ffmpeg 1' } : { ok: true as const, bytes: MP4 } } } } as never
+    const r = await cortarYComponer(Pf, enc(lista('hit en 0.5 s')), conSonido)
+    expect(u.length).toBe(2)
+    expect(aviso(r)).toContain('la mezcla falló (ffmpeg 1)')
+  })
+  it('🔴 un efecto que no entra (papel que el kit no conoce, o fuera del corte) vuelve como aviso, sin tumbar la pieza', async () => {
+    const r = await cortarYComponer(P([], kitBueno), enc(lista('trompeta en 0.2 s; hit en 9 s')), conSonido)
+    expect(r.fallido).toBeUndefined()
+    expect(aviso(r)).toContain('efecto(s) de la lista no entraron')
+    expect(aviso(r)).toContain('«trompeta en 0.2 s»')
+    expect(aviso(r)).toContain('fuera del plano')
+  })
+  it('con el sonido apagado en la plantilla, o sin `sonido` en la lista, no se pide el kit', async () => {
+    let pedidos = 0
+    const kit = async () => { pedidos++; return kitBueno() }
+    await cortarYComponer(P([], kit), enc(lista('hit en 0.5 s')), { limites: { video: {} } } as never)
+    await cortarYComponer(P([], kit), enc(LISTA), conSonido)
+    expect(pedidos).toBe(0)
   })
 })
