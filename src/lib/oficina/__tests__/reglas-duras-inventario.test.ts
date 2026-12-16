@@ -23,7 +23,7 @@ const INVENTARIO: Record<string, { n: number; motivo: string }> = {
   'laminas.ts': { n: 5, motivo: 'regla dura 7 (láminas, kit, imagen sin lámina): `dura` en el ayudante `ficha`' },
   'orquestador-laminas.ts': { n: 8, motivo: 'regla 4 en láminas (largo verificado, `dura`) + filtros de fichas abiertas + punto 8 (imagen que no pasa: vuelve a su creador, al cierre es observación) + fichas del jefe (criterio)' },
   'orquestador.ts': { n: 10, motivo: 'filtros de fichas abiertas + punto 8 (imagen: vuelve a su creador, al cierre es observación) + formato de la salida del agente (falla visible) + fichas del jefe (criterio)' },
-  'orquestador-video.ts': { n: 5, motivo: 'punto 8 (video que no llegó, que no cuenta el guion, que no se pudo mirar o bajar): vuelve a su creador; al cierre es observación' },
+  'orquestador-video.ts': { n: 8, motivo: 'punto 8 (video que no llegó, que no cuenta el guion, que no se pudo mirar o bajar): vuelve a su creador; al cierre es observación + 13-dic S4 (CC1): sin material grabado no hay reel (falla visible, no se inventa) y la lista del montajista que no se puede ejecutar vuelve UNA vez al montajista' },
   'paso-jefatura.ts': { n: 4, motivo: 'desacuerdo del jefe (criterio) + sentido de #1148 (lo duro lleva `dura`)' },
   'mesa/observar.ts': { n: 2, motivo: 'punto 8 (imagen que no se pudo juzgar o muestra algo no pedido): vuelve a su creador; al cierre es observación' },
   'hechos-del-negocio.ts': { n: 1, motivo: 'filtro que reconoce el desacuerdo de hechos del jefe (criterio)' },

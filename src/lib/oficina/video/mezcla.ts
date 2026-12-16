@@ -29,6 +29,14 @@ export const MAX_EFECTOS = 90
 export const sonidoEncendido = (pl: Pick<Plantilla, 'limites'> | null | undefined): boolean =>
   !!pl && ((pl.limites.video ?? {}) as { sonido?: unknown }).sonido === true
 
+/**
+ * 13-dic · DALE de Emilio con verificación (CC3) · la GEMELA en código de la migración 202612131000: enciende los efectos en una plantilla
+ * (`limites.video.sonido = true`). No toca nada más: ni los pasos, ni `musica_propia` (sigue apagada), ni las demás llaves de `limites.video`.
+ */
+export function conSonidoEncendido<T extends Pick<Plantilla, 'limites'>>(pl: T): T {
+  return { ...pl, limites: { ...pl.limites, video: { ...((pl.limites.video ?? {}) as Record<string, unknown>), sonido: true } } }
+}
+
 export interface PlanoConSonido { n: number; sonido?: EfectoDelPlano[] }
 export interface ClipEnOrden { n: number; cortar_a_s: number }
 

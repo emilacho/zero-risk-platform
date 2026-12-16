@@ -55,6 +55,7 @@ import { ARTEFACTO_DEL_DIRECTOR, dictamenLegible, directorEncendido, efectosDeLo
 import { componerConPalabras, empezarComposicion, empezarRearmado, pasoDeComposicion, type LineaDeLaPieza, type ComposicionGuardada, type ContextoDeComposicion, type InfoDelCompuesto, type VideoUnido } from './video/motor-composicion'
 import { ARTEFACTO_SUBTITULADO, ESQUEMA_SUBTITULADO, locucionDeLaPieza, palabrasParaComponer, PASO_COMPONER_SUBTITULOS, PASO_SUBTITULAR, subtituladoEncendido, tareaDelSubtitulado, vocabularioDeLaMarca, type OidoDeLaPieza, type SubtituladoGuardado } from './video/subtitulado'
 import type { PlanoParaComponer } from './video/composicion-del-video'
+import { devolucionDeLaRevision, ESQUEMA_MONTAJE, leerListaDeCortes, leerMaterialGrabado, materialParaElMontajista, PASO_MONTAR, tareaDelMontajista, verificarLista, type ListaDeCortes, type MaterialGrabado } from './video/montajista'
 import { comoDataUri, disenoDeAnuncio } from './composicion'
 
 /** 17-nov · DECISIÓN de Emilio: el rótulo de la entrega dice que el video y su audio son GENERADOS; ya no afirma «sin voces» (la voz la decide la mesa) */
@@ -158,10 +159,64 @@ export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, p
     // 01-dic · 🟡 (a) de CC6 a #1335 · la voz de pago no pasa del tope del paso ni de lo que queda del encargo (como los cuadros)
     case FUNCION_LOCUCION: return pasoDeLocucion(P, enc, Date.now, Math.max(0, Math.min(Number(paso.tope_usd) || 0, +((Number(pl.limites?.tope_encargo_usd) || 0) - (Number(enc.estado_del_motor.gasto_usd) || 0)).toFixed(4))))
     case FUNCION_ENSAYO_3D: return pasoDelEnsayo3d(P, enc)
+    // 13-dic · S4 (CC1) · el material grabado y la verificación de lo exacto de la lista del montajista
+    case 'leer_material_grabado': return leerMaterialDelEncargo(P, enc, pl)
+    case 'verificar_cortes': return verificarCortes(enc)
     // 13-dic · Sprint 4 (CC2) · las descripciones de los clips del material grabado (solo lee lo vigente; US$ 0)
     case FUNCION_DESCRIBIR_CLIPS: return pasoDescribirClips(P, enc)
     default: return { res: { costo_usd: 0 }, fallido: `función de código «${paso.funcion}» sin implementar` }
   }
+}
+
+// ───────────────────────── 13-dic · S4 · EL MONTAJISTA (CC1 · ver `video/montajista.ts`)
+const ARTEFACTO_MATERIAL_GRABADO = 'material_grabado'
+const ARTEFACTO_LISTA = 'lista_de_cortes'
+type MaterialDelEncargo = MaterialGrabado & { rango?: { min: number; max: number } }
+/** lo que el montajista sabe de cada clip, desde los artefactos del encargo (las transcripciones y las descripciones vienen `por_clip`) */
+const materialDelEncargo = (e: Estado) => materialParaElMontajista(
+  (datos(e, ARTEFACTO_MATERIAL_GRABADO) ?? { clips: [], faltantes: [] }) as unknown as MaterialGrabado,
+  datos(e, 'transcripciones')?.por_clip as Record<string, unknown> | undefined,
+  datos(e, 'descripciones')?.por_clip as Record<string, unknown> | undefined,
+)
+/** el rango del reel: el de la plantilla (`limites.video.segundos_min/max`); queda guardado con el material (el pedido del agente no recibe la plantilla) */
+export function rangoDelGrabado(pl: Pick<Plantilla, 'limites'>): { min: number; max: number } {
+  const v = (pl.limites.video ?? {}) as { segundos_min?: unknown; segundos_max?: unknown }
+  const min = Number(v.segundos_min), max = Number(v.segundos_max)
+  return { min: Number.isFinite(min) && min > 0 ? min : 15, max: Number.isFinite(max) && max > min ? max : 60 }
+}
+const rangoGuardado = (e: Estado): { min: number; max: number } => (datos(e, ARTEFACTO_MATERIAL_GRABADO) as unknown as MaterialDelEncargo | undefined)?.rango ?? { min: 15, max: 60 }
+
+/** los clips grabados del encargo. Sin puerto, o si el puerto falla, la lista queda vacía con una ficha que BLOQUEA (sin material no hay reel): nunca se inventa */
+async function leerMaterialDelEncargo(P: Puertos, enc: Encargo, pl: Plantilla): Promise<SalidaCodigoV> {
+  const reemplazar = { origen: 'chequeo' as const, donde: 'material_grabado' }
+  const rango = rangoDelGrabado(pl)
+  const vacio = (causa: string): SalidaCodigoV => ({ res: { costo_usd: 0, artefacto: { clips: [], faltantes: [causa], rango }, fichas: [fichaNueva(`material-grabado-${enc.estado_del_motor.pasos_ejecutados}`, 'chequeo', 'material_grabado', 'bloquea', `no hay material grabado para montar: ${causa}`, 'material del cliente', 'subir los clips del cliente o revisar la lectura del material')], reemplazar_fichas: reemplazar } })
+  if (!P.materialGrabado) return vacio('la oficina no tiene lector del material grabado')
+  let r: Awaited<ReturnType<NonNullable<Puertos['materialGrabado']>>>
+  try { r = await P.materialGrabado({ client_id: enc.client_id, encargo_id: enc.id, brief_id: enc.brief_id }) } catch (x) { return vacio(`la lectura falló: ${String((x as Error)?.message ?? x)}`) }
+  if ('error' in r) return vacio(`la lectura falló: ${r.error}`)
+  const m = leerMaterialGrabado(Array.isArray(r.clips) ? r.clips : [])
+  if (!m.clips.length) return vacio(m.faltantes.join(' · ') || 'el encargo no tiene clips')
+  const fichas = m.faltantes.length ? [fichaNueva(`material-grabado-faltan-${enc.estado_del_motor.pasos_ejecutados}`, 'chequeo', 'material_grabado', 'sugerencia', m.faltantes.join(' · '), 'material del cliente', 'esos clips no entran al montaje')] : []
+  return { res: { costo_usd: 0, artefacto: { ...m, rango } as unknown as Record<string, unknown>, fichas, reemplazar_fichas: reemplazar } }
+}
+
+/**
+ * lo EXACTO de la lista del montajista (`verificarLista`): pasa → `verificada: true` y sigue a los cortes; no pasa → `verificada: false` con la devolución
+ * que lee el montajista en su vuelta (UNA, la de la plantilla) y una ficha que BLOQUEA (si a la vuelta pasa, la ficha se reemplaza y desaparece). Nunca se arregla aquí.
+ */
+function verificarCortes(enc: Encargo): SalidaCodigoV {
+  const e = enc.estado_del_motor
+  const reemplazar = { origen: 'chequeo' as const, donde: 'montaje' }
+  const crudo = datos(e, ARTEFACTO_LISTA) as Record<string, unknown> | undefined
+  if (!crudo) return { res: { costo_usd: 0, artefacto: { linea: [], encima: [], gancho: null, cierre: null, notas: [], faltantes: [], duracion_s: null, verificada: false, devolucion: 'no llegó ninguna lista de cortes' }, fichas: [fichaNueva(`montaje-${e.pasos_ejecutados}`, 'chequeo', 'montaje', 'bloquea', 'el montajista no entregó una lista de cortes', 'lista de cortes', 'revisar el turno del montajista')], reemplazar_fichas: reemplazar } }
+  const { verificada: _v, devolucion: _d, errores: _e, avisos: _a, ...resto } = crudo
+  const lista = resto as unknown as ListaDeCortes
+  const r = verificarLista(lista, materialDelEncargo(e), rangoGuardado(e))
+  const avisos = r.avisos.length ? [fichaNueva(`montaje-avisos-${e.pasos_ejecutados}`, 'chequeo', 'montaje', 'sugerencia', r.avisos.join(' · '), 'lista de cortes', 'mirar el corte en el video')] : []
+  if (!r.errores.length) return { res: { costo_usd: 0, artefacto: { ...resto, verificada: true, avisos: r.avisos }, fichas: avisos, reemplazar_fichas: reemplazar } }
+  const fichas = [fichaNueva(`montaje-${e.pasos_ejecutados}`, 'chequeo', 'montaje', 'bloquea', `la lista de cortes no se puede ejecutar: ${r.errores.join(' · ')}`, 'lista de cortes', 'el montajista corrige su lista'), ...avisos]
+  return { res: { costo_usd: 0, artefacto: { ...resto, verificada: false, errores: r.errores, avisos: r.avisos, devolucion: devolucionDeLaRevision(r) }, fichas, reemplazar_fichas: reemplazar } }
 }
 
 async function abrir(P: Puertos, enc: Encargo, pl: Plantilla): Promise<SalidaCodigoV> {
@@ -698,6 +753,14 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string): { 
     const t = tareaDelDirector({ planos: g?.planos ?? [], clips: arr<ClipParaElDirector>(datos(e, PASO_CUADROS_DE_LOS_CLIPS)?.clips), red: b.brief.red, formato: b.brief.formato, contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', vuelta: 0, ...(ef.propuestos.length ? { efectos: ef.propuestos, fichas_de_efectos: ef.fichas } : {}), ...(errorDeFormato ? { errorDeFormato } : {}) })
     return { ...t, esquema }
   }
+  // 13-dic · S4 · el montajista: el brief, el rango y TODO el material en texto (sin imágenes); en su vuelta, la devolución de `verificar_cortes`
+  if (paso.clave === PASO_MONTAR) {
+    const b = baseV(e)
+    const esquema = paso.salida?.esquema ?? ESQUEMA_MONTAJE
+    const previa = datos(e, ARTEFACTO_LISTA) as { verificada?: boolean; devolucion?: string } | undefined
+    const task = tareaDelMontajista({ brief_texto: b?.brief?.texto ?? '', red: b?.brief?.red ?? '', formato: b?.brief?.formato ?? 'reel', segundos: rangoGuardado(e), material: materialDelEncargo(e), contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', ...(previa?.verificada === false && previa.devolucion ? { devolucion: previa.devolucion } : {}), ...(errorDeFormato ? { errorDeFormato } : {}) })
+    return { task, images: [], esquema }
+  }
   // 10-dic · E2 · el agente corrige los subtítulos: el borrador del oído, la Locución del guion y las palabras de la marca
   if (paso.clave === PASO_SUBTITULAR) {
     const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
@@ -732,6 +795,8 @@ export function procesarValorV(paso: Paso, v: Record<string, unknown>, e: Estado
     const efectos = ef.propuestos.length ? { efectos: efectosQueQuedan(ef.propuestos, ef.fichas, d) } : {}
     return { res: { costo_usd: 0, artefacto: { ...d, ...efectos, legible: dictamenLegible(d, 0), del_video: String(cc?.del_video ?? '') } as unknown as Record<string, unknown> } }
   }
+  // 13-dic · S4 · la lista del montajista, leída sin corregir nada; la verifica el paso siguiente (`verificar_cortes`)
+  if (paso.clave === PASO_MONTAR) return { res: { costo_usd: 0, artefacto: { ...leerListaDeCortes(v), verificada: false } as unknown as Record<string, unknown> } }
   // 10-dic · E2 · la respuesta del agente se guarda TAL CUAL con el video que corrigió; la valida `componer_subtitulos` contra el oído de ESE video
   if (paso.clave === PASO_SUBTITULAR) {
     const vid = datos(e, 'video') as unknown as VideoDelEncargo | undefined
