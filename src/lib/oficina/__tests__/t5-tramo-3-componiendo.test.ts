@@ -702,4 +702,18 @@ describe('16-dic (CC4) · la entrada del texto por el camino entero: el interrup
     expect(n).toBeGreaterThan(0)
     expect(entradas(s.reg.rendir[0])).toEqual(Array.from({ length: n }, (_, i) => [`texto-${i + 1}:opacidad`, `texto-${i + 1}:mover_y`]).flat())
   })
+  it('🔴 el interruptor sale de la plantilla de la familia DEL ENCARGO, no de otra (g3 de CC6): en los dos sentidos', async () => {
+    for (const [propia, otra, encendida] of [[PLANTILLA_E, PLANTILLA_C, true], [PLANTILLA_C, PLANTILLA_E, false]] as const) {
+      const s = servicio({ renders: [{ estado: 'en_fila' }] })
+      const x = await hastaElBrazo({ servicio: s.S, plantilla: propia })
+      const familia = x.enc().familia
+      expect(familia).toBe('video_mesa')
+      const leer = x.M.P.almacen.leerPlantilla
+      // la plantilla de cualquier OTRA familia trae el interruptor al revés
+      x.M.P.almacen.leerPlantilla = async (f) => (f === familia ? leer(f) : { plantilla: otra, activo: true })
+      await x.vuelta(1)
+      expect(s.reg.rendir, String(encendida)).toHaveLength(1)
+      expect(entradas(s.reg.rendir[0]).length > 0, `propia ${encendida ? 'encendida' : 'apagada'}`).toBe(encendida)
+    }
+  })
 })
