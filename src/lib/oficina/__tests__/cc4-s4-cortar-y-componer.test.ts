@@ -266,7 +266,7 @@ describe('el sonido del grabado (M6d · reparo c10 de CC5 a #1364)', () => {
     const u: unknown[] = []
     const r = await cortarYComponer(P(u), enc(lista('hit en 0.5 s')), conSonido)
     expect((u[0] as { mezcla?: unknown }).mezcla).toBeUndefined()
-    expect(aviso(r)).toContain('el kit sonoro no está conectado')
+    expect(aviso(r)).toContain('la biblioteca de efectos sonoros no está conectada')
   })
   it('🔴 la mezcla que falla en el unidor: se une sin ella y el aviso «la mezcla falló» llega al video', async () => {
     const u: unknown[] = []

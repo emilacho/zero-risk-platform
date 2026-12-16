@@ -191,9 +191,9 @@ describe('M6d · la mezcla de una pieza: el kit solo si hace falta, y nunca se p
     expect(r).toEqual({ mezcla: { voz: [], musica: null, efectos: [{ url: url('hit_1.wav'), en_s: 0.5, volumen_db: BASE_DE_LOS_EFECTOS_DB - 9 }] }, avisos: [] })
   })
   it('🔴 sin kit (no conectado, falla o lanza): sin mezcla y con aviso «sale con el sonido de los clips»', async () => {
-    expect(await mezclaDeLaPieza({ encendido: true, musicaPropia: false, planos, clips })).toEqual({ aviso: 'el video sale con el sonido de los clips, sin los efectos: el kit sonoro no está conectado', avisos: [] })
-    expect(await mezclaDeLaPieza({ encendido: true, musicaPropia: false, planos, clips, kit: async () => ({ ok: false, error: 'servicio caído' }) })).toEqual({ aviso: 'el video sale con el sonido de los clips, sin los efectos: no hay kit sonoro (servicio caído)', avisos: [] })
-    expect(await mezclaDeLaPieza({ encendido: true, musicaPropia: false, planos, clips, kit: async () => { throw new Error('boom') } })).toEqual({ aviso: 'el video sale con el sonido de los clips, sin los efectos: no hay kit sonoro (boom)', avisos: [] })
+    expect(await mezclaDeLaPieza({ encendido: true, musicaPropia: false, planos, clips })).toEqual({ aviso: 'el video sale con el sonido de los clips, sin los efectos: la biblioteca de efectos sonoros no está conectada', avisos: [] })
+    expect(await mezclaDeLaPieza({ encendido: true, musicaPropia: false, planos, clips, kit: async () => ({ ok: false, error: 'servicio caído' }) })).toEqual({ aviso: 'el video sale con el sonido de los clips, sin los efectos: no hay biblioteca de efectos sonoros (servicio caído)', avisos: [] })
+    expect(await mezclaDeLaPieza({ encendido: true, musicaPropia: false, planos, clips, kit: async () => { throw new Error('boom') } })).toEqual({ aviso: 'el video sale con el sonido de los clips, sin los efectos: no hay biblioteca de efectos sonoros (boom)', avisos: [] })
   })
   it('🔴 ningún efecto entra: sin mezcla, con aviso y los motivos', async () => {
     const r = await mezclaDeLaPieza({ encendido: true, musicaPropia: false, planos: [{ n: 9, sonido: [efecto('hit', 0)] }], clips, kit: kitOk })
@@ -262,7 +262,7 @@ describe('M6d · el adaptador: la mezcla viaja al unidor solo si trae algo', () 
   })
   it('🔴 sin bucket de la oficina no hay kit (no escribe en otro lado)', async () => {
     const x = armar()
-    expect(await x.P.video!.kitSonoro!('cli1')).toEqual({ ok: false, error: 'OFICINA_BUCKET no configurado: el kit sonoro no tiene dónde guardarse' })
+    expect(await x.P.video!.kitSonoro!('cli1')).toEqual({ ok: false, error: 'OFICINA_BUCKET no configurado: la biblioteca de efectos sonoros no tiene dónde guardarse' })
   })
 })
 
@@ -307,7 +307,7 @@ describe('M6d · el orquestador: el paso final de unir lleva la mezcla y deja el
   it('🔴 sin kit: la unión de siempre y el aviso en el video', async () => {
     const x = await correr({ sonido: true, kit: 'falla' })
     expect(x.pedidos.map((p) => 'mezcla' in p)).toEqual([false])
-    expect(x.r).toMatchObject({ ok: true, aviso: 'el video sale con el sonido de los clips, sin los efectos: no hay kit sonoro (servicio caído)' })
+    expect(x.r).toMatchObject({ ok: true, aviso: 'el video sale con el sonido de los clips, sin los efectos: no hay biblioteca de efectos sonoros (servicio caído)' })
   })
   it('🔴 la unión con mezcla falla: se une sin ella, el video sale y el aviso lo dice', async () => {
     const x = await correr({ sonido: true, kit: 'ok', mezclaFalla: true })
@@ -316,7 +316,7 @@ describe('M6d · el orquestador: el paso final de unir lleva la mezcla y deja el
   })
   it('🔴 sin kit y sin servicio de render: el video sale con LOS DOS avisos (el del sonido no se pierde)', async () => {
     const x = await correr({ sonido: true, kit: 'falla', componer: true })
-    expect(x.r).toMatchObject({ ok: true, aviso: 'el video sale con el sonido de los clips, sin los efectos: no hay kit sonoro (servicio caído) · el video sale sin textos ni cierre de marca: el servicio de render no está configurado' })
+    expect(x.r).toMatchObject({ ok: true, aviso: 'el video sale con el sonido de los clips, sin los efectos: no hay biblioteca de efectos sonoros (servicio caído) · el video sale sin textos ni cierre de marca: el servicio de render no está configurado' })
   })
   it('🔴 o6 · en seco no sale a nada: ni lee la plantilla, ni pide el kit, ni une', async () => {
     const x = await correr({ sonido: true, kit: 'ok', enSeco: true })

@@ -458,7 +458,7 @@ export function crearPuertos(db: Db, env: Entorno, f: Fetch = fetch, ahora: () =
       /** 10-dic · M6d · el kit sonoro del cliente: el guardado, o se fabrica UNA vez en el servicio de voz y se guarda en el almacén de la oficina */
       async kitSonoro(clientId) {
         const bucket = (env.bucket ?? '').trim()
-        if (!bucket) return { ok: false, error: 'OFICINA_BUCKET no configurado: el kit sonoro no tiene dónde guardarse' }
+        if (!bucket) return { ok: false, error: 'OFICINA_BUCKET no configurado: la biblioteca de efectos sonoros no tiene dónde guardarse' }
         const storage = (db as unknown as { storage: { from(b: string): { getPublicUrl(p: string): { data: { publicUrl: string } } } } }).storage
         const { kitDelCliente } = await import('../voz/kit')
         return kitDelCliente(clientId, { servicio: env.voz ?? null, urlPublica: (ruta) => storage.from(bucket).getPublicUrl(ruta).data.publicUrl, guardar: (carpeta, archivos) => puertos.guardarArchivos(carpeta, archivos), f })
