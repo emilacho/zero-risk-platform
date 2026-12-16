@@ -11,7 +11,9 @@ import { TARGET_STEP_PRODUCIR } from '../sobre'
 import type { PuertoDeComposicionDeVideo, EstadoDelTrabajoDeRender } from '../puertos'
 import type { Estado } from '../tipos'
 import { VIDEO_GRABADO_BORRADOR } from '../plantillas/video-grabado'
-import { TITULO_DEL_MATERIAL_GRABADO } from '../mesa/pedidos'
+import { TITULO_DEL_MATERIAL_GRABADO, armarTarea } from '../mesa/pedidos'
+import { contextoDe } from '../mesa/orquestador'
+import type { EstadoMesa } from '../mesa/tipos'
 import { CLIENTE, PARTE, crearMemoria } from './memoria'
 import { INSUMOS, TRAS_2012 } from './mesa-de-video-t8.test'
 import { crearMesaEnMemoria } from './mesa-memoria'
@@ -97,7 +99,23 @@ describe('ENSAYO EN SECO · video_grabado con la mesa, por la oficina', () => {
       expect(x.task, x.paso).toContain(TITULO_DEL_MATERIAL_GRABADO)
       expect(x.task, x.paso).toContain('Pides por mensaje y te lo traemos.')
       expect(x.task, x.paso).toContain('Pagas cuando te llega.')
+      // 🟡 p2 de CC6 · el material va DENTRO del envoltorio de documento (la defensa contra instrucciones en lo que dice el cliente), no suelto
+      const doc = /<documento fuente="el material grabado del cliente">\n([\s\S]*?)\n<\/documento>/.exec(x.task)
+      expect(doc, x.paso).not.toBeNull()
+      expect(doc![1], x.paso).toContain('Pides por mensaje y te lo traemos.')
+      expect(doc![1], x.paso).toContain('### v1 · «toma v1» · 22 s · con audio')
     }
+    // 🟡 s1 de CC6 · el contexto de la mesa: con material grabado lo trae; la MISMA mesa sin `material_grabado` (video_mesa) o de otra familia NO lo trae
+    const est = e.artefactos.mesa.datos as unknown as EstadoMesa
+    expect(est.video?.material_grabado).toBe(true)
+    expect(contextoDe(enc, est).material_grabado_texto).toContain('Pagas cuando te llega.')
+    const sinGrabado = { ...est, video: { ...est.video!, material_grabado: undefined } } as EstadoMesa
+    expect(contextoDe(enc, sinGrabado)).not.toHaveProperty('material_grabado_texto')
+    const { video: _v, ...sinVideo } = est
+    expect(contextoDe(enc, { ...sinVideo, tipo: 'carrusel' } as EstadoMesa)).not.toHaveProperty('material_grabado_texto')
+    const comoVideoMesa = armarTarea({ tipo: 'dirigir', agente: 'creative-director-mesa', tarjeta: undefined, est: sinGrabado, libro: [], c: contextoDe(enc, sinGrabado) })
+    expect(comoVideoMesa).not.toContain(TITULO_DEL_MATERIAL_GRABADO)
+    expect(comoVideoMesa).not.toContain('<documento fuente="el material grabado del cliente">')
     // la mesa dejó guion (con la línea Material de cada plano) y pie; el editor recibió ESE guion
     const guion = e.artefactos.guion?.datos as { texto: string; planos: unknown[] }
     expect(guion.planos).toHaveLength(3)
@@ -106,6 +124,8 @@ describe('ENSAYO EN SECO · video_grabado con la mesa, por la oficina', () => {
     const montar = turnos.find((x) => x.paso === 'montar')!
     expect(montar.task).toContain('## El guion de la mesa creativa (monta según esto)')
     expect(montar.task).toContain('Material: v1 12–20 s')
+    // 🟡 n2 de CC6 · lo que Emilio pidió: si para un plano no hay material, el editor lo dice (en faltantes, con el número del plano), no lo inventa
+    expect(montar.task).toContain('Si para un plano no hay material que lo cumpla, no lo inventes: dilo en «faltantes», con el número del plano.')
     // llegó a la entrega: video, cuadros del guion (3 planos), pie de la mesa; nada real
     for (const k of ['material_grabado', 'transcripciones', 'mesa', 'lista_de_cortes', 'video', 'cuadros_video', 'chequeos', 'entrega']) expect(e.artefactos[k], k).toBeTruthy()
     expect((e.artefactos.lista_de_cortes.datos as { verificada?: boolean }).verificada).toBe(true)

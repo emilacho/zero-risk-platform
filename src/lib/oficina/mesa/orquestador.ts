@@ -103,7 +103,8 @@ function estadoInicialDeLaMesa(tipo: EstadoMesa['tipo'], directorio: Tarjeta[]):
 }
 
 // 19-nov · G5b · 🔴 de CC7: `tope` = el de ESTA pieza (`plantillaDe`: min(su duración, el encargo)); sin él, el del encargo (como antes)
-function contextoDe(enc: Encargo, est: EstadoMesa, tope: number = enc.tope_usd): ContextoDeTurno {
+/** el contexto de cada turno de la mesa · exportado para probar qué recibe cada familia (16-dic · 🟡 s1 de CC6 en #1372: el material grabado solo en `video_grabado`) */
+export function contextoDe(enc: Encargo, est: EstadoMesa, tope: number = enc.tope_usd): ContextoDeTurno {
   // 31-oct · mesas de la cadena (brief y concepto): no hay brief de la sala ni láminas; el contexto es el marco que la cadena guardó al abrir
   if (esDeLaCadena(est.tipo)) {
     const m = marcoDe(enc.estado_del_motor)
