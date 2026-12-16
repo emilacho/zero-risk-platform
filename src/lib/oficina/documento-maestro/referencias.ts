@@ -167,15 +167,11 @@ export function corregirReferencia(
 
 /* ───────────── el enlace con el contrato de CC1 (secciones 3 y 5) ───────────── */
 
-/** el estado que guarda el contrato (sus 3 estados) · los 2 míos se reducen HASTA que CC1 decida si los suma:
- *  `sin_permiso` → `falta_material` (no sale; el motivo va a Riesgos) · `solo_descripcion` → `fijada` sin lámina (no hay nada que generar: el plano va por la descripción; nunca dispara un gasto) */
-export function estadoDelContrato(e: EstadoDeReferencia): NonNullable<ElementoFijado['estado']> {
-  if (e === 'sin_permiso') return 'falta_material'
-  if (e === 'solo_descripcion') return 'fijada'
-  return e
-}
+/** 16-dic · #1383 (CC1): el contrato ya tiene los 5 estados; se guardan tal cual (la sala de CC4 decide qué deja pedir) */
+export const estadoDelContrato = (e: EstadoDeReferencia): NonNullable<ElementoFijado['estado']> => e
 
-/** de dónde sale, en las palabras del contrato · `creado` = no es real (lleva lámina); todo lo demás es REAL del cliente (sale de su foto) */
+/** de dónde sale, en las palabras del contrato · `creado` = no es real (lleva lámina); todo lo demás es REAL del cliente (sale de su foto)
+ *  planos: los que declara el elemento (`planos`) MÁS los de las filas de la sección 5 que lo nombran · fotos: las pasadas, o las del elemento (`fotos_ids`), o su `detalle` */
 export function declaradoDesdeElContrato(e: ElementoFijado, filas: Array<Pick<FilaDePlano, 'plano' | 'referencias'>>, o: { fotos_ids?: string[]; persona_real?: boolean } = {}): ElementoDeclarado {
   const real = e.origen !== 'creado'
   return {
@@ -183,17 +179,17 @@ export function declaradoDesdeElContrato(e: ElementoFijado, filas: Array<Pick<Fi
     nombre: e.nombre,
     tipo: e.tipo,
     real,
-    ...(real && o.persona_real ? { persona_real: true } : {}),
+    ...(real && (o.persona_real || e.persona_real === true) ? { persona_real: true } : {}),
     fuente: e.origen === 'creado' ? 'kit' : e.origen === 'cerebro' ? 'cerebro' : 'fotos_propias',
     // los ids de las fotos: los que se pasen o, si no, el `detalle` del director (de dónde exactamente: el archivo)
-    fotos_ids: o.fotos_ids ?? (e.detalle ? [e.detalle] : []),
-    planos: filas.filter((f) => Array.isArray(f.referencias) && f.referencias.includes(e.id)).map((f) => f.plano),
+    fotos_ids: o.fotos_ids ?? e.fotos_ids ?? (e.detalle ? [e.detalle] : []),
+    planos: [...(Array.isArray(e.planos) ? e.planos : []), ...filas.filter((f) => Array.isArray(f.referencias) && f.referencias.includes(e.id)).map((f) => f.plano)],
   }
 }
 
 /**
  * fija la sección 3 de un documento: devuelve la sección con `estado` y `lamina` llenos (lo demás del director, intacto) y el detalle `referencias.v1` (imágenes, motivos, Riesgos).
- * `fotos` y `personas_reales` son por id de elemento: lo que el director no escribe en el contrato (pregunta abierta a CC1).
+ * `fotos` y `personas_reales` (por id) se suman a lo que el elemento ya trae (`fotos_ids`, `persona_real` · #1383). `imagenes` = todas las fijadas; `lamina` = la primera.
  */
 export function fijarSeccion3(o: {
   referencias: ReferenciasFijadas
@@ -209,7 +205,7 @@ export function fijarSeccion3(o: {
     const r = detalle.elementos.find((x) => x.id === e.id)
     // un id repetido: el contrato conserva su fila, sin estado (el aviso ya va a Riesgos)
     if (!r || o.referencias.elementos.find((x) => x.id === e.id) !== e) return { ...e }
-    return { ...e, estado: estadoDelContrato(r.estado), lamina: r.imagenes[0] ?? null }
+    return { ...e, estado: estadoDelContrato(r.estado), lamina: r.imagenes[0] ?? null, ...(r.imagenes.length ? { imagenes: r.imagenes } : {}) }
   })
   return { referencias: { ...o.referencias, elementos }, detalle }
 }
