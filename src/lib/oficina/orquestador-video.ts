@@ -45,6 +45,8 @@ import { ARTEFACTO_PEDIDO_BORRADOR, avisoDeBorradorIncompleto, borradorActivo, b
 import { pedidosPorPlano, type PedidoDePlano } from './video/planos'
 import { cotizarElFinal, type CotizacionFinal } from './video/cotizacion-final'
 import { FUNCION_LOCUCION, pasoDeLocucion } from './video/locucion'
+import { ponerZonas, type CaraEnPantalla } from './video/cortes'
+import { cortarYComponer, FUNCION_CORTAR_Y_COMPONER } from './video/paso-grabado'
 import { ensayoEncendido, ensayosParaElClip, FUNCION_ENSAYO_3D, pasoDelEnsayo3d } from './video/ensayo-del-plano'
 import { FUNCION_DESCRIBIR_CLIPS, pasoDescribirClips } from './video/descripciones-del-material'
 import { musicaPropiaEncendida } from './video/audio-del-clip'
@@ -115,6 +117,11 @@ export interface VideoDelEncargo {
   subtitulado_pendiente?: ComposicionGuardada
   /** M14 · lo que pasó con el dictamen al unir: qué planos se rehicieron y cuáles no (con el porqué) */
   director?: LoQueHizoElDirector
+  /** 13-dic · Sprint 4 · material grabado (`cortar_y_componer`): lo que dice cada corte (la Locución del grabado), las caras que se ven y la relación · sin guion */
+  locucion?: string | null
+  caras?: CaraEnPantalla[]
+  relacion?: string
+  resolucion?: string
 }
 /** M14 · lo que `unir_dirigido` hizo con el dictamen (va al artefacto `video` y a la ficha) */
 export interface LoQueHizoElDirector { rehechos: number[]; sin_rehacer: Array<{ n: number; porque: string }>; legible: string }
@@ -164,6 +171,8 @@ export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, p
     case 'verificar_cortes': return verificarCortes(enc)
     // 13-dic · Sprint 4 (CC2) · las descripciones de los clips del material grabado (solo lee lo vigente; US$ 0)
     case FUNCION_DESCRIBIR_CLIPS: return pasoDescribirClips(P, enc)
+    // 13-dic · Sprint 4 · el material grabado: la lista del montajista → el unidor → el video listo para los subtítulos de E2
+    case FUNCION_CORTAR_Y_COMPONER: return cortarYComponer(P, enc, pl)
     default: return { res: { costo_usd: 0 }, fallido: `función de código «${paso.funcion}» sin implementar` }
   }
 }
@@ -766,7 +775,7 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string): { 
     const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
     const g = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
     const esquema = paso.salida?.esquema ?? ESQUEMA_SUBTITULADO
-    const t = tareaDelSubtitulado({ oido: v?.oido ?? { palabras: [], texto_oido: null, inicio_de_voz: null }, locucion: locucionDeLaPieza(g?.planos), vocabulario: vocabularioDeLaMarca(baseV(e)?.F), contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', ...(errorDeFormato ? { errorDeFormato } : {}) })
+    const t = tareaDelSubtitulado({ oido: v?.oido ?? { palabras: [], texto_oido: null, inicio_de_voz: null }, locucion: locucionDelVideo(v, g), vocabulario: vocabularioDeLaMarca(baseV(e)?.F), contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', ...(errorDeFormato ? { errorDeFormato } : {}) })
     return { ...t, esquema }
   }
   if (paso.clave !== PASO_MIRAR_VIDEO) return null
@@ -1034,18 +1043,23 @@ async function enviarComponerSubtitulos(P: Puertos, enc: Encargo, paso: Paso): P
   const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
   const pend = v?.subtitulado_pendiente
   if (!v?.por_subtitular || !v.oido || !pend) return { fallido: 'no hay video esperando sus subtítulos' }
-  if (!e.artefactos['pedido_video']) return { fallido: 'el encargo no tiene el pedido de video' }
+  // 13-dic · Sprint 4 · el material grabado no tiene pedido de video: su relación viene en el propio `video`
+  if (!e.artefactos['pedido_video'] && !v.relacion) return { fallido: 'el encargo no tiene el pedido de video' }
   const g = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
   const ped = datos(e, 'pedido_video')?.pedido as PedidoDeVideoDeLaOficina | undefined
   const s = (datos(e, ARTEFACTO_SUBTITULADO) as unknown as SubtituladoGuardado | undefined) ?? null
-  const r = palabrasParaComponer(v.oido, s, String(v.video_url ?? ''), { locucion: locucionDeLaPieza(g?.planos), vocabulario: vocabularioDeLaMarca(baseV(e)?.F) })
+  const r = palabrasParaComponer(v.oido, s, String(v.video_url ?? ''), { locucion: locucionDelVideo(v, g), vocabulario: vocabularioDeLaMarca(baseV(e)?.F) })
   const ahora = P.ahora()
-  const c = componerConPalabras(pend, r.palabras, r.avisos, { energia: g?.subtitulos?.energia ?? null, relacion: ped?.relacion ?? '9:16' }, ahora)
+  const c0 = componerConPalabras(pend, r.palabras, r.avisos, { energia: g?.subtitulos?.energia ?? null, relacion: ped?.relacion ?? v.relacion ?? '9:16' }, ahora)
+  // 13-dic · Sprint 4 · subtítulos que no tapen caras: solo si el video trae dónde se ven (el grabado, por la descripción de cada clip)
+  const c = v.caras?.length && c0.subtitulos ? { ...c0, subtitulos: ponerZonas(c0.subtitulos, v.caras) } : c0
   const porPlano = new Map((pend.unido.planos ?? []).map((x) => [x.n, x.video_url]))
   const planos: PlanoEnviado[] = c.clips.map((x) => ({ n: x.n, request_id: `componer-p${x.n}`, costo_estimado_usd: 0, segundos: x.cortar_a_s, cortar_a_s: x.cortar_a_s, reutilizado: { video_url: porPlano.get(x.n) ?? pend.unido.video_url, costo_pagado_usd: 0 } }))
   if (!planos.length) return { fallido: 'el video esperando sus subtítulos no trae sus clips' }
   const n = turnoDe(e)
-  const e2 = conEnvio(e, { request_id: planos[0].request_id, status: 'componiendo', costo_estimado_usd: 0, enviado_en: ahora.toISOString(), n, planos, composicion: c })
+  // 13-dic · Sprint 4 · el material grabado no tiene pedido de video: el envío (lo que sondea el vigía) va en uno mínimo, sin `pedido`
+  const e1: Estado = e.artefactos['pedido_video'] ? e : { ...e, artefactos: { ...e.artefactos, pedido_video: { version: 0, version_consumida: 0, datos: { grabado: true } } } }
+  const e2 = conEnvio(e1, { request_id: planos[0].request_id, status: 'componiendo', costo_estimado_usd: 0, enviado_en: ahora.toISOString(), n, planos, composicion: c })
   const dispatch_key = `${enc.id}:${n}`
   await P.almacen.guardar({
     encargo_id: enc.id, estado_del_motor: e2, gasto_usd: e2.gasto_usd, estado: 'en_paso',
@@ -1053,6 +1067,11 @@ async function enviarComponerSubtitulos(P: Puertos, enc: Encargo, paso: Paso): P
     artefacto: { tipo: 'pedido_video', version: e2.artefactos['pedido_video'].version, contenido: e2.artefactos['pedido_video'].datos, sha256: sha(e2.artefactos['pedido_video'].datos), autor: 'sala' },
   })
   return { esperar: { accion: 'esperar_brazo', turno: { n, paso: paso.clave, tipo: 'brazo', dispatch_key, request_id: planos[0].request_id }, video: { costo_estimado_usd: 0, planos: planos.length, subtitulos: r.ok ? 'del_agente' : 'del_oido', plazo_min: MINUTOS_PARA_ESPERAR_AL_BRAZO } } }
+}
+
+/** 13-dic · Sprint 4 · la Locución con que E2 corrige: la del grabado (lo que dice cada corte, en el `video`) o, si no, la del guion */
+export function locucionDelVideo(v: Pick<VideoDelEncargo, 'locucion'> | undefined, g: Pick<GuionDeLaMesa, 'planos'> | undefined): string | null {
+  return v && v.locucion !== undefined ? v.locucion : locucionDeLaPieza(g?.planos)
 }
 
 /** M14 · el dictamen del director, solo si es de ESTOS clips (el de una pasada anterior, después de volver a la mesa, no vale) */
@@ -1345,10 +1364,12 @@ async function seguirComponiendo(P: Puertos, enc: Encargo, c: ComposicionGuardad
   const e = enc.estado_del_motor
   const g = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
   const ped = datos(e, 'pedido_video')?.pedido as PedidoDeVideoDeLaOficina | undefined
+  const vid = datos(e, 'video') as unknown as VideoDelEncargo | undefined
   const b = baseV(e)
   const ctx: ContextoDeComposicion = {
     planos: planosParaComponer(g, datos(e, ARTEFACTO_DEL_DIRECTOR)),
-    relacion: ped?.relacion ?? '9:16', resolucion: ped?.resolucion ?? '720p',
+    // 13-dic · Sprint 4 · el material grabado no tiene pedido de video: su relación y resolución vienen en el `video`
+    relacion: ped?.relacion ?? vid?.relacion ?? '9:16', resolucion: ped?.resolucion ?? vid?.resolucion ?? '720p',
     subtitulos: g?.subtitulos?.energia ?? null,
     // la plataforma es agnóstica: el idioma de la voz lo escribe la mesa en «## Subtítulos»; si no lo dijo, español y se avisa
     idioma: g?.subtitulos?.idioma ?? 'es',

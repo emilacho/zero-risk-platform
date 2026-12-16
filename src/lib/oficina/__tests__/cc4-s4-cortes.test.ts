@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  GANCHO_S, MAX_CORTES, PLACA_FINAL_S, VERSION_DE_LA_LISTA_DE_CORTES, componerCortes, leerListaDeCortes, ponerZonas,
+  GANCHO_S, MAX_CORTES, PLACA_FINAL_S, VERSION_DE_LA_LISTA_DE_CORTES, componerCortes, leerListaDeCortes, materialDeLosArtefactos, ponerZonas, sonidoDeLaLista,
   type ClipDelMaterial, type ListaDeCortes,
 } from '../video/cortes'
 import { MAX_CLIPS } from '../../../../services/agent-runner/src/lib/video-unir'
@@ -215,5 +215,57 @@ describe('subtítulos que no tapen caras', () => {
     const r = componerCortes(lista(), material)
     const caras = r.ok ? r.composicion.caras : []
     expect(ponerZonas([g(0.1, 1.1), g(1.7, 3.0)], caras).map((x) => x.zona)).toEqual(['abajo', undefined])
+  })
+})
+
+describe('el material desde los artefactos de video_grabado', () => {
+  const materialGrabado = { clips: [
+    { video_id: 'toma-2', nombre: 'IMG_2.MOV', url: toma.url, duracion_s: 112.4, tiene_audio: true },
+    { video_id: 'plato', nombre: 'IMG_9.MOV', url: plato.url, duracion_s: 21, tiene_audio: true },
+    { video_id: 'roto', nombre: 'x', url: '', duracion_s: 5, tiene_audio: true },
+    { video_id: 'cero', nombre: 'y', url: plato.url, duracion_s: 0, tiene_audio: true },
+  ], faltantes: [] }
+  const transcripciones = { por_clip: { 'toma-2': { version: 'transcripcion.v1', palabras: [{ desde: 10, hasta: 10.3, texto: 'Oye,' }, { desde: 'x', hasta: 1, texto: 'mal' }, { desde: 11, hasta: 11.2, texto: '' }] } }, sin_transcribir: [] }
+  const descripciones = { por_clip: { plato: { version: 'descripcion.v1', caras: [{ desde: 0, hasta: 2, zona: 'abajo' }, { desde: 3, hasta: 4, zona: 'costado' }] } }, sin_describir: [] }
+  const m = materialDeLosArtefactos(materialGrabado, transcripciones, descripciones)
+  it('cada clip con dirección y largo válido; sus palabras y caras bien formadas', () => {
+    expect([...m.keys()]).toEqual(['toma-2', 'plato'])
+    expect(m.get('toma-2')).toEqual({ video_id: 'toma-2', url: toma.url, duracion_s: 112.4, tiene_audio: true, palabras: [{ desde: 10, hasta: 10.3, texto: 'Oye,' }], caras: [] })
+    expect(m.get('plato')?.caras).toEqual([{ desde: 0, hasta: 2, zona: 'abajo' }])
+    expect(m.get('plato')?.palabras).toEqual([])
+  })
+  it('🔴 k4 · un clip sin `tiene_audio` (o con un valor que no es `true`) queda SIN audio (pedido de CC5)', () => {
+    const sin = materialDeLosArtefactos({ clips: [{ video_id: 'a', url: toma.url, duracion_s: 3 }, { video_id: 'b', url: toma.url, duracion_s: 3, tiene_audio: 'si' }] }, null, null)
+    expect(sin.get('a')?.tiene_audio).toBe(false)
+    expect(sin.get('b')?.tiene_audio).toBe(false)
+  })
+  it('sin artefactos o con basura: material vacío, sin lanzar', () => {
+    expect(materialDeLosArtefactos(null, null, null).size).toBe(0)
+    expect(materialDeLosArtefactos({ clips: 'no' }, [], 'x').size).toBe(0)
+  })
+  it('las transcripciones y descripciones van dentro de `por_clip` (el acuerdo con CC2 y CC3): sueltas no se leen', () => {
+    const sueltas = materialDeLosArtefactos(materialGrabado, transcripciones.por_clip, descripciones.por_clip)
+    expect(sueltas.get('toma-2')?.palabras).toEqual([])
+    expect(sueltas.get('plato')?.caras).toEqual([])
+  })
+  it('un clip que no entró: la lista que lo usa vuelve al montajista', () => {
+    const r = componerCortes(lista({ linea: [{ orden: 1, video_id: 'roto', desde: 0, hasta: 2, para_que: 'x', dice: null }], encima: [], gancho: null }), m)
+    expect(!r.ok && r.errores[0]).toContain('el clip «roto» no está en el material')
+  })
+})
+
+describe('sonidoDeLaLista · los cortes como planos de la mezcla (reparo de CC5, d1/d3/d4)', () => {
+  it('🔴 con la línea desordenada y `desde` distinto de 0: los planos y los clips en orden, con su número y lo que dura cada corte', () => {
+    const c = (orden: number, desde: number, hasta: number, sonido?: string) => ({ orden, video_id: 'v', desde, hasta, para_que: 'x', dice: null, ...(sonido ? { sonido } : {}) })
+    const r = sonidoDeLaLista({ linea: [c(2, 10.5, 12.75, 'hit en 1 s'), c(1, 3, 4.2), c(3, 40.1, 43.4, 'pop en 2,5 s')] })
+    expect(r.clips).toEqual([{ n: 1, cortar_a_s: 1.2 }, { n: 2, cortar_a_s: 2.25 }, { n: 3, cortar_a_s: 3.3 }])
+    expect(r.planos).toEqual([{ n: 1 }, { n: 2, sonido: [{ papel: 'hit', en_s: 1 }] }, { n: 3, sonido: [{ papel: 'pop', en_s: 2.5 }] }])
+    expect(r.avisos).toEqual([])
+  })
+  it('🔴 el momento se mide contra lo que dura SU corte: fuera de él vuelve como aviso con el número del corte', () => {
+    const r = sonidoDeLaLista({ linea: [{ orden: 2, video_id: 'v', desde: 50, hasta: 51, para_que: 'x', dice: null, sonido: 'hit en 2 s' }] })
+    expect(r.planos).toEqual([{ n: 2, sonido: [] }])
+    expect(r.avisos[0]).toContain('plano 2')
+    expect(r.avisos[0]).toContain('fuera del plano (dura 1 s)')
   })
 })

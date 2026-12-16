@@ -205,7 +205,18 @@ export interface PuertoDeVideo {
   /** 11-nov · camino B · el unidor (Railway · ffmpeg): recorta una foto propia al centro a la proporción de la red (imagen a video no admite proporción) */
   encuadrar?(p: { url: string; relacion: string }): Promise<{ ok: true; bytes: Buffer } | { ok: false; error: string }>
   /** 11-nov · camino B · une los clips en orden, cada uno cortado a `segundos`, con el sonido fundido entre planos */
-  unir?(p: { clips: Array<{ url: string; segundos: number }>; relacion: string; resolucion: string; /** 10-dic · M6d · los efectos del kit sonoro sobre el sonido de los clips · sin ella, lo de siempre */ mezcla?: import('./video/mezcla').MezclaDelUnidor }): Promise<{ ok: true; bytes: Buffer } | { ok: false; error: string }>
+  unir?(p: {
+    /** 13-dic · Sprint 4 (CC4) · `desde`: el corte del material grabado empieza en ese segundo del clip (el unidor lo lee por rango) */
+    clips: Array<{ url: string; segundos: number; desde?: number }>
+    relacion: string
+    resolucion: string
+    /** 10-dic · M6d · los efectos del kit sonoro sobre el sonido de los clips · sin ella, lo de siempre */
+    mezcla?: import('./video/mezcla').MezclaDelUnidor
+    /** 13-dic · Sprint 4 · tomas de apoyo SOLO IMAGEN sobre la línea, en su segundo */
+    encima?: Array<{ url: string; desde: number; segundos: number; en_s: number }>
+    /** 13-dic · Sprint 4 · segundos al final con el último cuadro quieto (la placa con la marca) */
+    cola_s?: number
+  }): Promise<{ ok: true; bytes: Buffer } | { ok: false; error: string }>
   /** 10-dic · M6d · el kit sonoro del cliente (fabricado UNA vez por el servicio de voz y guardado en el almacén de la oficina) · nunca lanza · sin el método, la pieza sale sin efectos */
   kitSonoro?(client_id: string): Promise<({ ok: true } & import('../voz/kit').KitDelCliente) | { ok: false; error: string }>
   /**
