@@ -25,6 +25,13 @@ export const MODELO_DEL_OIDO = 'large-v3-turbo'
 export const PROMPT_MAX_CARACTERES = 600
 /** palabras de vocabulario que se aceptan del pedido */
 export const VOCABULARIO_MAX = 80
+/**
+ * 16-dic (CC3 · GO de Lenovo) · el umbral del detector de voz en la pasada CON tiempos. Opcional: sin él, whisper usa el suyo (0,5) y nada cambia.
+ * Con dos voces (una por el parlante del teléfono, más baja) el 0,5 deja fuera hasta el 64 % de lo oído (raw/evidencia/2026-12-16-s4-cinco-tomas/).
+ * Se acepta entre 0,1 y 0,9: más bajo deja pasar ruido como voz; más alto corta voz.
+ */
+export const UMBRAL_VAD_MIN = 0.1
+export const UMBRAL_VAD_MAX = 0.9
 
 /** el vocabulario del pedido, limpio: textos cortos, sin saltos ni comillas, sin repetidos (sin importar mayúsculas), en el orden en que llegaron */
 export function limpiarVocabulario(v: unknown): string[] {
@@ -59,9 +66,11 @@ export function promptDelVocabulario(vocabulario: string[]): string {
 export const argumentosDelWav = (entrada: string, wav: string): string[] => ['-hide_banner', '-loglevel', 'error', '-y', '-i', entrada, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav]
 
 /** los argumentos de whisper-cli para una pasada · `conTiempos`: detector de voz + una palabra por segmento (pasada 1); si no, el texto corrido (pasada 2) */
-export function argumentosDelOido(o: { wav: string; salida: string; idioma: string; prompt: string; hilos: number; conTiempos: boolean }): string[] {
+export function argumentosDelOido(o: { wav: string; salida: string; idioma: string; prompt: string; hilos: number; conTiempos: boolean; umbralVad?: number }): string[] {
   const a = ['--model', RUTAS_DEL_OIDO.modelo, '--language', o.idioma, '--threads', String(o.hilos), '--output-json-full', '--output-file', o.salida, '--no-prints']
   if (o.conTiempos) a.push('--vad', '--vad-model', RUTAS_DEL_OIDO.detector, '--max-len', '1', '--split-on-word')
+  // 16-dic · el umbral solo existe donde hay detector (la pasada 2 no lo usa)
+  if (o.conTiempos && o.umbralVad !== undefined) a.push('--vad-threshold', String(o.umbralVad))
   if (o.prompt) a.push('--prompt', o.prompt)
   a.push(o.wav)
   return a
@@ -73,7 +82,7 @@ export interface PasoDelOido { programa: string; args: string[] }
  *  · el wav con ffmpeg; · la pasada 1 CON detector (las palabras con tiempos); · la pasada 2 SIN detector (el texto oído). Las dos con el mismo prompt.
  * `analisis.ts` solo los corre en este orden.
  */
-export function planDelOido(o: { entrada: string; carpeta: string; idioma: string; vocabulario: string[]; env: Record<string, string | undefined> }): {
+export function planDelOido(o: { entrada: string; carpeta: string; idioma: string; vocabulario: string[]; umbralVad?: number; env: Record<string, string | undefined> }): {
   wav: PasoDelOido; conTiempos: PasoDelOido & { json: string }; texto: PasoDelOido & { json: string }
 } {
   const wav = join(o.carpeta, 'voz.wav')
@@ -82,7 +91,7 @@ export function planDelOido(o: { entrada: string; carpeta: string; idioma: strin
   const cli = o.env.OIDO_CLI || RUTAS_DEL_OIDO.cli
   const pasada = (nombre: string, conTiempos: boolean) => ({
     programa: cli,
-    args: argumentosDelOido({ wav, salida: join(o.carpeta, nombre), idioma: o.idioma, prompt, hilos, conTiempos }),
+    args: argumentosDelOido({ wav, salida: join(o.carpeta, nombre), idioma: o.idioma, prompt, hilos, conTiempos, ...(o.umbralVad !== undefined ? { umbralVad: o.umbralVad } : {}) }),
     json: join(o.carpeta, `${nombre}.json`),
   })
   return { wav: { programa: o.env.FFMPEG_PATH || 'ffmpeg', args: argumentosDelWav(o.entrada, wav) }, conTiempos: pasada('con-tiempos', true), texto: pasada('texto', false) }

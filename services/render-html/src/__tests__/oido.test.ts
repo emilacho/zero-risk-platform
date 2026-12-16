@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { join } from 'node:path'
-import { argumentosDelOido, argumentosDelWav, inicioDeVoz, planDelOido, leerPalabrasConTiempo, leerTextoOido, limpiarVocabulario, MODELO_DEL_OIDO, PROMPT_MAX_CARACTERES, promptDelVocabulario, RUTAS_DEL_OIDO, VOCABULARIO_MAX } from '../oido'
+import { argumentosDelOido, argumentosDelWav, inicioDeVoz, planDelOido, leerPalabrasConTiempo, leerTextoOido, limpiarVocabulario, MODELO_DEL_OIDO, PROMPT_MAX_CARACTERES, promptDelVocabulario, RUTAS_DEL_OIDO, UMBRAL_VAD_MAX, UMBRAL_VAD_MIN, VOCABULARIO_MAX } from '../oido'
 import { analizar, validarPedidoDeAnalisis, type HerramientasDelAnalisis } from '../analisis'
 import { hostsPermitidos } from '../logica'
 
@@ -172,5 +172,55 @@ describe('10-dic · analizar con herramientas falsas (a1, a3 y a4 de CC6: lo que
     expect(r.palabras).toEqual(leerPalabrasConTiempo(PASADA_1))
     expect(r.texto_oido).toBeNull()
     expect(r.avisos.join(' ')).toContain('texto oído: whisper cayó')
+  })
+})
+
+/** 16-dic (CC3 · GO de Lenovo) · el umbral del detector de voz: opcional, solo en la pasada CON tiempos; sin él, nada cambia */
+describe('16-dic · el oído · umbral del detector de voz', () => {
+  const HOSTS = hostsPermitidos('abc.supabase.co')
+  const VOZ = { nombre: 'unido.mp4', url: 'https://abc.supabase.co/storage/v1/object/public/oficina/x/unido.mp4' }
+  it('los bordes aceptados son 0,1 y 0,9', () => {
+    expect(UMBRAL_VAD_MIN).toBe(0.1)
+    expect(UMBRAL_VAD_MAX).toBe(0.9)
+  })
+  it('el pedido: sin umbral no lleva la llave; con 0,1 · 0,35 · 0,9 sí; fuera de rango, texto o NaN es error', () => {
+    expect(validarPedidoDeAnalisis({ voz: VOZ }, HOSTS)).toEqual({ ok: true, valor: { voz: VOZ, musica: null, idioma: 'es', vocabulario: [] } })
+    expect(validarPedidoDeAnalisis({ voz: VOZ, umbral_vad: null }, HOSTS)).toEqual({ ok: true, valor: { voz: VOZ, musica: null, idioma: 'es', vocabulario: [] } })
+    // la llave no va ni con valor undefined (toEqual no lo distingue): el pedido sin umbral queda idéntico al de antes
+    for (const b of [{ voz: VOZ }, { voz: VOZ, umbral_vad: null }]) { const v = validarPedidoDeAnalisis(b, HOSTS); expect(v.ok && Object.keys(v.valor)).toEqual(['voz', 'musica', 'idioma', 'vocabulario']) }
+    for (const u of [0.1, 0.35, 0.9]) expect(validarPedidoDeAnalisis({ voz: VOZ, umbral_vad: u }, HOSTS)).toEqual({ ok: true, valor: { voz: VOZ, musica: null, idioma: 'es', vocabulario: [], umbral_vad: u } })
+    for (const u of [0.09, 0.91, 0, 1, '0.3', Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(validarPedidoDeAnalisis({ voz: VOZ, umbral_vad: u }, HOSTS)).toEqual({ ok: false, error: 'umbral_vad debe ser un número entre 0.1 y 0.9' })
+    }
+  })
+  it('los argumentos: --vad-threshold solo en la pasada con detector y solo si hay umbral', () => {
+    const base = { wav: '/t/voz.wav', salida: '/t/x', idioma: 'es', hilos: 4, prompt: '' }
+    const a = argumentosDelOido({ ...base, conTiempos: true, umbralVad: 0.35 })
+    expect(a[a.indexOf('--vad-threshold') + 1]).toBe('0.35')
+    expect(a.indexOf('--vad-threshold')).toBeGreaterThan(a.indexOf('--vad'))
+    expect(argumentosDelOido({ ...base, conTiempos: true })).not.toContain('--vad-threshold')
+    expect(argumentosDelOido({ ...base, conTiempos: false, umbralVad: 0.35 })).not.toContain('--vad-threshold')
+  })
+  it('el plan: el umbral llega a la pasada 1 y no a la 2', () => {
+    const p = planDelOido({ entrada: '/t/unido.mp4', carpeta: '/t', idioma: 'es', vocabulario: [], umbralVad: 0.25, env: {} })
+    expect(p.conTiempos.args[p.conTiempos.args.indexOf('--vad-threshold') + 1]).toBe('0.25')
+    expect(p.texto.args).not.toContain('--vad-threshold')
+    expect(planDelOido({ entrada: '/t/unido.mp4', carpeta: '/t', idioma: 'es', vocabulario: [], env: {} }).conTiempos.args).not.toContain('--vad-threshold')
+  })
+  it('analizar (herramientas falsas): el umbral del pedido llega a whisper en la pasada 1; sin umbral, whisper corre como antes', async () => {
+    const corre = async (umbral_vad?: number) => {
+      const corridas: Array<{ programa: string; args: string[] }> = []
+      const h: HerramientasDelAnalisis = {
+        bajar: async () => Buffer.from('video'),
+        correr: async (programa, args) => { corridas.push({ programa, args }) },
+        leer: async (ruta) => (ruta.endsWith('con-tiempos.json') ? PASADA_1 : ruta.endsWith('texto.json') ? PASADA_2 : ''),
+      }
+      await analizar({ voz: VOZ, musica: null, idioma: 'es', vocabulario: [], ...(umbral_vad !== undefined ? { umbral_vad } : {}) }, `prueba-umbral-${Math.random().toString(36).substring(2)}`, {}, h)
+      return corridas
+    }
+    const con = await corre(0.3)
+    expect(con[1].args[con[1].args.indexOf('--vad-threshold') + 1]).toBe('0.3')
+    expect(con[2].args).not.toContain('--vad-threshold')
+    for (const c of await corre()) expect(c.args).not.toContain('--vad-threshold')
   })
 })
