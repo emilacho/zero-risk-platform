@@ -8,6 +8,7 @@ import {
   GANCHO_S, MAX_CORTES, PLACA_FINAL_S, VERSION_DE_LA_LISTA_DE_CORTES, componerCortes, leerListaDeCortes, ponerZonas,
   type ClipDelMaterial, type ListaDeCortes,
 } from '../video/cortes'
+import { MAX_CLIPS } from '../../../../services/agent-runner/src/lib/video-unir'
 
 const ALMACEN = 'https://abcd.supabase.co/storage/v1/object/public/oficina/grabado'
 const toma: ClipDelMaterial = {
@@ -182,6 +183,8 @@ describe('lo exacto que vuelve al montajista (nunca se arregla por código)', ()
     const linea = (n: number) => Array.from({ length: n }, (_, i) => ({ orden: i + 1, video_id: 'toma-2', desde: i, hasta: i + 1, para_que: 'x', dice: null }))
     const encima = (n: number) => Array.from({ length: n }, (_, i) => ({ video_id: 'plato', desde: 0, hasta: 0.5, en_s: i * 0.9, para_que: 'x' }))
     const sin = { gancho: null, cierre: null }
+    // el tope del montaje es el del unidor: si uno sube y el otro no, una lista que pasa aquí cae como 400 en el corredor (pedido de CC6, e11e)
+    expect(MAX_CORTES).toBe(MAX_CLIPS)
     expect(errores(lista({ ...sin, linea: linea(MAX_CORTES), encima: encima(MAX_CORTES) }))).toBe('')
     expect(errores(lista({ ...sin, linea: linea(MAX_CORTES + 1), encima: [] }))).toContain(`la línea tiene ${MAX_CORTES + 1} cortes; el máximo es ${MAX_CORTES}`)
     expect(errores(lista({ ...sin, linea: linea(MAX_CORTES), encima: encima(MAX_CORTES + 1) }))).toContain(`hay ${MAX_CORTES + 1} tomas encima; el máximo es ${MAX_CORTES}`)
