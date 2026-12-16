@@ -12,6 +12,8 @@
  * cosa a los segundos de la línea final: las palabras con tiempo (de la transcripción, sin volver a escuchar el reel) y las caras (de la descripción).
  */
 import type { OidoDeLaPieza } from './subtitulado'
+import type { ClipEnOrden, PlanoConSonido } from './mezcla'
+import { efectosDelPlano } from './sonido'
 
 export const VERSION_DE_LA_LISTA_DE_CORTES = 'lista_de_cortes.v1'
 /** la placa final con la marca: se agrega después de la línea (el montajista la cuenta en el largo del brief) */
@@ -42,7 +44,8 @@ export interface ClipDelMaterial {
   caras?: CaraEnPantalla[]
 }
 
-export interface CorteDeLaLinea { orden: number; video_id: string; desde: number; hasta: number; para_que: string; dice: string | null }
+/** `sonido` (opcional, 16-dic · lo decidió CC1): los efectos del tramo con el formato de la línea «Sonido» de la hoja; el segundo es DENTRO del tramo */
+export interface CorteDeLaLinea { orden: number; video_id: string; desde: number; hasta: number; para_que: string; dice: string | null; sonido?: string }
 export interface CorteEncima { video_id: string; desde: number; hasta: number; en_s: number; para_que: string }
 export interface ListaDeCortes {
   version: string
@@ -94,7 +97,8 @@ export function leerListaDeCortes(x: unknown): { ok: true; lista: ListaDeCortes 
   const linea: CorteDeLaLinea[] = (o.linea as unknown[]).map((c, i) => {
     const k = obj(c)
     const dice = texto(k.dice)
-    return { orden: Number.isFinite(num(k.orden)) ? num(k.orden) : i + 1, video_id: texto(k.video_id), desde: num(k.desde), hasta: num(k.hasta), para_que: texto(k.para_que), dice: dice || null }
+    const sonido = texto(k.sonido)
+    return { orden: Number.isFinite(num(k.orden)) ? num(k.orden) : i + 1, video_id: texto(k.video_id), desde: num(k.desde), hasta: num(k.hasta), para_que: texto(k.para_que), dice: dice || null, ...(sonido ? { sonido } : {}) }
   })
   const encima: CorteEncima[] = ((o.encima as unknown[] | undefined) ?? []).map((c) => {
     const k = obj(c)
@@ -240,4 +244,21 @@ export function materialDeLosArtefactos(materialGrabado: unknown, transcripcione
     salida.set(id, { video_id: id, url, duracion_s: dura, tiene_audio: o.tiene_audio === true, palabras, caras })
   }
   return salida
+}
+
+/**
+ * 16-dic · el sonido del grabado (M6d, reparo c10 de CC5 a #1364): cada corte de la línea es un «plano» para la mezcla, con `n` = su orden y lo que dura.
+ * Los efectos se verifican con `efectosDelPlano` (papel del kit, momento dentro del corte, sin encimarse, máximo 3); lo que no entra vuelve como aviso.
+ */
+export function sonidoDeLaLista(lista: Pick<ListaDeCortes, 'linea'>): { planos: PlanoConSonido[]; clips: ClipEnOrden[]; avisos: string[] } {
+  const linea = [...lista.linea].sort((a, b) => a.orden - b.orden)
+  const avisos: string[] = []
+  const planos = linea.map((c) => {
+    const dura = +(c.hasta - c.desde).toFixed(3)
+    if (!c.sonido) return { n: c.orden }
+    const r = efectosDelPlano(c.sonido, dura, c.orden)
+    avisos.push(...r.avisos)
+    return { n: c.orden, sonido: r.efectos }
+  })
+  return { planos, clips: linea.map((c) => ({ n: c.orden, cortar_a_s: +(c.hasta - c.desde).toFixed(3) })), avisos }
 }

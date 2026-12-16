@@ -12,7 +12,9 @@ import { datos } from '../ayudas'
 import type { ResultadoDePaso } from '../motor'
 import type { Puertos } from '../puertos'
 import type { Estado, Plantilla } from '../tipos'
-import { componerCortes, leerListaDeCortes, materialDeLosArtefactos, type CaraEnPantalla } from './cortes'
+import { componerCortes, leerListaDeCortes, materialDeLosArtefactos, sonidoDeLaLista, type CaraEnPantalla } from './cortes'
+import { musicaPropiaEncendida } from './audio-del-clip'
+import { mezclaDeLaPieza, sonidoEncendido } from './mezcla'
 import { empezarComposicion, type ComposicionGuardada, type VideoUnido } from './motor-composicion'
 import { unirElGrabado } from './motor-grabado'
 import type { OidoDeLaPieza } from './subtitulado'
@@ -73,13 +75,20 @@ export async function cortarYComponer(
   const relacion = texto(lv.relacion, RELACION_DEL_GRABADO_POR_OMISION)
   const resolucion = texto(lv.resolucion, RESOLUCION_DEL_GRABADO_POR_OMISION)
   const ahora = P.ahora()
-  const u = await unirElGrabado(P, enc, k.pedido, relacion, resolucion, ahora.getTime())
+  // 16-dic · M6d · el sonido del grabado: los efectos de cada corte (`sonido` de la lista) con el kit del cliente, igual que `video_mesa`.
+  // En seco (material de práctica) no se pide el kit. Si la mezcla no se puede armar, se une con el sonido de las tomas y queda el aviso.
+  const enSeco = k.pedido.clips.every((c) => c.url.startsWith('https://dry.invalid/'))
+  const sd = sonidoDeLaLista(l.lista)
+  const brazo = P.video
+  const son = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: musicaPropiaEncendida(pl), planos: sd.planos, clips: sd.clips, ...(brazo?.kitSonoro ? { kit: () => brazo.kitSonoro!(enc.client_id) } : {}) })
+  const u = await unirElGrabado(P, enc, k.pedido, relacion, resolucion, ahora.getTime(), son.mezcla)
   if (!u.ok) return { res: { costo_usd: 0 }, fallido: u.error }
+  const aviso = avisoDelSonidoDelGrabado({ aviso: son.aviso, avisos: [...sd.avisos, ...son.avisos] }, u.aviso_de_sonido)
 
   const iso = ahora.toISOString()
   const request_id = `grabado-${enc.id}`
   const planos = [{ n: 1, request_id, costo_usd: 0, video_url: u.video_url }]
-  const unido: VideoUnido = { ok: true, status: 'completed', video_url: u.video_url, url_proveedor: null, costo_usd: 0, expires_at: null, copia: 'bucket', aviso: u.aviso_de_sonido ?? null, planos }
+  const unido: VideoUnido = { ok: true, status: 'completed', video_url: u.video_url, url_proveedor: null, costo_usd: 0, expires_at: null, copia: 'bucket', aviso, planos }
   // la pieza entera es UN clip ya unido (con la placa): la composición lo dibuja con el gancho, la placa y los subtítulos que corrija el agente
   const pendiente: ComposicionGuardada = {
     ...empezarComposicion(unido, [{ n: 1, cortar_a_s: k.total_s }], false, ahora),
@@ -93,4 +102,11 @@ export async function cortarYComponer(
     locucion: k.locucion, caras: k.caras, relacion, resolucion, linea_s: k.linea_s, total_s: k.total_s,
   }
   return { res: { costo_usd: 0, artefacto: video as unknown as Record<string, unknown> } }
+}
+
+/** lo que el dueño debe saber del sonido (la misma regla que `avisoDelSonido` de `video_mesa`; aquí aparte para no importar el orquestador) */
+export function avisoDelSonidoDelGrabado(son: { aviso?: string; avisos: string[] }, falloAlUnir?: string): string | null {
+  const partes = [falloAlUnir ?? son.aviso]
+  if (son.avisos.length) partes.push(`${son.avisos.length} efecto(s) de la lista no entraron: ${son.avisos.join(' · ')}`)
+  return partes.filter(Boolean).join(' · ') || null
 }
