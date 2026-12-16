@@ -71,7 +71,7 @@ describe('ENSAYO EN SECO · video_grabado con la mesa, por la oficina', () => {
       const t = await M.P.almacen.turnoAbierto(id)
       if (!t) { if (ultima.cuerpo?.accion === 'esperar') { ultima = await avanzar(M.P, id); continue } break }
       const task = String((ultima.cuerpo?.turno as { pedido?: { task?: string } } | undefined)?.pedido?.task ?? '')
-      turnos.push({ paso: t.paso, agente: t.agente, task })
+      turnos.push({ paso: t.paso, agente: t.agente ?? '', task })
       const tipo = t.paso.split(':')[1] ?? t.paso
       let texto: string | null = null
       if (t.paso.startsWith('mesa:')) {
