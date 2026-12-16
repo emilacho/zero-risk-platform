@@ -209,10 +209,13 @@ export function componerCortes(lista: ListaDeCortes, material: ReadonlyMap<strin
  * 13-dic · SUBTÍTULOS QUE NO TAPEN CARAS (lección de los reels hechos a mano): cada grupo va al centro (el lugar del hito), salvo que en sus segundos
  * se vea una cara en el centro; entonces baja, y si abajo también hay cara, sube. Si las tres alturas tienen cara, se queda al centro: no hay lugar
  * libre y no se inventa uno. Las caras salen de la descripción de cada clip (CC2), movidas a la línea por `componerCortes`.
+ * 16-dic · los `textos` en pantalla (el gancho) ocupan `abajo` mientras se ven: con cara al centro, el subtítulo sube.
  */
-export function ponerZonas<G extends { desde: number; hasta: number }>(grupos: G[], caras: CaraEnPantalla[]): Array<G & { zona?: Exclude<Zona, 'centro'> }> {
+export function ponerZonas<G extends { desde: number; hasta: number }>(grupos: G[], caras: CaraEnPantalla[], textos: Array<{ desde: number; hasta: number }> = []): Array<G & { zona?: Exclude<Zona, 'centro'> }> {
   return grupos.map((g) => {
     const ocupadas = new Set(caras.filter((c) => c.desde < g.hasta && c.hasta > g.desde).map((c) => c.zona))
+    // 16-dic · el texto en pantalla (el gancho) va abajo: mientras se ve, `abajo` está ocupado y el subtítulo que baja por una cara lo tapaba (prueba de «Pedir cambios», segundo 1)
+    if (textos.some((t) => t.desde < g.hasta && t.hasta > g.desde)) ocupadas.add('abajo')
     if (!ocupadas.has('centro')) return g
     if (!ocupadas.has('abajo')) return { ...g, zona: 'abajo' as const }
     if (!ocupadas.has('arriba')) return { ...g, zona: 'arriba' as const }

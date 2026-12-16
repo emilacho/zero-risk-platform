@@ -1052,7 +1052,8 @@ async function enviarComponerSubtitulos(P: Puertos, enc: Encargo, paso: Paso): P
   const ahora = P.ahora()
   const c0 = componerConPalabras(pend, r.palabras, r.avisos, { energia: g?.subtitulos?.energia ?? null, relacion: ped?.relacion ?? v.relacion ?? '9:16' }, ahora)
   // 13-dic · Sprint 4 · subtítulos que no tapen caras: solo si el video trae dónde se ven (el grabado, por la descripción de cada clip)
-  const c = v.caras?.length && c0.subtitulos ? { ...c0, subtitulos: ponerZonas(c0.subtitulos, v.caras) } : c0
+  // 16-dic · y que no tapen el gancho: el texto en pantalla ocupa `abajo` mientras se ve
+  const c = v.caras?.length && c0.subtitulos ? { ...c0, subtitulos: ponerZonas(c0.subtitulos, v.caras, pend.editado?.textos ?? []) } : c0
   const porPlano = new Map((pend.unido.planos ?? []).map((x) => [x.n, x.video_url]))
   const planos: PlanoEnviado[] = c.clips.map((x) => ({ n: x.n, request_id: `componer-p${x.n}`, costo_estimado_usd: 0, segundos: x.cortar_a_s, cortar_a_s: x.cortar_a_s, reutilizado: { video_url: porPlano.get(x.n) ?? pend.unido.video_url, costo_pagado_usd: 0 } }))
   if (!planos.length) return { fallido: 'el video esperando sus subtítulos no trae sus clips' }

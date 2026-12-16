@@ -204,6 +204,13 @@ describe('subtítulos que no tapen caras', () => {
   })
   it('cara en el centro: baja; si abajo también hay cara, sube; si las tres están ocupadas, se queda', () => {
     expect(ponerZonas([g(0, 1)], [{ desde: 0.5, hasta: 3, zona: 'centro' }])[0].zona).toBe('abajo')
+    // 16-dic · el gancho ocupa abajo mientras se ve: con cara al centro, el subtítulo sube; cuando el gancho se fue, vuelve a bajar
+    const gancho = [{ desde: 0, hasta: 2 }]
+    const caraAlCentro = [{ desde: 0, hasta: 5, zona: 'centro' as const }]
+    expect(ponerZonas([g(0.5, 1.5), g(2, 3)], caraAlCentro, gancho).map((x) => x.zona)).toEqual(['arriba', 'abajo'])
+    // sin cara al centro, el gancho no mueve nada (el subtítulo ya va al centro); con cara arriba también, se queda al centro
+    expect(ponerZonas([g(0.5, 1.5)], [], gancho)).toEqual([g(0.5, 1.5)])
+    expect(ponerZonas([g(0.5, 1.5)], [...caraAlCentro, { desde: 0, hasta: 5, zona: 'arriba' }], gancho)).toEqual([g(0.5, 1.5)])
     expect(ponerZonas([g(0, 1)], [{ desde: 0, hasta: 1, zona: 'centro' }, { desde: 0, hasta: 1, zona: 'abajo' }])[0].zona).toBe('arriba')
     expect(ponerZonas([g(0, 1)], [{ desde: 0, hasta: 1, zona: 'centro' }, { desde: 0, hasta: 1, zona: 'abajo' }, { desde: 0, hasta: 1, zona: 'arriba' }])[0]).toEqual(g(0, 1))
   })
