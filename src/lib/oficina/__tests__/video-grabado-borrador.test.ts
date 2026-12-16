@@ -45,6 +45,10 @@ describe('S4 · video_grabado (borrador)', () => {
   it('🔴 sin gasto fuera del montajista, los subtítulos y la mirada; sin imágenes generadas', () => {
     const conGasto = pl.pasos.filter((p) => p.tope_usd > 0).map((p) => p.clave)
     expect(conGasto).toEqual(['montar', 'subtitular', 'mirar_video'])
+    // 16-dic · v3 de CC5 en #1362: los topes son dinero (aunque el borrador no se siembre)
+    expect(paso('montar').tope_usd).toBe(0.5)
+    expect(paso('mirar_video').tope_usd).toBe(0.5)
+    expect(pl.limites.tope_encargo_usd).toBe(5)
     expect(pl.limites.imagenes_generadas_max).toBe(0)
   })
 })

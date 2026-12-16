@@ -69,6 +69,39 @@ describe('S4 · montajista cableado: el material', () => {
   })
 })
 
+describe('S4 · reparos de CC5 en #1362 (16-dic)', () => {
+  it('🔴 o6 · verificar_cortes usa el rango GUARDADO de la plantilla (30–45), no uno fijo: una línea de 20 s no pasa', async () => {
+    const corta = { ...BUENA, linea: [{ orden: 1, video_id: 'v1', desde: 8, hasta: 28, para_que: 'x' }], encima: [] }
+    const r = await ejecutarCodigoV(puertos(), enc(conMaterial(lista({ ...corta, verificada: false }))), pl, paso('verificar_cortes'))
+    const a = r.res.artefacto as Record<string, unknown>
+    expect(a.verificada).toBe(false)
+    expect(a.errores).toContain('la línea dura 20 s y el brief pide entre 30 y 45 s')
+  })
+  it('🔴 a16 · lo que se ve sale de las descripciones y lo que se dice, de las transcripciones (textos distintos, sin cruzarse)', () => {
+    const t = armarPedidoV(paso(PASO_MONTAR), conMaterial({
+      transcripciones: { version: 1, datos: { por_clip: { v2: { transcripcion: [{ desde: 0, hasta: 2, texto: 'SE-OYE-ESTO' }] } } } },
+      descripciones: { version: 1, datos: { por_clip: { v2: { descripcion: [{ desde: 0, hasta: 9, texto: 'SE-VE-ESTO' }] } } } },
+    }))!.task
+    const v2 = t.slice(t.indexOf('### v2'), t.indexOf('### v3'))
+    expect(v2).toContain(['- Se dice (por frase):', '  - 0–2 s: SE-OYE-ESTO'].join('\n'))
+    expect(v2).toContain(['- Se ve:', '  - 0–9 s: SE-VE-ESTO'].join('\n'))
+  })
+  it('🔴 a14 · un clip con duración 0 no entra al material; a15 · sin `tiene_audio` cuenta como SIN audio', async () => {
+    const r = await ejecutarCodigoV(puertos(async () => ({ clips: [{ ...CLIPS[0], duracion_s: 0 }, { ...CLIPS[1], tiene_audio: undefined }] })), enc(estado()), pl, paso('leer_material'))
+    const a = r.res.artefacto as { clips: Array<{ video_id: string; tiene_audio: boolean }>; faltantes: string[] }
+    expect(a.clips.map((c) => c.video_id)).toEqual(['v2'])
+    expect(a.clips[0].tiene_audio).toBe(false)
+    expect(a.faltantes).toEqual(['el clip v1 no trae duración: no entra al montaje'])
+  })
+  it('🔴 s2 · el esquema rechaza un tramo de la línea sin `video_id`, sin `desde` o sin `hasta`', () => {
+    for (const falta of ['video_id', 'desde', 'hasta']) {
+      const tramo: Record<string, unknown> = { ...BUENA.linea[0] }
+      delete tramo[falta]
+      expect(validar(ESQUEMAS['lista_de_cortes.v1'], { ...BUENA, linea: [tramo] }).length, falta).toBeGreaterThan(0)
+    }
+  })
+})
+
 describe('S4 · montajista cableado: el pedido y la respuesta', () => {
   it('🔴 el pedido lleva el brief, el rango de la plantilla y el material con lo que se dice y lo que se ve; sin imágenes', () => {
     const t = armarPedidoV(paso(PASO_MONTAR), conMaterial())!
