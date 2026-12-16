@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { BIBLIOTECA_DE_VOCES, costoDeLaLocucion, estadoDeLaVoz, nombreParaElProveedor, vozDeLaBiblioteca, vozDelMotor, type MotorDeVoz } from '../../voz/biblioteca'
-import { claveDeLocucion, encargarVozFija, hablarConVozFija, servicioDeVozFija, SONDEO_DE_LA_VOZ_FIJA } from '../../voz/voz-fija'
+import { claveDeLocucion, DESPERTANDO, encargarVozFija, hablarConVozFija, servicioDeVozFija, SONDEO_DE_LA_VOZ_FIJA } from '../../voz/voz-fija'
 import { hablarConOpenAI, URL_DE_LA_VOZ_DE_OPENAI } from '../../voz/openai'
 import { adelantarPorMotor, hablarPorMotor, motoresConectados } from '../../voz/enrutar'
 import { aPerfilDeVoz } from '../video/perfil-de-voz'
@@ -175,11 +175,84 @@ describe('el cliente de la voz fija (pedir y sondear)', () => {
     expect(await corre([() => json({ error: 'no autorizado' }, 401)])).toMatchObject({ ok: false, reintentar: false })
     expect(await corre([() => json({ error: 'esa clave ya es de otro pedido' }, 409)])).toMatchObject({ ok: false, reintentar: false })
     expect(await corre([() => json({ error: 'la cola está llena' }, 429)])).toMatchObject({ ok: false, reintentar: true })
-    expect(await corre([() => new Response('x', { status: 503 })])).toMatchObject({ ok: false, reintentar: true, error: 'servicio de voz fija 503' })
-    expect(await corre([() => { throw new Error('ECONNREFUSED') }])).toEqual({ ok: false, error: 'servicio de voz fija sin respuesta: ECONNREFUSED', reintentar: true })
+    expect(await corre([() => new Response('x', { status: 500 })])).toEqual({ ok: false, error: 'servicio de voz fija 500', reintentar: true })
     expect(await corre([() => json({ estado: 'listo' }, 202), () => new Response('<html>', { status: 200 })])).toEqual({ ok: false, error: 'el servicio de voz fija no devolvió un wav con audio', reintentar: false })
     expect(await corre([() => json({ estado: 'listo' }, 202), () => json({ error: 'todavía no' }, 409)])).toMatchObject({ ok: false, reintentar: true })
     expect(await corre([() => json({ estado: 'listo' }, 202), () => { throw new Error('se cortó') }])).toMatchObject({ ok: false, reintentar: true, error: 'servicio de voz fija sin respuesta: se cortó' })
+  })
+  // 16-dic (CC3 · GO Lenovo 18:29Z) · la voz a pedido «caída»: dormía y tardó ≈2 min en despertar; el frente de Railway daba 502 y se cortaba
+  describe('16-dic · despertar: 502/503/504 o sin respuesta mientras arranca → espera y vuelve a pedir', () => {
+    // 🟡 de CC6 a #1373: si el bucle gira SIN esperar (el reloj de prueba no avanza), a la llamada 20 el servicio «responde» 400 y la prueba termina en ROJO en vez de colgarse
+    const TOPE_SIN_ESPERA = 20
+    const siempre = (hacer: () => Response) => { const llamadas: string[] = []; const f = (async (url: string, init: RequestInit = {}) => { llamadas.push(`${init.method ?? 'GET'} ${url}`); return llamadas.length >= TOPE_SIN_ESPERA ? new Response('{"error":"bucle sin espera"}', { status: 400 }) : hacer() }) as unknown as typeof fetch; return { f, llamadas } }
+    it('502, 503, sin respuesta y 504 al despertar; después en cola, listo y el wav: sale bien, todo dentro del límite', async () => {
+      const r = reloj()
+      const v = vozFijaFalsa([
+        () => new Response('Application failed to respond', { status: 502 }),
+        () => new Response('x', { status: 503 }),
+        () => { throw new Error('The operation was aborted due to timeout') },
+        () => new Response('x', { status: 504 }),
+        () => json({ estado: 'en_cola' }, 202),
+        () => json({ estado: 'listo' }),
+        () => audio(2),
+      ])
+      expect(await hablarConVozFija(S, { texto: 'Hola', voz: 'cb_mujer_calma' }, v.f, { limiteMs: 180_000, ...r })).toMatchObject({ ok: true, duracion_s: 2 })
+      // mientras despierta, cada reintento es un PEDIR (idempotente), no un estado
+      expect(v.llamadas.map((l) => l.metodo)).toEqual(['POST', 'POST', 'POST', 'POST', 'POST', 'GET', 'GET'])
+      expect(v.llamadas[4].cuerpo).toEqual({ clave: claveDeLocucion('cb_mujer_calma', 'Hola'), texto: 'Hola', voz: 'cb_mujer_calma' })
+      expect(r.ahora()).toBe(5 * SONDEO_DE_LA_VOZ_FIJA.intervaloMs)
+    })
+    it('si se reinicia a mitad (502 al preguntar el estado), vuelve a pedir y recoge', async () => {
+      const v = vozFijaFalsa([() => json({ estado: 'generando' }, 202), () => new Response('x', { status: 502 }), () => json({ estado: 'listo' }, 202), () => audio(1)])
+      expect(await hablarConVozFija(S, { texto: 'Hola', voz: 'cb_mujer_calma' }, v.f, { limiteMs: 60_000, ...reloj() })).toMatchObject({ ok: true })
+      expect(v.llamadas.map((l) => l.metodo + ' ' + l.url.replace(/\/[^/]+$/, ''))).toEqual(['POST https://voz-fija.x', 'GET https://voz-fija.x/estado', 'POST https://voz-fija.x', 'GET https://voz-fija.x/audio'])
+    })
+    it('si no despierta a tiempo: error reintentable que lo dice, sin pasarse del límite', async () => {
+      for (const [hacer, msg] of [
+        [() => new Response('x', { status: 503 }), 'servicio de voz fija 503 (despertando): no despertó a tiempo'],
+        [() => { throw new Error('ECONNREFUSED') }, 'servicio de voz fija sin respuesta: ECONNREFUSED: no despertó a tiempo'],
+      ] as const) {
+        const r = reloj()
+        const v = siempre(hacer as () => Response)
+        expect(await hablarConVozFija(S, { texto: 'Hola', voz: 'cb_mujer_calma' }, v.f, { limiteMs: 35_000, ...r })).toEqual({ ok: false, error: msg, reintentar: true })
+        expect(r.ahora()).toBeLessThanOrEqual(35_000)
+        expect(v.llamadas).toHaveLength(4) // 0, 10, 20 y 30 s: la siguiente (40 s) ya no entra
+      }
+    })
+    it('el 500 (error del propio servicio) y el 4xx no se esperan: cortan enseguida', async () => {
+      for (const st of [500, 400, 401]) {
+        const r = reloj()
+        const v = siempre(() => new Response('{}', { status: st }))
+        expect((await hablarConVozFija(S, { texto: 'Hola', voz: 'cb_mujer_calma' }, v.f, { limiteMs: 180_000, ...r })).ok).toBe(false)
+        expect(v.llamadas).toHaveLength(1)
+        expect(r.ahora()).toBe(0)
+      }
+    })
+    it('después de un 404 (olvidó la clave), si al volver a pedir está despertando, también espera', async () => {
+      const v = vozFijaFalsa([() => json({ estado: 'en_cola' }, 202), () => json({}, 404), () => new Response('x', { status: 502 }), () => json({ estado: 'listo' }, 202), () => audio(1)])
+      expect(await hablarConVozFija(S, { texto: 'Hola', voz: 'cb_mujer_calma' }, v.f, { limiteMs: 60_000, ...reloj() })).toMatchObject({ ok: true })
+      expect(v.llamadas.map((l) => l.metodo)).toEqual(['POST', 'GET', 'POST', 'POST', 'GET'])
+    })
+    it('🟡 CC6 · cada reintento del despertar ESPERA 10 s: 4 llamadas en 35 s con el reloj avanzando 30 s (sin espera, el tope de 20 llamadas lo pone en rojo)', async () => {
+      for (const st of [502, 503, 504]) {
+        const r = reloj()
+        const v = siempre(() => new Response('x', { status: st }))
+        const res = await hablarConVozFija(S, { texto: 'Hola', voz: 'cb_mujer_calma' }, v.f, { limiteMs: 35_000, ...r })
+        expect(res).toEqual({ ok: false, error: `servicio de voz fija ${st} (despertando): no despertó a tiempo`, reintentar: true })
+        expect(v.llamadas).toEqual(Array(4).fill('POST https://voz-fija.x/pedir'))
+        expect(r.ahora()).toBe(3 * SONDEO_DE_LA_VOZ_FIJA.intervaloMs)
+      }
+    })
+    it('🟡 CC6 · encargar NO espera al servicio dormido: con 502, 503 o 504 dice «no quedó pedido» con 1 sola llamada', async () => {
+      for (const st of [502, 503, 504]) {
+        const v = siempre(() => new Response('Application failed to respond', { status: st }))
+        expect(await encargarVozFija(S, { texto: 'A', voz: 'cb_mujer_calma' }, v.f)).toBe(false)
+        expect(v.llamadas).toEqual(['POST https://voz-fija.x/pedir'])
+      }
+    })
+    it('los tres códigos de «despertando» son 502, 503 y 504', () => {
+      expect([...DESPERTANDO].sort()).toEqual([502, 503, 504])
+    })
   })
   it('encargar pide sin esperar y dice si quedó pedido', async () => {
     const v = vozFijaFalsa([() => json({ estado: 'en_cola' }, 202), () => json({ error: 'la cola está llena' }, 429), () => { throw new Error('caído') }])

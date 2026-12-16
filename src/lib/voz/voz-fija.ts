@@ -8,6 +8,9 @@
  *    acaba a mitad, al volver a armar la pieza se recoge lo que el servicio ya terminó.
  *  · Si el servicio se durmió o reinició y ya no conoce la clave (404), se vuelve a pedir.
  *  · Sin `VOZ_FIJA_URL` + `VOZ_FIJA_KEY` no hay servicio (null). Nada lanza.
+ *  · 16-dic (CC3 · GO Lenovo 18:29Z) · DESPERTAR: mientras el servicio arranca (≈1–2 min cargando el modelo), Railway responde 502/503/504
+ *    («Application failed to respond») o la llamada se corta. Antes eso cortaba el turno al primer intento; ahora se espera y se vuelve a
+ *    pedir (idempotente por clave) mientras quede tiempo. Un 500 (error del propio servicio) sigue cortando enseguida.
  */
 import { createHash } from 'node:crypto'
 import { duracionDelWav, type ResultadoDeVoz } from './cliente'
@@ -28,6 +31,8 @@ export const claveDeLocucion = (voz: string, texto: string): string => `loc-${cr
 
 /** cada cuánto se pregunta y cuánto espera cada llamada */
 export const SONDEO_DE_LA_VOZ_FIJA = { intervaloMs: 10_000, llamadaMs: 30_000 } as const
+/** 16-dic · lo que responde el frente de Railway mientras el servicio despierta (no el servicio): se espera, no se corta */
+export const DESPERTANDO = new Set([502, 503, 504])
 
 type Estado = { estado?: string; error?: string }
 type Opciones = { limiteMs: number; esperar?: (ms: number) => Promise<void>; ahora?: () => number }
@@ -60,9 +65,20 @@ export async function hablarConVozFija(s: ServicioDeVozFija, p: { texto: string;
   const pedir = () => pedirJson(s, f, '/pedir', { method: 'POST', body: JSON.stringify({ clave, texto: p.texto, voz: p.voz }) })
   let r = await pedir()
   for (;;) {
-    if ('red' in r) return { ok: false, error: `servicio de voz fija sin respuesta: ${r.red}`, reintentar: true }
-    if (r.status === 404) r = await pedir() // el servicio se durmió o reinició y olvidó la clave: se vuelve a pedir
-    if ('red' in r) return { ok: false, error: `servicio de voz fija sin respuesta: ${r.red}`, reintentar: true }
+    // 16-dic · despertando (o sin respuesta mientras arranca): se espera y se vuelve a PEDIR, que es idempotente por clave
+    if ('red' in r || DESPERTANDO.has(r.status)) {
+      const que = 'red' in r ? `sin respuesta: ${r.red}` : `${r.status} (despertando)`
+      if (ahora() + SONDEO_DE_LA_VOZ_FIJA.intervaloMs > fin) return { ok: false, error: `servicio de voz fija ${que}: no despertó a tiempo`, reintentar: true }
+      await esperar(SONDEO_DE_LA_VOZ_FIJA.intervaloMs)
+      r = await pedir()
+      continue
+    }
+    if (r.status === 404) {
+      // el servicio se durmió o reinició y olvidó la clave: se vuelve a pedir. Si responde «despertando», vuelve arriba, donde SE ESPERA
+      // (este `continue` vive dentro del 404 a propósito: fuera de él, un despertar no atendido arriba giraba sin esperar · 🟡 CC6 a #1373)
+      r = await pedir()
+      if ('red' in r || DESPERTANDO.has(r.status)) continue
+    }
     if (r.status !== 200 && r.status !== 202) {
       const detalle = typeof r.cuerpo.error === 'string' ? `: ${r.cuerpo.error}` : ''
       return { ok: false, error: `servicio de voz fija ${r.status}${detalle}`, reintentar: r.status === 429 || r.status >= 500 }
