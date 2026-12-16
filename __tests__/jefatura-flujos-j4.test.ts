@@ -127,7 +127,8 @@ describe('② Armar el pedido · moldes del modelo simulado', () => {
   // 30-nov · M14 · el director escena por escena (director_planos.v1) tampoco: SOLO de la oficina y NUNCA corre en ensayo (sin cuadros de los clips no hay director · `m14-director-cableado.test.ts`)
   // 10-dic · E2 · el agente que corrige los subtítulos (subtitulado.v1) tampoco: SOLO de la oficina y NUNCA corre en ensayo (el video simulado no se compone · `cc4-e2-subtitulado-pasos.test.ts`)
   // 13-dic · S4 (CC1) · lista_de_cortes.v1 tampoco por ahora: la plantilla `video_grabado` es BORRADOR (no se siembra) y nada la corre en ensayo; el molde entra con la medición en seco del montajista
-  const SIN_MOLDE_EN_LA_JEFATURA = ['opinion_libre.v1', 'autorevision.v1', 'reemplazos.v1', 'fichas_de_registro.v1', 'veredictos_colateral.v1', 'mirada_video.v1', 'fichas_con_cifras.v1', 'revision_imagenes_clave.v1', 'correccion_imagen.v1', 'director_planos.v1', 'subtitulado.v1', 'lista_de_cortes.v1']
+  // 16-dic · S4 (CC1) · cambio_montaje.v1 tampoco: «Pedir cambios» no tiene pantalla ni paso todavía (Emilio: primero la prueba de calidad); nada lo corre en ensayo
+  const SIN_MOLDE_EN_LA_JEFATURA = ['opinion_libre.v1', 'autorevision.v1', 'reemplazos.v1', 'fichas_de_registro.v1', 'veredictos_colateral.v1', 'mirada_video.v1', 'fichas_con_cifras.v1', 'revision_imagenes_clave.v1', 'correccion_imagen.v1', 'director_planos.v1', 'subtitulado.v1', 'lista_de_cortes.v1', 'cambio_montaje.v1']
   const codigoArmar = fs.readFileSync(path.join(DIR, 'turno-n1-armar.js'), 'utf8')
 
   it('todo esquema de la oficina (menos la opinión libre de GPT, que va dentro de la ruta) tiene molde válido contra SU contrato de formato', () => {

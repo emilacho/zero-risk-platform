@@ -177,6 +177,17 @@ ESQUEMAS['lista_de_cortes.v1'] = {
     faltantes: { t: 'arr', max: 20, de: str(1, 600) },
   },
 }
+// 16-dic · S4 · «Pedir cambios»: el montajista decide el camino y qué cambia (ver `video/montajista-cambios.ts`); en montaje trae la lista ENTERA nueva
+ESQUEMAS['cambio_montaje.v1'] = {
+  t: 'obj', req: ['camino', 'que_hace'],
+  props: {
+    camino: { t: 'enum', v: ['montaje', 'encargo', 'mesa'] },
+    que_hace: { t: 'arr', min: 1, max: 12, de: str(1, 400) },
+    lista: ESQUEMAS['lista_de_cortes.v1'],
+    encargo: { t: 'obj', req: ['que', 'para_que'], props: { que: str(1, 600), para_que: str(1, 600) } },
+    motivo: str(1, 800),
+  },
+}
 // S2-3 · un agente revisa las imágenes clave antes de filmar (ver `video/imagen-clave.ts`): JUZGA él; el código solo lee `coincide`
 ESQUEMAS['revision_imagenes_clave.v1'] = {
   t: 'obj', req: ['coincide', 'por_plano'],
