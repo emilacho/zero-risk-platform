@@ -58,6 +58,12 @@ describe('sección 7 · posproducción', () => {
     expect(r.detalle.find((d) => d.clave === 'subtitulos')).toMatchObject({ planos: [1], por_que: 'la pieza lleva voz' })
   })
 
+  it.each(['C3', 'C4', 'C5', 'C6'])('cada código de voz (%s) pide voz en off y subtítulos aunque la fila no traiga el campo voz', (codigo) => {
+    const r = posproduccionDelDocumento(doc([fila(1, codigo), fila(2, 'A6')]), TODO_CON_CAMINO)
+    expect(r.seccion.pasos).toEqual(['voz', 'unir', 'composicion', 'subtitulos', 'mirada'])
+    expect(r.detalle.find((d) => d.clave === 'voz')).toMatchObject({ herramienta: codigo, planos: [1] })
+  })
+
   it('una voz sin herramienta de voz nombrada no se adivina: herramienta null', () => {
     const r = posproduccionDelDocumento(doc([fila(1, 'A6', { voz: 'Santa' })]), TODO_CON_CAMINO)
     expect(r.detalle.find((d) => d.clave === 'voz')).toMatchObject({ herramienta: null, sin_camino: false })
