@@ -14,7 +14,7 @@ import { capasDeTexto, NOMBRE_DE_VIDEO, SEGUNDOS_DE_CIERRE, type CierreDelVideo,
 import type { DisenoDeAnuncio, TextoDeAnuncio } from '../../../../packages/carousel-engine/src/anuncio'
 import { avisoDeDiseno, leerTextoEnPantalla } from './texto-en-pantalla'
 import type { EfectoDelPlano } from './efectos'
-import { movimientosDeLaPieza } from './recetas-de-movimiento'
+import { entradasDeLosTextos, movimientosDeLaPieza } from './recetas-de-movimiento'
 
 /** el lado corto del video según su resolución (el mismo que usa el unidor) */
 export const LADO_CORTO: Record<string, number> = { '480p': 480, '720p': 720, '1080p': 1080 }
@@ -44,6 +44,8 @@ export interface PlanoParaComponer {
 export interface ClipParaComponer { n: number; cortar_a_s: number }
 
 export interface EntradaDelVideoCompuesto {
+  /** 16-dic · OBSERVACIÓN de Emilio (muestra 06) · interruptor: cada texto de plano ENTRA (sube y aparece). Apagado = como siempre */
+  entrada_del_texto?: boolean
   planos: PlanoParaComponer[]
   /** los clips TAL COMO SE UNIERON (en ese orden, con su corte) */
   clips: ClipParaComponer[]
@@ -77,14 +79,18 @@ const redondo = (x: number) => Math.round(x * 1000) / 1000
 /**
  * «súmale todo» parte 2a · los movimientos de cámara del pedido: cada plano en sus segundos REALES (los cortes, en el orden de la unión) con los efectos que
  * pidió el guion. Solo si alguno se dibuja se suma `animaciones` al pedido (sin ninguno, el pedido queda igual que siempre). Los avisos van a la pieza.
+ * 16-dic · OBSERVACIÓN de Emilio (muestra 06): con el interruptor `entrada_del_texto`, además cada texto de plano ENTRA (`entradasDeLosTextos`), salvo el
+ * que ya entra por su receta. Apagado, el pedido sigue igual que siempre.
  */
 function conMovimientos(pedido: PedidoDeVideoCompuesto, x: EntradaDelVideoCompuesto, clips: ClipParaComponer[], avisos: string[]): PedidoDeVideoCompuesto {
   const efectos = new Map(x.planos.map((p) => [p.n, p.efectos ?? []]))
   let t = 0
   const planos = clips.map((c) => { const desde = redondo(t); t += c.cortar_a_s; return { n: c.n, desde, hasta: redondo(t), efectos: efectos.get(c.n) ?? [] } })
-  const m = movimientosDeLaPieza(planos, capasDeTexto(pedido))
+  const capas = capasDeTexto(pedido)
+  const m = movimientosDeLaPieza(planos, capas)
   avisos.push(...m.avisos)
-  return m.animaciones.length ? { ...pedido, animaciones: m.animaciones } : pedido
+  const animaciones = [...m.animaciones, ...(x.entrada_del_texto === true ? entradasDeLosTextos(planos, capas, m.dibujados) : [])]
+  return animaciones.length ? { ...pedido, animaciones } : pedido
 }
 
 /** arma el pedido de `htmlDeVideo` · sin diseño de marca no se compone (el video unido sale como está) */

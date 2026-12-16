@@ -130,6 +130,8 @@ interface EnvioGuardado { request_id: string; status: string; costo_estimado_usd
 
 /** 18-nov · T5 tramo 3 · se enciende por la plantilla (`limites.video.componer: true`); apagado => el video unido sale como hoy */
 export const componerEncendido = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { componer?: unknown }).componer === true
+/** 16-dic · OBSERVACIÓN de Emilio (muestra 06) · cada texto de plano entra (sube y aparece); se enciende por la plantilla (`limites.video.entrada_del_texto: true`) */
+export const entradaDelTextoEncendida = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { entrada_del_texto?: unknown }).entrada_del_texto === true
 /**
  * 30-nov · decisión de Emilio («no se enciende para todos: una opción a elegir en cada propuesta») · ¿se compone ESTA pieza?
  * Manda lo que el dueño eligió al aprobar (`texto_animado`); sin elección guardada (aprobaciones de antes, o un solo guion sin propuestas), manda la plantilla.
@@ -1395,6 +1397,12 @@ async function seguirComponiendo(P: Puertos, enc: Encargo, c: ComposicionGuardad
         if (!logo) avisos.push('no se pudo leer el logo del manual: en el cierre va el nombre de la marca')
       }
       return { logo, firma: marca.brand_handle || b.F.cliente_nombre || null, diseno: disenoDeAnuncio(marca, b.brief?.id || enc.id), avisos }
+    },
+    // 16-dic · el interruptor de la entrada del texto vive en la plantilla; se lee solo al pedir el render (apagado si no se puede leer)
+    async entradaDelTexto() {
+      const leida = await P.almacen.leerPlantilla(enc.familia)
+      const pl = leida?.plantilla
+      return !!pl && entradaDelTextoEncendida(pl)
     },
   }
   const p = await pasoDeComposicion(P, enc, c, ctx, ahora)

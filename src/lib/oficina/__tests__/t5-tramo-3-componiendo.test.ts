@@ -681,3 +681,39 @@ describe('«súmale todo» 2a (CC4 · 2-dic) · las recetas de cámara por el ca
     expect(s.reg.rendir[0]).not.toHaveProperty('animaciones')
   })
 })
+
+describe('16-dic (CC4) · la entrada del texto por el camino entero: el interruptor de la plantilla llega al render', () => {
+  const PLANTILLA_E: Plantilla = { ...PLANTILLA_C, limites: { ...PLANTILLA_C.limites, video: { ...(PLANTILLA_C.limites.video as Record<string, unknown>), entrada_del_texto: true } } }
+  const entradas = (p: PedidoDeVideoCompuesto | undefined) => (p?.animaciones ?? []).filter((a) => a.capa.startsWith('texto-')).map((a) => `${a.capa}:${a.propiedad}`)
+  it('🔴 APAGADO (la plantilla de siempre): el pedido del render no trae entradas de texto', async () => {
+    const s = servicio({ renders: [{ estado: 'en_fila' }] })
+    const x = await hastaElBrazo({ servicio: s.S })
+    await x.vuelta(1)
+    expect(s.reg.rendir).toHaveLength(1)
+    expect(s.reg.rendir[0].textos.length).toBeGreaterThan(0)
+    expect(entradas(s.reg.rendir[0])).toEqual([])
+  })
+  it('🔑 ENCENDIDO (`limites.video.entrada_del_texto: true`): cada texto del pedido entra (opacidad y subida)', async () => {
+    const s = servicio({ renders: [{ estado: 'en_fila' }] })
+    const x = await hastaElBrazo({ servicio: s.S, plantilla: PLANTILLA_E })
+    await x.vuelta(1)
+    expect(s.reg.rendir).toHaveLength(1)
+    const n = s.reg.rendir[0].textos.length
+    expect(n).toBeGreaterThan(0)
+    expect(entradas(s.reg.rendir[0])).toEqual(Array.from({ length: n }, (_, i) => [`texto-${i + 1}:opacidad`, `texto-${i + 1}:mover_y`]).flat())
+  })
+  it('🔴 el interruptor sale de la plantilla de la familia DEL ENCARGO, no de otra (g3 de CC6): en los dos sentidos', async () => {
+    for (const [propia, otra, encendida] of [[PLANTILLA_E, PLANTILLA_C, true], [PLANTILLA_C, PLANTILLA_E, false]] as const) {
+      const s = servicio({ renders: [{ estado: 'en_fila' }] })
+      const x = await hastaElBrazo({ servicio: s.S, plantilla: propia })
+      const familia = x.enc().familia
+      expect(familia).toBe('video_mesa')
+      const leer = x.M.P.almacen.leerPlantilla
+      // la plantilla de cualquier OTRA familia trae el interruptor al revés
+      x.M.P.almacen.leerPlantilla = async (f) => (f === familia ? leer(f) : { plantilla: otra, activo: true })
+      await x.vuelta(1)
+      expect(s.reg.rendir, String(encendida)).toHaveLength(1)
+      expect(entradas(s.reg.rendir[0]).length > 0, `propia ${encendida ? 'encendida' : 'apagada'}`).toBe(encendida)
+    }
+  })
+})

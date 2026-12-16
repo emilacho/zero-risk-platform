@@ -29,6 +29,14 @@ export interface CapaDeTextoDibujada { desde: number; hasta: number; texto?: str
 const DE_CAMARA = new Set(['respira', 'empuje_motivado', 'abierto_medio_cerrado', 'camara_que_sigue', 'palabra_gigante'])
 /** 2b · las recetas que mueven piezas del texto del plano */
 const DE_TEXTO = new Set(['letra_por_letra', 'tipeo', 'resaltar_la_palabra', 'contador'])
+/**
+ * 16-dic · OBSERVACIÓN de Emilio («no tiene ningún tipo de animación ese texto», muestra 06): el texto de un plano sin receta aparecía fijo de golpe.
+ * Ahora TODO texto de plano entra: sube un poco y aparece (opacidad 0 → 1) en sus primeros segundos. No va si el texto ya tiene su propia
+ * entrada (`palabra_gigante`, `letra_por_letra`, `tipeo`): dos entradas no se suman. Dura a lo sumo un tercio de lo que se ve el texto.
+ */
+export const ENTRADA_DEL_TEXTO = { segundos: 0.4, sube: 0.035 } as const
+/** las recetas que ya hacen entrar al texto (con ellas no va la entrada por omisión) */
+const ENTRAN_SOLAS = new Set(['palabra_gigante', 'letra_por_letra', 'tipeo'])
 /** el salto que vuelve la cámara a su lugar al final del plano (menos de un cuadro a 30 fps) */
 export const SEGUNDOS_DEL_REGRESO = 1 / 60
 /** los valores de cada receta (a la vista para la ficha y las pruebas) */
@@ -195,4 +203,31 @@ export function movimientosDeLaPieza(planos: readonly PlanoConMovimiento[], text
     }
   }
   return { animaciones, avisos, dibujados }
+}
+
+/**
+ * 16-dic · la entrada por omisión de cada texto de plano (ver `ENTRADA_DEL_TEXTO`): sube un poco y aparece en sus primeros segundos. No va en los
+ * textos que ya entran solos por una receta dibujada (`dibujados` de `movimientosDeLaPieza`). Puro.
+ */
+export function entradasDeLosTextos(planos: readonly PlanoConMovimiento[], textos: readonly CapaDeTextoDibujada[], dibujados: readonly { n: number; id: string }[]): AnimacionDeCapa[] {
+  const entraSolo = new Set<string>()
+  for (const d of dibujados) {
+    if (!ENTRAN_SOLAS.has(d.id)) continue
+    const p = planos.find((x) => x.n === d.n)
+    const t = p ? textoDelPlano(p, textos) : null
+    if (t) entraSolo.add(t.capa)
+  }
+  const salida: AnimacionDeCapa[] = []
+  textos.forEach((c, i) => {
+    const capa = `texto-${i + 1}`
+    if (entraSolo.has(capa)) return
+    // un texto vacío o al revés da t1 ≤ desde: la guarda de destello lo descarta
+    const t1 = c.desde + Math.min(ENTRADA_DEL_TEXTO.segundos, (c.hasta - c.desde) / 3)
+    if (t1 - c.desde < SEGUNDOS_DEL_REGRESO) return
+    salida.push(
+      { capa, propiedad: 'opacidad', desde: r4(c.desde), hasta: r4(t1), de: 0, a: 1, curva: 'sale' },
+      { capa, propiedad: 'mover_y', desde: r4(c.desde), hasta: r4(t1), de: ENTRADA_DEL_TEXTO.sube, a: 0, curva: 'sale' },
+    )
+  })
+  return salida
 }

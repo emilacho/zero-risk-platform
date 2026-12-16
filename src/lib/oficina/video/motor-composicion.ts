@@ -93,6 +93,8 @@ export interface ContextoDeComposicion {
   vocabulario?: string[]
   /** la marca se lee solo al pedir el render (baja el logo) */
   marca(): Promise<MarcaDelVideo>
+  /** 16-dic · interruptor de la plantilla (`limites.video.entrada_del_texto`): cada texto de plano ENTRA. Se lee solo al pedir el render; sin él, apagado */
+  entradaDelTexto?(): Promise<boolean>
 }
 
 /** 10-dic · E2 · el paso que une termina con el borrador del oído: lo corrige el agente (`subtitular`) y lo rinde `componer_subtitulos` */
@@ -211,8 +213,9 @@ async function paso(P: PuertosDeComposicion, enc: { id: string; client_id: strin
   if (!c.render_id) {
     if (c.pedidos_de_render >= PEDIDOS_DE_RENDER_MAX) return sinComponer(c, `el render falló ${c.pedidos_de_render} veces`, true)
     const m = await ctx.marca()
+    const entrada = ctx.entradaDelTexto ? await ctx.entradaDelTexto().catch(() => false) : false
     const { armarVideoCompuesto } = await import('./composicion-del-video')
-    const arm = armarVideoCompuesto({ planos: ctx.planos, clips: c.clips, relacion: ctx.relacion, resolucion: ctx.resolucion, nombre_del_video: NOMBRE_DEL_UNIDO, logo: m.logo, firma: m.firma, diseno: m.diseno, subtitulos: c.subtitulos, ...(c.editado ? { editado: c.editado } : {}), ...(c.solo_subtitulos ? { solo_subtitulos: true } : {}) })
+    const arm = armarVideoCompuesto({ planos: ctx.planos, clips: c.clips, relacion: ctx.relacion, resolucion: ctx.resolucion, nombre_del_video: NOMBRE_DEL_UNIDO, logo: m.logo, firma: m.firma, diseno: m.diseno, subtitulos: c.subtitulos, ...(c.editado ? { editado: c.editado } : {}), ...(c.solo_subtitulos ? { solo_subtitulos: true } : {}), ...(entrada ? { entrada_del_texto: true } : {}) })
     if (!arm.ok) return sinComponer({ ...c, avisos: sinRepetir([...c.avisos, ...m.avisos]) }, arm.motivo, false)
     const r = await S.rendir({ pedido: arm.pedido, archivos: [{ nombre: NOMBRE_DEL_UNIDO, url: c.unido.video_url }] })
     const pedidos = c.pedidos_de_render + 1
