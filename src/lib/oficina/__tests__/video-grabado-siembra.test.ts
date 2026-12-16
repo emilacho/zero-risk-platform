@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { VIDEO_GRABADO_BORRADOR } from '../plantillas/video-grabado'
+import { VIDEO_GRABADO_SIEMBRA_1000 as VIDEO_GRABADO_BORRADOR } from '../plantillas/video-grabado-siembra-1000'
 import { aplicarTopesPorDuracion } from '../topes-por-duracion'
 
 // 16-dic · 🟡 de CC6: con autocrlf de Windows la migración llega con CRLF; se normaliza a LF para que las anclas ^…$ midan igual que en el CI

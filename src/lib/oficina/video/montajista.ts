@@ -184,9 +184,12 @@ export function tareaDelMontajista(o: {
   return [
     `## La pieza\nUn ${o.formato} para ${o.red}, de ${o.segundos.min} a ${o.segundos.max} s, armado SOLO con el material grabado del cliente que sigue. No se genera ni se inventa nada.`,
     `## El brief (lo que la pieza tiene que contar)\n${o.brief_texto.trim() || '(sin texto)'}`,
-    ...(o.guion_texto?.trim() ? [`## El guion aprobado\n${o.guion_texto.trim()}`] : []),
+    ...(o.guion_texto?.trim() ? [`## El guion de la mesa creativa (monta según esto)\n${o.guion_texto.trim()}`] : []),
     `## El material (${o.material.length} clips)\n${o.material.map(clipLegible).join('\n\n') || '(ninguno)'}`,
-    '## Tu trabajo\nArma el montaje: elige las mejores frases entre las tomas, córtalas sin partir palabras, ordénalas para que la historia se entienda y enganche, y pon encima las tomas de apoyo justo cuando se nombra lo que muestran. Si algo que pide el brief no está en el material, dilo en «faltantes».',
+    // 16-dic · DECISIÓN de Emilio 18:06Z · con guion, el editor no inventa el concepto: monta cada plano con el material que lo cumple y nombra lo que falta
+    o.guion_texto?.trim()
+      ? '## Tu trabajo\nMonta el guion de la mesa, plano por plano, en su orden: para cada plano elige del material la frase y la toma que lo cumplen (su línea «Material:» es la guía), córtalas sin partir palabras y pon encima las tomas de apoyo justo cuando se nombra lo que muestran. No cambies el concepto, el gancho ni el cierre del guion. Si para un plano no hay material que lo cumpla, no lo inventes: dilo en «faltantes», con el número del plano.'
+      : '## Tu trabajo\nArma el montaje: elige las mejores frases entre las tomas, córtalas sin partir palabras, ordénalas para que la historia se entienda y enganche, y pon encima las tomas de apoyo justo cuando se nombra lo que muestran. Si algo que pide el brief no está en el material, dilo en «faltantes».',
     `## Los efectos de sonido (opcional, por tramo de la línea)\nSi un tramo gana con un efecto, escríbelo en su campo «sonido» con este formato: ${lineaDeSonidoDeLaHoja().replace(/^Sonido: /, '')}. Aquí el «plano» es el tramo. Las tomas ya traen su voz: un efecto nunca la tapa; si no suma, no pongas ninguno.`,
     ...(o.devolucion ? [o.devolucion] : []),
     ...(o.errorDeFormato ? [`## Corrige el formato\n${o.errorDeFormato}`] : []),

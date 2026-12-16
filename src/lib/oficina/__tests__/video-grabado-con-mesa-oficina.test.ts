@@ -1,0 +1,116 @@
+/**
+ * 16-dic · DECISIÓN de Emilio 18:06Z · ENSAYO EN SECO por la OFICINA (memoria, US$ 0): `video_grabado` con la mesa, de punta a punta.
+ * El camino REAL (no las funciones sueltas): el material llega a los turnos de la mesa, la mesa entrega guion y pie, el editor recibe el guion,
+ * los cuadros salen del guion y la entrega lleva el pie de la mesa. Los agentes responden por guion; el material y sus transcripciones son de práctica.
+ */
+import { describe, expect, it } from 'vitest'
+import { escribirHoja } from '@/lib/cadena/hoja'
+import { abrirEncargo, avanzar, recibirResultado } from '../orquestador'
+import { sondearVideos } from '../orquestador-video'
+import { TARGET_STEP_PRODUCIR } from '../sobre'
+import type { PuertoDeComposicionDeVideo, EstadoDelTrabajoDeRender } from '../puertos'
+import type { Estado } from '../tipos'
+import { VIDEO_GRABADO_BORRADOR } from '../plantillas/video-grabado'
+import { TITULO_DEL_MATERIAL_GRABADO } from '../mesa/pedidos'
+import { CLIENTE, PARTE, crearMemoria } from './memoria'
+import { INSUMOS, TRAS_2012 } from './mesa-de-video-t8.test'
+import { crearMesaEnMemoria } from './mesa-memoria'
+import { brazo, hecho } from './s2-4-arnes'
+
+const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), Buffer.alloc(16)])
+const H = (c: string) => c.repeat(64)
+const FRASES_V1 = [[0, 5, 'Desde hoy llegamos a tu puerta.'], [5, 12, 'Lo preparamos igual que en el local.'], [12, 20, 'Pides por mensaje y te lo traemos.']] as const
+const FRASES_V2 = [[0, 8, 'Cada plato sale recién hecho.'], [8, 16, 'Pagas cuando te llega.']] as const
+const trans = (id: string, fr: ReadonlyArray<readonly [number, number, string]>, dur: number) => ({
+  video_id: id, huella_del_original: H(id === 'v1' ? 'a' : 'b'), duracion_s: dur, tiene_audio: true,
+  texto: JSON.stringify({ version: 'transcripcion.v1', video_id: id, huella_del_original: H(id === 'v1' ? 'a' : 'b'), duracion_s: dur, tiene_audio: true, transcripcion: fr.map(([desde, hasta, texto]) => ({ desde, hasta, texto })), palabras: [], texto_oido: fr.map((f) => f[2]).join(' ') }),
+})
+const TRANS = [trans('v1', FRASES_V1, 22), trans('v2', FRASES_V2, 18)]
+const CLIPS = TRANS.map((t) => ({ video_id: t.video_id, nombre: `toma ${t.video_id}`, url: `https://seco.invalid/${t.video_id}.mov`, duracion_s: t.duracion_s, tiene_audio: true, huella_del_original: t.huella_del_original }))
+
+const GUION = (citas: string) => [
+  '## Plano 1 · 0–12 s', 'Rol: captar', 'Dice: Desde hoy llegamos a tu puerta.', 'Se ve: la persona habla a cámara en el local', 'Material: v1 0–12 s', 'Producto: no',
+  '## Plano 2 · 12–20 s', 'Rol: informar', 'Dice: Pides por mensaje y te lo traemos.', 'Se ve: la persona señala el teléfono', 'Material: v1 12–20 s', 'Producto: no',
+  '## Plano 3 · 20–36 s', 'Rol: llamado', 'Dice: Cada plato sale recién hecho. Pagas cuando te llega.', 'Se ve: el plato servido', 'Material: v2 0–16 s', 'Producto: sí',
+  '## Pie', 'Desde hoy llegamos a tu puerta: pide por mensaje y paga al recibir.',
+  '## Etiquetas', '#adomicilio #reciénhecho',
+  '## Citas', citas,
+].join('\n')
+const LISTA = {
+  duracion_s: 36,
+  linea: [{ orden: 1, video_id: 'v1', desde: 0, hasta: 12, para_que: 'plano 1' }, { orden: 2, video_id: 'v1', desde: 12, hasta: 20, para_que: 'plano 2' }, { orden: 3, video_id: 'v2', desde: 0, hasta: 16, para_que: 'plano 3' }],
+  encima: [], gancho: { en_s: 0, texto: 'Desde hoy llegamos a tu puerta' }, cierre: { texto: 'Pide por mensaje' }, notas: [], faltantes: [],
+}
+
+describe('ENSAYO EN SECO · video_grabado con la mesa, por la oficina', () => {
+  it('material → mesa (lo lee) → guion y pie → el editor monta según el guion → cuadros del guion → entrega con el pie de la mesa', async () => {
+    const M = crearMemoria({ parte: escribirHoja(INSUMOS).texto_md, plantilla: VIDEO_GRABADO_BORRADOR })
+    M.P.mesa = crearMesaEnMemoria(TRAS_2012)
+    const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
+    M.P.video = { ...b.v, unir: async () => ({ ok: true as const, bytes: MP4 }) } as never
+    const S: PuertoDeComposicionDeVideo = {
+      async analizar() { return { ok: true, id: 'an-1' } },
+      async analisis() { return { ok: false, reintentar: false, error: 'no debería oírse' } as never },
+      async rendir() { return { ok: true, id: 'r-1', fonts_faltantes: [] } },
+      async render() { return { ok: true, estado: 'listo' as EstadoDelTrabajoDeRender, error: null, segundos_de_render: 20 } },
+      async bajar() { return { ok: true, mp4: MP4 } },
+    }
+    M.P.componerVideo = S
+    const P = M.P as unknown as Record<string, unknown>
+    P.materialGrabado = async () => ({ clips: CLIPS })
+    P.derivados = { leer: async (p: { video_ids: string[]; tipo: string }) => ({ ok: true, derivados: p.tipo === 'transcripcion' ? TRANS.filter((x) => p.video_ids.includes(x.video_id)).map((x) => ({ video_id: x.video_id, texto: x.texto })) : [] }) }
+
+    const a = await abrirEncargo(M.P, { cuerpo: { parte_id: PARTE, brief_id: 'F1-S1-ig-r1', dry_run: true, familia: 'video_grabado' }, client_id: CLIENTE, target_step_id: TARGET_STEP_PRODUCIR, permitir_apagada: true })
+    const id = String(a.cuerpo.encargo_id ?? '')
+    expect(id).not.toBe('')
+    const turnos: Array<{ paso: string; agente: string; task: string }> = []
+    let aportes = 0
+    let ultima = await avanzar(M.P, id)
+    const T0 = Date.now()
+    for (let i = 0; i < 60; i++) {
+      const t = await M.P.almacen.turnoAbierto(id)
+      if (!t) { if (ultima.cuerpo?.accion === 'esperar') { ultima = await avanzar(M.P, id); continue } break }
+      const task = String((ultima.cuerpo?.turno as { pedido?: { task?: string } } | undefined)?.pedido?.task ?? '')
+      turnos.push({ paso: t.paso, agente: t.agente, task })
+      const tipo = t.paso.split(':')[1] ?? t.paso
+      let texto: string | null = null
+      if (t.paso.startsWith('mesa:')) {
+        if (tipo === 'dirigir') texto = 'Idea rectora: la entrega a domicilio contada por quien cocina, con sus propias palabras.'
+        else if (tipo === 'integrar' || tipo === 'devolver_citas') texto = GUION(Array.from({ length: aportes }, (_, k) => `A${k + 2} usé: lo tomé tal cual para el guion`).join('\n'))
+        else { aportes++; texto = `Aporte de ${t.agente}: qué toma del material abre y por qué.` }
+      } else if (t.paso === 'montar') texto = JSON.stringify(LISTA)
+      else if (t.paso === 'subtitular') texto = JSON.stringify({ palabras: [...task.matchAll(/^(\d+) · (\S+) · /gm)].map((m) => ({ texto: m[2], de: [Number(m[1])], motivo: null })) })
+      else if (t.paso === 'mirar_video') texto = JSON.stringify({ coincide: true, orden_respetado: true, faltantes: [], por_plano: [1, 2, 3].map((plano) => ({ plano, se_ve: 'la persona hablando' })), para_la_mesa: '' })
+      if (texto !== null) ultima = await recibirResultado(M.P, id, t.n, { texto, workflow_execution_id: `ex-${t.n}`, costo_usd: 0 })
+      else {
+        await sondearVideos(M.P, [{ encargo_id: id, n: t.n, paso: t.paso, inicio: new Date(T0 - 60_000).toISOString() }], new Date(T0 + (i + 1) * 60_000))
+        ultima = { estado: 200, cuerpo: { accion: 'esperar' } } as never
+      }
+    }
+    const enc = M.encargos.get(id)!
+    const e = enc.estado_del_motor as Estado
+    const deLaMesa = turnos.filter((x) => x.paso.startsWith('mesa:'))
+    // la mesa corrió ANTES que el editor y TODOS sus turnos llevaron el material grabado del encargo
+    expect(deLaMesa.length).toBeGreaterThan(2)
+    expect(turnos.findIndex((x) => x.paso === 'montar')).toBeGreaterThan(turnos.findIndex((x) => x.paso.startsWith('mesa:')))
+    for (const x of deLaMesa) {
+      expect(x.task, x.paso).toContain(TITULO_DEL_MATERIAL_GRABADO)
+      expect(x.task, x.paso).toContain('Pides por mensaje y te lo traemos.')
+      expect(x.task, x.paso).toContain('Pagas cuando te llega.')
+    }
+    // la mesa dejó guion (con la línea Material de cada plano) y pie; el editor recibió ESE guion
+    const guion = e.artefactos.guion?.datos as { texto: string; planos: unknown[] }
+    expect(guion.planos).toHaveLength(3)
+    expect(guion.texto).toContain('Material: v2 0–16 s')
+    expect(e.artefactos.copy_video?.datos).toMatchObject({ pie_de_foto: 'Desde hoy llegamos a tu puerta: pide por mensaje y paga al recibir.', hashtags: ['#adomicilio', '#reciénhecho'] })
+    const montar = turnos.find((x) => x.paso === 'montar')!
+    expect(montar.task).toContain('## El guion de la mesa creativa (monta según esto)')
+    expect(montar.task).toContain('Material: v1 12–20 s')
+    // llegó a la entrega: video, cuadros del guion (3 planos), pie de la mesa; nada real
+    for (const k of ['material_grabado', 'transcripciones', 'mesa', 'lista_de_cortes', 'video', 'cuadros_video', 'chequeos', 'entrega']) expect(e.artefactos[k], k).toBeTruthy()
+    expect((e.artefactos.lista_de_cortes.datos as { verificada?: boolean }).verificada).toBe(true)
+    expect(JSON.stringify(e.artefactos.entrega.datos)).toContain('Desde hoy llegamos a tu puerta: pide por mensaje y paga al recibir.')
+    expect(enc.dry_run).toBe(true)
+    expect(ultima.cuerpo).toMatchObject({ accion: 'cerrado' })
+  }, 120_000)
+})
