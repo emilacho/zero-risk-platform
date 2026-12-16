@@ -9,7 +9,7 @@
 -- Guardas: solo escribe si `video-editor` tiene el texto vivo leído el 16-dic (md5 00a12354a34eb54df741e6dfa9f1ee9c) y `montajista` el suyo (md5 fdf0345ce83e8835d15156fdbcb00ccc); si no, no toca nada.
 -- Reversa: supabase/reversas/202612160800_agents_montajista_en_video_editor_REVERSA.sql
 BEGIN;
-DO $
+DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM public.oficina_encargos WHERE estado IN ('abierto', 'en_paso') AND familia = 'video_grabado') THEN RAISE EXCEPTION 'hay encargos vivos de video_grabado: no se cambia quién monta a mitad de camino'; END IF;
   IF NOT EXISTS (SELECT 1 FROM public.agents WHERE name = 'video-editor' AND md5(identity_content) = '00a12354a34eb54df741e6dfa9f1ee9c') THEN RAISE EXCEPTION 'video-editor: el texto vivo no es el leído el 16-dic; no se toca'; END IF;

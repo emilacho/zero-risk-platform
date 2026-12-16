@@ -92,6 +92,24 @@ describe('fusión · quién monta en la plantilla', () => {
   })
 })
 
+/**
+ * 16-dic · reparo de CC6 en #1368: la ida y la reversa abrían un bloque con `DO $` y lo cerraban con `END $$;` (un `replace` de JS convirtió
+ * el `$$` del texto de reemplazo en `$`). Postgres no lo acepta y el CI no corre SQL: se cuentan aperturas y cierres aquí.
+ */
+describe('fusión · los bloques DO están bien cerrados (aperturas y cierres de $$)', () => {
+  it.each([['la migración', SQL], ['la reversa', SQLR]])('🔴 %s: cada «DO $$ … END $$;» abre y cierra con $$, sin un $ suelto', (_n, sql) => {
+    const aperturas = sql.match(/^DO \$\$\r?$/gm) ?? []
+    const cierres = sql.match(/^END \$\$;\r?$/gm) ?? []
+    const bloques = sql.match(/^DO \$\$\r?\nBEGIN\r?\n[\s\S]*?^END \$\$;\r?$/gm) ?? []
+    expect(aperturas.length).toBe(2)
+    expect(cierres.length).toBe(aperturas.length)
+    expect(bloques.length).toBe(aperturas.length)
+    expect(sql.match(/^DO\b.*$/gm)).toHaveLength(aperturas.length) // ningún DO con otra apertura (p. ej. «DO $»)
+    expect((sql.match(/\$\$/g) ?? []).length).toBe(2 * aperturas.length) // fuera de los textos, solo los $$ de los bloques
+    expect(sql).not.toMatch(/(^|[^$])\$([^$a-z]|$)/m) // ningún $ suelto
+  })
+})
+
 describe('fusión · la migración 202612160800', () => {
   it('🔴 lleva el .md byte a byte y el nombre visible «Editor de video»; solo sobre el texto vivo del 16-dic', () => {
     expect(MIG).toContain(`identity_content = $ident$${ID}$ident$\nWHERE name = 'video-editor' AND md5(identity_content) = '${VIVO_EDITOR}';`)

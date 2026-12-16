@@ -2,7 +2,7 @@
 -- y vuelve a crear la fila `montajista` con el MISMO INSERT de 202612160600 (texto md5 fdf0345ce83e8835d15156fdbcb00ccc). Solo actúa si hoy está la fusión (md5 139905318cc3b97d45d213791190007f).
 -- Ojo: con la reversa aplicada, el código del paso `montar` debe volver a llamar a 'montajista' (revertir también la entrega).
 BEGIN;
-DO $
+DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM public.oficina_encargos WHERE estado IN ('abierto', 'en_paso') AND familia = 'video_grabado') THEN RAISE EXCEPTION 'hay encargos vivos de video_grabado: no se cambia quién monta a mitad de camino'; END IF;
   IF NOT EXISTS (SELECT 1 FROM public.agents WHERE name = 'video-editor' AND md5(identity_content) = '139905318cc3b97d45d213791190007f') THEN RAISE EXCEPTION 'video-editor: no tiene el texto de la fusión; no se toca'; END IF;
