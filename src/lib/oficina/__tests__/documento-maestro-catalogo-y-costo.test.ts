@@ -115,14 +115,30 @@ describe('sección 9 · costo del documento', () => {
     const c = costoDelDocumento([{ plano: 1, herramienta: 'A5', duracion_s: 0, reemplazo: 'A3' }], 45)
     expect(c.filas[0].cotizada_con).toBe('A3')
   })
-  it('sin camino y sin reemplazo: la fila no se hace, cuesta 0', () => {
+  it('sin camino y sin reemplazo: sin cifra, el documento queda incompleto y no «cabe»', () => {
     const c = costoDelDocumento([{ plano: 1, herramienta: 'C2', duracion_s: 15 }], 45)
-    expect(c.filas[0]).toMatchObject({ usd: 0, estado: 'sin_camino', cotizada_con: null })
-    expect(c.completo).toBe(true)
+    expect(c.filas[0]).toMatchObject({ usd: null, estado: 'sin_camino', cotizada_con: null })
+    expect(c.completo).toBe(false)
+    expect(c.cabe_en_el_tope).toBeNull()
+  })
+  it('🟡 CC6 · un reemplazo escrito en texto (no es código) no cuesta 0 ni «cabe»', () => {
+    const c = costoDelDocumento([{ plano: 1, herramienta: 'A5', duracion_s: 0, cantidad: 30, reemplazo: 'una imagen fija con gpt-image (A1)' }], 1)
+    expect(c.filas[0]).toMatchObject({ usd: null, estado: 'sin_camino', cotizada_con: null })
+    expect(c.filas[0].motivo).toContain('no es un código del catálogo')
+    expect(c.completo).toBe(false)
+    expect(c.cabe_en_el_tope).toBeNull()
+    const conCodigo = costoDelDocumento([{ plano: 1, herramienta: 'A5', duracion_s: 0, cantidad: 30, reemplazo: 'A1' }], 1)
+    expect(conCodigo.cabe_en_el_tope).toBe(false)
+  })
+  it('🟡 CC6 · un reemplazo apagado señala la fila como apagada', () => {
+    const c = costoDelDocumento([{ plano: 1, herramienta: 'D2', duracion_s: 5, reemplazo: 'D3' }], 45)
+    expect(c.filas[0]).toMatchObject({ cotizada_con: 'D3', usd: 1.15 })
+    expect(c.apagadas).toEqual([1])
   })
   it('un reemplazo que tampoco tiene camino no se cotiza', () => {
     const c = costoDelDocumento([{ plano: 1, herramienta: 'A8', duracion_s: 5, reemplazo: 'A12' }], 45)
-    expect(c.filas[0]).toMatchObject({ usd: 0, cotizada_con: null })
+    expect(c.filas[0]).toMatchObject({ usd: null, cotizada_con: null })
+    expect(c.completo).toBe(false)
   })
   it('código desconocido: incompleto', () => {
     const c = costoDelDocumento([{ plano: 1, herramienta: 'Z1', duracion_s: 5 }], 45)
@@ -135,9 +151,10 @@ describe('sección 9 · costo del documento', () => {
     expect(c.apagadas).toEqual([1])
     expect(c.total_usd).toBe(1.15)
   })
-  it('una voz de pago sin camino (C5) no se hace y cuesta 0', () => {
+  it('una voz de pago sin camino (C5) y sin reemplazo queda sin cifra', () => {
     const c = costoDelDocumento([{ plano: 1, herramienta: 'C5', duracion_s: 30 }], 45)
-    expect(c.filas[0]).toMatchObject({ usd: 0, estado: 'sin_camino' })
+    expect(c.filas[0]).toMatchObject({ usd: null, estado: 'sin_camino' })
+    expect(c.sin_precio).toEqual([1])
   })
 })
 

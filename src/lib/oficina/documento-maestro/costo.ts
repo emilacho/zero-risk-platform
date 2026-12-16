@@ -88,12 +88,15 @@ export function costoDelDocumento(filas: readonly FilaParaElCosto[], tope_usd: n
     if (propia.camino === 'apagado') apagadas.push(f.plano)
     if (propia.camino === 'no') {
       sin_camino.push(f.plano)
+      // 16-dic · 🟡 de CC6: sin un reemplazo cotizable la fila queda SIN cifra (null) → el documento queda incompleto y nunca «cabe» por omisión
       const codigo = f.reemplazo ?? propia.reemplazo
       const reemplazo = codigo ? herramientaDelCatalogo(codigo) : null
       if (!reemplazo || reemplazo.camino === 'no') {
-        detalle.push({ plano: f.plano, herramienta: f.herramienta, cotizada_con: null, usd: 0, estado: 'sin_camino', motivo: codigo ? `su reemplazo ${codigo} tampoco tiene camino: la fila no se hace` : 'no tiene camino ni reemplazo: la fila no se hace' })
+        const motivo = !codigo ? 'no tiene camino ni reemplazo' : !reemplazo ? `su reemplazo «${codigo}» no es un código del catálogo` : `su reemplazo ${codigo} tampoco tiene camino`
+        detalle.push({ plano: f.plano, herramienta: f.herramienta, cotizada_con: null, usd: null, estado: 'sin_camino', motivo: `${motivo}: no se puede cotizar` })
         continue
       }
+      if (reemplazo.camino === 'apagado') apagadas.push(f.plano)
       const c = precioDeLaFila(reemplazo, f, contadas)
       detalle.push({ plano: f.plano, herramienta: f.herramienta, cotizada_con: reemplazo.codigo, usd: c.usd, estado: c.usd === null ? c.estado : 'sin_camino', motivo: c.motivo ?? `sin camino: se cotiza con su reemplazo ${reemplazo.codigo}` })
       continue
