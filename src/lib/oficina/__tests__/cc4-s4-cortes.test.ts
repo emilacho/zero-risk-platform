@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  GANCHO_S, PLACA_FINAL_S, VERSION_DE_LA_LISTA_DE_CORTES, componerCortes, leerListaDeCortes, ponerZonas,
+  GANCHO_S, MAX_CORTES, PLACA_FINAL_S, VERSION_DE_LA_LISTA_DE_CORTES, componerCortes, leerListaDeCortes, ponerZonas,
   type ClipDelMaterial, type ListaDeCortes,
 } from '../video/cortes'
 
@@ -177,6 +177,14 @@ describe('lo exacto que vuelve al montajista (nunca se arregla por código)', ()
   })
   it('un gancho fuera de la línea', () => {
     expect(errores(lista({ gancho: { en_s: 5.3, texto: 'x' } }))).toContain('el gancho entra en 5.3 s')
+  })
+  it('más de MAX_CORTES cortes en la línea, o tomas encima: vuelve con su motivo (pedido de CC6, e11); justo el máximo entra', () => {
+    const linea = (n: number) => Array.from({ length: n }, (_, i) => ({ orden: i + 1, video_id: 'toma-2', desde: i, hasta: i + 1, para_que: 'x', dice: null }))
+    const encima = (n: number) => Array.from({ length: n }, (_, i) => ({ video_id: 'plato', desde: 0, hasta: 0.5, en_s: i * 0.9, para_que: 'x' }))
+    const sin = { gancho: null, cierre: null }
+    expect(errores(lista({ ...sin, linea: linea(MAX_CORTES), encima: encima(MAX_CORTES) }))).toBe('')
+    expect(errores(lista({ ...sin, linea: linea(MAX_CORTES + 1), encima: [] }))).toContain(`la línea tiene ${MAX_CORTES + 1} cortes; el máximo es ${MAX_CORTES}`)
+    expect(errores(lista({ ...sin, linea: linea(MAX_CORTES), encima: encima(MAX_CORTES + 1) }))).toContain(`hay ${MAX_CORTES + 1} tomas encima; el máximo es ${MAX_CORTES}`)
   })
   it('todos los errores juntos, para que la vuelta única los arregle todos', () => {
     const l = lista({ linea: [{ orden: 1, video_id: 'otro', desde: 0, hasta: 1, para_que: 'x', dice: null }, { orden: 2, video_id: 'toma-2', desde: 0, hasta: 0.1, para_que: 'y', dice: null }] })
