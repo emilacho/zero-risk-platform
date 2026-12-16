@@ -132,3 +132,17 @@ export function kitsDeLaHoja(kits: KitDelElemento[] | undefined, propuesta: stri
   const de = (kits ?? []).filter((k) => k.propuesta === propuesta && esTexto(k.url)).map((k) => ({ id: k.id, url: k.url }))
   return de.length ? { kits: de } : {}
 }
+
+// ───────────────────────── 13-dic · ENCENDER EL KIT (DALE de Emilio 09:25Z, vía Lenovo) · CC1 · gemela en código de la migración 202612131200
+/**
+ * la plantilla con el kit encendido: agrega `limites.imagen_clave.kit = { encendido: true }` y NADA más (ni pasos, ni margen, ni topes: la lámina se pide
+ * dentro del tope del paso de imagen clave, que ya existe; si no cabe, queda una ficha). Se niega si `limites.imagen_clave` no es un objeto o si ya trae
+ * la llave `kit` (no se pisa una configuración que alguien puso a mano). La versión la sube la migración.
+ */
+export function conKitEncendido<T extends { limites: object }>(pl: T): T {
+  const lim = pl.limites as Record<string, unknown>
+  const ic = lim.imagen_clave
+  if (!ic || typeof ic !== 'object' || Array.isArray(ic)) throw new Error('la plantilla no tiene limites.imagen_clave como objeto: no hay dónde encender el kit')
+  if ('kit' in ic) throw new Error('la plantilla ya tiene limites.imagen_clave.kit: no se pisa')
+  return { ...pl, limites: { ...lim, imagen_clave: { ...(ic as Record<string, unknown>), kit: { encendido: true } } } }
+}
