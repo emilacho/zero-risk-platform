@@ -8,6 +8,7 @@ import { FUNCIONES_REGISTRADAS, validarPlantilla } from '../plantilla'
 import { ejecutarCodigoV } from '../orquestador-video'
 import type { Encargo, Puertos } from '../puertos'
 import type { Paso, Plantilla } from '../tipos'
+import { materialParaElMontajista } from '../video/montajista'
 
 const H1 = '1'.repeat(64), H2 = '2'.repeat(64)
 const V1 = '11111111-1111-4111-8111-111111111111', V2 = '22222222-2222-4222-8222-222222222222'
@@ -147,5 +148,18 @@ describe('S4 · leer_transcripciones · conexión y huella (los mismos reparos q
     expect(s.fallido).toBeUndefined()
     expect(s.res.costo_usd).toBe(0)
     expect(Object.keys((s.res.artefacto as { por_clip: object }).por_clip)).toEqual([V1])
+  })
+})
+
+describe('16-dic · el montajista (CC1) lee MI artefacto tal cual', () => {
+  const material = { clips: [V1, V2].map((v) => ({ video_id: v, nombre: v, url: `https://x/${v}`, duracion_s: 6, tiene_audio: true, huella_del_original: H1 })), faltantes: [] }
+  it('🔴 la transcripción, las palabras y lo oído llegan al montajista por video_id; el clip sin transcripción queda vacío (no se inventa)', () => {
+    const a = armarTranscripciones([clip(V1, H1), clip(V2, H1)], [g(V1, trans(V1, H1))])
+    const [m1, m2] = materialParaElMontajista(material, a.por_clip as unknown as Record<string, unknown>, undefined)
+    expect(m1.transcripcion).toEqual([{ desde: 1, hasta: 1.8, texto: 'Oye hermano.' }])
+    expect(m1.palabras).toEqual(trans(V1, H1).palabras)
+    expect(m1.texto_oido).toBe('Oye hermano.')
+    expect(m2.transcripcion).toEqual([])
+    expect(m2.palabras).toBeUndefined()
   })
 })
