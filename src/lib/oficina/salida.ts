@@ -184,6 +184,7 @@ ESQUEMAS['cambio_montaje.v1'] = {
     camino: { t: 'enum', v: ['montaje', 'encargo', 'mesa'] },
     que_hace: { t: 'arr', min: 1, max: 12, de: str(1, 400) },
     lista: ESQUEMAS['lista_de_cortes.v1'],
+    duracion_del_dueno_s: { t: 'num', min: 1, max: 600 },
     encargo: { t: 'obj', req: ['que', 'para_que'], props: { que: str(1, 600), para_que: str(1, 600) } },
     motivo: str(1, 800),
   },

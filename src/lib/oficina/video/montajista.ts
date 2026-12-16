@@ -247,6 +247,8 @@ export interface CambioDelMontajista {
   lista?: ListaDeCortes
   encargo?: { que: string; para_que: string }
   motivo?: string
+  /** 16-dic · solo en montaje y solo si el dueño PIDIÓ una duración («hazlo de 20 s»): esos segundos. El código comprueba que el número esté en el pedido y verifica la lista contra él, no contra el rango de la plantilla */
+  duracion_del_dueno_s?: number
 }
 /**
  * lo que LEE el tablero (`cambio.v1`): lo del montajista + lo que pone la SALA (nunca el agente).

@@ -40,6 +40,34 @@ describe('«Pedir cambios» · el contrato y el lector', () => {
   })
 })
 
+describe('«Pedir cambios» · la duración que pide el dueño (16-dic, «hazlo de 20 s» de Emilio)', () => {
+  const DE_10 = nueva({ linea: [{ orden: 1, video_id: 'v1', desde: 2, hasta: 6.5 }, { orden: 2, video_id: 'v1', desde: 8, hasta: 13.5 }], encima: [] })
+  const con = (d?: number) => ({ camino: 'montaje' as const, que_hace: ['lo dejé de 10 s'], lista: DE_10, ...(d === undefined ? {} : { duracion_del_dueno_s: d }) })
+  it('🔴 con la duración del dueño (y su número en el pedido) la lista se mide contra ESA duración, no contra el rango de la plantilla; queda el aviso', () => {
+    expect(revisarCambio(con(10), MATERIAL, RANGO, 'Hazlo de 10 segundos.')).toEqual({
+      ok: true, errores: [], avisos: ['el dueño pidió 10 s; la plantilla pide entre 15 y 45 s'], lista: expect.objectContaining({ errores: [] }),
+    })
+    // sin declararla, la MISMA lista no pasa: rige el rango de la plantilla
+    expect(revisarCambio(con(), MATERIAL, RANGO, 'Hazlo de 10 segundos.').errores).toContain('la línea dura 10 s y el brief pide entre 15 y 45 s')
+  })
+  it('🔴 el número tiene que estar en el pedido (no se inventa), y la lista tiene que durar eso (± 1 s)', () => {
+    expect(revisarCambio(con(10), MATERIAL, RANGO, 'Acorta el comienzo.')).toMatchObject({
+      ok: false, errores: expect.arrayContaining(['«duracion_del_dueno_s» es 10 y el dueño no escribió ese número en su pedido: ponlo solo si pidió esa duración']),
+    })
+    expect(revisarCambio(con(20), MATERIAL, RANGO, 'Hazlo de 20 s').errores).toContain('la línea dura 10 s y el brief pide entre 19 y 21 s')
+    expect(revisarCambio(con(10.5), MATERIAL, RANGO, 'que dure 10,5 segundos').ok).toBe(true)
+    expect(revisarCambio(con(11), MATERIAL, RANGO, 'Hazlo de 11 s').ok).toBe(true)
+    expect(revisarCambio(con(12), MATERIAL, RANGO, 'Hazlo de 12 s').ok).toBe(false)
+  })
+  it('🔴 el lector la toma solo en montaje y solo si es un número positivo; el esquema la acepta', () => {
+    expect(leerCambio({ camino: 'montaje', que_hace: ['x'], lista: { linea: VIGENTE.linea }, duracion_del_dueno_s: 20 })).toMatchObject({ duracion_del_dueno_s: 20 })
+    for (const malo of [0, -3, 'veinte', null]) expect('duracion_del_dueno_s' in (leerCambio({ camino: 'montaje', que_hace: ['x'], duracion_del_dueno_s: malo }) as object), String(malo)).toBe(false)
+    expect('duracion_del_dueno_s' in (leerCambio({ camino: 'mesa', que_hace: ['x'], motivo: 'm', duracion_del_dueno_s: 20 }) as object)).toBe(false)
+    expect(validar(ESQUEMAS[ESQUEMA_CAMBIO], { camino: 'montaje', que_hace: ['x'], lista: { linea: VIGENTE.linea }, duracion_del_dueno_s: 20 })).toEqual([])
+    expect(CONTRATOS_EN_TEXTO[ESQUEMA_CAMBIO]).toContain('duracion_del_dueno_s SOLO si el dueño pidió una duración')
+  })
+})
+
 describe('«Pedir cambios» · la revisión de lo exacto', () => {
   it('🔴 montaje: la lista nueva pasa la MISMA verificación que la primera; sin lista o con un tramo fuera del clip, no pasa', () => {
     expect(revisarCambio({ camino: 'montaje', que_hace: ['x'], lista: nueva({}) }, MATERIAL, RANGO)).toMatchObject({ ok: true, errores: [] })

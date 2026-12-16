@@ -10,8 +10,8 @@ export const ESQUEMA_CAMBIO = 'cambio_montaje.v1'
 export const CAMINOS_DEL_CAMBIO: readonly CaminoDelCambio[] = ['montaje', 'encargo', 'mesa']
 
 export const CONTRATO_CAMBIO =
-  '{"camino": "montaje|encargo|mesa", "que_hace": ["…"], "lista": {…la lista_de_cortes.v1 nueva ENTERA…}, "encargo": {"que": "…", "para_que": "…"}, "motivo": "…"}' +
-  '  (camino = montaje si lo resuelves tú con el material que ya hay: devuelve la lista ENTERA nueva en «lista» (mismo contrato lista_de_cortes.v1); encargo si hace falta grabar o generar algo puntual que no está: dilo en «encargo» (qué y para qué), sin lista; mesa SOLO si hay que repensar la pieza entera: dilo en «motivo»; que_hace = lo que cambiaste o propones, en frases cortas para el dueño; no pongas costos: los pone la sala)'
+  '{"camino": "montaje|encargo|mesa", "que_hace": ["…"], "lista": {…la lista_de_cortes.v1 nueva ENTERA…}, "duracion_del_dueno_s": 20, "encargo": {"que": "…", "para_que": "…"}, "motivo": "…"}' +
+  '  (camino = montaje si lo resuelves tú con el material que ya hay: devuelve la lista ENTERA nueva en «lista» (mismo contrato lista_de_cortes.v1); encargo si hace falta grabar o generar algo puntual que no está: dilo en «encargo» (qué y para qué), sin lista; mesa SOLO si hay que repensar la pieza entera: dilo en «motivo»; que_hace = lo que cambiaste o propones, en frases cortas para el dueño; duracion_del_dueno_s SOLO si el dueño pidió una duración con un número de segundos: ese número, y la lista dura eso; si no la pidió, no lo pongas; no pongas costos: los pone la sala)'
 
 const txt = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 const textos = (v: unknown): string[] => (Array.isArray(v) ? v.map(txt).filter(Boolean) : [])
@@ -23,6 +23,8 @@ export function leerCambio(v: Record<string, unknown>): CambioDelMontajista | { 
   if (!CAMINOS_DEL_CAMBIO.includes(camino)) return { error: `«camino» debe ser montaje, encargo o mesa (llegó «${txt(v.camino) || 'nada'}»)` }
   const c: CambioDelMontajista = { camino, que_hace: textos(v.que_hace) }
   if (camino === 'montaje' && esObjeto(v.lista)) c.lista = leerListaDeCortes(v.lista)
+  const d = Number(v.duracion_del_dueno_s)
+  if (camino === 'montaje' && v.duracion_del_dueno_s !== undefined && v.duracion_del_dueno_s !== null && Number.isFinite(d) && d > 0) c.duracion_del_dueno_s = d
   if (camino === 'encargo' && esObjeto(v.encargo)) c.encargo = { que: txt(v.encargo.que), para_que: txt(v.encargo.para_que) }
   if (camino === 'mesa' && txt(v.motivo)) c.motivo = txt(v.motivo)
   return c
@@ -31,13 +33,33 @@ export function leerCambio(v: Record<string, unknown>): CambioDelMontajista | { 
 export interface RevisionDelCambio { ok: boolean; errores: string[]; avisos: string[]; lista?: RevisionDeLaLista }
 
 /** lo EXACTO del cambio: cada camino trae lo suyo; en montaje la lista nueva pasa la MISMA verificación que la primera */
-export function revisarCambio(c: CambioDelMontajista, material: MaterialDelClip[], rango: { min: number; max: number }): RevisionDelCambio {
+/** los números que el dueño escribió en su pedido («20», «20,5», «20.5») */
+export const numerosDelPedido = (pedido: string): number[] => (pedido.match(/\d+(?:[.,]\d+)?/g) ?? []).map((x) => Number(x.replace(',', '.')))
+/** margen alrededor de la duración que pidió el dueño (redondeos de corte) */
+export const MARGEN_DEL_DUENO_S = 1
+
+/**
+ * lo EXACTO del cambio: cada camino trae lo suyo; en montaje la lista nueva pasa la MISMA verificación que la primera.
+ * 16-dic · si el montajista dice que el dueño pidió una duración, el número TIENE que estar en el pedido (no se inventa) y la lista se verifica contra
+ * esa duración (± `MARGEN_DEL_DUENO_S`) en vez del rango de la plantilla: «hazlo de 20 s» no se rechaza por durar menos que el mínimo de la plantilla.
+ */
+export function revisarCambio(c: CambioDelMontajista, material: MaterialDelClip[], rango: { min: number; max: number }, pedido = ''): RevisionDelCambio {
   const errores: string[] = []
   if (!c.que_hace.length) errores.push('falta «que_hace»: di en frases cortas qué cambiaste o qué propones')
   if (c.camino === 'montaje') {
     if (!c.lista) return { ok: false, errores: [...errores, 'el camino es «montaje» y no vino la lista nueva entera en «lista»'], avisos: [] }
-    const r = verificarLista(c.lista, material, rango)
-    return { ok: !errores.length && !r.errores.length, errores: [...errores, ...r.errores], avisos: r.avisos, lista: r }
+    const avisos: string[] = []
+    let vara = rango
+    const d = c.duracion_del_dueno_s
+    if (d !== undefined) {
+      if (!numerosDelPedido(pedido).includes(d)) errores.push(`«duracion_del_dueno_s» es ${d} y el dueño no escribió ese número en su pedido: ponlo solo si pidió esa duración`)
+      else {
+        vara = { min: Math.max(1, d - MARGEN_DEL_DUENO_S), max: d + MARGEN_DEL_DUENO_S }
+        if (d < rango.min || d > rango.max) avisos.push(`el dueño pidió ${d} s; la plantilla pide entre ${rango.min} y ${rango.max} s`)
+      }
+    }
+    const r = verificarLista(c.lista, material, vara)
+    return { ok: !errores.length && !r.errores.length, errores: [...errores, ...r.errores], avisos: [...avisos, ...r.avisos], lista: r }
   }
   if (c.camino === 'encargo' && (!c.encargo?.que || !c.encargo.para_que)) errores.push('el camino es «encargo»: di qué hay que grabar o generar («que») y para qué («para_que»)')
   if (c.camino === 'mesa' && !c.motivo) errores.push('el camino es «mesa»: di por qué hay que repensar la pieza entera («motivo»)')
