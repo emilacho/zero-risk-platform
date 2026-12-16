@@ -60,7 +60,16 @@ export interface PedidoDeVideoCompuesto {
 /** Sprint 3 · T5 · una palabra dicha, con sus segundos en el video unido */
 export interface PalabraConTiempo { texto: string; desde: number; hasta: number }
 /** Sprint 3 · T5 · un subtítulo: un grupo corto de palabras que se muestra entero, con la palabra que suena resaltada */
-export interface GrupoDeSubtitulo { desde: number; hasta: number; palabras: PalabraConTiempo[] }
+export interface GrupoDeSubtitulo {
+  desde: number
+  hasta: number
+  palabras: PalabraConTiempo[]
+  /** 13-dic · Sprint 4 (CC4) · en vertical, a qué altura va este grupo para no tapar una cara (sin ella, al centro: CENTRO_DE_SUBTITULO_VERTICAL) */
+  zona?: ZonaDeSubtitulo
+}
+export type ZonaDeSubtitulo = 'arriba' | 'centro' | 'abajo'
+/** 13-dic · el centro del bloque cuando un grupo se corre para no tapar una cara (fracción del alto, en vertical) · «centro» es CENTRO_DE_SUBTITULO_VERTICAL */
+export const ALTURA_DE_SUBTITULO_POR_ZONA: Record<Exclude<ZonaDeSubtitulo, 'centro'>, number> = { arriba: 0.2, abajo: 0.76 }
 
 /** parte 4 · el nombre fijo con que el servicio deja la pintura, y el color de fondo que se acepta */
 export const ARCHIVO_DE_LA_PINTURA = 'pintura.png'
@@ -106,7 +115,7 @@ export function capasDeTexto(p: Pick<PedidoDeVideoCompuesto, 'segundos' | 'texto
 }
 
 /** Sprint 3 · T5 · un tramo del subtítulo: el grupo entero con UNA palabra resaltada (la que suena), en sus segundos */
-export interface TramoDeSubtitulo { desde: number; hasta: number; grupo: number; palabras: string[]; resaltada: number }
+export interface TramoDeSubtitulo { desde: number; hasta: number; grupo: number; palabras: string[]; resaltada: number; zona?: Exclude<ZonaDeSubtitulo, 'centro'> }
 
 /** 10-dic · el tamaño de la letra de los subtítulos: el del hito del reel 2 (74 px a 1080 de ancho), proporcional al lado corto */
 export const PROPORCION_DE_SUBTITULO = 74 / 1080
@@ -161,7 +170,7 @@ export function tramosDeSubtitulos(p: Pick<PedidoDeVideoCompuesto, 'segundos' | 
       const desde = Math.max(abre, i === 0 ? abre : w.desde)
       const hasta = Math.min(cierra, i === ps.length - 1 ? cierra : ps[i + 1].desde)
       if (hasta - desde < SEGUNDOS_MINIMOS_DE_TRAMO) return
-      tramos.push({ desde, hasta, grupo: gi, palabras: textos, resaltada: i })
+      tramos.push(g.zona === 'arriba' || g.zona === 'abajo' ? { desde, hasta, grupo: gi, palabras: textos, resaltada: i, zona: g.zona } : { desde, hasta, grupo: gi, palabras: textos, resaltada: i })
     })
     ultimo = cierra
   })
@@ -244,8 +253,10 @@ body{font-family:'${fCuerpo}',sans-serif;-webkit-font-smoothing:antialiased}
 
   const capa = (id: string, clase: string, desde: number, hasta: number, pista: number, dentro: string, estilo = '') =>
     `<div id="${id}" class="clip ${clase}" data-start="${s(desde)}" data-duration="${s(hasta - desde)}" data-track-index="${pista}"${estilo ? ` style="${estilo}"` : ''}>${dentro}</div>`
+  // 13-dic · un grupo que se corre para no tapar una cara (solo en vertical): su centro a otra altura; el `translate` de `.sub` lo sigue centrando
+  const lugarDelGrupo = (t: TramoDeSubtitulo): string => (vertical && t.zona ? `top:${Math.round(H * ALTURA_DE_SUBTITULO_POR_ZONA[t.zona])}px` : '')
   const subs = tramos.map((t, i) => capa(`sub-${i + 1}`, 'sub', t.desde, t.hasta, 3,
-    t.palabras.map((w, k) => `<span class="p${k === t.resaltada ? ' ya' : ''}">${escaparHtml(w)}</span>`).join(' '))).join('')
+    t.palabras.map((w, k) => `<span class="p${k === t.resaltada ? ' ya' : ''}">${escaparHtml(w)}</span>`).join(' '), lugarDelGrupo(t))).join('')
   let cierre = ''
   if (c) {
     const titular = limpio(c.titular)

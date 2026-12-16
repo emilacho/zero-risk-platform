@@ -50,7 +50,30 @@ export function direccionPermitida(url: unknown, anfitrionDelAlmacen: string | n
   return null
 }
 
-export interface ClipParaUnir { url: string; /** lo que dura el plano en el guion: el clip se corta a esto */ segundos: number }
+export interface ClipParaUnir {
+  url: string
+  /** lo que dura el plano en el guion: el clip se corta a esto */
+  segundos: number
+  /** 13-dic · Sprint 4 (CC4) · material grabado: el segundo DEL CLIP en que empieza el corte. Con él, el clip se lee por rango desde el almacén
+   *  (no se baja entero: los originales del cliente pesan cientos de MB). Sin él, lo de siempre: desde el principio. */
+  desde?: number
+}
+
+/**
+ * 13-dic · Sprint 4 (CC4) · cortes y composición del material grabado (`lista_de_cortes.v1` del montajista):
+ *  · ENCIMA: una toma de apoyo SOLO IMAGEN sobre la línea (la comida cuando se nombra, la videollamada muda), a pantalla completa, desde `en_s`
+ *    (segundo del video unido) durante `segundos`; el sonido de la línea sigue debajo.
+ *  · COLA: segundos que se agregan al final con el último cuadro quieto (ahí va la placa con la marca, que pinta la composición).
+ */
+export interface EncimaParaUnir { url: string; /** segundo del clip en que empieza */ desde: number; segundos: number; /** segundo del video unido en que aparece */ en_s: number }
+export interface Grabado { encima: EncimaParaUnir[]; cola_s: number }
+export const SIN_GRABADO: Grabado = { encima: [], cola_s: 0 }
+/** el corte más corto del material grabado (una toma de apoyo de menos no alcanza a verse) */
+export const MIN_SEGUNDOS_DE_UN_CORTE = 0.4
+export const MAX_COLA_S = 5
+/** el segundo más lejano de un clip desde el que se corta (una hora) */
+export const MAX_DESDE_S = 3600
+const redondo3 = (x: number): number => Math.round(x * 1000) / 1000
 
 /**
  * 30-nov · Sprint 3 · M6c (CC3) · LA MEZCLA DE 4 PISTAS, opcional: el ambiente de los clips (pista 1, la de siempre) + la voz (M5) + la música + los efectos (kit M6b).
@@ -135,7 +158,7 @@ export function validarMezcla(m: unknown, total: number, anfitrion: string | nul
 }
 
 /** valida el pedido de unir · devuelve los errores (vacío = válido) */
-export function validarUnir(b: { clips?: unknown; relacion?: unknown; corto?: unknown; mezcla?: unknown }, anfitrion: string | null): { ok: true; clips: ClipParaUnir[]; ancho: number; alto: number; mezcla: Mezcla } | { ok: false; errores: string[] } {
+export function validarUnir(b: { clips?: unknown; relacion?: unknown; corto?: unknown; mezcla?: unknown; encima?: unknown; cola_s?: unknown }, anfitrion: string | null): { ok: true; clips: ClipParaUnir[]; ancho: number; alto: number; mezcla: Mezcla; grabado: Grabado } | { ok: false; errores: string[] } {
   const errores: string[] = []
   const clips = Array.isArray(b.clips) ? b.clips : null
   if (!clips || !clips.length || clips.length > MAX_CLIPS) errores.push(`\`clips\` es una lista de 1 a ${MAX_CLIPS}`)
@@ -147,14 +170,46 @@ export function validarUnir(b: { clips?: unknown; relacion?: unknown; corto?: un
     const mal = direccionPermitida(o.url, anfitrion)
     if (mal) errores.push(`clip ${i + 1}: ${mal}`)
     const s = Number(o.segundos)
-    if (!Number.isFinite(s) || s < 1 || s > MAX_SEGUNDOS_POR_CLIP) errores.push(`clip ${i + 1}: \`segundos\` de 1 a ${MAX_SEGUNDOS_POR_CLIP}`)
-    if (!mal && Number.isFinite(s)) salida.push({ url: String(o.url), segundos: s })
+    const conDesde = o.desde !== undefined
+    const d = Number(o.desde)
+    const minimo = conDesde ? MIN_SEGUNDOS_DE_UN_CORTE : 1
+    if (!Number.isFinite(s) || s < minimo || s > MAX_SEGUNDOS_POR_CLIP) errores.push(`clip ${i + 1}: \`segundos\` de ${minimo} a ${MAX_SEGUNDOS_POR_CLIP}`)
+    if (conDesde && (!Number.isFinite(d) || d < 0 || d > MAX_DESDE_S)) errores.push(`clip ${i + 1}: \`desde\` de 0 a ${MAX_DESDE_S}`)
+    if (!mal && Number.isFinite(s)) salida.push(conDesde ? { url: String(o.url), segundos: s, desde: d } : { url: String(o.url), segundos: s })
   }
-  const total = salida.reduce((s, c) => s + c.segundos, 0)
+  const linea = salida.reduce((s, c) => s + c.segundos, 0)
+  const g = validarGrabado(b.encima, b.cola_s, linea, anfitrion)
+  errores.push(...g.errores)
+  const total = redondo3(linea + g.grabado.cola_s)
   const m = validarMezcla(b.mezcla, total, anfitrion)
   errores.push(...m.errores)
   if (errores.length || !med) return { ok: false, errores }
-  return { ok: true, clips: salida, ...med, mezcla: m.mezcla }
+  return { ok: true, clips: salida, ...med, mezcla: m.mezcla, grabado: g.grabado }
+}
+
+/** 13-dic · las tomas de apoyo y la cola: cada toma cae entera dentro de la línea, ninguna pisa a otra; la cola de 0 a MAX_COLA_S */
+export function validarGrabado(encima: unknown, cola: unknown, linea: number, anfitrion: string | null): { grabado: Grabado; errores: string[] } {
+  const errores: string[] = []
+  const lista = encima === undefined ? [] : Array.isArray(encima) ? encima : null
+  if (!lista || lista.length > MAX_CLIPS) errores.push(`\`encima\` es una lista de 0 a ${MAX_CLIPS}`)
+  const salida: EncimaParaUnir[] = []
+  for (const [i, x] of (lista ?? []).entries()) {
+    const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>
+    const mal = direccionPermitida(o.url, anfitrion)
+    if (mal) errores.push(`encima ${i + 1}: ${mal}`)
+    const d = Number(o.desde), s = Number(o.segundos), en = Number(o.en_s)
+    if (!Number.isFinite(d) || d < 0 || d > MAX_DESDE_S) errores.push(`encima ${i + 1}: \`desde\` de 0 a ${MAX_DESDE_S}`)
+    if (!Number.isFinite(s) || s < MIN_SEGUNDOS_DE_UN_CORTE || s > MAX_SEGUNDOS_POR_CLIP) errores.push(`encima ${i + 1}: \`segundos\` de ${MIN_SEGUNDOS_DE_UN_CORTE} a ${MAX_SEGUNDOS_POR_CLIP}`)
+    else if (!Number.isFinite(en) || en < 0 || en + s > linea + 0.001) errores.push(`encima ${i + 1}: cae fuera de la línea (de 0 a ${redondo3(linea)} s)`)
+    if (!mal && Number.isFinite(d) && Number.isFinite(s) && Number.isFinite(en)) salida.push({ url: String(o.url), desde: d, segundos: s, en_s: en })
+  }
+  const ordenadas = [...salida].sort((a, b) => a.en_s - b.en_s)
+  for (let i = 1; i < ordenadas.length; i++) {
+    if (ordenadas[i].en_s < ordenadas[i - 1].en_s + ordenadas[i - 1].segundos - 0.001) errores.push(`encima: la toma que entra en ${ordenadas[i].en_s} s pisa a la que entra en ${ordenadas[i - 1].en_s} s`)
+  }
+  const c = cola === undefined ? 0 : Number(cola)
+  if (!Number.isFinite(c) || c < 0 || c > MAX_COLA_S) errores.push(`\`cola_s\` de 0 a ${MAX_COLA_S}`)
+  return { grabado: { encima: ordenadas, cola_s: Number.isFinite(c) && c > 0 && c <= MAX_COLA_S ? c : 0 }, errores }
 }
 
 /**
@@ -162,12 +217,19 @@ export function validarUnir(b: { clips?: unknown; relacion?: unknown; corto?: un
  * Imagen: cada clip se corta a su plano, se lleva a ancho × alto (llena y recorta al centro), 30 cuadros, y se encadenan con corte limpio.
  * Sonido: cada plano (salvo el último) se toma con 0,4 s de cola y se funde con el siguiente: el total vuelve a ser la suma de los planos, en sincronía.
  */
-export function argumentosDeUnir(entradas: string[], clips: ClipParaUnir[], conAudio: boolean[], ancho: number, alto: number, salida: string, mezcla?: { m: Mezcla; voz: string[]; musica: string | null; efectos: string[] }): string[] {
+export function argumentosDeUnir(entradas: string[], clips: ClipParaUnir[], conAudio: boolean[], ancho: number, alto: number, salida: string, mezcla?: { m: Mezcla; voz: string[]; musica: string | null; efectos: string[] }, grabado?: { g: Grabado; encima: string[] }): string[] {
   const n = clips.length
   const D = FUNDIDO_DE_AUDIO_S
-  const total = clips.reduce((s, c) => s + c.segundos, 0)
+  const linea = clips.reduce((s, c) => s + c.segundos, 0)
+  const cola = grabado?.g.cola_s ?? 0
+  const total = cola > 0 ? redondo3(linea + cola) : linea
   const args: string[] = ['-hide_banner', '-nostdin', '-y']
-  for (const e of entradas) args.push('-i', e)
+  // un corte del material grabado se lee desde su segundo y solo lo que dura (con la cola del fundido): ffmpeg pide ese rango al almacén
+  for (const [i, e] of entradas.entries()) {
+    const d = clips[i]?.desde
+    if (d !== undefined) args.push('-ss', String(d), '-t', String(redondo3(i < n - 1 ? clips[i].segundos + D : clips[i].segundos)))
+    args.push('-i', e)
+  }
   const f: string[] = []
   let extra = n
   const fuenteDeAudio: string[] = []
@@ -178,16 +240,40 @@ export function argumentosDeUnir(entradas: string[], clips: ClipParaUnir[], conA
     f.push(`[${i}:v]trim=duration=${clips[i].segundos},setpts=PTS-STARTPTS,scale=${ancho}:${alto}:force_original_aspect_ratio=increase,crop=${ancho}:${alto},setsar=1,fps=${FPS},format=yuv420p[v${i}]`)
     f.push(`${fuenteDeAudio[i]}aformat=sample_rates=48000:channel_layouts=stereo,atrim=duration=${largo},asetpts=PTS-STARTPTS,apad,atrim=duration=${largo},asetpts=PTS-STARTPTS[a${i}]`)
   }
-  f.push(`${Array.from({ length: n }, (_, i) => `[v${i}]`).join('')}concat=n=${n}:v=1:a=0[v]`)
+  const vestir = !!grabado && (grabado.g.encima.length > 0 || cola > 0)
+  f.push(`${Array.from({ length: n }, (_, i) => `[v${i}]`).join('')}concat=n=${n}:v=1:a=0${vestir ? '[base]' : '[v]'}`)
+  if (vestir && grabado) extra = vestirLaLinea(args, f, extra, grabado, total, ancho, alto)
   let actual = '[a0]'
   for (let i = 1; i < n; i++) { f.push(`${actual}[a${i}]acrossfade=d=${D}:c1=tri:c2=tri[x${i}]`); actual = `[x${i}]` }
   if (mezcla && hayMezcla(mezcla.m)) actual = mezclar(args, f, actual, extra, total, mezcla)
-  const apagado = Math.min(APAGADO_FINAL_S, total / 2)
-  f.push(`${actual}afade=t=out:st=${Math.max(0, +(total - apagado).toFixed(3))}:d=${apagado},${VOLUMEN},atrim=duration=${total}[a]`)
+  // con cola, el sonido de la línea se apaga donde termina la línea y la placa queda en silencio (o con la música, si hay mezcla)
+  const fin = cola > 0 ? linea : total
+  const apagado = Math.min(APAGADO_FINAL_S, fin / 2)
+  f.push(`${actual}afade=t=out:st=${Math.max(0, +(fin - apagado).toFixed(3))}:d=${apagado},${cola > 0 ? 'apad,' : ''}${VOLUMEN},atrim=duration=${total}[a]`)
   args.push('-filter_complex', f.join(';'), '-map', '[v]', '-map', '[a]',
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-r', String(FPS),
     '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-t', String(total), '-movflags', '+faststart', '-threads', '2', salida)
   return args
+}
+
+/**
+ * 13-dic · la línea vestida: la cola (el último cuadro quieto) y las tomas de apoyo encima, cada una en su segundo y SOLO mientras dura.
+ * Agrega las entradas de las tomas a `args` (leídas por rango, sin sonido) y sus filtros a `f`; deja la imagen en `[v]`. Devuelve el próximo índice libre.
+ */
+function vestirLaLinea(args: string[], f: string[], primera: number, z: { g: Grabado; encima: string[] }, total: number, ancho: number, alto: number): number {
+  let k = primera
+  let actual = '[base]'
+  // la cola: la línea sobre un fondo del largo total; al terminar la línea, `overlay` repite su último cuadro (tpad no alarga en el ffmpeg 4 de las pruebas)
+  if (z.g.cola_s > 0) { f.push(`color=c=black:s=${ancho}x${alto}:r=${FPS}:d=${total},format=yuv420p[fondo]`, `[fondo][base]overlay=0:0:eof_action=repeat[conCola]`); actual = '[conCola]' }
+  for (const [i, e] of z.g.encima.entries()) {
+    args.push('-ss', String(e.desde), '-t', String(e.segundos), '-an', '-i', z.encima[i])
+    f.push(`[${k++}:v]trim=duration=${e.segundos},setpts=PTS-STARTPTS+${e.en_s}/TB,scale=${ancho}:${alto}:force_original_aspect_ratio=increase,crop=${ancho}:${alto},setsar=1,fps=${FPS},format=yuv420p[en${i}]`)
+    const fin = redondo3(e.en_s + e.segundos)
+    f.push(`${actual}[en${i}]overlay=0:0:enable='between(t,${e.en_s},${fin})':eof_action=pass[ve${i}]`)
+    actual = `[ve${i}]`
+  }
+  f.push(`${actual}null[v]`)
+  return k
 }
 
 /** los argumentos para encuadrar una foto a ancho × alto (llena y recorta al centro) en un jpg de calidad alta */
@@ -288,6 +374,16 @@ export async function bajar(url: string, f: typeof fetch = fetch): Promise<Buffe
   return bytes
 }
 
+/**
+ * 13-dic · antes de que ffmpeg lea un original por rango: la dirección responde sin redirigir (ffmpeg seguiría una redirección a otro anfitrión)
+ * y el almacén acepta pedidos por rango (si no, ffmpeg bajaría el archivo entero para buscar el segundo).
+ */
+export async function comprobarLecturaPorRango(url: string, f: typeof fetch = fetch): Promise<void> {
+  const r = await f(url, { method: 'GET', headers: { Range: 'bytes=0-0' }, redirect: 'error', signal: AbortSignal.timeout(30_000) })
+  try { await r.body?.cancel() } catch { /* nada que cerrar */ }
+  if (r.status !== 206) throw new Error(`el original no se puede leer por rango (${r.status})`)
+}
+
 /** el ejecutable de ffmpeg: el del sistema (el contenedor lo trae) salvo que `FFMPEG_BIN` diga otro */
 export const binarioDeFfmpeg = (env: NodeJS.ProcessEnv = process.env): string => (env.FFMPEG_BIN ?? '').trim() || 'ffmpeg'
 
@@ -329,20 +425,27 @@ export type RespuestaDeUnir =
 export async function atenderUnir(cuerpo: unknown, anfitrion: string | null, hacer: typeof unir = unir): Promise<RespuestaDeUnir> {
   const v = validarUnir((cuerpo && typeof cuerpo === 'object' ? cuerpo : {}) as Record<string, unknown>, anfitrion)
   if (!v.ok) return { codigo: 400, json: { error: 'pedido_invalido', errores: v.errores } }
-  const bytes = await hacer(v.clips, v.ancho, v.alto, fetch, v.mezcla)
-  return { codigo: 200, bytes, cabeceras: { 'Content-Type': 'video/mp4', 'X-Ancho': String(v.ancho), 'X-Alto': String(v.alto), 'X-Segundos': String(v.clips.reduce((s, c) => s + c.segundos, 0)) } }
+  const bytes = await hacer(v.clips, v.ancho, v.alto, fetch, v.mezcla, v.grabado)
+  const linea = v.clips.reduce((s, c) => s + c.segundos, 0)
+  return { codigo: 200, bytes, cabeceras: { 'Content-Type': 'video/mp4', 'X-Ancho': String(v.ancho), 'X-Alto': String(v.alto), 'X-Segundos': String(v.grabado.cola_s > 0 ? redondo3(linea + v.grabado.cola_s) : linea) } }
 }
 
-export async function unir(clips: ClipParaUnir[], ancho: number, alto: number, f: typeof fetch = fetch, mezcla: Mezcla = SIN_MEZCLA): Promise<Buffer> {
+export async function unir(clips: ClipParaUnir[], ancho: number, alto: number, f: typeof fetch = fetch, mezcla: Mezcla = SIN_MEZCLA, grabado: Grabado = SIN_GRABADO): Promise<Buffer> {
   return enFila(() => enCarpeta(async (dir) => {
     const entradas: string[] = []
-    for (const [i, c] of clips.entries()) { const ruta = join(dir, `c${i}.mp4`); await writeFile(ruta, await bajar(c.url, f)); entradas.push(ruta) }
+    for (const [i, c] of clips.entries()) {
+      // un corte del material grabado no se baja: ffmpeg lee su rango del almacén (antes se confirma que la dirección no redirige a otro lado)
+      if (c.desde !== undefined) { await comprobarLecturaPorRango(c.url, f); entradas.push(c.url); continue }
+      const ruta = join(dir, `c${i}.mp4`); await writeFile(ruta, await bajar(c.url, f)); entradas.push(ruta)
+    }
+    for (const e of grabado.encima) await comprobarLecturaPorRango(e.url, f)
     const conAudio: boolean[] = []
     for (const e of entradas) conAudio.push(await tieneAudio(e))
     const guardar = async (url: string, nombre: string): Promise<string> => { const ruta = join(dir, nombre); await writeFile(ruta, await bajar(url, f)); return ruta }
     const pistas = hayMezcla(mezcla) ? await bajarPistas(mezcla, guardar) : undefined
     const salida = join(dir, 'unido.mp4')
-    const r = await ejecutar(binarioDeFfmpeg(), argumentosDeUnir(entradas, clips, conAudio, ancho, alto, salida, pistas))
+    const vestido = grabado.encima.length > 0 || grabado.cola_s > 0 ? { g: grabado, encima: grabado.encima.map((e) => e.url) } : undefined
+    const r = await ejecutar(binarioDeFfmpeg(), argumentosDeUnir(entradas, clips, conAudio, ancho, alto, salida, pistas, vestido))
     if (r.codigo !== 0) throw new Error(`ffmpeg no pudo unir (${r.codigo}): ${r.err.slice(-600)}`)
     return readFile(salida)
   }))
