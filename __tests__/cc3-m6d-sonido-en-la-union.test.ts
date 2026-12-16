@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { abrirZip, carpetaDelKit, kitDelCliente, leerLock, pedidoDelCliente, semillaDelCliente, SEMILLA_MAX, ZIP_MAX_BYTES, type LockDelKit } from '../src/lib/voz/kit'
-import { AVISO_SIN_MUSICA, BASE_DE_LOS_EFECTOS_DB, MAX_EFECTOS, VOLUMEN_DB_MAX, VOLUMEN_DB_MIN, mezclaDeLaPieza, mezclaDeLosEfectos, sonidoEncendido, type MezclaDelUnidor } from '../src/lib/oficina/video/mezcla'
+import { AVISO_SIN_MUSICA, BASE_DE_LOS_EFECTOS_DB, MAX_EFECTOS, VOLUMEN_DB_MAX, VOLUMEN_DB_MIN, mezclaDeLaPieza, mezclaDeLosEfectos, NIVELES_DE_LOS_EFECTOS, refuerzoDeLosEfectos, sonidoEncendido, type MezclaDelUnidor } from '../src/lib/oficina/video/mezcla'
 import { unirClips } from '../src/lib/oficina/video/motor-planos'
 import { avisoDelSonido } from '../src/lib/oficina/orquestador-video'
 import { crearPuertos } from '../src/lib/oficina/adaptadores'
@@ -174,6 +174,15 @@ describe('M6d · los efectos en el video unido (src/lib/oficina/video/mezcla.ts)
     expect(sonidoEncendido({ limites: {} } as never)).toBe(false)
     expect(sonidoEncendido(null)).toBe(false)
   })
+  it('🔴 16-dic · el nivel de los efectos: APAGADO salvo un nombre exacto de la lista (las opciones 3 y 4 de la muestra 02b)', () => {
+    expect(NIVELES_DE_LOS_EFECTOS).toEqual({ sin_bajar: 0, sin_bajar_mas6: 6 })
+    expect(refuerzoDeLosEfectos({ limites: { video: { efectos_nivel: 'sin_bajar' } } } as never)).toBe(0)
+    expect(refuerzoDeLosEfectos({ limites: { video: { efectos_nivel: 'sin_bajar_mas6' } } } as never)).toBe(6)
+    for (const v of [{}, { efectos_nivel: 6 }, { efectos_nivel: 'SIN_BAJAR' }, { efectos_nivel: 'toString' }, { efectos_nivel: '__proto__' }, { efectos_nivel: true }, { efectos_nivel: null }])
+      expect(refuerzoDeLosEfectos({ limites: { video: v } } as never)).toBeNull()
+    expect(refuerzoDeLosEfectos({ limites: {} } as never)).toBeNull()
+    expect(refuerzoDeLosEfectos(null)).toBeNull()
+  })
 })
 
 describe('M6d · la mezcla de una pieza: el kit solo si hace falta, y nunca se pierde el sonido de hoy', () => {
@@ -190,10 +199,18 @@ describe('M6d · la mezcla de una pieza: el kit solo si hace falta, y nunca se p
     const r = await mezclaDeLaPieza({ encendido: true, musicaPropia: false, planos, clips, kit: kitOk })
     expect(r).toEqual({ mezcla: { voz: [], musica: null, efectos: [{ url: url('hit_1.wav'), en_s: 0.5, volumen_db: BASE_DE_LOS_EFECTOS_DB - 9 }] }, avisos: [] })
   })
+  it('🔴 16-dic · el nivel: con refuerzo, la mezcla pide los efectos sin bajar; sin refuerzo (null o ausente), exactamente la de hoy', async () => {
+    const hoy = { voz: [], musica: null, efectos: [{ url: url('hit_1.wav'), en_s: 0.5, volumen_db: BASE_DE_LOS_EFECTOS_DB - 9 }] }
+    expect(await mezclaDeLaPieza({ encendido: true, musicaPropia: false, refuerzo: 6, planos, clips, kit: kitOk })).toEqual({ mezcla: { ...hoy, efectos_sin_bajar: { refuerzo_db: 6 } }, avisos: [] })
+    expect(await mezclaDeLaPieza({ encendido: true, musicaPropia: false, refuerzo: 0, planos, clips, kit: kitOk })).toEqual({ mezcla: { ...hoy, efectos_sin_bajar: { refuerzo_db: 0 } }, avisos: [] })
+    expect(await mezclaDeLaPieza({ encendido: true, musicaPropia: false, refuerzo: null, planos, clips, kit: kitOk })).toEqual({ mezcla: hoy, avisos: [] })
+    // apagado el sonido, el nivel no enciende nada
+    expect(await mezclaDeLaPieza({ encendido: false, musicaPropia: false, refuerzo: 6, planos, clips, kit: kitOk })).toEqual({ avisos: [] })
+  })
   it('🔴 sin kit (no conectado, falla o lanza): sin mezcla y con aviso «sale con el sonido de los clips»', async () => {
-    expect(await mezclaDeLaPieza({ encendido: true, musicaPropia: false, planos, clips })).toEqual({ aviso: 'el video sale con el sonido de los clips, sin los efectos: el kit sonoro no está conectado', avisos: [] })
-    expect(await mezclaDeLaPieza({ encendido: true, musicaPropia: false, planos, clips, kit: async () => ({ ok: false, error: 'servicio caído' }) })).toEqual({ aviso: 'el video sale con el sonido de los clips, sin los efectos: no hay kit sonoro (servicio caído)', avisos: [] })
-    expect(await mezclaDeLaPieza({ encendido: true, musicaPropia: false, planos, clips, kit: async () => { throw new Error('boom') } })).toEqual({ aviso: 'el video sale con el sonido de los clips, sin los efectos: no hay kit sonoro (boom)', avisos: [] })
+    expect(await mezclaDeLaPieza({ encendido: true, musicaPropia: false, planos, clips })).toEqual({ aviso: 'el video sale con el sonido de los clips, sin los efectos: la biblioteca de efectos sonoros no está conectada', avisos: [] })
+    expect(await mezclaDeLaPieza({ encendido: true, musicaPropia: false, planos, clips, kit: async () => ({ ok: false, error: 'servicio caído' }) })).toEqual({ aviso: 'el video sale con el sonido de los clips, sin los efectos: no hay biblioteca de efectos sonoros (servicio caído)', avisos: [] })
+    expect(await mezclaDeLaPieza({ encendido: true, musicaPropia: false, planos, clips, kit: async () => { throw new Error('boom') } })).toEqual({ aviso: 'el video sale con el sonido de los clips, sin los efectos: no hay biblioteca de efectos sonoros (boom)', avisos: [] })
   })
   it('🔴 ningún efecto entra: sin mezcla, con aviso y los motivos', async () => {
     const r = await mezclaDeLaPieza({ encendido: true, musicaPropia: false, planos: [{ n: 9, sonido: [efecto('hit', 0)] }], clips, kit: kitOk })
@@ -262,7 +279,7 @@ describe('M6d · el adaptador: la mezcla viaja al unidor solo si trae algo', () 
   })
   it('🔴 sin bucket de la oficina no hay kit (no escribe en otro lado)', async () => {
     const x = armar()
-    expect(await x.P.video!.kitSonoro!('cli1')).toEqual({ ok: false, error: 'OFICINA_BUCKET no configurado: el kit sonoro no tiene dónde guardarse' })
+    expect(await x.P.video!.kitSonoro!('cli1')).toEqual({ ok: false, error: 'OFICINA_BUCKET no configurado: la biblioteca de efectos sonoros no tiene dónde guardarse' })
   })
 })
 
@@ -276,9 +293,9 @@ describe('M6d · el orquestador: el paso final de unir lleva la mezcla y deja el
   const brazo = (o: { estados: (id: string) => unknown }) => ({ v: { async estado(id: string) { return o.estados(id) } } as { estado(id: string): Promise<unknown>; unir?: (p: { mezcla?: MezclaDelUnidor }) => Promise<{ ok: true; bytes: Buffer } | { ok: false; error: string }> } })
   const video: Record<string, unknown> = { ...(VIDEO_MESA.limites.video as Record<string, unknown>), plano_por_plano: true }
   delete video.componer
-  const conSonido = (on: boolean) => ({ ...VIDEO_MESA, limites: { ...VIDEO_MESA.limites, video: { ...video, ...(on ? { sonido: true } : {}) } } })
+  const conSonido = (on: boolean, nivel?: string) => ({ ...VIDEO_MESA, limites: { ...VIDEO_MESA.limites, video: { ...video, ...(on ? { sonido: true } : {}), ...(nivel ? { efectos_nivel: nivel } : {}) } } })
   const urls = Object.fromEntries(Object.values(L).flatMap((p) => p.tomas).map((t) => [t, url(t)]))
-  async function correr(o: { sonido: boolean; kit?: 'ok' | 'falla'; mezclaFalla?: boolean; componer?: boolean; enSeco?: boolean }) {
+  async function correr(o: { sonido: boolean; kit?: 'ok' | 'falla'; mezclaFalla?: boolean; componer?: boolean; enSeco?: boolean; nivel?: string }) {
     const b = brazo({ estados: (id) => (o.enSeco ? { ...hecho(Number(id.slice(4))), video_url: `https://dry.invalid/videos/${id}.mp4` } : hecho(Number(id.slice(4)))) })
     let lecturas = 0
     const pedidos: Array<{ mezcla?: MezclaDelUnidor }> = []
@@ -287,7 +304,7 @@ describe('M6d · el orquestador: el paso final de unir lleva la mezcla y deja el
     v.unir = async (p) => { pedidos.push(p); return o.mezclaFalla && p.mezcla ? { ok: false as const, error: 'ffmpeg 1' } : { ok: true as const, bytes: Buffer.from('mp4') } }
     if (o.kit) v.kitSonoro = async (c: string) => { kits.push(c); return o.kit === 'ok' ? { ok: true as const, lock: L, urls, carpeta: 'k', nuevo: false } : { ok: false as const, error: 'servicio caído' } }
     const enc = { id: 'enc1', client_id: 'cli1', brief_id: 'b', familia: 'video_mesa', estado_del_motor: { gasto_usd: 0, artefactos: { guion: { version: 1, datos: { planos: [{ n: 1, desde: 0, hasta: 4, sonido: [{ papel: 'hit', en_s: 1 }] }, { n: 2, desde: 4, hasta: 8 }, { n: 3, desde: 8, hasta: 12, sonido: [{ papel: 'pop', en_s: 0.5 }] }] } } } } }
-    const P = { video: v, ahora: () => new Date('2026-11-18T03:00:00Z'), almacen: { async leerPlantilla() { lecturas++; const pl = conSonido(o.sonido); return { plantilla: o.componer ? { ...pl, limites: { ...pl.limites, video: { ...(pl.limites.video as Record<string, unknown>), componer: true } } } : pl } } }, async guardarArchivos(_r: string, a: Array<{ nombre: string }>) { return { ok: true as const, urls: { [a[0].nombre]: `${ALMACEN}/x.mp4` } } } }
+    const P = { video: v, ahora: () => new Date('2026-11-18T03:00:00Z'), almacen: { async leerPlantilla() { lecturas++; const pl = conSonido(o.sonido, o.nivel); return { plantilla: o.componer ? { ...pl, limites: { ...pl.limites, video: { ...(pl.limites.video as Record<string, unknown>), componer: true } } } : pl } } }, async guardarArchivos(_r: string, a: Array<{ nombre: string }>) { return { ok: true as const, urls: { [a[0].nombre]: `${ALMACEN}/x.mp4` } } } }
     const r = await sondearPlanos(P as never, enc as never, enviados3, '2026-11-18T02:58:00Z', new Date('2026-11-18T03:00:00Z'))
     return { r: r as { ok: boolean; aviso?: string | null; video_url?: string }, pedidos, kits, lecturas }
   }
@@ -298,6 +315,18 @@ describe('M6d · el orquestador: el paso final de unir lleva la mezcla y deja el
     expect(x.pedidos).toHaveLength(1)
     expect(x.pedidos[0].mezcla).toEqual({ voz: [], musica: null, efectos: [{ url: url('hit_1.wav'), en_s: 1, volumen_db: BASE_DE_LOS_EFECTOS_DB - 9 }, { url: url('pop_3.wav'), en_s: 8.504, volumen_db: BASE_DE_LOS_EFECTOS_DB - 8 }] })
   })
+  it('🔴 16-dic · con `efectos_nivel` en la plantilla, la unión pide los efectos SIN bajar y con su refuerzo · sin él, la mezcla de hoy (sin la llave)', async () => {
+    const mas6 = await correr({ sonido: true, kit: 'ok', nivel: 'sin_bajar_mas6' })
+    expect(mas6.pedidos[0].mezcla?.efectos_sin_bajar).toEqual({ refuerzo_db: 6 })
+    expect(mas6.pedidos[0].mezcla?.efectos).toHaveLength(2)
+    const cero = await correr({ sonido: true, kit: 'ok', nivel: 'sin_bajar' })
+    expect(cero.pedidos[0].mezcla?.efectos_sin_bajar).toEqual({ refuerzo_db: 0 })
+    for (const nivel of [undefined, 'fuerte']) {
+      const x = await correr({ sonido: true, kit: 'ok', nivel })
+      expect(x.pedidos[0].mezcla).toBeDefined()
+      expect('efectos_sin_bajar' in x.pedidos[0].mezcla!).toBe(false)
+    }
+  })
   it('🔴 apagado: ni kit ni mezcla, la unión de siempre y sin aviso', async () => {
     const x = await correr({ sonido: false, kit: 'ok' })
     expect(x.kits).toEqual([])
@@ -307,7 +336,7 @@ describe('M6d · el orquestador: el paso final de unir lleva la mezcla y deja el
   it('🔴 sin kit: la unión de siempre y el aviso en el video', async () => {
     const x = await correr({ sonido: true, kit: 'falla' })
     expect(x.pedidos.map((p) => 'mezcla' in p)).toEqual([false])
-    expect(x.r).toMatchObject({ ok: true, aviso: 'el video sale con el sonido de los clips, sin los efectos: no hay kit sonoro (servicio caído)' })
+    expect(x.r).toMatchObject({ ok: true, aviso: 'el video sale con el sonido de los clips, sin los efectos: no hay biblioteca de efectos sonoros (servicio caído)' })
   })
   it('🔴 la unión con mezcla falla: se une sin ella, el video sale y el aviso lo dice', async () => {
     const x = await correr({ sonido: true, kit: 'ok', mezclaFalla: true })
@@ -316,7 +345,7 @@ describe('M6d · el orquestador: el paso final de unir lleva la mezcla y deja el
   })
   it('🔴 sin kit y sin servicio de render: el video sale con LOS DOS avisos (el del sonido no se pierde)', async () => {
     const x = await correr({ sonido: true, kit: 'falla', componer: true })
-    expect(x.r).toMatchObject({ ok: true, aviso: 'el video sale con el sonido de los clips, sin los efectos: no hay kit sonoro (servicio caído) · el video sale sin textos ni cierre de marca: el servicio de render no está configurado' })
+    expect(x.r).toMatchObject({ ok: true, aviso: 'el video sale con el sonido de los clips, sin los efectos: no hay biblioteca de efectos sonoros (servicio caído) · el video sale sin textos ni cierre de marca: el servicio de render no está configurado' })
   })
   it('🔴 o6 · en seco no sale a nada: ni lee la plantilla, ni pide el kit, ni une', async () => {
     const x = await correr({ sonido: true, kit: 'ok', enSeco: true })

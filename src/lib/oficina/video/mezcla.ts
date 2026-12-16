@@ -15,7 +15,7 @@ import type { LockDelKit } from '../../voz/kit'
 
 /** lo que espera el unidor (services/agent-runner/src/lib/video-unir.ts · `Mezcla`) */
 export interface EfectoParaMezclar { url: string; en_s: number; volumen_db: number }
-export interface MezclaDelUnidor { voz: Array<{ url: string; en_s: number }>; musica: { url: string; volumen_db: number } | null; efectos: EfectoParaMezclar[] }
+export interface MezclaDelUnidor { voz: Array<{ url: string; en_s: number }>; musica: { url: string; volumen_db: number } | null; efectos: EfectoParaMezclar[]; efectos_sin_bajar?: { refuerzo_db: number } }
 
 /** la base de los efectos: debajo del ambiente y de la voz (el volumen parejo del final sube todo junto) · la misma `EFECTO_DB` del unidor */
 export const BASE_DE_LOS_EFECTOS_DB = -6
@@ -35,6 +35,18 @@ export const sonidoEncendido = (pl: Pick<Plantilla, 'limites'> | null | undefine
  */
 export function conSonidoEncendido<T extends Pick<Plantilla, 'limites'>>(pl: T): T {
   return { ...pl, limites: { ...pl.limites, video: { ...((pl.limites.video ?? {}) as Record<string, unknown>), sonido: true } } }
+}
+
+/**
+ * 16-dic · el NIVEL de los efectos (Emilio rechazó la muestra 2: con voz, la mezcla los bajaba hasta no oírse) · interruptor APAGADO:
+ * `limites.video.efectos_nivel` ausente o desconocido = como hoy (se bajan con la voz). Con un nivel, el unidor NO los baja y los sube `refuerzo_db`.
+ * Los niveles son las opciones 3 y 4 de la muestra 02b (zr-vault raw/evidencia/2026-12-16-cc3-muestras/): elegir uno y encenderlo es decisión de Emilio.
+ */
+export const NIVELES_DE_LOS_EFECTOS = { sin_bajar: 0, sin_bajar_mas6: 6 } as const
+export type NivelDeLosEfectos = keyof typeof NIVELES_DE_LOS_EFECTOS
+export function refuerzoDeLosEfectos(pl: Pick<Plantilla, 'limites'> | null | undefined): number | null {
+  const v = pl ? ((pl.limites.video ?? {}) as { efectos_nivel?: unknown }).efectos_nivel : undefined
+  return typeof v === 'string' && Object.prototype.hasOwnProperty.call(NIVELES_DE_LOS_EFECTOS, v) ? NIVELES_DE_LOS_EFECTOS[v as NivelDeLosEfectos] : null
 }
 
 export interface PlanoConSonido { n: number; sonido?: EfectoDelPlano[] }
@@ -91,6 +103,8 @@ export const AVISO_SIN_MUSICA = 'la música propia está encendida, pero todaví
 export async function mezclaDeLaPieza(o: {
   encendido: boolean
   musicaPropia: boolean
+  /** 16-dic · `refuerzoDeLosEfectos(plantilla)`: null o ausente = como hoy */
+  refuerzo?: number | null
   planos: PlanoConSonido[]
   clips: ClipEnOrden[]
   kit?: () => Promise<{ ok: true; lock: LockDelKit; urls: Record<string, string> } | { ok: false; error: string }>
@@ -99,13 +113,14 @@ export async function mezclaDeLaPieza(o: {
   if (!o.encendido) return { ...sinMusica, avisos: [] }
   if (!o.planos.some((p) => (p.sonido ?? []).length)) return { ...sinMusica, avisos: [] }
   const juntar = (a?: string) => [a, sinMusica.aviso].filter(Boolean).join(' · ') || undefined
-  if (!o.kit) return { aviso: juntar('el video sale con el sonido de los clips, sin los efectos: el kit sonoro no está conectado'), avisos: [] }
+  if (!o.kit) return { aviso: juntar('el video sale con el sonido de los clips, sin los efectos: la biblioteca de efectos sonoros no está conectada'), avisos: [] }
   let k: Awaited<ReturnType<NonNullable<typeof o.kit>>>
   try { k = await o.kit() } catch (e) { k = { ok: false, error: e instanceof Error ? e.message : String(e) } }
-  if (!k.ok) return { aviso: juntar(`el video sale con el sonido de los clips, sin los efectos: no hay kit sonoro (${k.error})`), avisos: [] }
+  if (!k.ok) return { aviso: juntar(`el video sale con el sonido de los clips, sin los efectos: no hay biblioteca de efectos sonoros (${k.error})`), avisos: [] }
   const urls = k.urls
   const r = mezclaDeLosEfectos(o.planos, o.clips, k.lock, (archivo) => urls[archivo])
   if (!r.mezcla.efectos.length) return { aviso: juntar('el video sale con el sonido de los clips: ningún efecto de la hoja entró en la mezcla'), avisos: r.avisos }
   const a = juntar()
+  if (typeof o.refuerzo === 'number') r.mezcla.efectos_sin_bajar = { refuerzo_db: o.refuerzo }
   return { mezcla: r.mezcla, ...(a ? { aviso: a } : {}), avisos: r.avisos }
 }

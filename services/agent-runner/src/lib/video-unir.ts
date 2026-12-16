@@ -87,7 +87,13 @@ const redondo3 = (x: number): number => Math.round(x * 1000) / 1000
 export interface TramoParaMezclar { url: string; /** el segundo del video unido en que entra */ en_s: number }
 export interface EfectoParaMezclar extends TramoParaMezclar { /** volumen del efecto en dB (0 = como viene) */ volumen_db: number }
 export interface MusicaParaMezclar { url: string; /** volumen de la cama musical en dB (por omisión MUSICA_DB) */ volumen_db: number }
-export interface Mezcla { voz: TramoParaMezclar[]; musica: MusicaParaMezclar | null; efectos: EfectoParaMezclar[] }
+/**
+ * 16-dic · Emilio rechazó la muestra 2 («las dos partes son idénticas»): con voz, la mezcla bajaba los efectos 8–10 dB y quedaban 15 dB debajo de la voz.
+ * `efectos_sin_bajar` (opcional; sin él, como hoy): los efectos NO se bajan mientras suena la voz y se suben `refuerzo_db`. Lo pide la plataforma solo con
+ * su interruptor encendido (`limites.video.efectos_nivel`, apagado); el nivel lo elige Emilio de oído (muestra 02b: 0 dB = «sin bajarlos», 6 dB = «+6 dB»).
+ */
+export interface EfectosSinBajar { refuerzo_db: number }
+export interface Mezcla { voz: TramoParaMezclar[]; musica: MusicaParaMezclar | null; efectos: EfectoParaMezclar[]; efectos_sin_bajar?: EfectosSinBajar }
 export const SIN_MEZCLA: Mezcla = { voz: [], musica: null, efectos: [] }
 export const MAX_TRAMOS_DE_VOZ = MAX_CLIPS
 /** 3 efectos por plano como máximo (la hoja, `video/sonido.ts`) × los planos */
@@ -97,6 +103,8 @@ export const MUSICA_DB = -14
 export const EFECTO_DB = -6
 export const VOLUMEN_DB_MIN = -40
 export const VOLUMEN_DB_MAX = 6
+/** 16-dic · lo más que se suben los efectos sin bajar (el volumen parejo del final y su techo de pico cuidan que no recorte) */
+export const REFUERZO_DB_MAX = 12
 /** cuánto bajan el ambiente, la música y los efectos mientras habla la voz (compresor con la voz de llave: ~8–10 dB con voz plena) */
 export const BAJAR_POR_LA_VOZ = 'sidechaincompress=threshold=0.03:ratio=8:attack=15:release=350:makeup=1'
 /**
@@ -153,6 +161,12 @@ export function validarMezcla(m: unknown, total: number, anfitrion: string | nul
     const en = momento(e.en_s, donde)
     const vol = volumen(e.volumen_db, EFECTO_DB, donde)
     if (!mal && en !== null && vol !== null) mezcla.efectos.push({ url: String(e.url), en_s: en, volumen_db: vol })
+  }
+  if (o.efectos_sin_bajar !== undefined && o.efectos_sin_bajar !== null) {
+    const sb = (typeof o.efectos_sin_bajar === 'object' && !Array.isArray(o.efectos_sin_bajar) ? o.efectos_sin_bajar : {}) as Record<string, unknown>
+    const r = sb.refuerzo_db
+    if (typeof r !== 'number' || !Number.isFinite(r) || r < 0 || r > REFUERZO_DB_MAX) errores.push(`\`mezcla.efectos_sin_bajar.refuerzo_db\` de 0 a ${REFUERZO_DB_MAX}`)
+    else mezcla.efectos_sin_bajar = { refuerzo_db: r }
   }
   return { mezcla, errores }
 }
@@ -299,17 +313,19 @@ function mezclar(args: string[], f: string[], ambiente: string, primera: number,
   // voz: los tramos juntos en una pista; si hay voz, es la llave que baja al ambiente, a la música y a los efectos
   // 13-dic · sin pista de voz pero con efectos, la llave de los efectos es el sonido de los clips en la banda de la voz (la voz viene ahí dentro)
   const hayEfectos = z.m.efectos.length > 0
+  // 16-dic · con `efectos_sin_bajar`, los efectos no llevan llave: nada los baja
+  const efectosConLlave = hayEfectos && !z.m.efectos_sin_bajar
   let llaves: string[] = []
   let llaveDeLosEfectos = ''
   if (z.m.voz.length) {
     const tramos: string[] = []
     for (const [i, t] of z.m.voz.entries()) { args.push('-i', z.voz[i]); f.push(`[${k++}:a]${ubicar(t.en_s, total)}[vz${i}]`); tramos.push(`[vz${i}]`) }
     f.push(sumar(tramos, '[voz]'))
-    f.push(hayEfectos ? `[voz]asplit=4[voz_a][llave_amb][llave_mus][llave_fx]` : `[voz]asplit=3[voz_a][llave_amb][llave_mus]`)
+    f.push(efectosConLlave ? `[voz]asplit=4[voz_a][llave_amb][llave_mus][llave_fx]` : `[voz]asplit=3[voz_a][llave_amb][llave_mus]`)
     llaves = ['[llave_amb]', '[llave_mus]']
-    if (hayEfectos) llaveDeLosEfectos = '[llave_fx]'
+    if (efectosConLlave) llaveDeLosEfectos = '[llave_fx]'
     f.push(`${ambiente}${llaves[0]}${BAJAR_POR_LA_VOZ}[amb]`)
-  } else if (hayEfectos) {
+  } else if (efectosConLlave) {
     f.push(`${ambiente}asplit=2[amb][llave_clips]`)
     f.push(`[llave_clips]${BANDA_DE_LA_VOZ}[llave_fx]`)
     llaveDeLosEfectos = '[llave_fx]'
@@ -327,8 +343,9 @@ function mezclar(args: string[], f: string[], ambiente: string, primera: number,
     const fx: string[] = []
     for (const [i, e] of z.m.efectos.entries()) { args.push('-i', z.efectos[i]); f.push(`[${k++}:a]volume=${e.volumen_db}dB,${ubicar(e.en_s, total)}[fx${i}]`); fx.push(`[fx${i}]`) }
     f.push(sumar(fx, '[efectos_plenos]'))
-    // los efectos nunca tapan la voz: mientras suena, bajan solos (y vuelven después)
-    f.push(`[efectos_plenos]${llaveDeLosEfectos}${BAJAR_POR_LA_VOZ}[efectos]`)
+    // los efectos nunca tapan la voz: mientras suena, bajan solos (y vuelven después) · 16-dic · salvo `efectos_sin_bajar`: se suben y no se bajan
+    if (z.m.efectos_sin_bajar) f.push(`[efectos_plenos]volume=${z.m.efectos_sin_bajar.refuerzo_db}dB[efectos]`)
+    else f.push(`[efectos_plenos]${llaveDeLosEfectos}${BAJAR_POR_LA_VOZ}[efectos]`)
     pistas.push('[efectos]')
   }
   f.push(sumar(pistas, '[mezcla]', `atrim=duration=${total}`))
