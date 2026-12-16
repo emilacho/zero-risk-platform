@@ -148,8 +148,12 @@ describe('el enlace con el contrato de CC1: lee las secciones 3 y 5, llena estad
       ['gaviota', 'por_generar', null],
       ['ola', 'solo_descripcion', null],
     ])
-    expect(r.referencias.elementos[0].imagenes).toEqual([`${A}/f/encebollado.jpg`])
+    // una sola imagen: va en `lamina` y no hay `imagenes`; sin imágenes, tampoco
+    expect(r.referencias.elementos[0]).not.toHaveProperty('imagenes')
     expect(r.referencias.elementos[2]).not.toHaveProperty('imagenes')
+    // varias: la primera en `lamina`, el resto en `imagenes` (contrato)
+    const dos = fijarSeccion3({ referencias: { elementos: [{ id: 'local', tipo: 'lugar', nombre: 'el local', origen: 'material_del_dueno', fotos_ids: ['foto:local', 'foto:local2'] }] }, filas, buscarFoto: buscar })
+    expect(dos.referencias.elementos[0]).toMatchObject({ estado: 'fijada', lamina: `${A}/f/local.jpg`, imagenes: [`${A}/f/local2.jpg`] })
     expect(r.detalle.elementos.map((e) => e.estado)).toEqual(['fijada', 'fijada', 'falta_material', 'sin_permiso', 'por_generar', 'solo_descripcion'])
     expect(r.referencias.elementos[4]).toMatchObject({ herramienta: 'A3', origen: 'creado', nombre: 'la gaviota' })
     expect(sec3.elementos[0]).not.toHaveProperty('estado')

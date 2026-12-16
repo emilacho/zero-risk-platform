@@ -189,7 +189,7 @@ export function declaradoDesdeElContrato(e: ElementoFijado, filas: Array<Pick<Fi
 
 /**
  * fija la sección 3 de un documento: devuelve la sección con `estado` y `lamina` llenos (lo demás del director, intacto) y el detalle `referencias.v1` (imágenes, motivos, Riesgos).
- * `fotos` y `personas_reales` (por id) se suman a lo que el elemento ya trae (`fotos_ids`, `persona_real` · #1383). `imagenes` = todas las fijadas; `lamina` = la primera.
+ * `fotos` y `personas_reales` (por id) se suman a lo que el elemento ya trae (`fotos_ids`, `persona_real` · #1383). `lamina` = la primera imagen fijada; `imagenes` = el resto (como dice el contrato).
  */
 export function fijarSeccion3(o: {
   referencias: ReferenciasFijadas
@@ -205,7 +205,7 @@ export function fijarSeccion3(o: {
     const r = detalle.elementos.find((x) => x.id === e.id)
     // un id repetido: el contrato conserva su fila, sin estado (el aviso ya va a Riesgos)
     if (!r || o.referencias.elementos.find((x) => x.id === e.id) !== e) return { ...e }
-    return { ...e, estado: estadoDelContrato(r.estado), lamina: r.imagenes[0] ?? null, ...(r.imagenes.length ? { imagenes: r.imagenes } : {}) }
+    return { ...e, estado: estadoDelContrato(r.estado), lamina: r.imagenes[0] ?? null, ...(r.imagenes.length > 1 ? { imagenes: r.imagenes.slice(1) } : {}) }
   })
   return { referencias: { ...o.referencias, elementos }, detalle }
 }
