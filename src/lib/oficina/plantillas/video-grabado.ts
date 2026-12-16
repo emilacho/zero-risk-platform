@@ -56,7 +56,7 @@ export const VIDEO_GRABADO_BORRADOR: Plantilla = {
     {
       clave: PASO_MONTAR, tipo: 'agente', quien: AGENTE_MONTAJISTA, condicion: siempre,
       entrada: ['encargo', ARTEFACTOS_DEL_GRABADO.material, ARTEFACTOS_DEL_GRABADO.transcripciones, ARTEFACTOS_DEL_GRABADO.descripciones],
-      salida_artefacto: ARTEFACTOS_DEL_GRABADO.lista, tope_usd: 0.5, salida: { esquema: ESQUEMA_MONTAJE, reintento_formato: 1 },
+      salida_artefacto: ARTEFACTOS_DEL_GRABADO.lista, tope_usd: 0.8, salida: { esquema: ESQUEMA_MONTAJE, reintento_formato: 1 },
     },
     // CC1 · lo exacto (con `componerCortes` de CC4 + el rango del brief): lo que no pasa vuelve al montajista UNA vez, con el motivo
     {
