@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  armarTranscripcion, cuerpoDelDerivado, frasesDePalabras, transcribirClip, FRASE_MAX_S, MOTOR_DE_LA_TRANSCRIPCION, PAUSA_QUE_CIERRA_FRASE_S, VERSION_DE_LA_TRANSCRIPCION,
+  armarTranscripcion, cuerpoDelDerivado, frasesDePalabras, transcribirClip, ESPERA_MAX_DEL_OIDO_MS, FRASE_MAX_S, MOTOR_DE_LA_TRANSCRIPCION, PAUSA_QUE_CIERRA_FRASE_S, VERSION_DE_LA_TRANSCRIPCION,
 } from '../video/transcripcion-de-clips'
 
 const VIDEO = '11111111-2222-4333-8444-555555555555'
@@ -152,5 +152,40 @@ describe('S4 · transcribirClip · el oído de E2 por el puerto de la composici�
     let t = 0
     const r = await transcribirClip(oido([{ ok: true, estado: 'rindiendo', error: null, resultado: null }]), c, { esperar: async () => { t += 60_000 }, ahora: () => t, maxEsperaMs: 120_000 })
     expect(r).toEqual({ ok: false, error: 'el oído no terminó a tiempo' })
+  })
+})
+
+/** 16-dic · 🟡 de CC6 a #1367: los 5 mutantes que sobrevivían (t2, t6, t10, t20, t27) */
+describe('S4 · transcripción · lo que la certificación pidió fijar', () => {
+  const c = { ...clip(), nombre: 'toma-1.mp4', url: 'https://abcd.supabase.co/storage/v1/object/public/oficina/toma-1.mp4' }
+  const listo = { ok: true, estado: 'listo', error: null, resultado: { palabras: [w('hello', 1, 1.4)], inicio_de_voz: 1, texto_oido: 'hello' } }
+  it('t2 · la pausa que cierra frase es 0,6 s (lo acordado con CC1), con números escritos a mano', () => {
+    expect(PAUSA_QUE_CIERRA_FRASE_S).toBe(0.6)
+    const f = frasesDePalabras([{ texto: 'uno', desde: 0, hasta: 1 }, { texto: 'dos', desde: 1.6, hasta: 2 }, { texto: 'tres', desde: 2.59, hasta: 3 }])
+    expect(f.map((x) => x.texto)).toEqual(['uno', 'dos tres'])
+  })
+  it('t6 · la huella viaja en minúsculas aunque llegue en MAYÚSCULAS', () => {
+    const r = armarTranscripcion(clip({ huella_del_original: HUELLA.toUpperCase() }), { palabras: [w('hola', 1, 1.4)], inicio_de_voz: 1 })
+    expect(r.ok && r.transcripcion.huella_del_original).toBe(HUELLA)
+  })
+  it('t10 · un tiene_audio que no es booleano (p. ej. «true» como texto desde un nodo) es error del llamador', () => {
+    const r = armarTranscripcion({ ...clip(), tiene_audio: 'true' as unknown as boolean }, null)
+    expect(r.ok).toBe(false)
+    expect(!r.ok && r.errores).toEqual(['tiene_audio: true o false (lo mide ffprobe)'])
+  })
+  it('t20 · sin tope propio, se espera al oído 9 min (el servicio corta a los 8) y no más', async () => {
+    expect(ESPERA_MAX_DEL_OIDO_MS).toBe(9 * 60 * 1000)
+    let t = 0
+    const oidoLento = { analizar: async () => ({ ok: true as const, id: 'a1' }), analisis: async () => ({ ok: true, estado: 'rindiendo', error: null, resultado: null }) as never }
+    const r = await transcribirClip(oidoLento, c, { esperar: async () => { t += 30_000 }, ahora: () => t })
+    expect(r).toEqual({ ok: false, error: 'el oído no terminó a tiempo' })
+    expect(t).toBeGreaterThanOrEqual(9 * 60 * 1000)
+    expect(t).toBeLessThan(9 * 60 * 1000 + 60_000)
+  })
+  it('t27 · el pedido al oído lleva el idioma DEL CLIP (un clip en inglés no se oye como español)', async () => {
+    const espia: unknown[] = []
+    const r = await transcribirClip({ analizar: async (p: unknown) => { espia.push(p); return { ok: true as const, id: 'a1' } }, analisis: async () => listo as never }, { ...c, idioma: 'en' }, { esperar: async () => {} })
+    expect(espia).toEqual([{ voz: { nombre: 'toma-1.mp4', url: c.url }, musica: null, idioma: 'en' }])
+    expect(r.ok && r.transcripcion.idioma).toBe('en')
   })
 })
