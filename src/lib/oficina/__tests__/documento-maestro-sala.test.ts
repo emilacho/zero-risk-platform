@@ -70,7 +70,7 @@ describe('🔑 una fila se vuelve el pedido a su herramienta', () => {
       pedido: {
         plano: 1, herramienta: 'D3', de_la_fila: 'D3', por_reemplazo: false, reemplazo_detalle: null, camino: 'hoy', tipo: 'montaje', por: 'agente',
         instruccion: 'plano detalle · paneo lento · el plato llega · olas', segundos: 4, cantidad: 2,
-        referencias: [{ id: 'plato', nombre: 'El plato de la casa', lamina: 'https://almacen.test/plato.png' }, { id: 'local', nombre: 'El local', lamina: null }],
+        referencias: [{ id: 'plato', nombre: 'El plato de la casa', lamina: 'https://almacen.test/plato.png', imagenes: [], solo_descripcion: false }, { id: 'local', nombre: 'El local', lamina: null, imagenes: [], solo_descripcion: false }],
         insumos: [{ que: 'toma del plato', origen: 'material_del_dueno', detalle: 'clip del 10-dic' }],
         efecto_sonoro: 'olas suaves', voz: null, entrega: 'clip 9:16 en la carpeta de la pieza', sigue_a: 'unir (B1)', si_falla: 'imagen clave animada', costo_usd_estimado: 0.1,
       },
@@ -146,6 +146,18 @@ describe('🔑 herramienta sin camino', () => {
 })
 
 describe('🔴 las referencias se fijan antes de pedir', () => {
+  it('🔑 estados de CC3: solo_descripcion deja pedir sin lámina; sin_permiso frena como falta_material', () => {
+    const cuadro: ElementoFijado = { id: 'cuadro', tipo: 'producto', nombre: 'Un cuadro creado', origen: 'creado', quien_crea: { quien: 'A1', como: 'por su descripción' }, estado: 'solo_descripcion', lamina: 'https://x.test/no-se-usa.png', imagenes: ['https://x.test/tampoco.png'] }
+    const conImagenes: ElementoFijado = { ...PLATO, imagenes: ['https://almacen.test/plato-2.png'] }
+    const d = decidirFila(fila({ plano: 1, herramienta: 'A1', referencias: ['plato', 'cuadro'] }), [conImagenes, cuadro])
+    if (d.decision !== 'pedir') throw new Error(d.decision)
+    expect(d.pedido.referencias).toEqual([
+      { id: 'plato', nombre: 'El plato de la casa', lamina: 'https://almacen.test/plato.png', imagenes: ['https://almacen.test/plato-2.png'], solo_descripcion: false },
+      { id: 'cuadro', nombre: 'Un cuadro creado', lamina: null, imagenes: [], solo_descripcion: true },
+    ])
+    const dueno: ElementoFijado = { id: 'dueno', tipo: 'personaje', nombre: 'El dueño', origen: 'material_del_dueno', persona_real: true, estado: 'sin_permiso' }
+    expect(decidirFila(fila({ plano: 2, herramienta: 'A6', referencias: ['dueno'] }), [dueno])).toEqual({ plano: 2, decision: 'espera', espera: ['dueno: sin_permiso'] })
+  })
   it('si una referencia del plano está por generar, le falta material, no tiene estado o no existe: la fila espera', () => {
     const els: ElementoFijado[] = [PLATO, { ...LOCAL, estado: 'por_generar' }, { id: 'dueno', tipo: 'personaje', nombre: 'El dueño', origen: 'material_del_dueno', estado: 'falta_material' }, { id: 'mar', tipo: 'lugar', nombre: 'El mar', origen: 'material_del_dueno' }]
     const d = decidirFila(fila({ plano: 1, herramienta: 'A6', referencias: ['plato', 'local', 'dueno', 'mar', 'faro'] }), els)
