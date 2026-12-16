@@ -138,24 +138,44 @@ describe('el enlace con el contrato de CC1: lee las secciones 3 y 5, llena estad
     expect(declaradoDesdeElContrato(sec3.elementos[0], filas, { fotos_ids: ['foto:local'] }).fotos_ids).toEqual(['foto:local'])
     expect(declaradoDesdeElContrato(sec3.elementos[0], [{ plano: 4, referencias: undefined as never }]).planos).toEqual([])
   })
-  it('🔴 llena estado y lámina con los 3 estados del contrato, sin tocar lo que escribió el director', () => {
+  it('🔴 llena estado, lámina e imágenes con los 5 estados del contrato, sin tocar lo que escribió el director', () => {
     const r = fijarSeccion3({ referencias: sec3, filas, buscarFoto: buscar, personas_reales: ['andres'] })
     expect(r.referencias.elementos.map((e) => [e.id, e.estado, e.lamina])).toEqual([
       ['plato', 'fijada', `${A}/f/encebollado.jpg`],
       ['local', 'fijada', `${A}/f/local.jpg`],
       ['ceviche', 'falta_material', null],
-      ['andres', 'falta_material', null],
+      ['andres', 'sin_permiso', null],
       ['gaviota', 'por_generar', null],
-      ['ola', 'fijada', null],
+      ['ola', 'solo_descripcion', null],
     ])
+    // una sola imagen: va en `lamina` y no hay `imagenes`; sin imágenes, tampoco
+    expect(r.referencias.elementos[0]).not.toHaveProperty('imagenes')
+    expect(r.referencias.elementos[2]).not.toHaveProperty('imagenes')
+    // varias: la primera en `lamina`, el resto en `imagenes` (contrato)
+    const dos = fijarSeccion3({ referencias: { elementos: [{ id: 'local', tipo: 'lugar', nombre: 'el local', origen: 'material_del_dueno', fotos_ids: ['foto:local', 'foto:local2'] }] }, filas, buscarFoto: buscar })
+    expect(dos.referencias.elementos[0]).toMatchObject({ estado: 'fijada', lamina: `${A}/f/local.jpg`, imagenes: [`${A}/f/local2.jpg`] })
     expect(r.detalle.elementos.map((e) => e.estado)).toEqual(['fijada', 'fijada', 'falta_material', 'sin_permiso', 'por_generar', 'solo_descripcion'])
     expect(r.referencias.elementos[4]).toMatchObject({ herramienta: 'A3', origen: 'creado', nombre: 'la gaviota' })
     expect(sec3.elementos[0]).not.toHaveProperty('estado')
     for (const e of r.referencias.elementos) expect(ESTADOS_DE_LA_REFERENCIA).toContain(e.estado)
     expect(r.detalle.riesgos).toHaveLength(2)
   })
-  it('la reducción de mis 2 estados, sola', () => {
-    expect(['fijada', 'por_generar', 'falta_material', 'sin_permiso', 'solo_descripcion'].map((e) => estadoDelContrato(e as never))).toEqual(['fijada', 'por_generar', 'falta_material', 'falta_material', 'fijada'])
+  it('los 5 estados pasan tal cual al contrato (#1383)', () => {
+    const todos = ['fijada', 'por_generar', 'falta_material', 'sin_permiso', 'solo_descripcion'] as const
+    expect(todos.map((e) => estadoDelContrato(e))).toEqual([...todos])
+    expect([...ESTADOS_DE_LA_REFERENCIA]).toEqual([...todos])
+  })
+  it('🔴 los campos del contrato (#1383): planos, fotos y persona real que trae el elemento se usan', () => {
+    const e = { id: 'andres', tipo: 'personaje' as const, nombre: 'Andrés', origen: 'material_del_dueno' as const, planos: [7], fotos_ids: ['foto:andres'], persona_real: true }
+    expect(declaradoDesdeElContrato(e, filas)).toMatchObject({ persona_real: true, fotos_ids: ['foto:andres'], planos: [7, 1] })
+    // lo pasado por id gana a lo del elemento
+    expect(declaradoDesdeElContrato(e, filas, { fotos_ids: ['foto:andres-viejo'] }).fotos_ids).toEqual(['foto:andres-viejo'])
+    // persona_real en algo creado no cuenta
+    expect('persona_real' in declaradoDesdeElContrato({ ...e, origen: 'creado' }, filas)).toBe(false)
+    // sin la lista de personas, la marca del elemento basta para exigir permiso
+    const r = fijarSeccion3({ referencias: { elementos: [{ ...e, fotos_ids: ['foto:andres-viejo'] }] }, filas, buscarFoto: buscar })
+    expect(r.referencias.elementos[0]).toMatchObject({ estado: 'sin_permiso', lamina: null })
+    expect(r.detalle.elementos[0].planos).toEqual([1, 7])
   })
   it('las láminas y las fotos por id entran; un id repetido conserva su fila sin estado', () => {
     const r = fijarSeccion3({ referencias: { elementos: [...sec3.elementos, { id: 'plato', tipo: 'producto', nombre: 'otro', origen: 'creado' }] }, filas, buscarFoto: buscar, laminas: { gaviota: `${A}/kit/g.png` }, fotos: { ceviche: ['foto:encebollado'] } })
@@ -202,5 +222,17 @@ describe('🟡 de CC7 a #1382 (21:45Z): los 6 sabotajes que sobrevivían', () =>
     const r = fijarReferencias({ declarados: [el({ id: 'mesa', nombre: 'la mesa', tipo: 'lugar', fuente: 'fotos_propias', fotos_ids: ['foto:nada'], planos: [2] })], buscarFoto: buscar })
     expect(r.elementos[0]).toMatchObject({ estado: 'solo_descripcion', fotos_no_halladas: ['foto:nada'] })
     expect(r.riesgos).toEqual(['«la mesa»: las fotos foto:nada no existen; va solo por su descripción'])
+  })
+})
+
+describe('🟡 de CC5 a #1385 (22:38Z): datos con forma inesperada no rompen ni cuentan de más', () => {
+  const base = { id: 'plato', tipo: 'producto' as const, nombre: 'el encebollado', origen: 'material_del_dueno' as const, detalle: 'foto:encebollado' }
+  it('r7 · `planos` que no es lista (p. ej. un número): no se rompe y cuenta solo los planos de las filas', () => {
+    const d = declaradoDesdeElContrato({ ...base, planos: 7 as never }, [{ plano: 2, referencias: ['plato'] }])
+    expect(d.planos).toEqual([2])
+  })
+  it('r8 · una fila con `referencias` en texto no cuenta para un id que ese texto contiene («platos» no es «plato»)', () => {
+    const d = declaradoDesdeElContrato(base, [{ plano: 1, referencias: 'platos' as never }, { plano: 3, referencias: ['plato'] }])
+    expect(d.planos).toEqual([3])
   })
 })
