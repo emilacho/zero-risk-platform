@@ -11,7 +11,8 @@
  *     (`limites.caminos_de_la_sala: ['A8', …]`); apagadas, como las demás;
  *   · las demás se piden con el REEMPLAZO que escribió el director, si es un código que hoy sí se puede pedir (decisión de Lenovo n.º 3: no bloquea la pieza);
  *   · sin camino ni reemplazo pedible, la fila queda fallida con el motivo (la validación de CC1 ya lo frena antes; aquí no se inventa un reemplazo).
- * - Antes de pedir, las referencias del plano deben estar FIJADAS (sección 3): si una está por generar o le falta material, la fila espera.
+ * - Antes de pedir, las referencias del plano deben estar FIJADAS (sección 3) o ir solo por su descripción: si una está por generar, le falta material
+ *   o es una persona real sin permiso, la fila espera.
  * - Un camino que necesita un insumo (la foto para el 3D, el clip para editar, la paleta, el texto de la voz) y no lo trae no se pide a medias.
  * - La sección 6 solo avanza: pendiente → pedida → hecha | fallida (o pendiente → fallida). Hecha y fallida no se reabren aquí.
  */
@@ -134,7 +135,18 @@ export interface ReferenciaDelPedido {
   id: string
   nombre: string
   lamina: string | null
+  /** las demás imágenes fijadas de la referencia (la primera va en `lamina`) */
+  imagenes: string[]
+  /** algo creado que sale en un solo plano: va por su descripción, sin lámina */
+  solo_descripcion: boolean
 }
+
+/**
+ * Con qué estados de la sección 3 se puede pedir la fila (acuerdo de CC3, 16-dic 21:44Z):
+ * - `fijada` y `solo_descripcion` dejan pedir;
+ * - `por_generar`, `falta_material` y `sin_permiso` (una persona real sin permiso vigente) la frenan.
+ */
+export const SE_PUEDE_PEDIR_CON: readonly NonNullable<ElementoFijado['estado']>[] = ['fijada', 'solo_descripcion']
 
 /** el pedido de UNA fila a su herramienta */
 export interface PedidoDeLaSala {
@@ -209,8 +221,8 @@ export function decidirFila(f: FilaDePlano, elementos: readonly ElementoFijado[]
   for (const id of f.referencias) {
     const e = elementos.find((x) => x.id === id)
     if (!e) espera.push(`${id}: no está en la sección 3`)
-    else if (e.estado !== 'fijada') espera.push(`${id}: ${e.estado ?? 'sin fijar'}`)
-    else refs.push({ id: e.id, nombre: e.nombre, lamina: e.lamina ?? null })
+    else if (!e.estado || !SE_PUEDE_PEDIR_CON.includes(e.estado)) espera.push(`${id}: ${e.estado ?? 'sin fijar'}`)
+    else refs.push({ id: e.id, nombre: e.nombre, lamina: e.estado === 'solo_descripcion' ? null : e.lamina ?? null, imagenes: e.estado === 'solo_descripcion' ? [] : (e.imagenes ?? []), solo_descripcion: e.estado === 'solo_descripcion' })
   }
   if (espera.length) return { plano: f.plano, decision: 'espera', espera }
 
