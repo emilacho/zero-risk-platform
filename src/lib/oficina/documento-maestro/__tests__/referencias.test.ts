@@ -224,3 +224,15 @@ describe('🟡 de CC7 a #1382 (21:45Z): los 6 sabotajes que sobrevivían', () =>
     expect(r.riesgos).toEqual(['«la mesa»: las fotos foto:nada no existen; va solo por su descripción'])
   })
 })
+
+describe('🟡 de CC5 a #1385 (22:38Z): datos con forma inesperada no rompen ni cuentan de más', () => {
+  const base = { id: 'plato', tipo: 'producto' as const, nombre: 'el encebollado', origen: 'material_del_dueno' as const, detalle: 'foto:encebollado' }
+  it('r7 · `planos` que no es lista (p. ej. un número): no se rompe y cuenta solo los planos de las filas', () => {
+    const d = declaradoDesdeElContrato({ ...base, planos: 7 as never }, [{ plano: 2, referencias: ['plato'] }])
+    expect(d.planos).toEqual([2])
+  })
+  it('r8 · una fila con `referencias` en texto no cuenta para un id que ese texto contiene («platos» no es «plato»)', () => {
+    const d = declaradoDesdeElContrato(base, [{ plano: 1, referencias: 'platos' as never }, { plano: 3, referencias: ['plato'] }])
+    expect(d.planos).toEqual([3])
+  })
+})
