@@ -42,9 +42,9 @@ export const esCodigoDeHerramienta = (x: unknown): x is string => typeof x === '
 
 /**
  * Las herramientas que HOY la oficina no puede pedir, según el Listado 1 del 16-dic (foto fija). La validación usa el catálogo vivo de CC2 cuando se lo pasan;
- * esta lista es solo el valor por omisión. Decisión de Lenovo (provisional) n.º 3: una fila con una de ellas NO bloquea la pieza: lleva su reemplazo y va a Riesgos.
+ * esta lista es solo el valor por omisión. F4 (la jefatura) queda sin camino porque no entra en este sprint (orden de Emilio), alineado con el catálogo de CC2. Decisión de Lenovo (provisional) n.º 3: una fila con una de ellas NO bloquea la pieza: lleva su reemplazo y va a Riesgos.
  */
-export const SIN_CAMINO_SEGUN_EL_LISTADO_1: readonly string[] = ['A5', 'A8', 'A10', 'A11', 'A12', 'A13', 'B12', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C9', 'D2', 'D7', 'D8']
+export const SIN_CAMINO_SEGUN_EL_LISTADO_1: readonly string[] = ['A5', 'A8', 'A10', 'A11', 'A12', 'A13', 'B12', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C9', 'D2', 'D7', 'D8', 'F4']
 
 /**
  * De dónde sale un insumo, en el orden que dio Emilio (ADENDA 18:54Z): material del dueño → `cerebro` → manual de marca → tendencias raspadas.
@@ -159,8 +159,13 @@ export interface FilaDePlano {
   efecto_sonoro?: string
   /** la voz elegida de las voces del sistema (opcional) */
   voz?: string
-  /** obligatorio si la herramienta hoy no tiene camino: con qué se hace mientras tanto */
+  /**
+   * obligatorio si la herramienta hoy no tiene camino: con qué se hace mientras tanto, como CÓDIGO del Listado 1 que sí se pueda pedir
+   * (el costo de CC2 lo cotiza por ese código; un texto libre se cotizaba en 0 · 🟡 de CC6 a #1376/#1377)
+   */
   reemplazo?: string
+  /** la explicación del reemplazo, en palabras (opcional) */
+  reemplazo_detalle?: string
 }
 export interface ListaDePlanos {
   filas: FilaDePlano[]

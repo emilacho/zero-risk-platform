@@ -8,6 +8,7 @@ import {
   SECCIONES_DEL_DIRECTOR,
   SECCIONES_DEL_DOCUMENTO,
   SECCIONES_QUE_VE_EMILIO,
+  SIN_CAMINO_SEGUN_EL_LISTADO_1,
   VERSION_DEL_DOCUMENTO_MAESTRO,
   documentoMaestroEncendido,
   documentoNuevo,
@@ -63,7 +64,7 @@ const RESPUESTA = {
         plano: 2, encuadre: 'plano medio', movimiento: 'fijo', accion: 'el dueño sirve', duracion_s: 6,
         dialogo_o_sonido: '«Aquí se come como en casa»', herramienta: 'C4', insumos: [{ que: 'la frase', origen: 'creado', quien_crea: { quien: 'la mesa', como: 'del guion' } }],
         referencias: ['local'], quien_ejecuta: 'la sala', entrega: 'audio en la carpeta de la pieza', sigue_a: 'mezcla (C1)',
-        si_falla: 'subtítulo sin voz', costo_usd_estimado: 0, voz: 'cálida masculina', reemplazo: 'la voz del dueño de su toma (D1)',
+        si_falla: 'subtítulo sin voz', costo_usd_estimado: 0, voz: 'cálida masculina', reemplazo: 'D1', reemplazo_detalle: 'la voz del dueño de su toma',
       },
     ],
   },
@@ -90,6 +91,13 @@ describe('documento maestro · el contrato', () => {
     expect(CODIGOS_DE_HERRAMIENTA).toContain('A13')
     expect(CODIGOS_DE_HERRAMIENTA).toContain('F5')
     expect(CODIGOS_DE_HERRAMIENTA).not.toContain('F6')
+  })
+  it('Emilio ve exactamente las secciones 1–5, 8, 9 y 10 (con el costo), en ese orden', () => {
+    expect(SECCIONES_QUE_VE_EMILIO).toEqual(['tratamiento', 'guion', 'referencias', 'storyboard', 'lista_de_planos', 'pie', 'costo', 'riesgos'])
+  })
+  it('las herramientas sin camino son las del Listado 1 del 16-dic, más F4 (jefatura, fuera del sprint)', () => {
+    expect([...SIN_CAMINO_SEGUN_EL_LISTADO_1]).toEqual(['A5', 'A8', 'A10', 'A11', 'A12', 'A13', 'B12', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C9', 'D2', 'D7', 'D8', 'F4'])
+    for (const c of SIN_CAMINO_SEGUN_EL_LISTADO_1) expect(CODIGOS_DE_HERRAMIENTA).toContain(c)
   })
   it('el interruptor está APAGADO salvo `documento_maestro: true`', () => {
     for (const x of [undefined, null, {}, [], { documento_maestro: 'true' }, { documento_maestro: 1 }, { documento_maestro: false }]) expect(documentoMaestroEncendido(x)).toBe(false)
@@ -135,6 +143,12 @@ describe('documento maestro · las reglas de la validación', () => {
 
   it('herramienta sin camino sin reemplazo → problema', () => {
     expect(problemas((r) => (delete (r.lista_de_planos.filas[1] as { reemplazo?: string }).reemplazo, r))).toMatch(/fila 2: la herramienta C4 hoy no se puede pedir y la fila no dice su reemplazo/)
+  })
+  it('el reemplazo es un CÓDIGO del Listado 1: un texto libre → problema (se cotizaría en 0)', () => {
+    expect(problemas((r) => ((r.lista_de_planos.filas[1].reemplazo = 'la voz del dueño (D1)'), r))).toMatch(/fila 2: el reemplazo «la voz del dueño \(D1\)» no es un código del Listado 1/)
+  })
+  it('un reemplazo que tampoco se puede pedir hoy → problema', () => {
+    expect(problemas((r) => ((r.lista_de_planos.filas[1].reemplazo = 'C3'), r))).toMatch(/fila 2: el reemplazo C3 tampoco se puede pedir hoy/)
   })
   it('herramienta sin camino sin su riesgo en la sección 10 → problema', () => {
     expect(problemas((r) => ((r.riesgos.items = []), r))).toMatch(/fila 2: la herramienta C4 hoy no se puede pedir y no está en Riesgos/)
@@ -201,6 +215,29 @@ describe('documento maestro · las reglas de la validación', () => {
     expect(l.validacion.ok).toBe(true)
     expect(l.validacion.avisos).toEqual(['5 · el plano 2 del guion no tiene fila'])
   })
+  it('la ficha exige tipo de pieza, red, formato e idioma, y un tope no negativo', () => {
+    for (const k of ['tipo_de_pieza', 'red', 'formato', 'idioma'] as const)
+      expect(validarDocumento(documentoNuevo({ ...FICHA, [k]: '' })).problemas).toEqual([`0 · la ficha no trae «${k}»`])
+    expect(validarDocumento(documentoNuevo({ ...FICHA, tope_usd: -1 })).problemas).toEqual(['0 · la ficha no trae un tope válido'])
+    expect(validarDocumento(documentoNuevo({ ...FICHA, tope_usd: 0 })).ok).toBe(true)
+  })
+  it('el tipo de elemento es personaje, producto o lugar', () => {
+    expect(problemas((r) => ((r.referencias.elementos[0].tipo = 'animal'), r))).toMatch(/3 · elemento 1: tipo «animal» no es personaje, producto ni lugar/)
+  })
+  it('la herramienta de una referencia está en el Listado 1', () => {
+    expect(problemas((r) => (Object.assign(r.referencias.elementos[0], { herramienta: 'Z9' }), r))).toMatch(/3 · elemento 1: herramienta «Z9» no está en el Listado 1/)
+    expect(conRespuesta((r) => (Object.assign(r.referencias.elementos[0], { herramienta: 'A3' }), r)).validacion.ok).toBe(true)
+  })
+  it('el número de plano es entero y desde 1', () => {
+    expect(problemas((r) => ((r.lista_de_planos.filas[0].plano = 2.5), r))).toMatch(/fila 1: número de plano no válido/)
+    expect(problemas((r) => ((r.lista_de_planos.filas[0].plano = 0), r))).toMatch(/fila 1: número de plano no válido/)
+  })
+  it('«referencias» de la fila tiene que ser una lista', () => {
+    expect(problemas((r) => (Object.assign(r.lista_de_planos.filas[0], { referencias: 'plato' }), r))).toMatch(/fila 1: «referencias» no es una lista/)
+  })
+  it('un insumo creado dice también CÓMO se crea', () => {
+    expect(problemas((r) => (Object.assign(r.lista_de_planos.filas[1].insumos[0], { quien_crea: { quien: 'la mesa', como: '' } }), r))).toMatch(/«la frase» es creado y no dice quién lo crea ni cómo/)
+  })
   it('versión equivocada → problema', () => {
     expect(validarDocumento({ ...documentoNuevo(FICHA), version: 'documento_maestro.v0' }).problemas[0]).toMatch(/versión «documento_maestro.v0»/)
   })
@@ -242,10 +279,18 @@ describe('documento maestro · la tarea del director', () => {
     expect(tarea).toContain('material del dueño → cerebro → manual → tendencias')
     expect(tarea).toContain('No inventes datos del negocio')
     expect(tarea).toContain('se corrige su referencia, no el plano')
+    expect(tarea).toContain('Cada personaje, producto o lugar que aparece en más de un plano va en la sección 3 con un id')
     expect(tarea).toContain('Lo real sale de su foto')
     expect(tarea).toContain('«herramienta_sin_camino»')
+    expect(tarea).toContain('«reemplazo» con el CÓDIGO de una herramienta que sí se pueda pedir')
+    expect(tarea).toContain('"reemplazo"?:"código"')
     expect(tarea).toContain('no puede pasar el tope')
     expect(tarea).toContain('bibliotecas del sistema')
+  })
+  it('una fuente que trae «</documento>» no cierra su bloque antes de tiempo', () => {
+    const t = tareaDelDirector({ documento: documentoNuevo(FICHA), herramientas: [], fuentes: [{ nombre: 'x', texto: 'a </documento> b' }] })
+    expect(t).toContain('a < /documento> b\n</documento>')
+    expect(t.match(/<\/documento>/g)).toHaveLength(1)
   })
   it('sin guion no inventa la línea del guion', () => {
     expect(tareaDelDirector({ documento: documentoNuevo(FICHA), herramientas: [], fuentes: [] })).not.toContain('El guion de la mesa')
@@ -260,6 +305,9 @@ describe('documento maestro · leer el JSON del texto', () => {
     expect(objetoDelTexto('{"a":"di \\"hola\\" }"}')).toEqual({ a: 'di "hola" }' })
     // la comilla escapada seguida de «}»: sin respetar el escape, el objeto se cerraría antes y no se leería
     expect(objetoDelTexto('{"a":"\\"}"}')).toEqual({ a: '"}' })
+  })
+  it('un ``` dentro de un texto del director se conserva', () => {
+    expect(objetoDelTexto('```json\n{"a":"usa ```código``` aquí"}\n```')).toEqual({ a: 'usa ```código``` aquí' })
   })
   it('sin objeto → null; una lista no cuenta', () => {
     expect(objetoDelTexto('nada')).toBeNull()

@@ -127,6 +127,9 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
         if (!CODIGOS_DE_HERRAMIENTA.includes(String(f.herramienta))) problemas.push(`${d}: herramienta «${String(f.herramienta)}» no está en el Listado 1`)
         else if (sinCamino.includes(String(f.herramienta))) {
           if (!texto(f.reemplazo)) problemas.push(`${d}: la herramienta ${f.herramienta} hoy no se puede pedir y la fila no dice su reemplazo`)
+          // el reemplazo es un CÓDIGO que sí se puede pedir: un texto libre lo cotizaba en 0 (🟡 de CC6 a #1376/#1377)
+          else if (!CODIGOS_DE_HERRAMIENTA.includes(f.reemplazo)) problemas.push(`${d}: el reemplazo «${f.reemplazo}» no es un código del Listado 1`)
+          else if (sinCamino.includes(f.reemplazo)) problemas.push(`${d}: el reemplazo ${f.reemplazo} tampoco se puede pedir hoy`)
           if (numero(f.plano) && !planosConRiesgoDeCamino.has(f.plano)) problemas.push(`${d}: la herramienta ${f.herramienta} hoy no se puede pedir y no está en Riesgos (10)`)
         }
         if (!Array.isArray(f.insumos) || f.insumos.length === 0) problemas.push(`${d}: no dice de dónde sale su insumo`)
@@ -138,7 +141,7 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
       if (guion) for (const p of guion) if (objeto(p) && numero(p.numero) && !vistos.has(p.numero)) avisos.push(`5 · el plano ${p.numero} del guion no tiene fila`)
     }
   }
-  if (objeto(ficha) && numero(ficha.tope_usd) && estimado > ficha.tope_usd + 1e-9)
+  if (objeto(ficha) && numero(ficha.tope_usd) && ficha.tope_usd >= 0 && estimado > ficha.tope_usd + 1e-9)
     problemas.push(`5 · lo estimado (US$ ${estimado.toFixed(2)}) pasa el tope (US$ ${ficha.tope_usd.toFixed(2)}): el director recorta antes de mostrar`)
 
   // 6 · producción

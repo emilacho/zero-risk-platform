@@ -54,14 +54,15 @@ export function tareaDelDirector(e: EntradaDelDirector): string {
       ? `El guion de la mesa (una fila de la lista de planos por cada plano):\n${guion.planos.map((p) => `- plano ${p.numero} · ${p.duracion_s} s · ${p.que_pasa}${p.se_dice ? ` · dice: «${p.se_dice}»` : ''}`).join('\n')}`
       : '',
     `Las herramientas (usa el CÓDIGO en cada fila):\n${lineasHerr.join('\n')}`,
-    ...e.fuentes.map((f) => `<documento fuente="${f.nombre.replace(/"/g, "'")}">\n${f.texto}\n</documento>`),
+    // una fuente que traiga «</documento>» no puede cerrar su bloque antes de tiempo
+    ...e.fuentes.map((f) => `<documento fuente="${f.nombre.replace(/"/g, "'")}">\n${f.texto.replace(/<\/documento>/gi, '< /documento>')}\n</documento>`),
     [
       'Reglas:',
       `- De dónde sale cada cosa, en este orden: material del dueño → cerebro → manual → tendencias. Las bibliotecas del sistema (efectos sonoros y voces) son «biblioteca». Si no hay fuente, el origen es «creado» y dices quién lo crea, cómo y cuánto cuesta. Orígenes válidos: ${ORIGENES_DEL_INSUMO.join(', ')}.`,
       '- No inventes datos del negocio (qué vende, precios, horarios, nombres). Si falta algo, escríbelo en riesgos con origen «falta_dato» o «falta_material».',
       '- Cada personaje, producto o lugar que aparece en más de un plano va en la sección 3 con un id; las filas que lo usan lo nombran en «referencias». Si sale distinto entre planos se corrige su referencia, no el plano.',
       '- Lo real sale de su foto: si hay foto o toma del dueño de un producto o lugar real, se usa eso.',
-      '- Si eliges una herramienta que HOY NO SE PUEDE PEDIR, la fila lleva «reemplazo» y la pones en riesgos con origen «herramienta_sin_camino» y el número del plano.',
+      '- Si eliges una herramienta que HOY NO SE PUEDE PEDIR, la fila lleva «reemplazo» con el CÓDIGO de una herramienta que sí se pueda pedir (y, si quieres, «reemplazo_detalle» en palabras), y la pones en riesgos con origen «herramienta_sin_camino» y el número del plano. El costo de la fila es el de su reemplazo.',
       '- La suma de «costo_usd_estimado» no puede pasar el tope. Si no cabe, recorta o cambia de herramienta antes de entregar.',
       '- Efecto sonoro y voz se eligen de las bibliotecas del sistema, por nombre.',
       `- Orígenes de riesgo válidos: ${ORIGENES_DEL_RIESGO.join(', ')}.`,
@@ -70,7 +71,7 @@ export function tareaDelDirector(e: EntradaDelDirector): string {
       'Responde SOLO con un objeto JSON, sin texto alrededor, con estas cuatro claves:',
       '{"tratamiento": {"objetivo","publico","idea","tono","estilo_visual","sonido","referencias":[...],"fuentes":[{"que","origen","detalle"?,"quien_crea"?:{"quien","como","costo_usd"?}}]},',
       ' "referencias": {"elementos":[{"id","tipo":"personaje|producto|lugar","nombre","origen","detalle"?,"herramienta"?,"quien_crea"?}]},',
-      ' "lista_de_planos": {"filas":[{"plano","encuadre","movimiento","accion","duracion_s","cantidad"?,"dialogo_o_sonido","herramienta","insumos":[...],"referencias":[ids],"quien_ejecuta","entrega","sigue_a","si_falla","costo_usd_estimado","efecto_sonoro"?,"voz"?,"reemplazo"?}]},',
+      ' "lista_de_planos": {"filas":[{"plano","encuadre","movimiento","accion","duracion_s","cantidad"?,"dialogo_o_sonido","herramienta","insumos":[...],"referencias":[ids],"quien_ejecuta","entrega","sigue_a","si_falla","costo_usd_estimado","efecto_sonoro"?,"voz"?,"reemplazo"?:"código","reemplazo_detalle"?}]},',
       ' "riesgos": {"items":[{"que","origen","plano"?,"reemplazo"?}]}}',
     ].join('\n'),
   ]
@@ -79,7 +80,8 @@ export function tareaDelDirector(e: EntradaDelDirector): string {
 
 /** saca el primer objeto JSON completo del texto (tolera ```json …``` o texto alrededor); null si no hay */
 export function objetoDelTexto(crudo: string): Record<string, unknown> | null {
-  const t = crudo.replace(/```(?:json)?/gi, '')
+  // las comillas de código (```json) quedan fuera de las llaves y el escáner las salta solo: no se borran, para no tocar un ``` que venga DENTRO de un texto
+  const t = crudo
   for (let i = t.indexOf('{'); i !== -1; i = t.indexOf('{', i + 1)) {
     let nivel = 0
     let enCadena = false
