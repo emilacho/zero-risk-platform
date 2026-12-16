@@ -22,7 +22,7 @@ function correr(archivo: string, entrada: unknown, o: { webhook?: unknown; armad
   return fn($input, $, { id: 'wfDescribir' }, { id: 'ex9', resumeUrl: 'https://n8n/webhook-waiting/ex9' }) as Array<{ json: Record<string, unknown> }>
 }
 const ctx = (intento: number) => ({ video_id: 'v1', duracion_s: 7.5, intento })
-const preparado = (intento = 1, step_name: unknown = `describir_clip:v1:abababababababab:v${intento}`) => ({ estado: 'pedir', pedido: { agent: 'marketing_video_optimization_specialist', client_id: 'cli', task: 't', images: ['u1', 'u2'], step_name }, contexto: ctx(intento) })
+const preparado = (intento = 1, step_name: unknown = `describir_clip:v1:abababababababababababababababababababababababababababababababab:v${intento}`) => ({ estado: 'pedir', pedido: { agent: 'marketing_video_optimization_specialist', client_id: 'cli', task: 't', images: ['u1', 'u2'], step_name }, contexto: ctx(intento) })
 
 describe('el flujo «Estudio · describir clips»', () => {
   it('se llama como se acordó, no trae `active` y ningún nodo está desactivado', () => {
@@ -104,10 +104,10 @@ describe('② Armar el turno (nodo de código)', () => {
   })
 
   it('GO 16-dic · el cuerpo lleva el `step_name` propio del clip (el corredor no devuelve la respuesta de otro clip) y pide llamada nueva', () => {
-    const a = correr('describir-n1-armar.js', preparado(1, 'describir_clip:v1:abababababababab:v1'), { webhook: { body: { dry_run: false } } })[0].json.cuerpo as Record<string, unknown>
-    const b = correr('describir-n1-armar.js', preparado(1, 'describir_clip:v2:cdcdcdcdcdcdcdcd:v1'), { webhook: { body: { dry_run: false } } })[0].json.cuerpo as Record<string, unknown>
-    expect(a.step_name).toBe('describir_clip:v1:abababababababab:v1')
-    expect(b.step_name).toBe('describir_clip:v2:cdcdcdcdcdcdcdcd:v1')
+    const a = correr('describir-n1-armar.js', preparado(1, 'describir_clip:v1:abababababababababababababababababababababababababababababababab:v1'), { webhook: { body: { dry_run: false } } })[0].json.cuerpo as Record<string, unknown>
+    const b = correr('describir-n1-armar.js', preparado(1, 'describir_clip:v2:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd:v1'), { webhook: { body: { dry_run: false } } })[0].json.cuerpo as Record<string, unknown>
+    expect(a.step_name).toBe('describir_clip:v1:abababababababababababababababababababababababababababababababab:v1')
+    expect(b.step_name).toBe('describir_clip:v2:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd:v1')
     expect(a.force_restart).toBe(true)
   })
 

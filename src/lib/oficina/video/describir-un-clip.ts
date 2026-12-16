@@ -53,7 +53,7 @@ export interface PedidoAlAgente { agent: string; client_id: string; task: string
  *  misma ejecución se pisaban y el 2.º recibía la descripción del 1.º (prueba real del 16-dic: el 2.º clip llegó con el texto
  *  del 1.º, US$ 0 y 0,5 s). Así, un reintento del MISMO clip y la MISMA vuelta sí puede reusar lo ya pagado. */
 export const pasoDeLaDescripcion = (ctx: Pick<ContextoDeLaDescripcion, 'video_id' | 'huella_del_original' | 'intento'>): string =>
-  `describir_clip:${ctx.video_id}:${ctx.huella_del_original.toLowerCase().slice(0, 16)}:v${ctx.intento}`
+  `describir_clip:${ctx.video_id}:${ctx.huella_del_original.toLowerCase()}:v${ctx.intento}`
 
 export type Preparado =
   | { estado: 'ya_descrito'; video_id: string }

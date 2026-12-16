@@ -196,8 +196,8 @@ describe('GO 16-dic · un `step_name` propio por clip (el corredor reusaba la re
     const a = await prepararDescripcion(puertos(), clip)
     const b = await prepararDescripcion(puertos({ huella: async () => H2 }), { ...clip, video_id: W, nombre: 'fachada.mov' })
     if (a.estado !== 'pedir' || b.estado !== 'pedir') throw new Error('debían pedir')
-    expect(a.pedido.step_name).toBe(`describir_clip:${V}:${H.slice(0, 16)}:v1`)
-    expect(b.pedido.step_name).toBe(`describir_clip:${W}:${H2.slice(0, 16)}:v1`)
+    expect(a.pedido.step_name).toBe(`describir_clip:${V}:${H}:v1`)
+    expect(b.pedido.step_name).toBe(`describir_clip:${W}:${H2}:v1`)
     expect(a.pedido.step_name).not.toBe(b.pedido.step_name)
   })
 
@@ -214,7 +214,7 @@ describe('GO 16-dic · un `step_name` propio por clip (el corredor reusaba la re
     const ctx = await contexto()
     const r = await recibirDescripcion({}, ctx, respuesta({ ...buena, descripcion: [{ desde: 0, hasta: 99, texto: 'x' }] }), { dry_run: true })
     if (r.estado !== 'vuelve') throw new Error(r.estado)
-    expect(r.pedido.step_name).toBe(`describir_clip:${V}:${H.slice(0, 16)}:v2`)
+    expect(r.pedido.step_name).toBe(`describir_clip:${V}:${H}:v2`)
     expect(r.pedido.step_name).not.toBe(pasoDeLaDescripcion(ctx))
   })
 
