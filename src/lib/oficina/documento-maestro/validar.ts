@@ -99,6 +99,13 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
         if (e.herramienta !== undefined && !CODIGOS_DE_HERRAMIENTA.includes(String(e.herramienta)))
           problemas.push(`${d}: herramienta «${String(e.herramienta)}» no está en el Listado 1`)
         if (e.estado !== undefined && !entre(ESTADOS_DE_LA_REFERENCIA, e.estado)) problemas.push(`${d}: estado «${String(e.estado)}» no válido`)
+        if (e.planos !== undefined && !(Array.isArray(e.planos) && e.planos.every((p) => numero(p) && Number.isInteger(p) && p >= 1)))
+          problemas.push(`${d}: «planos» no es una lista de números de plano`)
+        for (const k of ['fotos_ids', 'imagenes'] as const)
+          if (e[k] !== undefined && !(Array.isArray(e[k]) && (e[k] as unknown[]).every(texto))) problemas.push(`${d}: «${k}» no es una lista de textos`)
+        if (e.persona_real !== undefined && typeof e.persona_real !== 'boolean') problemas.push(`${d}: «persona_real» no es sí/no`)
+        // regla de la casa: lo real sale de su foto, nunca se dibuja · una persona real no puede ser «creada»
+        if (e.persona_real === true && e.origen === 'creado') problemas.push(`${d}: «${String(e.nombre)}» es una persona real y no se puede crear: sale de su foto con permiso`)
       })
   }
 

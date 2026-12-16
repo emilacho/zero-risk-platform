@@ -119,12 +119,24 @@ export interface ElementoFijado {
   /** si se crea: con qué herramienta (normalmente A3 · kit de personaje) */
   herramienta?: string
   quien_crea?: QuienLoCrea
+  /** los planos de la lista que lo usan: para saber cuáles rehacer si su referencia cambia (regla de continuidad) */
+  planos?: number[]
+  /** ids de las fotos del dueño que lo muestran, si las hay (para buscarlas sin adivinar) */
+  fotos_ids?: string[]
+  /** es una persona real: nunca se dibuja y exige permiso vigente de sus fotos */
+  persona_real?: boolean
   /** lo llena el paso `fijar_referencias` (CC3), no el director */
   estado?: (typeof ESTADOS_DE_LA_REFERENCIA)[number]
-  /** la lámina o foto que quedó fijada (ruta o id), si hay */
+  /** la lámina o foto que quedó fijada (ruta o id), si hay: la primera; el resto va en `imagenes` */
   lamina?: string | null
+  imagenes?: string[]
 }
-export const ESTADOS_DE_LA_REFERENCIA = ['fijada', 'por_generar', 'falta_material'] as const
+/**
+ * `sin_permiso` = una persona real cuyas fotos no tienen permiso vigente: no sale.
+ * `solo_descripcion` = algo creado que sale en un solo plano: no necesita lámina.
+ * (los dos, pedidos por CC3 el 16-dic 21:08Z para su paso `fijar_referencias`)
+ */
+export const ESTADOS_DE_LA_REFERENCIA = ['fijada', 'por_generar', 'falta_material', 'sin_permiso', 'solo_descripcion'] as const
 export interface ReferenciasFijadas {
   elementos: ElementoFijado[]
 }
