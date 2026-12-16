@@ -133,7 +133,7 @@ export function kitsDeLaHoja(kits: KitDelElemento[] | undefined, propuesta: stri
   return de.length ? { kits: de } : {}
 }
 
-// ───────────────────────── 13-dic · ENCENDER EL KIT (DALE de Emilio 09:25Z, vía Lenovo) · CC1 · gemela en código de la migración 202612130900
+// ───────────────────────── 13-dic · ENCENDER EL KIT (DALE de Emilio 09:25Z, vía Lenovo) · CC1 · gemela en código de la migración 202612131200
 /**
  * la plantilla con el kit encendido: agrega `limites.imagen_clave.kit = { encendido: true }` y NADA más (ni pasos, ni margen, ni topes: la lámina se pide
  * dentro del tope del paso de imagen clave, que ya existe; si no cabe, queda una ficha). Se niega si `limites.imagen_clave` no es un objeto o si ya trae

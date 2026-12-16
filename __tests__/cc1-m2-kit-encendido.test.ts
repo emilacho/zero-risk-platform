@@ -22,6 +22,38 @@ const lim = (pl: Pick<Plantilla, 'limites'>) => pl.limites as unknown as Record<
 /** 16-dic · la foto de lo que la migración deja (v12): derivada en código de la v11 (CC7 la re-mide contra la viva al aplicar) */
 const DESPUES = leer('video-mesa-v12-kit-202612131200.json') as Plantilla & { version: number }
 
+/** 16-dic · 🟡 de CC6 a #1363 (como en #1361): cada guarda tiene que LANZAR. `cond` y su `RAISE EXCEPTION '…msg'` en el MISMO `IF … THEN` */
+const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const guarda = (cond: string, msg: string) => new RegExp(`${esc(cond)}[^;]*?THEN\\s*RAISE EXCEPTION '[^']*${esc(msg)}`)
+/** cuántos `IF` hay y cuántos lanzan justo después del `THEN` (un IF vacío, o con el RAISE borrado, no cuenta) */
+const ifsQueLanzan = (s: string) => ({ ifs: (s.match(/(?<!END )\bIF\b/g) ?? []).length, lanzan: (s.match(/(?<!END )\bIF\b[^;]*?THEN\s*RAISE EXCEPTION/g) ?? []).length })
+const DE_LA_MESA = "FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa')"
+
+describe('M2 · encender el kit: cada guarda LANZA (🟡 de CC6 a #1363)', () => {
+  it('🔴 la ida: las 4 guardas de entrada y los 4 post-chequeos lanzan su excepción', () => {
+    expect(sql).toMatch(guarda("e.estado IN ('abierto', 'en_paso')", 'hay encargos de la oficina vivos'))
+    expect(sql).toMatch(guarda(`WHERE familia = 'video_mesa') IS DISTINCT FROM 1`, 'no hay exactamente una plantilla video_mesa'))
+    expect(sql).toMatch(guarda(`jsonb_typeof(limites->'imagen_clave') ${DE_LA_MESA} IS DISTINCT FROM 'object'`, 'limites.imagen_clave no es un objeto'))
+    expect(sql).toMatch(guarda(`limites->'imagen_clave' ? 'kit' ${DE_LA_MESA}`, 'limites.imagen_clave.kit ya existe; no se pisa'))
+    expect(sql).toMatch(guarda(`limites->'imagen_clave'->'kit' ${DE_LA_MESA} IS DISTINCT FROM '{"encendido": true}'::jsonb`, 'el kit no quedó encendido'))
+    expect(sql).toMatch(guarda(`limites #- '{imagen_clave,kit}' ${DE_LA_MESA} IS DISTINCT FROM (SELECT limites FROM antes_202612131200)`, 'los límites cambiaron en algo más que imagen_clave.kit'))
+    expect(sql).toMatch(guarda(`pasos ${DE_LA_MESA} IS DISTINCT FROM (SELECT pasos FROM antes_202612131200)`, 'los pasos cambiaron'))
+    expect(sql).toMatch(guarda(`version ${DE_LA_MESA} IS DISTINCT FROM (SELECT version + 1 FROM antes_202612131200)`, 'la versión no subió exactamente en 1'))
+  })
+  it('🔴 la reversa: sus 3 guardas y sus 3 post-chequeos lanzan; r8: se niega si el kit NO es exacto el de la ida (nunca borra un kit puesto a mano)', () => {
+    expect(rev).toMatch(guarda("e.estado IN ('abierto', 'en_paso')", 'hay encargos de la oficina vivos'))
+    expect(rev).toMatch(guarda(`WHERE familia = 'video_mesa') IS DISTINCT FROM 1`, 'no hay exactamente una plantilla video_mesa'))
+    expect(rev).toMatch(guarda(`limites->'imagen_clave'->'kit' ${DE_LA_MESA} IS DISTINCT FROM '{"encendido": true}'::jsonb`, 'el kit no está como lo dejó la ida; no se borra a ciegas'))
+    expect(rev).toMatch(guarda(`limites->'imagen_clave' ? 'kit' ${DE_LA_MESA}`, 'la llave kit sigue ahí'))
+    expect(rev).toMatch(guarda(`limites ${DE_LA_MESA} IS DISTINCT FROM (SELECT limites #- '{imagen_clave,kit}' FROM antes_202612131200_rev)`, 'los límites cambiaron en algo más que imagen_clave.kit'))
+    expect(rev).toMatch(guarda(`pasos ${DE_LA_MESA} IS DISTINCT FROM (SELECT pasos FROM antes_202612131200_rev)`, 'los pasos cambiaron'))
+  })
+  it('🔴 ningún IF queda vacío: en la ida (8) y en la reversa (6), cada IF lanza justo después del THEN', () => {
+    expect(ifsQueLanzan(sql)).toEqual({ ifs: 8, lanzan: 8 })
+    expect(ifsQueLanzan(rev)).toEqual({ ifs: 6, lanzan: 6 })
+  })
+})
+
 describe('M2 · encender el kit: el código', () => {
   it('🔴 la foto v12 es EXACTO la gemela sobre la v11: kit encendido, versión + 1, pasos e indicaciones iguales', () => {
     expect(VIVA.version).toBe(11)
