@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { armarDescripcion, leerDescripcion } from '../video/descripcion-de-clip'
-import { FLUJO_DESCRIBIR_CLIPS, INTENTOS_POR_CLIP, prepararDescripcion, recibirDescripcion, type ContextoDeLaDescripcion, type PuertosDeDescribir } from '../video/describir-un-clip'
+import { FLUJO_DESCRIBIR_CLIPS, INTENTOS_POR_CLIP, pasoDeLaDescripcion, prepararDescripcion, recibirDescripcion, type ContextoDeLaDescripcion, type PuertosDeDescribir } from '../video/describir-un-clip'
 import type { ClipMedido } from '../video/cuadros-del-clip'
 
 const H = 'ab'.repeat(32), H2 = 'cd'.repeat(32)
@@ -187,5 +187,38 @@ describe('recibirDescripcion · paso 2', () => {
   it('el nombre del flujo es el acordado', () => {
     expect(FLUJO_DESCRIBIR_CLIPS).toBe('Estudio · describir clips')
     expect(INTENTOS_POR_CLIP).toBe(2)
+  })
+})
+
+describe('GO 16-dic · un `step_name` propio por clip (el corredor reusaba la respuesta de otro clip)', () => {
+  const W = '22222222-2222-4222-8222-222222222222'
+  it('dos clips del mismo cliente piden pasos distintos', async () => {
+    const a = await prepararDescripcion(puertos(), clip)
+    const b = await prepararDescripcion(puertos({ huella: async () => H2 }), { ...clip, video_id: W, nombre: 'fachada.mov' })
+    if (a.estado !== 'pedir' || b.estado !== 'pedir') throw new Error('debían pedir')
+    expect(a.pedido.step_name).toBe(`describir_clip:${V}:${H.slice(0, 16)}:v1`)
+    expect(b.pedido.step_name).toBe(`describir_clip:${W}:${H2.slice(0, 16)}:v1`)
+    expect(a.pedido.step_name).not.toBe(b.pedido.step_name)
+  })
+
+  it('el mismo clip con otro contenido (huella nueva) pide otro paso; el mismo contenido, el mismo paso', async () => {
+    const a = await prepararDescripcion(puertos(), clip)
+    const a2 = await prepararDescripcion(puertos(), clip)
+    const c = await prepararDescripcion(puertos({ huella: async () => H2 }), clip)
+    if (a.estado !== 'pedir' || a2.estado !== 'pedir' || c.estado !== 'pedir') throw new Error('debían pedir')
+    expect(a2.pedido.step_name).toBe(a.pedido.step_name)
+    expect(c.pedido.step_name).not.toBe(a.pedido.step_name)
+  })
+
+  it('la vuelta pide otro paso (no recibe la respuesta rechazada de la 1.ª)', async () => {
+    const ctx = await contexto()
+    const r = await recibirDescripcion({}, ctx, respuesta({ ...buena, descripcion: [{ desde: 0, hasta: 99, texto: 'x' }] }), { dry_run: true })
+    if (r.estado !== 'vuelve') throw new Error(r.estado)
+    expect(r.pedido.step_name).toBe(`describir_clip:${V}:${H.slice(0, 16)}:v2`)
+    expect(r.pedido.step_name).not.toBe(pasoDeLaDescripcion(ctx))
+  })
+
+  it('la huella en mayúsculas da el mismo paso que en minúsculas', () => {
+    expect(pasoDeLaDescripcion({ video_id: V, huella_del_original: H.toUpperCase(), intento: 1 })).toBe(pasoDeLaDescripcion({ video_id: V, huella_del_original: H, intento: 1 }))
   })
 })
