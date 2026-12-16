@@ -13,8 +13,11 @@ import { lineaDeSonidoDeLaHoja } from './sonido'
 export const ESQUEMA_MONTAJE = 'lista_de_cortes.v1'
 /** el paso de la plantilla que monta */
 export const PASO_MONTAR = 'montar'
-/** quién monta (DATO: se cambia aquí y en la migración) */
-export const AGENTE_MONTAJISTA = 'montajista'
+/**
+ * quién monta: el editor de video, el mismo que subtitula. 16-dic · orden de Emilio «siempre anular redundancia»: el agente propio «montajista»
+ * repetía el oficio del `video-editor` y se fusionó en él (su criterio pasó a la identidad del editor · migración 202612160800).
+ */
+export const AGENTE_MONTAJISTA = 'video-editor'
 /** cuánto puede salirse un tiempo del borde del clip o de la línea por redondeo (s) */
 export const TOLERANCIA_S = 0.05
 /** un corte a menos de esto del borde de una palabra no la parte (s) */
