@@ -12,7 +12,7 @@ import { datos } from '../ayudas'
 import type { ResultadoDePaso } from '../motor'
 import type { Puertos } from '../puertos'
 import type { Estado, Plantilla } from '../tipos'
-import { componerCortes, leerListaDeCortes, materialDeLosArtefactos, sonidoDeLaLista, type CaraEnPantalla } from './cortes'
+import { componerCortes, leerListaDeCortes, materialDeLosArtefactos, sonidoDeLaLista, VERSION_DE_LA_LISTA_DE_CORTES, type CaraEnPantalla } from './cortes'
 import { musicaPropiaEncendida } from './audio-del-clip'
 import { mezclaDeLaPieza, sonidoEncendido } from './mezcla'
 import { empezarComposicion, type ComposicionGuardada, type VideoUnido } from './motor-composicion'
@@ -64,7 +64,8 @@ export async function cortarYComponer(
   const crudo = datos(e, ARTEFACTOS_DEL_GRABADO.lista)
   if (!crudo) return { res: { costo_usd: 0 }, fallido: 'el encargo no tiene la lista de cortes' }
   if (crudo.verificada !== true) return { res: { costo_usd: 0 }, fallido: 'la lista de cortes no pasó la verificación' }
-  const l = leerListaDeCortes(crudo)
+  // 16-dic · la lista la guarda `verificar_cortes` (CC1) SIN `version`: el artefacto ES la lista v1. Si trae otra versión, esa gana y no se lee.
+  const l = leerListaDeCortes({ version: VERSION_DE_LA_LISTA_DE_CORTES, ...crudo })
   if (!l.ok) return { res: { costo_usd: 0 }, fallido: `la lista de cortes no se puede leer: ${l.errores.join(' · ')}` }
   const material = materialDeLosArtefactos(datos(e, ARTEFACTOS_DEL_GRABADO.material), datos(e, ARTEFACTOS_DEL_GRABADO.transcripciones), datos(e, ARTEFACTOS_DEL_GRABADO.descripciones))
   const c = componerCortes(l.lista, material)

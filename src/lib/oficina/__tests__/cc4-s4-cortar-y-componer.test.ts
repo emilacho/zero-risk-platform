@@ -15,6 +15,7 @@ import type { Estado, Paso, Plantilla } from '../tipos'
 import { VERSION_DE_LA_LISTA_DE_CORTES, PLACA_FINAL_S, GANCHO_S } from '../video/cortes'
 import { cortarYComponer, FUNCION_CORTAR_Y_COMPONER, type VideoDelGrabado } from '../video/paso-grabado'
 import { AVISO_SIN_MUSICA } from '../video/mezcla'
+import { leerListaDeCortes as leerListaDelMontajista } from '../video/montajista'
 import { pasosDelSubtitulado, PASO_SUBTITULAR, PASO_COMPONER_SUBTITULOS } from '../video/subtitulado'
 import type { InfoDelCompuesto } from '../video/motor-composicion'
 import { agruparPalabras } from '../video/subtitulos'
@@ -215,6 +216,18 @@ describe('cortar_y_componer: lo que no se ejecuta', () => {
     const ped = x.s.reg.rendir[0]
     expect(datos(x.enc().estado_del_motor, 'pedido_video')?.pedido).toBeUndefined()
     expect(Math.min(ped.ancho, ped.alto)).toBe(1080)
+  })
+  it('🔴 la lista tal como la guarda `verificar_cortes` (CC1): sin `version`, leída por el lector del montajista · se une; otra versión no se lee', async () => {
+    const { version: _v, verificada: _ve, ...delAgente } = LISTA
+    const guardada = { ...leerListaDelMontajista(delAgente as Record<string, unknown>), verificada: true, avisos: [] }
+    expect('version' in guardada).toBe(false)
+    const u: unknown[] = []
+    const r = await cortarYComponer(P(u), enc({ lista_de_cortes: guardada, material_grabado: MATERIAL }), pl)
+    expect(r.fallido).toBeUndefined()
+    expect(u.length).toBe(1)
+    const otra = await cortarYComponer(P(u), enc({ lista_de_cortes: { ...guardada, version: 'lista_de_cortes.v2' }, material_grabado: MATERIAL }), pl)
+    expect(otra.fallido).toContain('`version` debe ser «lista_de_cortes.v1»')
+    expect(u.length).toBe(1)
   })
   it('el motor lo llama por su función', async () => {
     const r = await ejecutarCodigoV(P([]) as never, enc({}) as never, GRABADO, CORTAR)
