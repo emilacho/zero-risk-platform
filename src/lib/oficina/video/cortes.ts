@@ -44,8 +44,12 @@ export interface ClipDelMaterial {
   caras?: CaraEnPantalla[]
 }
 
-/** `sonido` (opcional, 16-dic · lo decidió CC1): los efectos del tramo con el formato de la línea «Sonido» de la hoja; el segundo es DENTRO del tramo */
-export interface CorteDeLaLinea { orden: number; video_id: string; desde: number; hasta: number; para_que: string; dice: string | null; sonido?: string }
+/**
+ * `sonido` (opcional, 16-dic · lo decidió CC1): los efectos del tramo con el formato de la línea «Sonido» de la hoja; el segundo es DENTRO del tramo.
+ * `plano` (opcional, 16-dic · CC4, acordado con CC1 en la DECISIÓN «el editor trabaja con la mesa»): el número del plano del guion que cumple el tramo.
+ * Con él, los cuadros de la mirada salen del tiempo REAL del corte (`planosConElTiempoDelCorte`); sin él, del tiempo escrito en el guion, como antes.
+ */
+export interface CorteDeLaLinea { orden: number; video_id: string; desde: number; hasta: number; para_que: string; dice: string | null; sonido?: string; plano?: number }
 export interface CorteEncima { video_id: string; desde: number; hasta: number; en_s: number; para_que: string }
 export interface ListaDeCortes {
   version: string
@@ -85,6 +89,8 @@ const r2 = (x: number): number => Math.round(x * 100) / 100
 const num = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? x : NaN)
 const texto = (x: unknown): string => (typeof x === 'string' ? x.trim() : '')
 const obj = (x: unknown): Record<string, unknown> => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : {})
+/** un número de plano del guion: entero desde 1 */
+export const esNumeroDePlano = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 1
 
 /** lee la lista tal como llega (JSON del agente) · solo forma: los tiempos se verifican en `componerCortes` */
 export function leerListaDeCortes(x: unknown): { ok: true; lista: ListaDeCortes } | { ok: false; errores: string[] } {
@@ -98,8 +104,13 @@ export function leerListaDeCortes(x: unknown): { ok: true; lista: ListaDeCortes 
     const k = obj(c)
     const dice = texto(k.dice)
     const sonido = texto(k.sonido)
-    return { orden: Number.isFinite(num(k.orden)) ? num(k.orden) : i + 1, video_id: texto(k.video_id), desde: num(k.desde), hasta: num(k.hasta), para_que: texto(k.para_que), dice: dice || null, ...(sonido ? { sonido } : {}) }
+    const orden = Number.isFinite(num(k.orden)) ? num(k.orden) : i + 1
+    // 16-dic · `plano` es opcional; si viene, es un número de plano (entero desde 1): lo que no lo es se nombra, no se adivina
+    const tienePlano = k.plano !== undefined && k.plano !== null
+    if (tienePlano && !esNumeroDePlano(k.plano)) errores.push(`corte ${orden}: \`plano\` es el número del plano del guion (entero desde 1)`)
+    return { orden, video_id: texto(k.video_id), desde: num(k.desde), hasta: num(k.hasta), para_que: texto(k.para_que), dice: dice || null, ...(sonido ? { sonido } : {}), ...(tienePlano && esNumeroDePlano(k.plano) ? { plano: k.plano } : {}) }
   })
+  if (errores.length) return { ok: false, errores }
   const encima: CorteEncima[] = ((o.encima as unknown[] | undefined) ?? []).map((c) => {
     const k = obj(c)
     return { video_id: texto(k.video_id), desde: num(k.desde), hasta: num(k.hasta), en_s: num(k.en_s), para_que: texto(k.para_que) }
@@ -264,4 +275,46 @@ export function sonidoDeLaLista(lista: Pick<ListaDeCortes, 'linea'>): { planos: 
     return { n: c.orden, sonido: r.efectos }
   })
   return { planos, clips: linea.map((c) => ({ n: c.orden, cortar_a_s: r2(c.hasta - c.desde) })), avisos }
+}
+
+/**
+ * 16-dic · CC4 (acordado con CC1 en la DECISIÓN de Emilio «el editor trabaja con los documentos de la mesa») · los planos del guion con el tiempo REAL
+ * que les dio el editor. En el material grabado el guion escribe los segundos de cada plano, pero el editor monta con las frases reales: el plano 2
+ * puede durar 6,1 s y no 4. Con `plano` en los tramos de la línea, cada plano del guion va de donde empieza su primer tramo a donde termina el último
+ * (en segundos del reel, en el orden de la línea, igual que `componerCortes`). Así los cuadros de la mirada caen dentro del plano de verdad.
+ *  · Ningún tramo con `plano` → los MISMOS planos (el mismo arreglo): todo como antes.
+ *  · Un plano del guion que ningún tramo nombra → queda con su tiempo del guion.
+ *  · Un número que el guion no tiene → no mueve nada y se devuelve en `fuera_del_guion` (lo nombra el que llama; no se adivina).
+ * Los tramos sin tiempos legibles no cuentan (la lista ya pasó la verificación; esto solo evita inventar segundos). Puro.
+ */
+export function planosConElTiempoDelCorte<P extends { n: number; desde: number; hasta: number }>(planos: P[], lista: Pick<ListaDeCortes, 'linea'>): { planos: P[]; movidos: number[]; fuera_del_guion: number[] } {
+  if (!lista.linea.some((c) => esNumeroDePlano(c.plano))) return { planos, movidos: [], fuera_del_guion: [] }
+  const delGuion = new Set(planos.map((p) => p.n))
+  const tiempo = new Map<number, { desde: number; hasta: number }>()
+  const fuera = new Set<number>()
+  let t = 0
+  for (const c of [...lista.linea].sort((a, b) => a.orden - b.orden)) {
+    if (!Number.isFinite(c.desde) || !Number.isFinite(c.hasta) || c.hasta <= c.desde) continue
+    const desde = t
+    t = r2(t + r2(c.hasta - c.desde))
+    if (!esNumeroDePlano(c.plano)) continue
+    if (!delGuion.has(c.plano)) { fuera.add(c.plano); continue }
+    const y = tiempo.get(c.plano)
+    tiempo.set(c.plano, y ? { desde: Math.min(y.desde, desde), hasta: Math.max(y.hasta, t) } : { desde, hasta: t })
+  }
+  const movidos: number[] = []
+  const salida = planos.map((p) => {
+    const x = tiempo.get(p.n)
+    if (!x) return p
+    movidos.push(p.n)
+    return { ...p, desde: x.desde, hasta: x.hasta }
+  })
+  return { planos: salida, movidos, fuera_del_guion: [...fuera].sort((a, b) => a - b) }
+}
+
+/** los planos para sacar los cuadros de la mirada: con la lista de cortes guardada (sin `version`: es la v1, como en `cortar_y_componer`), su tiempo real; si no se puede leer, los del guion */
+export function planosParaLosCuadros<P extends { n: number; desde: number; hasta: number }>(planos: P[], listaGuardada: unknown): { planos: P[]; movidos: number[]; fuera_del_guion: number[] } {
+  if (!listaGuardada || typeof listaGuardada !== 'object') return { planos, movidos: [], fuera_del_guion: [] }
+  const l = leerListaDeCortes({ version: VERSION_DE_LA_LISTA_DE_CORTES, ...(listaGuardada as Record<string, unknown>) })
+  return l.ok ? planosConElTiempoDelCorte(planos, l.lista) : { planos, movidos: [], fuera_del_guion: [] }
 }
