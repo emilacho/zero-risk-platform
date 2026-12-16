@@ -262,6 +262,14 @@ describe('el sonido del grabado (M6d · reparo c10 de CC5 a #1364)', () => {
     expect((u[0] as { mezcla?: { efectos: Array<{ url: string; en_s: number }> } }).mezcla?.efectos).toEqual([expect.objectContaining({ url: `${ALM}/kit/hit_1.wav`, en_s: 0.5 })])
     expect(aviso(r)).toBeNull()
   })
+  it('🔴 16-dic (CC3) · con `efectos_nivel` en la plantilla, la mezcla del grabado pide los efectos SIN bajar y su refuerzo; sin él, no', async () => {
+    const u: unknown[] = []
+    await cortarYComponer(P(u, kitBueno), enc(lista('hit en 0.5 s')), { limites: { video: { sonido: true, efectos_nivel: 'sin_bajar_mas6' } } } as never)
+    expect((u[0] as { mezcla?: { efectos_sin_bajar?: unknown } }).mezcla?.efectos_sin_bajar).toEqual({ refuerzo_db: 6 })
+    const v: unknown[] = []
+    await cortarYComponer(P(v, kitBueno), enc(lista('hit en 0.5 s')), conSonido)
+    expect('efectos_sin_bajar' in ((v[0] as { mezcla: object }).mezcla)).toBe(false)
+  })
   it('🔴 sin kit conectado: se une con el sonido de las tomas y el AVISO llega al video', async () => {
     const u: unknown[] = []
     const r = await cortarYComponer(P(u), enc(lista('hit en 0.5 s')), conSonido)

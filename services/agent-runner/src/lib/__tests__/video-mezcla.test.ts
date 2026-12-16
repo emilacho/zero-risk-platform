@@ -9,7 +9,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { BAJAR_POR_LA_VOZ, BANDA_DE_LA_VOZ, EFECTO_DB, MAX_EFECTOS, MUSICA_DB, SIN_MEZCLA, VOLUMEN_DB_MAX, VOLUMEN_DB_MIN, argumentosDeUnir, atenderUnir, bajarPistas, unir, validarMezcla, validarUnir, type Mezcla } from '../video-unir.js'
+import { BAJAR_POR_LA_VOZ, BANDA_DE_LA_VOZ, EFECTO_DB, MAX_EFECTOS, REFUERZO_DB_MAX, MUSICA_DB, SIN_MEZCLA, VOLUMEN_DB_MAX, VOLUMEN_DB_MIN, argumentosDeUnir, atenderUnir, bajarPistas, unir, validarMezcla, validarUnir, type Mezcla } from '../video-unir.js'
 
 const ALMACEN = 'abcd.supabase.co'
 const url = (n: string) => `https://${ALMACEN}/storage/v1/object/public/oficina/audio/${n}`
@@ -332,4 +332,44 @@ describe.skipIf(!FF)('mezcla real con ffmpeg (un tono por pista, medido por band
       expect(efectoSobreElRuido - efectoSobreLaVoz).toBeGreaterThan(BAJA_MINIMA_DB)
     } finally { rmSync(dir, { recursive: true, force: true }) }
   }, 180_000)
+})
+
+
+describe('16-dic · los efectos SIN bajar (Emilio: «las dos partes son idénticas»): opcional, sin él todo es como hoy', () => {
+  const conM = (m: Mezcla) => argumentosDeUnir(['a', 'b', 'c', 'd'], CLIPS, [true, true, false, true], 720, 1280, 'out.mp4', {
+    m, voz: m.voz.map((_, i) => `voz${i}`), musica: m.musica ? 'musica' : null, efectos: m.efectos.map((_, i) => `fx${i}`),
+  })
+  const errores = (m: unknown) => validarMezcla(m, 12, ALMACEN).errores.join(' | ')
+  it('validar: `refuerzo_db` de 0 a REFUERZO_DB_MAX (12); fuera de eso, o sin número, es error y no entra', () => {
+    expect(REFUERZO_DB_MAX).toBe(12)
+    for (const r of [0, 6, 12]) expect(validarMezcla({ efectos: [{ url: url('e'), en_s: 1 }], efectos_sin_bajar: { refuerzo_db: r } }, 12, ALMACEN)).toEqual({ mezcla: { voz: [], musica: null, efectos: [{ url: url('e'), en_s: 1, volumen_db: EFECTO_DB }], efectos_sin_bajar: { refuerzo_db: r } }, errores: [] })
+    for (const sb of [{ refuerzo_db: -1 }, { refuerzo_db: 12.5 }, { refuerzo_db: '6' }, { refuerzo_db: Number.NaN }, {}, [], 6]) {
+      expect(errores({ efectos_sin_bajar: sb })).toMatch(/mezcla\.efectos_sin_bajar\.refuerzo_db/)
+      expect('efectos_sin_bajar' in validarMezcla({ efectos_sin_bajar: sb }, 12, ALMACEN).mezcla).toBe(false)
+    }
+    // ausente o null: como hoy, sin el campo
+    expect('efectos_sin_bajar' in validarMezcla({ efectos: [] }, 12, ALMACEN).mezcla).toBe(false)
+    expect(validarMezcla({ efectos_sin_bajar: null }, 12, ALMACEN)).toEqual({ mezcla: SIN_MEZCLA, errores: [] })
+  })
+  it('con voz: el ambiente y la música siguen bajando; los efectos NO (sin llave) y suben su refuerzo', () => {
+    const g = grafo(conM({ voz: [{ url: url('v'), en_s: 0.5 }], musica: { url: url('m'), volumen_db: -14 }, efectos: [{ url: url('w'), en_s: 2, volumen_db: -6 }], efectos_sin_bajar: { refuerzo_db: 6 } }))
+    expect(g).toContain('[voz]asplit=3[voz_a][llave_amb][llave_mus]')
+    expect(g).not.toContain('llave_fx')
+    expect(g).toContain('[fx0]anull[efectos_plenos];[efectos_plenos]volume=6dB[efectos]')
+    expect(g.match(/sidechaincompress/g)?.length).toBe(2)
+    expect(g).toContain('[amb][voz_a][mus][efectos]amix=inputs=4:duration=first,volume=4,')
+  })
+  it('sin pista de voz: ni la llave de los clips ni compresor; el ambiente pasa entero y los efectos con su refuerzo (0 = como vienen)', () => {
+    const g = grafo(conM({ voz: [], musica: null, efectos: [{ url: url('e1'), en_s: 1, volumen_db: 0 }, { url: url('e2'), en_s: 5, volumen_db: -3 }], efectos_sin_bajar: { refuerzo_db: 0 } }))
+    expect(g).not.toContain('llave_clips')
+    expect(g).not.toContain('sidechaincompress')
+    expect(g).toContain('[x3]anull[amb]')
+    expect(g).toContain('[fx0][fx1]amix=inputs=2:duration=first,volume=2[efectos_plenos];[efectos_plenos]volume=0dB[efectos]')
+  })
+  it('el mismo pedido SIN el campo da exactamente el grafo de hoy (los efectos bajan con la voz)', () => {
+    const m: Mezcla = { voz: [{ url: url('v'), en_s: 0.5 }], musica: null, efectos: [{ url: url('w'), en_s: 2, volumen_db: -6 }] }
+    const g = grafo(conM(m))
+    expect(g).toContain(`[efectos_plenos][llave_fx]${BAJAR_POR_LA_VOZ}[efectos]`)
+    expect(g).not.toContain('volume=0dB[efectos]')
+  })
 })
