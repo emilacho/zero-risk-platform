@@ -47,7 +47,7 @@ const BUENA = {
 describe('S4 · el montajista: lo que el agente devuelve', () => {
   it('🔴 el contrato y el agente son datos estables', () => {
     expect(ESQUEMA_MONTAJE).toBe('lista_de_cortes.v1')
-    expect(AGENTE_MONTAJISTA).toBe('montajista')
+    expect(AGENTE_MONTAJISTA).toBe('video-editor') // 16-dic · el montajista se fusionó en el editor de video (migración 202612160800)
     expect(() => JSON.parse(CONTRATO_MONTAJE.slice(0, CONTRATO_MONTAJE.indexOf('  (')))).not.toThrow()
   })
   it('🔴 la línea se ordena por `orden` (lo decide el agente); `dice` vacío no se guarda; los textos se recortan', () => {

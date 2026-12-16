@@ -10,11 +10,13 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { CRITICAS_FIJAS, tareaDeLaMirada } from '../video/mirada'
 import { antesDelCriterio, CABECERA_CRITERIO } from './fixtures/criterio-del-prompt'
+import { antesDelMontaje } from './fixtures/montaje-en-video-editor'
 
 const RAIZ = path.resolve(__dirname, '../../../..')
 const leer = (rel: string) => fs.readFileSync(path.join(RAIZ, rel), 'utf8').replace(/\r\n/g, '\n')
 const md5 = (t: string) => crypto.createHash('md5').update(t, 'utf8').digest('hex')
-const ID = leer('src/agents/identities/video-editor.md')
+// 16-dic · sin la sección del montaje (migración 202612160800), que es posterior
+const ID = antesDelMontaje(leer('src/agents/identities/video-editor.md'))
 const MIG = leer('supabase/migrations/202612101600_agents_video_editor_criterio_del_prompt.sql')
 const REV = leer('supabase/reversas/202612101600_agents_video_editor_criterio_del_prompt_REVERSA.sql')
 /** md5 de `video-editor` en producción, leído el 10-dic (igual al .md de main) */
