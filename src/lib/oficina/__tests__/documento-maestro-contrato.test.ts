@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   CODIGOS_DE_HERRAMIENTA,
+  ESTADOS_DE_LA_REFERENCIA,
   SECCIONES_DEL_DIRECTOR,
   SECCIONES_DEL_DOCUMENTO,
   SECCIONES_QUE_VE_EMILIO,
@@ -98,6 +99,9 @@ describe('documento maestro · el contrato', () => {
   it('las herramientas sin camino son las del Listado 1 del 16-dic, más F4 (jefatura, fuera del sprint)', () => {
     expect([...SIN_CAMINO_SEGUN_EL_LISTADO_1]).toEqual(['A5', 'A8', 'A10', 'A11', 'A12', 'A13', 'B12', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C9', 'D2', 'D7', 'D8', 'F4'])
     for (const c of SIN_CAMINO_SEGUN_EL_LISTADO_1) expect(CODIGOS_DE_HERRAMIENTA).toContain(c)
+  })
+  it('los estados de una referencia son los 5 (con los 2 de CC3)', () => {
+    expect([...ESTADOS_DE_LA_REFERENCIA]).toEqual(['fijada', 'por_generar', 'falta_material', 'sin_permiso', 'solo_descripcion'])
   })
   it('el interruptor está APAGADO salvo `documento_maestro: true`', () => {
     for (const x of [undefined, null, {}, [], { documento_maestro: 'true' }, { documento_maestro: 1 }, { documento_maestro: false }]) expect(documentoMaestroEncendido(x)).toBe(false)
@@ -227,6 +231,26 @@ describe('documento maestro · las reglas de la validación', () => {
   it('la herramienta de una referencia está en el Listado 1', () => {
     expect(problemas((r) => (Object.assign(r.referencias.elementos[0], { herramienta: 'Z9' }), r))).toMatch(/3 · elemento 1: herramienta «Z9» no está en el Listado 1/)
     expect(conRespuesta((r) => (Object.assign(r.referencias.elementos[0], { herramienta: 'A3' }), r)).validacion.ok).toBe(true)
+  })
+  it('los campos de CC3 en la sección 3 (planos, fotos, persona real, imágenes y los 2 estados nuevos) son válidos', () => {
+    const l = conRespuesta((r) => (Object.assign(r.referencias.elementos[0], { planos: [1, 2], fotos_ids: ['f1'], persona_real: false, estado: 'sin_permiso', imagenes: ['a.png'] }), Object.assign(r.referencias.elementos[1], { estado: 'solo_descripcion' }), r))
+    expect(l.validacion).toEqual({ ok: true, problemas: [], avisos: [] })
+  })
+  it('«planos» de una referencia: lista de enteros desde 1', () => {
+    expect(problemas((r) => (Object.assign(r.referencias.elementos[0], { planos: [1, 0] }), r))).toMatch(/3 · elemento 1: «planos» no es una lista de números de plano/)
+    expect(problemas((r) => (Object.assign(r.referencias.elementos[0], { planos: [1.5] }), r))).toMatch(/«planos» no es una lista/)
+    expect(problemas((r) => (Object.assign(r.referencias.elementos[0], { planos: 1 }), r))).toMatch(/«planos» no es una lista/)
+  })
+  it('«fotos_ids» e «imagenes» son listas de textos', () => {
+    expect(problemas((r) => (Object.assign(r.referencias.elementos[0], { fotos_ids: [3] }), r))).toMatch(/«fotos_ids» no es una lista de textos/)
+    expect(problemas((r) => (Object.assign(r.referencias.elementos[0], { imagenes: 'a.png' }), r))).toMatch(/«imagenes» no es una lista de textos/)
+  })
+  it('«persona_real» es sí/no', () => {
+    expect(problemas((r) => (Object.assign(r.referencias.elementos[0], { persona_real: 'sí' }), r))).toMatch(/«persona_real» no es sí\/no/)
+  })
+  it('una persona real no se puede crear (sale de su foto con permiso)', () => {
+    expect(problemas((r) => (Object.assign(r.referencias.elementos[0], { persona_real: true, origen: 'creado', quien_crea: { quien: 'A3', como: 'lámina' } }), r))).toMatch(/es una persona real y no se puede crear/)
+    expect(conRespuesta((r) => (Object.assign(r.referencias.elementos[0], { persona_real: true }), r)).validacion.ok).toBe(true)
   })
   it('el número de plano es entero y desde 1', () => {
     expect(problemas((r) => ((r.lista_de_planos.filas[0].plano = 2.5), r))).toMatch(/fila 1: número de plano no válido/)
