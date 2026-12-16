@@ -20,7 +20,7 @@
 
 import * as claudeAgentSdk from '@anthropic-ai/claude-agent-sdk'
 import { type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import { PRECIOS_OFICIALES, type ModeloPorCorrida } from './modelo-por-corrida.js'
+import { PRECIOS_OFICIALES, modeloDeLaFila, type ModeloPorCorrida } from './modelo-por-corrida.js'
 import { falloDeSalidaEstructurada, hashDeEsquema } from './salida-estructurada.js'
 import { opcionDeRazonamiento, TECHO_DE_RESPUESTA_TOKENS, type ModoDeRazonamiento,opcionDeTope, cortadoPorTope, cerradaPorTope, mensajeDeCierreConTope, mensajeDeCorte, terminoConResultadoFallido, falloDelResultado, mensajeDeFalloDelSdk } from './tope-por-corrida.js'
 // EL CABLE PARA MIRAR (CC#1 · 2026-09-25 · §144 Emilio) · imágenes ANTES del texto, sólo si vienen.
@@ -315,18 +315,7 @@ export interface AgentRunResult {
 
 // ---------- Model mapping ----------
 
-const MODEL_MAP: Record<string, string> = {
-  // legacy short keys
-  'claude-haiku': 'claude-haiku-4-5-20251001',
-  'claude-sonnet': 'claude-sonnet-4-6',
-  'claude-opus': 'claude-opus-4-6',
-  // registry full names
-  'claude-haiku-4-5': 'claude-haiku-4-5-20251001',
-  'claude-sonnet-4-6': 'claude-sonnet-4-6',
-  'claude-opus-4-6': 'claude-opus-4-6',
-  // relevo 38 · Sonnet 5.5 · SOLO por nombre completo (el alias 'claude-sonnet' sigue en 4.6 y ningún otro agente cambia) · una fila de `agents` con `model = claude-sonnet-5-5` lo usa
-  'claude-sonnet-5-5': 'claude-sonnet-5-5',
-}
+// 16-dic · el mapa vive en `modelo-por-corrida.ts` (`MAPA_DE_MODELOS` / `modeloDeLaFila`): cada id con precio oficial corre con su nombre y un nombre desconocido ya NO cae en silencio
 
 // Precios (USD / 1M tokens) · fuente: platform.claude.com/docs/en/about-claude/pricing (tabla «Model pricing», leída el 2026-10-10)
 // Opus 4.6 = 5 / 25 (el libro lo estimaba a 15 / 75, 3 veces de más) · lectura de caché 0,50 (0,1 × entrada, como el resto de la familia)
@@ -1028,6 +1017,8 @@ function logExecution(
     cerradaPorTope?: { tope: number; costoUsd: number } | null
     /** cómo se obtuvo el costo anotado (tokens · total del SDK · tope como cota) y cuántas búsquedas web cobró la API */
     libroDeCostos?: { base: string; cota: boolean; busquedasWeb: number }
+    /** 16-dic · la fila `agents.model` traía un nombre que el corredor no conoce (corrió en el modelo por omisión) · null/ausente = conocido */
+    modeloDesconocido?: string | null
   },
 ): void {
   const { canonicalSlug, input, skills, drain, modelId, startedAtMs, durationMs, costUsd, brainEnrichment, cacheMetrics, fidelityForcedEmit } = args
@@ -1148,6 +1139,8 @@ function logExecution(
       // solo tiene modelos Claude · fallback). La traza debe decir el modelo EFECTIVO, no el
       // nominal que sugiere el slug.
       effective_model: modelId,
+      // 16-dic · el aviso del mapa de modelos: solo está la llave cuando la fila traía un nombre desconocido
+      ...(args.modeloDesconocido ? { modelo_desconocido: args.modeloDesconocido } : {}),
       nominal_agent: canonicalSlug,
       // RAZONAMIENTO limitado (opt-in) · null = razonamiento completo (como siempre) · queda en el libro para comparar corridas
       thinking_mode: input.thinkingMode ?? null,
@@ -1361,8 +1354,11 @@ export async function runAgentViaSDK(input: AgentRunInput): Promise<AgentRunResu
   }
 
   // 3. Build SDK options.
-  const modelKey = agentCfg.model || 'claude-sonnet'
-  const modelId = input.modelOverride ?? MODEL_MAP[modelKey] ?? MODEL_MAP['claude-sonnet']
+  const deLaFila = modeloDeLaFila(agentCfg.model)
+  // 16-dic · DECISION de Emilio: un nombre de modelo que el corredor no conoce se AVISA (registro de errores + libro), no se reemplaza en silencio
+  const modeloDesconocido = !input.modelOverride && !deLaFila.conocido ? String(agentCfg.model) : null
+  if (modeloDesconocido) console.error(`[modelo] ${canonicalSlug} · la fila dice «${modeloDesconocido}», que el corredor no conoce · corre en ${deLaFila.id}`)
+  const modelId = input.modelOverride ?? deLaFila.id
   const options = buildSdkOptions(modelId, systemPrompt, input)
 
   // 4. Execute SDK query + drain stream · Sprint 8D Fase 1 wrap with retry
@@ -1793,6 +1789,7 @@ export async function runAgentViaSDK(input: AgentRunInput): Promise<AgentRunResu
     fallo: falloFinal,
     cerradaPorTope: cierreCortado ? { tope: input.maxBudgetUsd as number, costoUsd: costUsd } : null,
     libroDeCostos: { base: costoDeLaCorrida.base, cota: costoDeLaCorrida.cota, busquedasWeb: drain.webSearchRequests ?? 0 },
+    modeloDesconocido,
   })
 
   const result: AgentRunResult = {

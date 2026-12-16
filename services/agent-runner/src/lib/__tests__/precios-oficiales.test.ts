@@ -24,6 +24,8 @@ describe('cada id de la lista corta tiene su precio oficial', () => {
     ['claude-fable-5-1', 10, 50, 0.25, 12.5, 20],
     // relevo 38 · https://platform.claude.com/docs/en/models/sonnet-5-5/overview · entrada 2 · salida 10 · escritura 5 min 2,50 · 1 h 4 · lectura 0,10
     ['claude-sonnet-5-5', 2, 10, 0.1, 2.5, 4],
+    // 16-dic · Fable 5.2 (solo por fila · el director creativo) · entrada 8 · salida 40 · lectura 0,20 · escritura 5 min 10 · 1 h 16
+    ['claude-fable-5-2', 8, 40, 0.2, 10, 16],
   ])('%s · entrada %d · salida %d · caché leída %d · escritura 5 min %d · 1 h %d', (id, ent, sal, lec, e5, e1) => {
     casi(_costFor(id, M, 0), ent)
     casi(_costFor(id, 0, M), sal)

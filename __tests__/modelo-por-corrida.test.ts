@@ -113,7 +113,8 @@ describe('el corredor: el override vale solo para esa corrida y queda en el libr
   const runner = leer('services/agent-runner/src/lib/agent-sdk-runner.ts')
   const indice = leer('services/agent-runner/src/index.ts')
   it('el modelo efectivo es el override si viene y, si no, el de siempre (agents.model/registro)', () => {
-    expect(runner).toMatch(/const modelId = input\.modelOverride \?\? MODEL_MAP\[modelKey\] \?\? MODEL_MAP\['claude-sonnet'\]/)
+    // 16-dic · «el de siempre» ahora sale de `modeloDeLaFila` (el mapa de modelos; ver services/agent-runner/.../mapa-de-modelos.test.ts)
+    expect(runner).toMatch(/const modelId = input\.modelOverride \?\? deLaFila\.id/)
   })
   it('NO escribe nada en `agents` ni en el registro para cambiar el modelo', () => {
     expect(runner).not.toMatch(/\.from\('agents'\)\s*\.\s*update|default_model\s*:\s*input\.modelOverride/)
