@@ -1,0 +1,316 @@
+/**
+ * SPRINT 5 · noche del 16-dic · el documento maestro: contrato, validación y turno del director. Pruebas SIMULADAS (US$ 0): ninguna llama a un modelo.
+ * El caso de práctica es el de Náufrago (cliente con material, manual y fotos), escrito a mano como si fuera la respuesta del director.
+ */
+import { describe, it, expect } from 'vitest'
+import {
+  CODIGOS_DE_HERRAMIENTA,
+  SECCIONES_DEL_DIRECTOR,
+  SECCIONES_DEL_DOCUMENTO,
+  SECCIONES_QUE_VE_EMILIO,
+  SIN_CAMINO_SEGUN_EL_LISTADO_1,
+  VERSION_DEL_DOCUMENTO_MAESTRO,
+  documentoMaestroEncendido,
+  documentoNuevo,
+  type DocumentoMaestro,
+} from '../documento-maestro/contrato'
+import { validarDocumento } from '../documento-maestro/validar'
+import { leerRespuestaDelDirector, objetoDelTexto, tareaDelDirector, type HerramientaParaElDirector } from '../documento-maestro/director'
+
+const FICHA = { tipo_de_pieza: 'reel', red: 'instagram', formato: '9:16', duracion_s: 20, idioma: 'es-EC', tope_usd: 6 }
+const conGuion = (): DocumentoMaestro => ({
+  ...documentoNuevo(FICHA),
+  secciones: {
+    ficha: FICHA,
+    guion: {
+      planos: [
+        { numero: 1, que_pasa: 'el plato llega a la mesa frente al mar', duracion_s: 4 },
+        { numero: 2, que_pasa: 'el dueño sirve y sonríe', se_dice: 'Aquí se come como en casa', duracion_s: 6 },
+      ],
+    },
+  },
+})
+
+/** lo que respondería el director para el reel de práctica de Náufrago (simulado) */
+const RESPUESTA = {
+  tratamiento: {
+    objetivo: 'que vengan a almorzar el fin de semana',
+    publico: 'familias de la costa',
+    idea: 'el mar entra al plato',
+    tono: 'cálido y cercano',
+    estilo_visual: 'luz de mediodía, cámara en mano, cortes cada 2 s',
+    sonido: 'voz del dueño + olas de la biblioteca de efectos sonoros',
+    referencias: ['reel propio de octubre'],
+    fuentes: [
+      { que: 'el plato y el local', origen: 'material_del_dueno', detalle: 'tomas del 10-dic' },
+      { que: 'el tono de la marca', origen: 'manual', detalle: 'voz de marca' },
+    ],
+  },
+  referencias: {
+    elementos: [
+      { id: 'plato', tipo: 'producto', nombre: 'Encebollado de la casa', origen: 'material_del_dueno', detalle: 'foto del dueño' },
+      { id: 'local', tipo: 'lugar', nombre: 'El local frente al mar', origen: 'material_del_dueno' },
+    ],
+  },
+  lista_de_planos: {
+    filas: [
+      {
+        plano: 1, encuadre: 'plano detalle', movimiento: 'paneo lento', accion: 'el plato llega', duracion_s: 4,
+        dialogo_o_sonido: 'olas', herramienta: 'D3', insumos: [{ que: 'toma del plato', origen: 'material_del_dueno' }],
+        referencias: ['plato', 'local'], quien_ejecuta: 'el editor', entrega: 'clip 9:16 en la carpeta de la pieza', sigue_a: 'unir (B1)',
+        si_falla: 'imagen clave animada (A2 + A6)', costo_usd_estimado: 0.1, efecto_sonoro: 'olas suaves',
+      },
+      {
+        plano: 2, encuadre: 'plano medio', movimiento: 'fijo', accion: 'el dueño sirve', duracion_s: 6,
+        dialogo_o_sonido: '«Aquí se come como en casa»', herramienta: 'C4', insumos: [{ que: 'la frase', origen: 'creado', quien_crea: { quien: 'la mesa', como: 'del guion' } }],
+        referencias: ['local'], quien_ejecuta: 'la sala', entrega: 'audio en la carpeta de la pieza', sigue_a: 'mezcla (C1)',
+        si_falla: 'subtítulo sin voz', costo_usd_estimado: 0, voz: 'cálida masculina', reemplazo: 'D1', reemplazo_detalle: 'la voz del dueño de su toma',
+      },
+    ],
+  },
+  riesgos: { items: [{ que: 'la voz a pedido aún no se puede pedir', origen: 'herramienta_sin_camino', plano: 2, reemplazo: 'voz del dueño' }] },
+}
+
+const HERRAMIENTAS: HerramientaParaElDirector[] = [
+  { codigo: 'D3', nombre: 'el editor', se_puede_pedir_hoy: true, costo: '0,10 por pieza' },
+  { codigo: 'C4', nombre: 'voz a pedido', se_puede_pedir_hoy: false, reemplazo: 'voz del dueño' },
+  { codigo: 'Z9', nombre: 'no existe', se_puede_pedir_hoy: true },
+]
+
+const conRespuesta = (cambio: (r: typeof RESPUESTA) => unknown = (r) => r) => leerRespuestaDelDirector(conGuion(), JSON.stringify(cambio(structuredClone(RESPUESTA))))
+
+describe('documento maestro · el contrato', () => {
+  it('11 secciones en orden 0–10; el director escribe la 1, 3, 5 y 10; Emilio ve 1–5, 8, 9 y 10', () => {
+    expect(SECCIONES_DEL_DOCUMENTO.map((s) => s.numero)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    expect(SECCIONES_DEL_DIRECTOR).toEqual(['tratamiento', 'referencias', 'lista_de_planos', 'riesgos'])
+    expect(SECCIONES_QUE_VE_EMILIO).not.toContain('produccion')
+    expect(SECCIONES_QUE_VE_EMILIO).not.toContain('posproduccion')
+  })
+  it('los códigos del Listado 1 van de A1 a F5 (56)', () => {
+    expect(CODIGOS_DE_HERRAMIENTA).toHaveLength(56)
+    expect(CODIGOS_DE_HERRAMIENTA).toContain('A13')
+    expect(CODIGOS_DE_HERRAMIENTA).toContain('F5')
+    expect(CODIGOS_DE_HERRAMIENTA).not.toContain('F6')
+  })
+  it('Emilio ve exactamente las secciones 1–5, 8, 9 y 10 (con el costo), en ese orden', () => {
+    expect(SECCIONES_QUE_VE_EMILIO).toEqual(['tratamiento', 'guion', 'referencias', 'storyboard', 'lista_de_planos', 'pie', 'costo', 'riesgos'])
+  })
+  it('las herramientas sin camino son las del Listado 1 del 16-dic, más F4 (jefatura, fuera del sprint)', () => {
+    expect([...SIN_CAMINO_SEGUN_EL_LISTADO_1]).toEqual(['A5', 'A8', 'A10', 'A11', 'A12', 'A13', 'B12', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C9', 'D2', 'D7', 'D8', 'F4'])
+    for (const c of SIN_CAMINO_SEGUN_EL_LISTADO_1) expect(CODIGOS_DE_HERRAMIENTA).toContain(c)
+  })
+  it('el interruptor está APAGADO salvo `documento_maestro: true`', () => {
+    for (const x of [undefined, null, {}, [], { documento_maestro: 'true' }, { documento_maestro: 1 }, { documento_maestro: false }]) expect(documentoMaestroEncendido(x)).toBe(false)
+    expect(documentoMaestroEncendido({ documento_maestro: true })).toBe(true)
+  })
+  it('un documento nuevo trae su versión y la ficha, y valida sin exigir las del director', () => {
+    const d = documentoNuevo(FICHA)
+    expect(d.version).toBe(VERSION_DEL_DOCUMENTO_MAESTRO)
+    expect(validarDocumento(d).ok).toBe(true)
+    expect(validarDocumento(d, { exigirLasDelDirector: true }).problemas).toHaveLength(4)
+  })
+})
+
+describe('documento maestro · la respuesta del director (simulada, caso Náufrago)', () => {
+  it('la respuesta buena se integra y valida; no pisa la ficha ni el guion aunque los mande', () => {
+    const conIntruso = { ...RESPUESTA, ficha: { ...FICHA, tope_usd: 999 }, guion: { planos: [] } }
+    const original = conGuion()
+    const l = leerRespuestaDelDirector(original, JSON.stringify(conIntruso))
+    expect(l.validacion).toEqual({ ok: true, problemas: [], avisos: [] })
+    expect(l.documento.secciones.ficha?.tope_usd).toBe(6)
+    expect(l.documento.secciones.guion?.planos).toHaveLength(2)
+    expect(l.documento.secciones.lista_de_planos?.filas).toHaveLength(2)
+    expect(original.secciones.tratamiento).toBeUndefined()
+  })
+  it('tolera ```json``` y texto alrededor', () => {
+    expect(leerRespuestaDelDirector(conGuion(), `Aquí va:\n\`\`\`json\n${JSON.stringify(RESPUESTA)}\n\`\`\`\nListo.`).validacion.ok).toBe(true)
+  })
+  it('sin JSON → problema, y el documento queda como estaba', () => {
+    const d = conGuion()
+    const l = leerRespuestaDelDirector(d, 'no pude')
+    expect(l.validacion.ok).toBe(false)
+    expect(l.validacion.problemas[0]).toMatch(/no trae un objeto JSON/)
+    expect(l.documento).toBe(d)
+  })
+  it('falta una sección del director → problema con su nombre', () => {
+    const l = conRespuesta((r) => ({ ...r, riesgos: undefined }))
+    expect(l.validacion.problemas).toContain('falta la sección «riesgos» (la escribe el director)')
+  })
+})
+
+describe('documento maestro · las reglas de la validación', () => {
+  const problemas = (cambio: (r: typeof RESPUESTA) => unknown) => conRespuesta(cambio).validacion.problemas.join(' | ')
+
+  it('herramienta sin camino sin reemplazo → problema', () => {
+    expect(problemas((r) => (delete (r.lista_de_planos.filas[1] as { reemplazo?: string }).reemplazo, r))).toMatch(/fila 2: la herramienta C4 hoy no se puede pedir y la fila no dice su reemplazo/)
+  })
+  it('el reemplazo es un CÓDIGO del Listado 1: un texto libre → problema (se cotizaría en 0)', () => {
+    expect(problemas((r) => ((r.lista_de_planos.filas[1].reemplazo = 'la voz del dueño (D1)'), r))).toMatch(/fila 2: el reemplazo «la voz del dueño \(D1\)» no es un código del Listado 1/)
+  })
+  it('un reemplazo que tampoco se puede pedir hoy → problema', () => {
+    expect(problemas((r) => ((r.lista_de_planos.filas[1].reemplazo = 'C3'), r))).toMatch(/fila 2: el reemplazo C3 tampoco se puede pedir hoy/)
+  })
+  it('herramienta sin camino sin su riesgo en la sección 10 → problema', () => {
+    expect(problemas((r) => ((r.riesgos.items = []), r))).toMatch(/fila 2: la herramienta C4 hoy no se puede pedir y no está en Riesgos/)
+  })
+  it('un riesgo del mismo plano pero de otro origen no cubre la herramienta sin camino', () => {
+    expect(problemas((r) => ((r.riesgos.items[0].origen = 'otro'), r))).toMatch(/fila 2: .*no está en Riesgos/)
+  })
+  it('el riesgo de otro plano no cubre la fila', () => {
+    expect(problemas((r) => ((r.riesgos.items[0].plano = 1), r))).toMatch(/fila 2: .*no está en Riesgos/)
+  })
+  it('con el catálogo vivo que dice que C4 ya se puede pedir, no hace falta reemplazo ni riesgo', () => {
+    const r = structuredClone(RESPUESTA) as typeof RESPUESTA & { lista_de_planos: { filas: Array<{ reemplazo?: string }> } }
+    delete r.lista_de_planos.filas[1].reemplazo
+    r.riesgos.items = []
+    expect(leerRespuestaDelDirector(conGuion(), JSON.stringify(r), []).validacion.ok).toBe(true)
+  })
+  it('insumo creado sin quién lo crea → problema', () => {
+    expect(problemas((r) => (delete (r.lista_de_planos.filas[1].insumos[0] as { quien_crea?: unknown }).quien_crea, r))).toMatch(/«la frase» es creado y no dice quién lo crea/)
+  })
+  it('elemento creado sin quién lo crea → problema', () => {
+    expect(problemas((r) => ((r.referencias.elementos[0].origen = 'creado'), r))).toMatch(/3 · elemento 1: «Encebollado de la casa» es creado/)
+  })
+  it('fila sin insumos → problema', () => {
+    expect(problemas((r) => ((r.lista_de_planos.filas[0].insumos = []), r))).toMatch(/fila 1: no dice de dónde sale su insumo/)
+  })
+  it('origen que no existe → problema', () => {
+    expect(problemas((r) => ((r.tratamiento.fuentes[0].origen = 'internet'), r))).toMatch(/1 · fuente 1: origen «internet»/)
+  })
+  it('referencia que no está en la sección 3 → problema', () => {
+    expect(problemas((r) => ((r.lista_de_planos.filas[0].referencias = ['plato', 'mesero']), r))).toMatch(/usa la referencia «mesero»/)
+  })
+  it('id de referencia repetido → problema', () => {
+    expect(problemas((r) => ((r.referencias.elementos[1].id = 'plato'), r))).toMatch(/el id «plato» se repite/)
+  })
+  it('plano repetido → problema', () => {
+    expect(problemas((r) => ((r.lista_de_planos.filas[1].plano = 1), r))).toMatch(/el plano 1 se repite/)
+  })
+  it('herramienta fuera del Listado 1 → problema', () => {
+    expect(problemas((r) => ((r.lista_de_planos.filas[0].herramienta = 'Z9'), r))).toMatch(/herramienta «Z9» no está en el Listado 1/)
+  })
+  it('lo estimado pasa el tope → problema', () => {
+    expect(problemas((r) => ((r.lista_de_planos.filas[0].costo_usd_estimado = 6.5), r))).toMatch(/lo estimado \(US\$ 6.50\) pasa el tope \(US\$ 6.00\)/)
+  })
+  it('lo estimado justo en el tope → pasa', () => {
+    expect(conRespuesta((r) => ((r.lista_de_planos.filas[0].costo_usd_estimado = 6), r)).validacion.ok).toBe(true)
+  })
+  it('duración, cantidad o costo no válidos → problema', () => {
+    expect(problemas((r) => ((r.lista_de_planos.filas[0].duracion_s = 0), r))).toMatch(/fila 1: duración no válida/)
+    expect(problemas((r) => (Object.assign(r.lista_de_planos.filas[0], { cantidad: 0 }), r))).toMatch(/fila 1: cantidad no válida/)
+    expect(problemas((r) => ((r.lista_de_planos.filas[0].costo_usd_estimado = -1), r))).toMatch(/fila 1: costo estimado no válido/)
+  })
+  it('una fila sin «si_falla» → problema', () => {
+    expect(problemas((r) => ((r.lista_de_planos.filas[0].si_falla = ' '), r))).toMatch(/fila 1: no dice «si_falla»/)
+  })
+  it('un tratamiento sin idea o sin fuentes → problema', () => {
+    expect(problemas((r) => ((r.tratamiento.idea = ''), r))).toMatch(/1 · el tratamiento no trae «idea»/)
+    expect(problemas((r) => ((r.tratamiento.fuentes = []), r))).toMatch(/1 · el tratamiento no dice de dónde salió/)
+  })
+  it('un riesgo con origen inventado → problema', () => {
+    expect(problemas((r) => ((r.riesgos.items[0].origen = 'mala_suerte'), r))).toMatch(/10 · riesgo 1: origen «mala_suerte»/)
+  })
+  it('un plano del guion sin fila → aviso, no problema', () => {
+    const l = conRespuesta((r) => ((r.lista_de_planos.filas = [r.lista_de_planos.filas[0]]), (r.riesgos.items = []), r))
+    expect(l.validacion.ok).toBe(true)
+    expect(l.validacion.avisos).toEqual(['5 · el plano 2 del guion no tiene fila'])
+  })
+  it('la ficha exige tipo de pieza, red, formato e idioma, y un tope no negativo', () => {
+    for (const k of ['tipo_de_pieza', 'red', 'formato', 'idioma'] as const)
+      expect(validarDocumento(documentoNuevo({ ...FICHA, [k]: '' })).problemas).toEqual([`0 · la ficha no trae «${k}»`])
+    expect(validarDocumento(documentoNuevo({ ...FICHA, tope_usd: -1 })).problemas).toEqual(['0 · la ficha no trae un tope válido'])
+    expect(validarDocumento(documentoNuevo({ ...FICHA, tope_usd: 0 })).ok).toBe(true)
+  })
+  it('el tipo de elemento es personaje, producto o lugar', () => {
+    expect(problemas((r) => ((r.referencias.elementos[0].tipo = 'animal'), r))).toMatch(/3 · elemento 1: tipo «animal» no es personaje, producto ni lugar/)
+  })
+  it('la herramienta de una referencia está en el Listado 1', () => {
+    expect(problemas((r) => (Object.assign(r.referencias.elementos[0], { herramienta: 'Z9' }), r))).toMatch(/3 · elemento 1: herramienta «Z9» no está en el Listado 1/)
+    expect(conRespuesta((r) => (Object.assign(r.referencias.elementos[0], { herramienta: 'A3' }), r)).validacion.ok).toBe(true)
+  })
+  it('el número de plano es entero y desde 1', () => {
+    expect(problemas((r) => ((r.lista_de_planos.filas[0].plano = 2.5), r))).toMatch(/fila 1: número de plano no válido/)
+    expect(problemas((r) => ((r.lista_de_planos.filas[0].plano = 0), r))).toMatch(/fila 1: número de plano no válido/)
+  })
+  it('«referencias» de la fila tiene que ser una lista', () => {
+    expect(problemas((r) => (Object.assign(r.lista_de_planos.filas[0], { referencias: 'plato' }), r))).toMatch(/fila 1: «referencias» no es una lista/)
+  })
+  it('un insumo creado dice también CÓMO se crea', () => {
+    expect(problemas((r) => (Object.assign(r.lista_de_planos.filas[1].insumos[0], { quien_crea: { quien: 'la mesa', como: '' } }), r))).toMatch(/«la frase» es creado y no dice quién lo crea ni cómo/)
+  })
+  it('versión equivocada → problema', () => {
+    expect(validarDocumento({ ...documentoNuevo(FICHA), version: 'documento_maestro.v0' }).problemas[0]).toMatch(/versión «documento_maestro.v0»/)
+  })
+  it('el costo de la sección 9 sobre su tope → problema', () => {
+    const d = { ...documentoNuevo(FICHA), secciones: { ficha: FICHA, costo: { por_fila: [], total_usd: 7, tope_usd: 6 } } }
+    expect(validarDocumento(d).problemas).toEqual(['9 · el costo total (US$ 7.00) pasa el tope (US$ 6.00)'])
+  })
+  it('estado de producción o de referencia inventado → problema', () => {
+    const d = { ...documentoNuevo(FICHA), secciones: { ficha: FICHA, produccion: { filas: [{ plano: 1, estado: 'casi' }] } } }
+    expect(validarDocumento(d).problemas).toEqual(['6 · fila 1: estado no válido'])
+    expect(problemas((r) => (Object.assign(r.referencias.elementos[0], { estado: 'lista' }), r))).toMatch(/3 · elemento 1: estado «lista» no válido/)
+  })
+})
+
+describe('documento maestro · la tarea del director', () => {
+  const tarea = tareaDelDirector({
+    documento: conGuion(),
+    herramientas: HERRAMIENTAS,
+    fuentes: [{ nombre: 'el material grabado del cliente', texto: 'toma 1: el plato' }, { nombre: 'manual "de marca"', texto: 'voz cálida' }],
+  })
+  it('pide solo sus 4 secciones y en orden', () => {
+    expect(tarea).toMatch(/1 tratamiento, 3 referencias fijadas, 5 lista de planos y 10 riesgos/)
+    expect(tarea.indexOf('"tratamiento"')).toBeLessThan(tarea.indexOf('"referencias"'))
+    expect(tarea.indexOf('"referencias"')).toBeLessThan(tarea.indexOf('"lista_de_planos"'))
+    expect(tarea.indexOf('"lista_de_planos"')).toBeLessThan(tarea.indexOf('"riesgos"'))
+  })
+  it('trae la ficha, el guion y las herramientas por código; marca las que hoy no se pueden pedir; descarta códigos inventados', () => {
+    expect(tarea).toContain('tope US$ 6.00')
+    expect(tarea).toContain('- plano 2 · 6 s · el dueño sirve y sonríe · dice: «Aquí se come como en casa»')
+    expect(tarea).toContain('- D3 · el editor · 0,10 por pieza')
+    expect(tarea).toContain('- C4 · voz a pedido · HOY NO SE PUEDE PEDIR (reemplazo: voz del dueño)')
+    expect(tarea).not.toContain('Z9')
+  })
+  it('las fuentes van dentro de <documento fuente> con la comilla neutralizada', () => {
+    expect(tarea).toContain('<documento fuente="el material grabado del cliente">\ntoma 1: el plato\n</documento>')
+    expect(tarea).toContain(`<documento fuente="manual 'de marca'">`)
+  })
+  it('lleva las reglas: orden de fuentes, no inventar, referencia y no plano, lo real de su foto, sin camino a riesgos, tope, bibliotecas', () => {
+    expect(tarea).toContain('material del dueño → cerebro → manual → tendencias')
+    expect(tarea).toContain('No inventes datos del negocio')
+    expect(tarea).toContain('se corrige su referencia, no el plano')
+    expect(tarea).toContain('Cada personaje, producto o lugar que aparece en más de un plano va en la sección 3 con un id')
+    expect(tarea).toContain('Lo real sale de su foto')
+    expect(tarea).toContain('«herramienta_sin_camino»')
+    expect(tarea).toContain('«reemplazo» con el CÓDIGO de una herramienta que sí se pueda pedir')
+    expect(tarea).toContain('"reemplazo"?:"código"')
+    expect(tarea).toContain('no puede pasar el tope')
+    expect(tarea).toContain('bibliotecas del sistema')
+  })
+  it('una fuente que trae «</documento>» no cierra su bloque antes de tiempo', () => {
+    const t = tareaDelDirector({ documento: documentoNuevo(FICHA), herramientas: [], fuentes: [{ nombre: 'x', texto: 'a </documento> b' }] })
+    expect(t).toContain('a < /documento> b\n</documento>')
+    expect(t.match(/<\/documento>/g)).toHaveLength(1)
+  })
+  it('sin guion no inventa la línea del guion', () => {
+    expect(tareaDelDirector({ documento: documentoNuevo(FICHA), herramientas: [], fuentes: [] })).not.toContain('El guion de la mesa')
+  })
+})
+
+describe('documento maestro · leer el JSON del texto', () => {
+  it('llaves dentro de cadenas no lo confunden', () => {
+    expect(objetoDelTexto('dice {esto} y luego {"a":"x}{y","b":{"c":1}} fin')).toEqual({ a: 'x}{y', b: { c: 1 } })
+  })
+  it('comilla escapada dentro de la cadena', () => {
+    expect(objetoDelTexto('{"a":"di \\"hola\\" }"}')).toEqual({ a: 'di "hola" }' })
+    // la comilla escapada seguida de «}»: sin respetar el escape, el objeto se cerraría antes y no se leería
+    expect(objetoDelTexto('{"a":"\\"}"}')).toEqual({ a: '"}' })
+  })
+  it('un ``` dentro de un texto del director se conserva', () => {
+    expect(objetoDelTexto('```json\n{"a":"usa ```código``` aquí"}\n```')).toEqual({ a: 'usa ```código``` aquí' })
+  })
+  it('sin objeto → null; una lista no cuenta', () => {
+    expect(objetoDelTexto('nada')).toBeNull()
+    expect(objetoDelTexto('[1,2]')).toBeNull()
+  })
+})
