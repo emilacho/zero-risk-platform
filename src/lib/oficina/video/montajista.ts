@@ -24,8 +24,8 @@ export const TOLERANCIA_S = 0.05
 const MARGEN_DE_PALABRA_S = 0.03
 
 export const CONTRATO_MONTAJE =
-  '{"duracion_s": 38.5, "linea": [{"orden": 1, "video_id": "…", "desde": 12.4, "hasta": 15.1, "para_que": "…", "dice": "…", "sonido": "whoosh.short en 0.2 s · entra la comida"}], "encima": [{"video_id": "…", "desde": 2.0, "hasta": 4.2, "en_s": 6.8, "para_que": "…"}], "gancho": {"en_s": 0, "texto": "…"}, "cierre": {"texto": "…"}, "notas": ["…"], "faltantes": ["…"]}' +
-  '  (linea = la base del reel, EN ORDEN, cada tramo con su imagen y su propio sonido; encima = tomas de apoyo SOLO IMAGEN que tapan la línea desde el segundo en_s de la línea final, la voz sigue debajo; desde y hasta en segundos DEL CLIP; dice = lo que se oye en ese tramo, copiado de la transcripción; sonido = los efectos de ESE tramo (opcional: sin él, el tramo va sin efectos); gancho y cierre = el texto que va en pantalla o en la placa (null si no hay); faltantes = lo que el brief pide y el material no tiene: no se inventa)'
+  '{"duracion_s": 38.5, "linea": [{"orden": 1, "video_id": "…", "desde": 12.4, "hasta": 15.1, "para_que": "…", "dice": "…", "sonido": "whoosh.short en 0.2 s · entra la comida", "plano": 1}], "encima": [{"video_id": "…", "desde": 2.0, "hasta": 4.2, "en_s": 6.8, "para_que": "…"}], "gancho": {"en_s": 0, "texto": "…"}, "cierre": {"texto": "…"}, "notas": ["…"], "faltantes": ["…"]}' +
+  '  (linea = la base del reel, EN ORDEN, cada tramo con su imagen y su propio sonido; encima = tomas de apoyo SOLO IMAGEN que tapan la línea desde el segundo en_s de la línea final, la voz sigue debajo; desde y hasta en segundos DEL CLIP; dice = lo que se oye en ese tramo, copiado de la transcripción; sonido = los efectos de ESE tramo (opcional: sin él, el tramo va sin efectos); plano = el número del plano del guion que cumple ese tramo (si hay guion); gancho y cierre = el texto que va en pantalla o en la placa (null si no hay); faltantes = lo que el brief pide y el material no tiene: no se inventa)'
 
 export interface TramoConTiempo { desde: number; hasta: number; texto: string }
 /** lo que el montajista sabe de cada clip (de CC3, CC2 y ffprobe) */
@@ -50,7 +50,8 @@ export interface MaterialDelClip {
   calidad?: Array<{ desde: number; hasta: number; nota: string }>
 }
 /** `sonido` (16-dic · lo pidió CC4, lo decidió CC1): los efectos del tramo con el formato de la línea «Sonido» de la hoja (`lineaDeSonidoDeLaHoja`); N = segundo DENTRO del tramo. Lo verifica `efectosDelPlano` al componer */
-export interface CorteDeLinea { orden: number; video_id: string; desde: number; hasta: number; para_que: string; dice?: string; sonido?: string }
+/** `plano` (opcional, 16-dic · CC4): el número del plano del guion que cumple el tramo; con él, los cuadros de la mirada salen del tiempo real del corte */
+export interface CorteDeLinea { orden: number; video_id: string; desde: number; hasta: number; para_que: string; dice?: string; sonido?: string; plano?: number }
 export interface TomaEncima { video_id: string; desde: number; hasta: number; en_s: number; para_que: string }
 export interface ListaDeCortes {
   duracion_s: number | null
@@ -64,6 +65,8 @@ export interface ListaDeCortes {
 
 const txt = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : null)
+/** el plano del guion: entero desde 1 (también «2» en texto, como los demás números de la lista); lo demás no es un plano */
+const numeroDePlano = (v: unknown): number | null => { const n = num(v); return n !== null && Number.isInteger(n) && n >= 1 ? n : null }
 const objetos = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)) : [])
 const textos = (v: unknown): string[] => (Array.isArray(v) ? v.map(txt).filter(Boolean) : [])
 const r2 = (n: number) => Math.round(n * 100) / 100
@@ -74,10 +77,10 @@ const r2 = (n: number) => Math.round(n * 100) / 100
  */
 export function leerListaDeCortes(v: Record<string, unknown>): ListaDeCortes {
   const linea = objetos(v.linea)
-    .map((x, i) => ({ orden: num(x.orden) ?? i + 1, video_id: txt(x.video_id), desde: num(x.desde), hasta: num(x.hasta), para_que: txt(x.para_que), dice: txt(x.dice), sonido: txt(x.sonido), i }))
+    .map((x, i) => ({ orden: num(x.orden) ?? i + 1, video_id: txt(x.video_id), desde: num(x.desde), hasta: num(x.hasta), para_que: txt(x.para_que), dice: txt(x.dice), sonido: txt(x.sonido), plano: numeroDePlano(x.plano), i }))
     .filter((x): x is typeof x & { desde: number; hasta: number } => !!x.video_id && x.desde !== null && x.hasta !== null)
     .sort((a, b) => a.orden - b.orden || a.i - b.i)
-    .map(({ i: _i, dice, sonido, ...x }) => ({ ...x, ...(dice ? { dice } : {}), ...(sonido ? { sonido } : {}) }))
+    .map(({ i: _i, dice, sonido, plano, ...x }) => ({ ...x, ...(dice ? { dice } : {}), ...(sonido ? { sonido } : {}), ...(plano !== null ? { plano } : {}) }))
   const encima = objetos(v.encima)
     .map((x) => ({ video_id: txt(x.video_id), desde: num(x.desde), hasta: num(x.hasta), en_s: num(x.en_s), para_que: txt(x.para_que) }))
     .filter((x): x is TomaEncima => !!x.video_id && x.desde !== null && x.hasta !== null && x.en_s !== null)
