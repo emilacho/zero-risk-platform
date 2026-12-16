@@ -224,6 +224,16 @@ describe('🔑 la sección 6 solo avanza', () => {
     for (const ev of [{ tipo: 'pedida' }, { tipo: 'fallida', resultado: 'x' }, { tipo: 'hecha', costo_usd_real: 0, resultado: 'y' }] as const)
       expect(anotarEnProduccion(h.produccion, 1, ev).ok, ev.tipo).toBe(false)
   })
+  it('🔴 fallida o hecha con motivo vacío o de solo espacios → error (x17 de CC7)', () => {
+    const p = abierta()
+    for (const r of ['', '   ', String.fromCharCode(10, 9, 32)]) {
+      expect(anotarEnProduccion(p, 1, { tipo: 'fallida', resultado: r }), JSON.stringify(r)).toEqual({ ok: false, error: 'el plano 1: fallida sin motivo' })
+      const a = anotarEnProduccion(p, 1, { tipo: 'pedida' })
+      if (!a.ok) throw new Error(a.error)
+      expect(anotarEnProduccion(a.produccion, 1, { tipo: 'fallida', resultado: r }), JSON.stringify(r)).toEqual({ ok: false, error: 'el plano 1: fallida sin motivo' })
+      expect(anotarEnProduccion(a.produccion, 1, { tipo: 'hecha', costo_usd_real: 0, resultado: r }), JSON.stringify(r)).toEqual({ ok: false, error: 'el plano 1: hecha sin decir dónde quedó' })
+    }
+  })
   it('una fila pedida ya no sale en los pedidos listos', () => {
     const sala = abrirLaSala(DOC())
     const a = anotarEnProduccion(sala.produccion, 1, { tipo: 'pedida' })
