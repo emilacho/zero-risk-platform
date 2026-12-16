@@ -144,6 +144,8 @@ export interface PedidoDeLaSala {
   /** el código que escribió el director */
   de_la_fila: string
   por_reemplazo: boolean
+  /** si va por reemplazo: la explicación que escribió el director (`reemplazo_detalle`), o null */
+  reemplazo_detalle: string | null
   /** 'hoy' = la herramienta tiene camino; 'camino_encendido' = uno de los 7 caminos apagados, encendido en la plantilla */
   camino: 'hoy' | 'camino_encendido'
   tipo: TipoDePedido
@@ -218,6 +220,7 @@ export function decidirFila(f: FilaDePlano, elementos: readonly ElementoFijado[]
     herramienta,
     de_la_fila: f.herramienta,
     por_reemplazo: herramienta !== f.herramienta,
+    reemplazo_detalle: herramienta !== f.herramienta && conTexto(f.reemplazo_detalle) ? f.reemplazo_detalle : null,
     camino,
     tipo: h.tipo,
     por: h.por,

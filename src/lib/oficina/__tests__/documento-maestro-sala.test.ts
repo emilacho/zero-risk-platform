@@ -68,7 +68,7 @@ describe('🔑 una fila se vuelve el pedido a su herramienta', () => {
     expect(d).toEqual({
       plano: 1, decision: 'pedir',
       pedido: {
-        plano: 1, herramienta: 'D3', de_la_fila: 'D3', por_reemplazo: false, camino: 'hoy', tipo: 'montaje', por: 'agente',
+        plano: 1, herramienta: 'D3', de_la_fila: 'D3', por_reemplazo: false, reemplazo_detalle: null, camino: 'hoy', tipo: 'montaje', por: 'agente',
         instruccion: 'plano detalle · paneo lento · el plato llega · olas', segundos: 4, cantidad: 2,
         referencias: [{ id: 'plato', nombre: 'El plato de la casa', lamina: 'https://almacen.test/plato.png' }, { id: 'local', nombre: 'El local', lamina: null }],
         insumos: [{ que: 'toma del plato', origen: 'material_del_dueno', detalle: 'clip del 10-dic' }],
@@ -86,15 +86,16 @@ describe('🔑 una fila se vuelve el pedido a su herramienta', () => {
 
 describe('🔑 herramienta sin camino', () => {
   it('APAGADO (por omisión): se pide con el reemplazo del director, y queda dicho', () => {
-    const d = decidirFila(fila({ plano: 2, herramienta: 'A8', reemplazo: ' A6 ' }), [PLATO])
+    const d = decidirFila(fila({ plano: 2, herramienta: 'A8', reemplazo: ' A6 ', reemplazo_detalle: 'la toma se genera entera en vez de editarla' }), [PLATO])
     if (d.decision !== 'pedir') throw new Error(d.decision)
-    expect(d.pedido).toMatchObject({ herramienta: 'A6', de_la_fila: 'A8', por_reemplazo: true, camino: 'hoy', tipo: 'video', por: 'proveedor' })
+    expect(d.pedido).toMatchObject({ herramienta: 'A6', de_la_fila: 'A8', por_reemplazo: true, reemplazo_detalle: 'la toma se genera entera en vez de editarla', camino: 'hoy', tipo: 'video', por: 'proveedor' })
     expect('detalle' in d.pedido).toBe(false)
   })
   it('ENCENDIDO en la plantilla: se pide por su camino, con lo que ese servicio necesita', () => {
-    const d = decidirFila(fila({ plano: 2, herramienta: 'A8', reemplazo: 'A6' }), [PLATO], { encendidos: new Set(['A8']) })
+    const d = decidirFila(fila({ plano: 2, herramienta: 'A8', reemplazo: 'A6', reemplazo_detalle: 'generar la toma' }), [PLATO], { encendidos: new Set(['A8']) })
     if (d.decision !== 'pedir') throw new Error(d.decision)
-    expect(d.pedido).toMatchObject({ herramienta: 'A8', de_la_fila: 'A8', por_reemplazo: false, camino: 'camino_encendido', tipo: 'editar_video' })
+    // por su camino, el detalle del reemplazo no viaja: no se usa
+    expect(d.pedido).toMatchObject({ herramienta: 'A8', de_la_fila: 'A8', por_reemplazo: false, reemplazo_detalle: null, camino: 'camino_encendido', tipo: 'editar_video' })
     expect(d.pedido.detalle).toEqual({ servicio: 'Higgsfield · Kling o3', clip: 'toma del plato (clip del 10-dic)' })
   })
   it('encendido pero a la fila le falta el insumo de su camino: no se pide a medias (aunque tenga reemplazo)', () => {
