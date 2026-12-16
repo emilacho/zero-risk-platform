@@ -65,6 +65,22 @@ describe('el flujo «Estudio · describir clips»', () => {
     }
   })
 
+  it('CC6 c7 · toda llamada HTTP entrega salida: neverError y sigue con la salida normal', () => {
+    const https = flujo.nodes.filter((x) => x.type === 'n8n-nodes-base.httpRequest') as Array<Nodo & { onError?: string }>
+    expect(https.map((x) => x.name).sort()).toEqual([N.agente, N.preparar, N.recibir].sort())
+    for (const h of https) {
+      expect((h.parameters.options as { response?: { response?: { neverError?: boolean } } }).response?.response?.neverError, h.name).toBe(true)
+      expect(h.onError, h.name).toBe('continueRegularOutput')
+    }
+  })
+
+  it('CC6 c8 · las condiciones comparan el estado con el valor correcto: «pedir» sigue al turno, «vuelve» repite', () => {
+    const condicion = (n: string) => (nodo(n).parameters.conditions as { conditions: Array<{ leftValue: string; rightValue: string; operator: { operation: string } }> }).conditions
+    expect(condicion(N.pedir)).toEqual([expect.objectContaining({ leftValue: '={{ $json.estado }}', rightValue: 'pedir', operator: expect.objectContaining({ operation: 'equals' }) })])
+    expect(condicion(N.vuelve)).toEqual([expect.objectContaining({ leftValue: '={{ $json.estado }}', rightValue: 'vuelve', operator: expect.objectContaining({ operation: 'equals' }) })])
+    expect(condicion(N.seco)).toEqual([expect.objectContaining({ leftValue: '={{ $json.simulado }}', operator: expect.objectContaining({ operation: 'true' }) })])
+  })
+
   it('«¿Aceptó?» espera solo con `accepted:true` (como la oficina)', () => {
     expect(JSON.stringify(nodo(N.acepto).parameters)).toContain('$json.accepted === true }}')
   })

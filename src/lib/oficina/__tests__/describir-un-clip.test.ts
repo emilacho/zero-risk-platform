@@ -55,6 +55,32 @@ describe('prepararDescripcion · paso 1 (US$ 0)', () => {
     expect(espia).toEqual([])
   })
 
+  it('CC6 a2 · la huella del medidor en MAYÚSCULAS coincide con la guardada en minúsculas (no se paga dos veces) y viaja en minúsculas', async () => {
+    const espia: string[] = []
+    const P = puertos({ espia, huella: async () => H.toUpperCase(), derivados: { leer: async () => ({ ok: true, derivados: [{ video_id: V, texto: guardada(H) }] }) } })
+    expect(await prepararDescripcion(P, clip)).toEqual({ estado: 'ya_descrito', video_id: V })
+    expect(espia).toEqual([])
+    const p = await prepararDescripcion(puertos({ huella: async () => H.toUpperCase() }), clip)
+    if (p.estado !== 'pedir') throw new Error(p.estado)
+    expect(p.contexto.huella_del_original).toBe(H)
+  })
+
+  it('CC6 a7 · cuadros en desorden del medidor → el agente los ve en orden de tiempo, cada URL con su segundo', async () => {
+    const desordenado = medido(4)
+    desordenado.cuadros = [desordenado.cuadros[2], desordenado.cuadros[0], desordenado.cuadros[3], desordenado.cuadros[1]]
+    const p = await prepararDescripcion(puertos({ medir: async () => desordenado }), clip)
+    if (p.estado !== 'pedir') throw new Error(p.estado)
+    expect(p.contexto.cuadros.map((c) => c.segundo)).toEqual([0, 0.4, 0.8, 1.2].map((s) => expect.closeTo(s)))
+  })
+
+  it('CC6 · un puerto que LANZA de forma síncrona no escapa (nunca lanza)', async () => {
+    const boom = () => { throw new Error('síncrono') }
+    expect((await prepararDescripcion(puertos({ derivados: { leer: boom as never } }), clip)).estado).toBe('pedir')
+    expect(await prepararDescripcion(puertos({ subirCuadros: boom as never }), clip)).toMatchObject({ estado: 'no_se_pudo', causa: expect.stringContaining('síncrono') })
+    const r = await recibirDescripcion({ entregar: boom as never }, await contexto(), respuesta(buena), { dry_run: false, workflow_id: 'w', workflow_execution_id: 'e' })
+    expect(r).toMatchObject({ estado: 'no_se_entrego', causa: 'síncrono' })
+  })
+
   it('descrito pero de OTRA versión, de otro clip o ilegible → se describe de nuevo', async () => {
     for (const texto of [guardada(H2), guardada(H, '22222222-2222-4222-8222-222222222222'), '{']) {
       const P = puertos({ derivados: { leer: async () => ({ ok: true, derivados: [{ video_id: V, texto }] }) } })

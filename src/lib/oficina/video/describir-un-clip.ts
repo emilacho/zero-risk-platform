@@ -60,6 +60,8 @@ export type Recibido =
   | { estado: 'no_se_entrego'; video_id: string; descripcion: DescripcionV1; cuerpo: Record<string, unknown>; causa: string }
 
 const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e))
+/** llama a un puerto sin dejar escapar nada: ni un rechazo ni un error lanzado de forma síncrona (CC6 · #1365) */
+const seguro = <T>(fn: () => Promise<T>): Promise<T | Fallo> => Promise.resolve().then(fn).catch((e: unknown) => ({ ok: false as const, error: mensaje(e) }))
 const pedidoDe = (ctx: ContextoDeLaDescripcion, errorDeFormato?: string): PedidoAlAgente => {
   const { task, images } = tareaDeLaDescripcion({ nombre: ctx.nombre, duracion_s: ctx.duracion_s, tiene_audio: ctx.tiene_audio, cuadros: ctx.cuadros, cortes: ctx.cortes, errorDeFormato })
   return { agent: AGENTE_QUE_DESCRIBE_EL_CLIP, client_id: ctx.client_id, task, images }
@@ -75,7 +77,8 @@ export async function prepararDescripcion(P: PuertosDeDescribir, clip: ClipParaD
   if (!HUELLA.test(huella)) return no('la huella del clip no es un sha256')
 
   if (P.derivados) {
-    const r = await P.derivados.leer({ client_id, video_ids: [video_id], tipo: 'descripcion' }).catch((e: unknown) => ({ ok: false as const, error: mensaje(e) }))
+    const derivados = P.derivados
+    const r = await seguro(() => derivados.leer({ client_id, video_ids: [video_id], tipo: 'descripcion' }))
     // si el lector falla se describe igual: la puerta contesta «repetido» y no se guarda dos veces
     if (r.ok && r.derivados.some((g) => g.video_id === video_id && leerGuardada(g.texto)?.video_id === video_id && leerGuardada(g.texto)?.huella_del_original.toLowerCase() === huella)) {
       return { estado: 'ya_descrito', video_id }
@@ -89,7 +92,7 @@ export async function prepararDescripcion(P: PuertosDeDescribir, clip: ClipParaD
   const sacados = repartirParejo([...m.cuadros].sort((a, b) => a.segundo - b.segundo), MAX_IMAGENES)
   if (!sacados.length) return no('no se pudo sacar ningún cuadro del clip')
 
-  const subida = await P.subirCuadros({ client_id, video_id, cuadros: sacados }).catch((e: unknown) => ({ ok: false as const, error: mensaje(e) }))
+  const subida = await seguro(() => P.subirCuadros({ client_id, video_id, cuadros: sacados }))
   if (!subida.ok) return no(`no se pudieron subir los cuadros: ${subida.error}`)
   if (subida.urls.length !== sacados.length) return no(`se subieron ${subida.urls.length} de ${sacados.length} cuadros`)
 
@@ -139,7 +142,8 @@ export async function recibirDescripcion(
   // lo real se firma con el flujo que lo corrió (manual: ninguna corrida sin workflow_id ni workflow_execution_id)
   if (!o.workflow_id || !o.workflow_execution_id) return { estado: 'no_se_entrego', video_id, descripcion, cuerpo, causa: 'una entrega real necesita workflow_id y workflow_execution_id' }
   if (!P.entregar) return { estado: 'no_se_entrego', video_id, descripcion, cuerpo, causa: 'la puerta de lo derivado no está conectada en este entorno' }
-  const r = await P.entregar(cuerpo).catch((e: unknown) => ({ ok: false as const, error: mensaje(e) }))
+  const entregar = P.entregar
+  const r = await seguro(() => entregar(cuerpo))
   if (!r.ok) return { estado: 'no_se_entrego', video_id, descripcion, cuerpo, causa: r.error }
   return { estado: r.repetido ? 'repetido' : 'entregado', video_id, descripcion, cuerpo }
 }
