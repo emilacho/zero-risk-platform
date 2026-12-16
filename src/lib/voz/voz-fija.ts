@@ -73,8 +73,12 @@ export async function hablarConVozFija(s: ServicioDeVozFija, p: { texto: string;
       r = await pedir()
       continue
     }
-    if (r.status === 404) r = await pedir() // el servicio se durmió o reinició y olvidó la clave: se vuelve a pedir
-    if ('red' in r || DESPERTANDO.has(r.status)) continue
+    if (r.status === 404) {
+      // el servicio se durmió o reinició y olvidó la clave: se vuelve a pedir. Si responde «despertando», vuelve arriba, donde SE ESPERA
+      // (este `continue` vive dentro del 404 a propósito: fuera de él, un despertar no atendido arriba giraba sin esperar · 🟡 CC6 a #1373)
+      r = await pedir()
+      if ('red' in r || DESPERTANDO.has(r.status)) continue
+    }
     if (r.status !== 200 && r.status !== 202) {
       const detalle = typeof r.cuerpo.error === 'string' ? `: ${r.cuerpo.error}` : ''
       return { ok: false, error: `servicio de voz fija ${r.status}${detalle}`, reintentar: r.status === 429 || r.status >= 500 }

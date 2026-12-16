@@ -182,7 +182,9 @@ describe('el cliente de la voz fija (pedir y sondear)', () => {
   })
   // 16-dic (CC3 · GO Lenovo 18:29Z) · la voz a pedido «caída»: dormía y tardó ≈2 min en despertar; el frente de Railway daba 502 y se cortaba
   describe('16-dic · despertar: 502/503/504 o sin respuesta mientras arranca → espera y vuelve a pedir', () => {
-    const siempre = (hacer: () => Response) => { const llamadas: string[] = []; const f = (async (url: string, init: RequestInit = {}) => { llamadas.push(`${init.method ?? 'GET'} ${url}`); return hacer() }) as unknown as typeof fetch; return { f, llamadas } }
+    // 🟡 de CC6 a #1373: si el bucle gira SIN esperar (el reloj de prueba no avanza), a la llamada 20 el servicio «responde» 400 y la prueba termina en ROJO en vez de colgarse
+    const TOPE_SIN_ESPERA = 20
+    const siempre = (hacer: () => Response) => { const llamadas: string[] = []; const f = (async (url: string, init: RequestInit = {}) => { llamadas.push(`${init.method ?? 'GET'} ${url}`); return llamadas.length >= TOPE_SIN_ESPERA ? new Response('{"error":"bucle sin espera"}', { status: 400 }) : hacer() }) as unknown as typeof fetch; return { f, llamadas } }
     it('502, 503, sin respuesta y 504 al despertar; después en cola, listo y el wav: sale bien, todo dentro del límite', async () => {
       const r = reloj()
       const v = vozFijaFalsa([
@@ -230,6 +232,23 @@ describe('el cliente de la voz fija (pedir y sondear)', () => {
       const v = vozFijaFalsa([() => json({ estado: 'en_cola' }, 202), () => json({}, 404), () => new Response('x', { status: 502 }), () => json({ estado: 'listo' }, 202), () => audio(1)])
       expect(await hablarConVozFija(S, { texto: 'Hola', voz: 'cb_mujer_calma' }, v.f, { limiteMs: 60_000, ...reloj() })).toMatchObject({ ok: true })
       expect(v.llamadas.map((l) => l.metodo)).toEqual(['POST', 'GET', 'POST', 'POST', 'GET'])
+    })
+    it('🟡 CC6 · cada reintento del despertar ESPERA 10 s: 4 llamadas en 35 s con el reloj avanzando 30 s (sin espera, el tope de 20 llamadas lo pone en rojo)', async () => {
+      for (const st of [502, 503, 504]) {
+        const r = reloj()
+        const v = siempre(() => new Response('x', { status: st }))
+        const res = await hablarConVozFija(S, { texto: 'Hola', voz: 'cb_mujer_calma' }, v.f, { limiteMs: 35_000, ...r })
+        expect(res).toEqual({ ok: false, error: `servicio de voz fija ${st} (despertando): no despertó a tiempo`, reintentar: true })
+        expect(v.llamadas).toEqual(Array(4).fill('POST https://voz-fija.x/pedir'))
+        expect(r.ahora()).toBe(3 * SONDEO_DE_LA_VOZ_FIJA.intervaloMs)
+      }
+    })
+    it('🟡 CC6 · encargar NO espera al servicio dormido: con 502, 503 o 504 dice «no quedó pedido» con 1 sola llamada', async () => {
+      for (const st of [502, 503, 504]) {
+        const v = siempre(() => new Response('Application failed to respond', { status: st }))
+        expect(await encargarVozFija(S, { texto: 'A', voz: 'cb_mujer_calma' }, v.f)).toBe(false)
+        expect(v.llamadas).toEqual(['POST https://voz-fija.x/pedir'])
+      }
     })
     it('los tres códigos de «despertando» son 502, 503 y 504', () => {
       expect([...DESPERTANDO].sort()).toEqual([502, 503, 504])
