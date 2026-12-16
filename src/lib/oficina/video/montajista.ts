@@ -229,3 +229,37 @@ export function materialParaElMontajista(m: MaterialGrabado, transcripciones: Re
     }
   })
 }
+
+// ───────────────────────── «Pedir cambios» con el montajista (16-dic · acordado con CC4 · SOLO la forma: nada se construye antes del sí de Emilio al boceto)
+/** los 3 caminos: lo hace él en el montaje, encarga algo puntual (cotizado antes de gastar) o pide una mesa (cotizada) */
+export type CaminoDelCambio = 'montaje' | 'encargo' | 'mesa'
+/**
+ * lo que ESCRIBE el montajista (contrato `cambio_montaje.v1`, validado por código): él juzga el camino y qué hace; nunca pone números ni referencias.
+ * montaje → `lista` (la `lista_de_cortes.v1` nueva entera, verificada como la primera) · encargo → `encargo` · mesa → `motivo`
+ */
+export interface CambioDelMontajista {
+  camino: CaminoDelCambio
+  que_hace: string[]
+  lista?: ListaDeCortes
+  encargo?: { que: string; para_que: string }
+  motivo?: string
+}
+/**
+ * lo que LEE el tablero (`cambio.v1`): lo del montajista + lo que pone la SALA (nunca el agente).
+ * `costo_usd` medido de la consulta · `cotizado_usd` (encargo: cotización del brazo; mesa: el tope de la plantilla) · `especialista` (la sala, de una lista cerrada)
+ * `que_cambio` sale de comparar la lista vieja con la nueva EN CÓDIGO · `falla` lleva `error` visible y no gasta más
+ */
+export interface CambioParaElTablero {
+  pedido: string
+  estado: 'leyendo' | 'listo' | 'falla'
+  camino?: CaminoDelCambio
+  que_hace?: string[]
+  motivo?: string
+  encargo?: { que: string; para_que: string }
+  costo_usd: number
+  cotizado_usd?: number
+  especialista?: string
+  version_nueva?: string
+  que_cambio?: string[]
+  error?: string
+}
