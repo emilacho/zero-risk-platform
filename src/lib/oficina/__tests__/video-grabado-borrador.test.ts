@@ -7,10 +7,9 @@ import { ARTEFACTOS_DEL_GRABADO, FUNCIONES_NUEVAS_DEL_GRABADO, VIDEO_GRABADO_BOR
 import { pasosDelSubtitulado } from '../video/subtitulado'
 import { validarPlantilla } from '../plantilla'
 
-// 16-dic · CC4 registró `cortar_y_componer` (#1364) · 16-dic · CC2 registró `describir_clips` (#1360) · 16-dic · CC1 puso las indicaciones de los 3 agentes · 13-dic · CC1 ya registró `leer_material_grabado`, `verificar_cortes` y el esquema `lista_de_cortes.v1` (salen de la lista)
-const FALTA = [
-  'paso «transcripciones»: función «leer_transcripciones» no registrada', // CC3
-]
+// 16-dic · CC3 registró `leer_transcripciones` (S4) · 16-dic · CC4 registró `cortar_y_componer` (#1364) · 16-dic · CC2 registró `describir_clips` (#1360) · 16-dic · CC1 puso las indicaciones de los 3 agentes · 13-dic · CC1 ya registró `leer_material_grabado`, `verificar_cortes` y el esquema `lista_de_cortes.v1` (salen de la lista)
+/** ya no falta nada por registrar: la validación del borrador queda limpia */
+const FALTA: string[] = []
 const pl = VIDEO_GRABADO_BORRADOR
 const paso = (clave: string) => pl.pasos.find((p) => p.clave === clave)!
 
@@ -21,7 +20,7 @@ describe('S4 · video_grabado (borrador)', () => {
   })
   it('🔴 la validación reclama SOLO lo que falta construir', () => {
     expect(validarPlantilla(pl)).toEqual(FALTA)
-    const yaRegistradas = ['leer_material_grabado', 'verificar_cortes', 'describir_clips', 'cortar_y_componer'] // CC1 · CC2 (#1360) · CC4 (#1364)
+    const yaRegistradas = ['leer_material_grabado', 'verificar_cortes', 'describir_clips', 'cortar_y_componer', 'leer_transcripciones'] // CC1 · CC2 (#1360) · CC4 (#1364) · CC3 (S4)
     for (const f of FUNCIONES_NUEVAS_DEL_GRABADO) expect(FALTA.some((x) => x.includes(`«${f}»`))).toBe(!yaRegistradas.includes(f))
   })
   it('🔴 los artefactos acordados entre CC1, CC2, CC3 y CC4', () => {
