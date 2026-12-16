@@ -14,6 +14,7 @@ import type { PuertoDeComposicionDeVideo, EstadoDelTrabajoDeRender } from '../pu
 import type { Estado, Paso, Plantilla } from '../tipos'
 import { VERSION_DE_LA_LISTA_DE_CORTES, PLACA_FINAL_S, GANCHO_S } from '../video/cortes'
 import { cortarYComponer, FUNCION_CORTAR_Y_COMPONER, type VideoDelGrabado } from '../video/paso-grabado'
+import { AVISO_SIN_MUSICA } from '../video/mezcla'
 import { pasosDelSubtitulado, PASO_SUBTITULAR, PASO_COMPONER_SUBTITULOS } from '../video/subtitulado'
 import type { InfoDelCompuesto } from '../video/motor-composicion'
 import { agruparPalabras } from '../video/subtitulos'
@@ -231,7 +232,7 @@ describe('el sonido del grabado (M6d · reparo c10 de CC5 a #1364)', () => {
   const enc = (lista: Record<string, unknown>) => ({ id: 'e1', client_id: 'c1', estado_del_motor: { artefactos: { lista_de_cortes: { version: 1, datos: lista }, material_grabado: { version: 1, datos: MATERIAL } } } as unknown as Estado })
   const conSonido = { limites: { video: { sonido: true } } } as never
   const lista = (sonido: string) => ({ ...LISTA, linea: [{ ...LISTA.linea[0], sonido }, LISTA.linea[1]] })
-  const P = (unidos: unknown[], kit?: () => Promise<unknown>) => ({
+  const P = (unidos: unknown[], kit?: (client_id: string) => Promise<unknown>) => ({
     ahora: () => new Date('2026-12-13T12:00:00Z'),
     video: { unir: async (p: unknown) => { unidos.push(p); return { ok: true as const, bytes: MP4 } }, ...(kit ? { kitSonoro: kit } : {}) },
     guardarArchivos: async (_c: string, a: Array<{ nombre: string }>) => ({ ok: true as const, urls: { [a[0].nombre]: `${ALM}/${a[0].nombre}` } }),
@@ -266,6 +267,28 @@ describe('el sonido del grabado (M6d · reparo c10 de CC5 a #1364)', () => {
     expect(aviso(r)).toContain('efecto(s) de la lista no entraron')
     expect(aviso(r)).toContain('«trompeta en 0.2 s»')
     expect(aviso(r)).toContain('fuera del plano')
+  })
+  it('🔴 s5 · el kit que se pide es el del cliente del encargo', async () => {
+    const pedidos: string[] = []
+    await cortarYComponer(P([], async (c: string) => { pedidos.push(c); return kitBueno() }), enc(lista('hit en 0.5 s')), conSonido)
+    expect(pedidos).toEqual(['c1'])
+  })
+  it('🔴 s2/s10 · en seco no se pide el kit; con material mezclado (uno de práctica y uno real) sí', async () => {
+    const pedidos: string[] = []
+    const kit = async (c: string) => { pedidos.push(c); return kitBueno() }
+    const seco = { clips: MATERIAL.clips.map((c) => ({ ...c, url: c.url.replace(ALM, 'https://dry.invalid') })) }
+    const mezclado = { clips: [MATERIAL.clips[0], { ...MATERIAL.clips[1], url: MATERIAL.clips[1].url.replace(ALM, 'https://dry.invalid') }] }
+    const con = (material: unknown) => ({ id: 'e1', client_id: 'c1', estado_del_motor: { artefactos: { lista_de_cortes: { version: 1, datos: lista('hit en 0.5 s') }, material_grabado: { version: 1, datos: material } } } as unknown as Estado })
+    await cortarYComponer(P([], kit), con(seco), conSonido)
+    expect(pedidos).toEqual([])
+    const u: unknown[] = []
+    await cortarYComponer(P(u, kit), con(mezclado), conSonido)
+    expect(pedidos).toEqual(['c1'])
+    expect(u.length).toBe(1)
+  })
+  it('🔴 s4 · con la música propia encendida, su aviso llega al video', async () => {
+    const r = await cortarYComponer(P([], kitBueno), enc(lista('hit en 0.5 s')), { limites: { video: { sonido: true, musica_propia: true } } } as never)
+    expect(aviso(r)).toContain(AVISO_SIN_MUSICA)
   })
   it('con el sonido apagado en la plantilla, o sin `sonido` en la lista, no se pide el kit', async () => {
     let pedidos = 0

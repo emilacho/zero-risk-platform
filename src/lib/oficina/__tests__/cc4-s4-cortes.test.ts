@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  GANCHO_S, MAX_CORTES, PLACA_FINAL_S, VERSION_DE_LA_LISTA_DE_CORTES, componerCortes, leerListaDeCortes, materialDeLosArtefactos, ponerZonas,
+  GANCHO_S, MAX_CORTES, PLACA_FINAL_S, VERSION_DE_LA_LISTA_DE_CORTES, componerCortes, leerListaDeCortes, materialDeLosArtefactos, ponerZonas, sonidoDeLaLista,
   type ClipDelMaterial, type ListaDeCortes,
 } from '../video/cortes'
 import { MAX_CLIPS } from '../../../../services/agent-runner/src/lib/video-unir'
@@ -251,5 +251,21 @@ describe('el material desde los artefactos de video_grabado', () => {
   it('un clip que no entró: la lista que lo usa vuelve al montajista', () => {
     const r = componerCortes(lista({ linea: [{ orden: 1, video_id: 'roto', desde: 0, hasta: 2, para_que: 'x', dice: null }], encima: [], gancho: null }), m)
     expect(!r.ok && r.errores[0]).toContain('el clip «roto» no está en el material')
+  })
+})
+
+describe('sonidoDeLaLista · los cortes como planos de la mezcla (reparo de CC5, d1/d3/d4)', () => {
+  it('🔴 con la línea desordenada y `desde` distinto de 0: los planos y los clips en orden, con su número y lo que dura cada corte', () => {
+    const c = (orden: number, desde: number, hasta: number, sonido?: string) => ({ orden, video_id: 'v', desde, hasta, para_que: 'x', dice: null, ...(sonido ? { sonido } : {}) })
+    const r = sonidoDeLaLista({ linea: [c(2, 10.5, 12.75, 'hit en 1 s'), c(1, 3, 4.2), c(3, 40.1, 43.4, 'pop en 2,5 s')] })
+    expect(r.clips).toEqual([{ n: 1, cortar_a_s: 1.2 }, { n: 2, cortar_a_s: 2.25 }, { n: 3, cortar_a_s: 3.3 }])
+    expect(r.planos).toEqual([{ n: 1 }, { n: 2, sonido: [{ papel: 'hit', en_s: 1 }] }, { n: 3, sonido: [{ papel: 'pop', en_s: 2.5 }] }])
+    expect(r.avisos).toEqual([])
+  })
+  it('🔴 el momento se mide contra lo que dura SU corte: fuera de él vuelve como aviso con el número del corte', () => {
+    const r = sonidoDeLaLista({ linea: [{ orden: 2, video_id: 'v', desde: 50, hasta: 51, para_que: 'x', dice: null, sonido: 'hit en 2 s' }] })
+    expect(r.planos).toEqual([{ n: 2, sonido: [] }])
+    expect(r.avisos[0]).toContain('plano 2')
+    expect(r.avisos[0]).toContain('fuera del plano (dura 1 s)')
   })
 })

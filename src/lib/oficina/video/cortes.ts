@@ -248,17 +248,17 @@ export function materialDeLosArtefactos(materialGrabado: unknown, transcripcione
 
 /**
  * 16-dic · el sonido del grabado (M6d, reparo c10 de CC5 a #1364): cada corte de la línea es un «plano» para la mezcla, con `n` = su orden y lo que dura.
- * Los efectos se verifican con `efectosDelPlano` (papel del kit, momento dentro del corte, sin encimarse, máximo 3); lo que no entra vuelve como aviso.
+ * Las duraciones con el mismo redondeo que los cortes (`r2`). Los efectos se verifican con `efectosDelPlano` (papel del kit, momento dentro del corte, sin encimarse, máximo 3); lo que no entra vuelve como aviso.
  */
 export function sonidoDeLaLista(lista: Pick<ListaDeCortes, 'linea'>): { planos: PlanoConSonido[]; clips: ClipEnOrden[]; avisos: string[] } {
   const linea = [...lista.linea].sort((a, b) => a.orden - b.orden)
   const avisos: string[] = []
   const planos = linea.map((c) => {
-    const dura = +(c.hasta - c.desde).toFixed(3)
+    const dura = r2(c.hasta - c.desde)
     if (!c.sonido) return { n: c.orden }
     const r = efectosDelPlano(c.sonido, dura, c.orden)
     avisos.push(...r.avisos)
     return { n: c.orden, sonido: r.efectos }
   })
-  return { planos, clips: linea.map((c) => ({ n: c.orden, cortar_a_s: +(c.hasta - c.desde).toFixed(3) })), avisos }
+  return { planos, clips: linea.map((c) => ({ n: c.orden, cortar_a_s: r2(c.hasta - c.desde) })), avisos }
 }
