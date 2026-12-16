@@ -285,6 +285,11 @@ describe('el sonido del grabado (M6d · reparo c10 de CC5 a #1364)', () => {
     await cortarYComponer(P(u, kit), con(mezclado), conSonido)
     expect(pedidos).toEqual(['c1'])
     expect(u.length).toBe(1)
+    // y al revés: la línea de práctica y la toma encima real · también es material real (la misma regla que el unidor)
+    const alReves = { clips: [{ ...MATERIAL.clips[0], url: MATERIAL.clips[0].url.replace(ALM, 'https://dry.invalid') }, MATERIAL.clips[1]] }
+    await cortarYComponer(P(u, kit), con(alReves), conSonido)
+    expect(pedidos).toEqual(['c1', 'c1'])
+    expect(u.length).toBe(2)
   })
   it('🔴 s4 · con la música propia encendida, su aviso llega al video', async () => {
     const r = await cortarYComponer(P([], kitBueno), enc(lista('hit en 0.5 s')), { limites: { video: { sonido: true, musica_propia: true } } } as never)
