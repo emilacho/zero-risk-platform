@@ -16,7 +16,7 @@ import { componerCortes, leerListaDeCortes, materialDeLosArtefactos, sonidoDeLaL
 import { musicaPropiaEncendida } from './audio-del-clip'
 import { mezclaDeLaPieza, sonidoEncendido } from './mezcla'
 import { empezarComposicion, type ComposicionGuardada, type VideoUnido } from './motor-composicion'
-import { unirElGrabado } from './motor-grabado'
+import { esMaterialDePractica, unirElGrabado } from './motor-grabado'
 import type { OidoDeLaPieza } from './subtitulado'
 
 export const FUNCION_CORTAR_Y_COMPONER = 'cortar_y_componer'
@@ -77,7 +77,7 @@ export async function cortarYComponer(
   const ahora = P.ahora()
   // 16-dic · M6d · el sonido del grabado: los efectos de cada corte (`sonido` de la lista) con el kit del cliente, igual que `video_mesa`.
   // En seco (material de práctica) no se pide el kit. Si la mezcla no se puede armar, se une con el sonido de las tomas y queda el aviso.
-  const enSeco = k.pedido.clips.every((c) => c.url.startsWith('https://dry.invalid/'))
+  const enSeco = esMaterialDePractica(k.pedido)
   const sd = sonidoDeLaLista(l.lista)
   const brazo = P.video
   const son = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: musicaPropiaEncendida(pl), planos: sd.planos, clips: sd.clips, ...(brazo?.kitSonoro ? { kit: () => brazo.kitSonoro!(enc.client_id) } : {}) })

@@ -9,6 +9,12 @@ import type { MezclaDelUnidor } from './mezcla'
 
 export const VIDEO_SIMULADO_DEL_GRABADO = 'https://dry.invalid/grabado-unido.mp4'
 
+/** 16-dic · en seco = TODO el material (la línea y lo que va encima) es de práctica; con uno real, se une de verdad. La misma regla en el paso (el kit sonoro) */
+export function esMaterialDePractica(pedido: Pick<PedidoDeCortes, 'clips' | 'encima'>): boolean {
+  const todas = [...pedido.clips.map((c) => c.url), ...pedido.encima.map((e) => e.url)]
+  return todas.length > 0 && todas.every((u) => u.startsWith('https://dry.invalid/'))
+}
+
 export async function unirElGrabado(
   P: Pick<Puertos, 'video' | 'guardarArchivos'>,
   enc: { id: string; client_id: string },
@@ -18,8 +24,7 @@ export async function unirElGrabado(
   ahoraMs: number,
   mezcla?: MezclaDelUnidor,
 ): Promise<{ ok: true; video_url: string; aviso_de_sonido?: string } | { ok: false; error: string }> {
-  const todas = [...pedido.clips.map((c) => c.url), ...pedido.encima.map((e) => e.url)]
-  if (todas.length && todas.every((u) => u.startsWith('https://dry.invalid/'))) return { ok: true, video_url: VIDEO_SIMULADO_DEL_GRABADO }
+  if (esMaterialDePractica(pedido)) return { ok: true, video_url: VIDEO_SIMULADO_DEL_GRABADO }
   if (!P.video?.unir) return { ok: false, error: 'el unidor de video no está conectado' }
   const base = {
     clips: pedido.clips.map((c) => ({ url: c.url, desde: c.desde, segundos: c.segundos })),

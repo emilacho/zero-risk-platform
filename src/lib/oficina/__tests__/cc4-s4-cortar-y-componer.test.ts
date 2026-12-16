@@ -273,7 +273,7 @@ describe('el sonido del grabado (M6d · reparo c10 de CC5 a #1364)', () => {
     await cortarYComponer(P([], async (c: string) => { pedidos.push(c); return kitBueno() }), enc(lista('hit en 0.5 s')), conSonido)
     expect(pedidos).toEqual(['c1'])
   })
-  it('🔴 s2/s10 · en seco no se pide el kit; con material mezclado (uno de práctica y uno real) sí', async () => {
+  it('🔴 s2/s10 · en seco no se pide el kit; con material mezclado (la línea real y la toma encima de práctica) sí, y se une', async () => {
     const pedidos: string[] = []
     const kit = async (c: string) => { pedidos.push(c); return kitBueno() }
     const seco = { clips: MATERIAL.clips.map((c) => ({ ...c, url: c.url.replace(ALM, 'https://dry.invalid') })) }
