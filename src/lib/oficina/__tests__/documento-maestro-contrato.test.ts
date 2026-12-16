@@ -139,6 +139,9 @@ describe('documento maestro · las reglas de la validación', () => {
   it('herramienta sin camino sin su riesgo en la sección 10 → problema', () => {
     expect(problemas((r) => ((r.riesgos.items = []), r))).toMatch(/fila 2: la herramienta C4 hoy no se puede pedir y no está en Riesgos/)
   })
+  it('un riesgo del mismo plano pero de otro origen no cubre la herramienta sin camino', () => {
+    expect(problemas((r) => ((r.riesgos.items[0].origen = 'otro'), r))).toMatch(/fila 2: .*no está en Riesgos/)
+  })
   it('el riesgo de otro plano no cubre la fila', () => {
     expect(problemas((r) => ((r.riesgos.items[0].plano = 1), r))).toMatch(/fila 2: .*no está en Riesgos/)
   })
@@ -255,6 +258,8 @@ describe('documento maestro · leer el JSON del texto', () => {
   })
   it('comilla escapada dentro de la cadena', () => {
     expect(objetoDelTexto('{"a":"di \\"hola\\" }"}')).toEqual({ a: 'di "hola" }' })
+    // la comilla escapada seguida de «}»: sin respetar el escape, el objeto se cerraría antes y no se leería
+    expect(objetoDelTexto('{"a":"\\"}"}')).toEqual({ a: '"}' })
   })
   it('sin objeto → null; una lista no cuenta', () => {
     expect(objetoDelTexto('nada')).toBeNull()
