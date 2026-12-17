@@ -200,7 +200,8 @@ describe('4 · la puerta de informes de la mesa de análisis', () => {
     expect(r.status, JSON.stringify(r.body)).toBe(200)
     expect(r.body).toMatchObject({ ok: true, guardado: true, tipo: 'voz_del_publico', citas_verificadas: 2, reemplaza: null, modelos_llamados: 0, costo_usd: 0 })
     const f = m.tablas.cerebro_fichas.find((x) => x.clase === 'informe_de_analisis')!
-    expect(f).toMatchObject({ client_id: c.id, atributo: 'informe:voz_del_publico', origen: 'tercero', propiedad: 'ajena', decision: 'suma', plazo: null, vigente_hasta: null, retirada_en: null, alcance: 'cliente' })
+    // encargo 18 (30-nov): el informe NACE con vencimiento (voz_del_publico: corte + 30 dias)
+    expect(f).toMatchObject({ client_id: c.id, atributo: 'informe:voz_del_publico', origen: 'tercero', propiedad: 'ajena', decision: 'suma', plazo: null, vigente_hasta: '2026-11-29T00:00:00.000Z', retirada_en: null, alcance: 'cliente' })
     expect(Date.parse(String(f.fecha_fuente))).toBe(Date.parse('2026-10-30T00:00:00Z'))
     expect(f.provenance_tag).toMatchObject({ source: 'sintesis_de_oficina', canal: 'mesa_de_analisis', trust_level: 'untrusted', datos: { tipo: 'voz_del_publico', mesa: 'mesa-de-analisis', agente: 'feedback-synthesizer', citas: [CITA1, CITA2] } })
     expect(m.tablas.cerebro_ingresos).toHaveLength(1)

@@ -222,12 +222,13 @@ export interface VideoDeTendencia { red: Red; nivel: Nivel; post_ref: string; ca
 const hoy = (ahora: Date) => ahora.toISOString().slice(0, 10)
 type Traer = (url: string, init?: RequestInit) => Promise<Response>
 
-/** guarda las piezas (una por pieza y por día: no se borra el historial); `clientId` nulo = bodega del mundo */
-export async function guardarTendencias(a: { clientId: string | null; piezas: Pieza[]; urlDeLaBase: string; llave: string; ahora: Date; fetchImpl?: Traer }): Promise<{ guardadas: number; error?: string }> {
+/** guarda las piezas (una por pieza y por día: no se borra el historial); `clientId` nulo = bodega del mundo. `subcategoria` por omisión 'tendencia'; la lectura por cuenta (encargo 18 Parte 2) guarda 'cuenta_referente' */
+export async function guardarTendencias(a: { clientId: string | null; piezas: Pieza[]; urlDeLaBase: string; llave: string; ahora: Date; fetchImpl?: Traer; subcategoria?: string }): Promise<{ guardadas: number; error?: string }> {
   if (!a.piezas.length) return { guardadas: 0 }
   if (!a.llave || !a.urlDeLaBase) return { guardadas: 0, error: 'la base no está configurada en el servidor' }
   const traer: Traer = a.fetchImpl ?? ((u, i) => fetch(u, i))
   const filas = a.piezas.map((p) => ({ client_id: a.clientId, nivel: p.nivel, red: p.red, origen: p.origen, subcategoria: 'tendencia', consulta: p.consulta.slice(0, 200), post_ref: p.post_ref, url: p.url, autor: p.autor, texto: p.texto ? p.texto.slice(0, 2000) : null, tipo: p.tipo, media_url: p.media_url, vistas: p.vistas, me_gusta: p.me_gusta, compartidos: p.compartidos, comentarios: p.comentarios, pais: p.pais, publicado_en: p.publicado_en, observado_en: a.ahora.toISOString(), observado_dia: hoy(a.ahora) }))
+  if (a.subcategoria) for (const f of filas) f.subcategoria = a.subcategoria
   const w = await traer(`${a.urlDeLaBase.replace(/\/$/, '')}/rest/v1/cerebro_tendencias?on_conflict=client_id,red,post_ref,observado_dia`, { method: 'POST', headers: { apikey: a.llave, Authorization: `Bearer ${a.llave}`, 'content-type': 'application/json', Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify(filas) })
   return w.ok ? { guardadas: filas.length } : { guardadas: 0, error: `la tabla de tendencias respondió HTTP ${w.status}` }
 }

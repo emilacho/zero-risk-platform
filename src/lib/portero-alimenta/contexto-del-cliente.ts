@@ -4,6 +4,7 @@
  *   { resumen_vivo: { estado: 'vigente' | 'sin_resumen_vivo', … }, informes: [ …los informes de análisis vigentes, uno por tipo… ] }
  * El resumen vivo va ENTERO y NO resume a los informes (van lado a lado). Si no hay resumen vivo lo dice (`sin_resumen_vivo`): no se inventa.
  * Cada informe lleva su `fecha_de_corte` y la marca `hay_material_nuevo_desde_el_corte` (¿entró alguna ficha nueva al cerebro después del corte?).
+ * (encargo 14/18 · 30-nov) Lleva también `vigente_hasta` y `vencido`: el informe vencido SE ENTREGA, con su texto encabezado por el rótulo de vencido — nunca como vigente.
  * Si la lectura falla NO se disfraza de «vacío»: el campo trae `estado: 'no_se_pudo_leer'` y el motivo.
  */
 import { CLASE_DEL_DUENO } from './dueno'
@@ -45,6 +46,9 @@ export interface InformeAdjunto {
   origen: typeof ORIGEN_DEL_INFORME
   hay_material_nuevo_desde_el_corte: boolean
   fichas_nuevas_desde_el_corte: number | string
+  /** encargo 14/18 · un informe con `vigente_hasta` pasado SE ENTREGA IGUAL, pero marcado vencido (y su texto encabezado con el rótulo): nunca como vigente */
+  vencido: boolean
+  vigente_hasta: string | null
 }
 /** 01-nov · firma de Emilio: lo que el dueño declaró. Es un hecho con la máxima precedencia */
 export interface HechoDelDueno { tema: string; respuesta: string; sede: string | null; frases_negadas: string[] }
@@ -65,6 +69,9 @@ export interface ContextoDelCliente {
 }
 
 const esVigente = (f: Fila, ahora: Date) => !f.retirada_en && f.descartada !== true && (!f.vigente_hasta || Date.parse(String(f.vigente_hasta)) >= ahora.getTime())
+/** encargo 14/18: el informe VENCIDO no desaparece (sería mentir por omisión): viaja marcado */
+const informeVencido = (f: Fila, ahora: Date): boolean => !!f.vigente_hasta && Date.parse(String(f.vigente_hasta)) < ahora.getTime()
+export const ROTULO_DE_VENCIDO = (hasta: string | null): string => `[INFORME VENCIDO${hasta ? ` desde ${hasta.split('T')[0]}` : ''} · NO es vigente: úsalo solo diciéndolo y pide el refresco]`
 const ms = (v: unknown): number => { const t = Date.parse(txt(v)); return Number.isFinite(t) ? t : 0 }
 const masNueva = (a: Fila, b: Fila) => ms(b.observado_en) - ms(a.observado_en)
 
@@ -104,7 +111,9 @@ async function contextoSinEslogan(db: Db, clientId: string, ahora: Date): Promis
     const detalle = `cerebro_fichas: ${String(q.error.message ?? q.error).slice(0, 160)}`
     return { resumen_vivo: { estado: 'no_se_pudo_leer', detalle }, informes: [], informes_estado: 'no_se_pudo_leer', informes_detalle: detalle }
   }
-  const filas = lista(q.data).filter((f) => esVigente(f, ahora))
+  // encargo 14/18: los informes vencidos NO se filtran (se entregan marcados); todo lo demás conserva su regla de vigencia
+  // los retirados ya los excluye la CONSULTA (`is retirada_en null`): repetirlo aquí era doble filtro y escondía sabotajes (CC6 c4, 01-dic)
+  const filas = lista(q.data).filter((f) => (txt(f.clase) === CLASE_DEL_INFORME ? f.descartada !== true : esVigente(f, ahora)))
   const hechos = filas.filter((f) => txt(f.clase) === CLASE_DEL_DUENO).map(hechoDeLaFicha).filter((h): h is HechoDelDueno => !!h)
   const supuestos = filas.filter((f) => txt(f.clase) === CLASE_DEL_SUPUESTO_ACEPTADO).map(supuestoDeLaFicha).filter((s): s is SupuestoAceptado => !!s)
   const conHechos = <T extends object>(c: T): T & { hechos_del_dueno?: HechoDelDueno[]; supuestos_aceptados_por_el_dueno?: SupuestoAceptado[] } => ({ ...(hechos.length ? { hechos_del_dueno: hechos } : {}), ...(supuestos.length ? { supuestos_aceptados_por_el_dueno: supuestos } : {}), ...c })
@@ -140,10 +149,13 @@ async function contextoSinEslogan(db: Db, clientId: string, ahora: Date): Promis
     const corte = corteDe(f)
     const cuantas = ms(corte) > 0 ? nuevas.filter((x) => ms(x.creado_en) > ms(corte)).length : 0
     const d = objeto(objeto(f.provenance_tag).datos)
+    const vigenteHasta = txt(f.vigente_hasta) || null
+    const vencido = informeVencido(f, ahora)
+    const textoDelInforme = txt(f.contenido) || txt(f.que_es)
     return {
-      ficha_id: String(f.id), tipo, texto: txt(f.contenido) || txt(f.que_es),
+      ficha_id: String(f.id), tipo, texto: vencido ? `${ROTULO_DE_VENCIDO(vigenteHasta)}\n${textoDelInforme}` : textoDelInforme,
       autor: { mesa: txt(d.mesa) || null, agente: txt(d.agente) || null },
-      fecha_de_corte: corte || null, registrado_en: txt(f.creado_en) || null,
+      fecha_de_corte: corte || null, registrado_en: txt(f.creado_en) || null, vencido, vigente_hasta: vigenteHasta,
       citas: Array.isArray(d.citas) ? d.citas.map(String) : [], origen: ORIGEN_DEL_INFORME,
       // sin poder leer lo nuevo NO se afirma que no haya: se marca como «sí hay que mirar»
       hay_material_nuevo_desde_el_corte: detalle ? true : cuantas > 0,

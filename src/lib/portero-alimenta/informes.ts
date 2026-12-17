@@ -9,6 +9,8 @@
  *  · Privacidad: correos, teléfonos y @usuarios de terceros se omiten del texto antes de guardar.
  *  · Formato (05-nov): el texto se guarda TAL CUAL llega (saltos, listas, tablas, encabezados); solo `que_es` es la versión de una línea.
  *  · Un informe con corte MÁS VIEJO que el vigente no lo reemplaza: queda archivado con su fecha.
+ *  · (encargo 14/18 · 30-nov) Cada informe nace con VENCIMIENTO (`vigente_hasta`: mercado y competencia a 7 días del corte; los demás a 30) y guarda su BASE
+ *    en `provenance_tag.datos.base`: cada ficha citada con su clase y su fecha. Vencido se sigue entregando, pero marcado «vencido», nunca como vigente.
  *  · `dry_run` obligatorio; con false exige workflow_id + workflow_execution_id. Detrás de `PORTERO_INFORMES` (apagado por omisión).
  */
 import { createHash, randomUUID } from 'node:crypto'
@@ -28,6 +30,11 @@ export const MAX_TEXTO_DEL_INFORME = 30_000
 export const MIN_TEXTO_DEL_INFORME = 40
 export const MAX_CITAS = 200
 export const MAX_TIPO = 40
+/** encargo 14/18 (firma de Emilio 30-nov) · vencimiento por tipo, contado desde la fecha de corte: mercado y competencia a 7 días; los demás a 30 (o antes, si cambia su base: eso lo mira el flujo del refresco, no esta puerta) */
+export const PLAZO_DE_VIGENCIA_DIAS: Readonly<Record<string, number>> = { mercado: 7, competencia: 7 }
+export const PLAZO_DE_VIGENCIA_POR_OMISION_DIAS = 30
+export const vigenteHastaDelInforme = (tipo: string, fechaDeCorte: string): string =>
+  new Date(Date.parse(fechaDeCorte) + (PLAZO_DE_VIGENCIA_DIAS[tipo] ?? PLAZO_DE_VIGENCIA_POR_OMISION_DIAS) * 86_400_000).toISOString()
 /** un corte en el futuro es un error de reloj o un informe inventado; se tolera un día de desfase */
 export const TOLERANCIA_DEL_CORTE_MS = 86_400_000
 const TIPO_VALIDO = /^[a-z][a-z0-9_]{1,39}$/
@@ -73,16 +80,20 @@ function normalizarEntrada(cuerpo: Fila, ahora: Date): Respuesta | EntradaDeInfo
   return { client_id: String(cuerpo.client_id), tipo, texto, citas, fecha_de_corte: new Date(corte).toISOString(), mesa, agente }
 }
 
-/** ¿existen todas las citas, y son de este cliente? (de a 100 ids por lectura) */
-async function citasInexistentes(db: Db, clientId: string, citas: string[]): Promise<{ ok: true; faltan: string[] } | { ok: false; detalle: string }> {
-  const existen = new Set<string>()
+/** ¿existen todas las citas, y son de este cliente? (de a 100 ids por lectura) · devuelve además la fecha de cada ficha citada: es la BASE del informe (encargo 14: qué fichas leyó y su fecha) */
+async function citasInexistentes(db: Db, clientId: string, citas: string[]): Promise<{ ok: true; faltan: string[]; base: Array<{ ficha_id: string; clase: string | null; fecha: string | null }> } | { ok: false; detalle: string }> {
+  const existen = new Map<string, Fila>()
   for (let i = 0; i < citas.length; i += 100) {
     const trozo = citas.slice(i, i + 100)
-    const q = await db.from('cerebro_fichas').select('id').eq('client_id', clientId).in('id', trozo).limit(trozo.length + 1)
+    const q = await db.from('cerebro_fichas').select('id, clase, fecha_fuente, observado_en').eq('client_id', clientId).in('id', trozo).limit(trozo.length + 1)
     if (q.error) return { ok: false, detalle: `cerebro_fichas: ${String(q.error.message ?? q.error).slice(0, 160)}` }
-    for (const f of lista(q.data)) existen.add(String(f.id))
+    for (const f of lista(q.data)) existen.set(String(f.id), f)
   }
-  return { ok: true, faltan: citas.filter((c) => !existen.has(c)) }
+  const base = citas.filter((c) => existen.has(c)).map((c) => {
+    const f = existen.get(c) as Fila
+    return { ficha_id: c, clase: txt(f.clase) || null, fecha: txt(f.fecha_fuente) || txt(f.observado_en) || null }
+  })
+  return { ok: true, faltan: citas.filter((c) => !existen.has(c)), base }
 }
 
 export async function rutaInforme(deps: DepsDeInforme, cuerpo: unknown): Promise<Respuesta> {
@@ -115,7 +126,8 @@ export async function rutaInforme(deps: DepsDeInforme, cuerpo: unknown): Promise
   const vigente = [...delMismoTipo].sort((a, b) => Date.parse(txt(b.fecha_fuente)) - Date.parse(txt(a.fecha_fuente)))[0] ?? null
   const llegoTarde = !!vigente && Date.parse(txt(vigente.fecha_fuente)) > Date.parse(n.fecha_de_corte)
   const fichaId = id()
-  const plan = { ficha_id: fichaId, tipo: n.tipo, fecha_de_corte: n.fecha_de_corte, citas_verificadas: n.citas.length, reemplaza: vigente && !llegoTarde ? String(vigente.id) : null, llego_tarde: llegoTarde, datos_personales_omitidos: limpia.redactado }
+  const vigenteHasta = vigenteHastaDelInforme(n.tipo, n.fecha_de_corte)
+  const plan = { ficha_id: fichaId, tipo: n.tipo, fecha_de_corte: n.fecha_de_corte, vigente_hasta: vigenteHasta, citas_verificadas: n.citas.length, reemplaza: vigente && !llegoTarde ? String(vigente.id) : null, llego_tarde: llegoTarde, datos_personales_omitidos: limpia.redactado }
   if (v.dry_run) return { status: 200, body: { ok: true, dry_run: true, ...plan, nota: 'dry_run: no se guardó nada' } }
 
   const dia = ahora.toISOString().slice(0, 10)
@@ -124,14 +136,14 @@ export async function rutaInforme(deps: DepsDeInforme, cuerpo: unknown): Promise
   if (wi.error) return err(502, 'registro_fallido', `cerebro_ingresos: ${wi.error.message}`)
   const fila = {
     id: fichaId, client_id: n.client_id, ingreso_id: ing, ref, clase: CLASE_DEL_INFORME, titulo: `Informe · ${n.tipo} · corte ${n.fecha_de_corte.slice(0, 10)}`.slice(0, 160), que_es: unaLinea(limpia.texto).slice(0, 200), contenido: limpia.texto,
-    origen: 'tercero', fecha_fuente: n.fecha_de_corte, reconfirmado_en: ahora.toISOString(), plazo: null, vigente_hasta: null, version_de: vigente && !llegoTarde ? String(vigente.id) : null, huella: huella16(limpia.texto),
+    origen: 'tercero', fecha_fuente: n.fecha_de_corte, reconfirmado_en: ahora.toISOString(), plazo: null, vigente_hasta: vigenteHasta, version_de: vigente && !llegoTarde ? String(vigente.id) : null, huella: huella16(limpia.texto),
     propiedad: 'ajena', porque: `síntesis de oficina (${n.mesa} · ${n.agente}): observado, no declarado por el dueño`, juzgado_por: 'regla', observado_en: ahora.toISOString(), atributo, sede: null,
     decision: vigente && !llegoTarde ? 'reemplaza' : 'suma',
     razon_de_decision: vigente && !llegoTarde ? `el informe nuevo de tipo ${n.tipo} (corte ${n.fecha_de_corte.slice(0, 10)}) reemplaza al anterior` : llegoTarde ? 'llegó con un corte más viejo que el vigente: queda archivado' : 'primer informe de este tipo para el cliente',
     alcance: 'cliente', descartada: false, retirada_en: llegoTarde ? ahora.toISOString() : null, motivo_retirada: llegoTarde ? `ya hay un informe ${n.tipo} con corte más nuevo (${txt(vigente?.fecha_fuente).slice(0, 10)})` : null,
     provenance_tag: {
       type: 'evidence', source: ORIGEN_DEL_INFORME, trust_level: 'untrusted', canal: 'mesa_de_analisis', ingress_route: '/api/brain/alimentar/informe',
-      datos: { tipo: n.tipo, mesa: n.mesa, agente: n.agente, fecha_de_corte: n.fecha_de_corte, citas: n.citas, ...(limpia.redactado ? { datos_personales_omitidos: true } : {}) },
+      datos: { tipo: n.tipo, mesa: n.mesa, agente: n.agente, fecha_de_corte: n.fecha_de_corte, citas: n.citas, base: cit.base, vigente_hasta: vigenteHasta, ...(limpia.redactado ? { datos_personales_omitidos: true } : {}) },
     },
   }
   const wf = await deps.db.from('cerebro_fichas').insert(fila)

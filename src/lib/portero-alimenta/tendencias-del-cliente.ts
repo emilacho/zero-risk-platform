@@ -3,6 +3,8 @@
  * sin modelo se arman por código con las palabras del rubro. Nunca tumba la corrida del portero.
  */
 import { competidoresDeLaFicha, correrConsultas, ejecutarEnApify, guardarTendencias, planDeLaBodega, planDeTendencias, TOPE_DEL_DIA_BODEGA_USD, TOPE_DEL_DIA_POR_CLIENTE_USD, videosDeTendencias, yaSeMiroHoy, type Ejecutar, type Pieza, type ResultadoDeTendencias, type TerminosDelRubro } from './tendencias'
+import { analizarCuentas } from '../cerebro/portero/vara-de-tendencias'
+import { marcarAlertasDeTendencias } from './alertas-de-tendencias'
 import { guardarVideos, type ResultadoDeVideos } from './videos-del-cerebro'
 
 type Fila = Record<string, unknown>
@@ -43,6 +45,8 @@ export interface InformeDeTendencias extends Partial<ResultadoDeTendencias> {
   terminos?: TerminosDelRubro & { fuente: 'modelo' | 'codigo' }
   costo_modelo_usd?: number
   detalle?: string
+  /** encargo 18 · piezas ≥5× la mediana de su propia cuenta EN ESTA CORRIDA, marcadas en el cerebro para la mesa (NO a Emilio) */
+  alertas?: { halladas: number; marcadas: number; errores?: string[] }
 }
 
 /** baja los mejores videos de las piezas de hoy (los enlaces caducan), los guarda como videos del cliente (o de la bodega si `clientId` es nulo) y los enlaza a su fila de tendencia. Nunca lanza. */
@@ -106,9 +110,12 @@ export async function tendenciasDelCliente(a: {
     const r = await correrConsultas({ plan, ejecutar: a.ejecutar ?? ejecutarEnApify({ token: a.token, fetchImpl: a.fetchImpl }), topeDelDiaUsd: TOPE_DEL_DIA_POR_CLIENTE_USD, gastoPrevioUsd: 0 })
     const g = await guardarTendencias({ clientId: a.clientId, piezas: r.filas, urlDeLaBase: a.urlDeLaBase, llave: a.llave, ahora: a.ahora, fetchImpl: a.fetchImpl })
     const videos = g.error || a.sinVideos ? undefined : await bajarVideosDeTendencias({ clientId: a.clientId, piezas: r.filas, urlDeLaBase: a.urlDeLaBase, llave: a.llave, ahora: a.ahora, fetchImpl: a.fetchImpl })
+    // encargo 18 · la alerta ≥5× (sobre la mediana de la PROPIA cuenta, con el mínimo de videos de la vara) queda marcada en el cerebro para la mesa; NO le llega a Emilio
+    const alertas = g.error ? [] : analizarCuentas(r.filas).alertas
+    const marca = alertas.length ? await marcarAlertasDeTendencias({ clientId: a.clientId, alertas, urlDeLaBase: a.urlDeLaBase, llave: a.llave, ahora: a.ahora, fetchImpl: a.fetchImpl }) : null
     const { filas: _f, ...resto } = r
     void _f
-    return { estado: 'corrida', ...resto, guardadas: g.guardadas, ...(videos ? { videos } : {}), terminos, costo_modelo_usd: costoModelo, ...(g.error ? { detalle: g.error } : {}) }
+    return { estado: 'corrida', ...resto, guardadas: g.guardadas, ...(videos ? { videos } : {}), terminos, costo_modelo_usd: costoModelo, ...(g.error ? { detalle: g.error } : {}), ...(marca ? { alertas: { halladas: alertas.length, marcadas: marca.marcadas, ...(marca.errores.length ? { errores: marca.errores } : {}) } } : {}) }
   } catch (e) {
     return { estado: 'error', detalle: (e instanceof Error ? e.message : String(e)).slice(0, 160) }
   }

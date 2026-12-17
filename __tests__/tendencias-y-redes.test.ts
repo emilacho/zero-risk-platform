@@ -209,6 +209,28 @@ describe('A · los términos y el trabajo de un cliente', () => {
     expect(guardado.some((x) => x.nivel === 'directa' && x.origen === 'competidor')).toBe(true)
     expect(guardado.every((x) => x.client_id === CID)).toBe(true)
   })
+  it('🔴 (encargo 18) la pieza ≥5× la mediana de su PROPIA cuenta queda MARCADA en el cerebro (metricas.alerta, para la mesa); nada sale hacia Emilio', async () => {
+    const vistos: Array<{ url: string; metodo: string; cuerpo?: unknown }> = []
+    // la cuenta @chef: mediana 100 (90, 100, 100, 110, 900) → el video de 900 vistas es ×9
+    const items = [100, 90, 110, 100, 900].map((v, i) => ({ id: `p${i}`, views: v, likes: 1, channel: { username: 'chef' } }))
+    const traer = async (u: string, i?: RequestInit) => {
+      vistos.push({ url: String(u), metodo: i?.method ?? 'GET', cuerpo: i?.body ? JSON.parse(String(i.body)) : undefined })
+      if (i?.method === 'PATCH') return new Response(null, { status: 204 })
+      if (i?.method === 'POST') return new Response('', { status: 201 })
+      if (String(u).includes('select=id,metricas')) return new Response(JSON.stringify([{ id: 'f-9', metricas: { dato_previo: 1 } }]), { status: 200 })
+      return new Response('[]', { status: 200 })
+    }
+    const r = await tendenciasDelCliente({ ...(base({ fetchImpl: traer, sinVideos: true }) as Fila), llamarModelo: async () => ({ texto: '{"global":["ceviche"],"pais":["mariscos"],"competencia":[]}', costo_usd: 0.001 }), ejecutar: async () => ({ items, costo_usd: 0.01 }) } as never)
+    expect(r.estado).toBe('corrida')
+    expect(r.alertas).toEqual({ halladas: 1, marcadas: 1 })
+    const patch = vistos.find((v) => v.metodo === 'PATCH')!
+    expect(patch.url).toContain('cerebro_tendencias?id=eq.f-9')
+    const metricas = (patch.cuerpo as { metricas: Record<string, unknown> }).metricas
+    expect(metricas.dato_previo).toBe(1) // lo que metricas ya traía se conserva
+    expect(metricas.alerta).toMatchObject({ multiplo: 9, mediana: 100, umbral_x: 5, cuenta: 'chef', para: 'mesa' })
+    // solo la base del cerebro: ninguna llamada a Slack ni a otro destino
+    expect(vistos.every((v) => v.url.startsWith('https://b.co'))).toBe(true)
+  })
   it('sin modelo (o con modelo roto) usa el código; ya miradas hoy no gasta nada; sin llave de Apify o sin base lo dice', async () => {
     const roto = await tendenciasDelCliente({ ...base(), llamarModelo: async () => { throw new Error('caído') }, ejecutar: async () => ({ items: [], costo_usd: 0 }) } as never)
     expect(roto.terminos?.fuente).toBe('codigo')

@@ -19,6 +19,16 @@
  */
 import { contarSenales, declaraSinDato } from './brazos'
 import { TOPE_REAL_DEL_PEDIDO } from '../limites-de-tamano'
+import { DESTACADOS_DEL_INFORME, MINIMO_DE_VIDEOS_INSTAGRAM, MINIMO_DE_VIDEOS_POR_CUENTA } from '../cerebro/portero/vara-de-tendencias'
+
+/** encargo 18 (30-nov · firma de Emilio) · LA VARA del informe semanal de competencia/rubro: forma de trabajar, no reja */
+export const REGLAS_DE_LA_VARA: ReadonlyArray<string> = [
+  'La medida principal de un video es su MÚLTIPLO sobre la mediana de su PROPIA cuenta (el material lo trae calculado en «MÉTRICAS POR CUENTA»), nunca las vistas totales: no premies el tamaño de la cuenta sino la idea.',
+  `Una cuenta con menos de ${MINIMO_DE_VIDEOS_POR_CUENTA} videos leídos (en Instagram, menos de ${MINIMO_DE_VIDEOS_INSTAGRAM}) NO se analiza: el informe lo dice tal cual, sin estimarla.`,
+  'Separa el QUÉ del POR QUÉ: el QUÉ es lo medido («rindió 12× lo normal de su cuenta, formato tal, gancho tal»); el POR QUÉ lo escribes aparte, encabezado con «Hipótesis:». Nunca presentes una hipótesis como hecho.',
+  'Etiqueta cada video destacado con UNA fórmula de gancho y UN tipo de pieza de la BIBLIOTECA DEL ESTUDIO que lista el material (por su id). Si el material dice que la biblioteca no está disponible, decláralo y describe el gancho con tus palabras.',
+  `Cierra con: los ${DESTACADOS_DEL_INFORME} videos que MÁS destacaron (múltiplo · formato · gancho · enlace), lo ÚNICO que comparten, una hipótesis marcada como tal, y qué podría hacer este cliente ESTA SEMANA con su propio material real. Corto: nunca una lista larga.`,
+]
 
 export const MESA = 'mesa_de_analisis'
 export const CLAVE_DE_LA_PALANCA = 'mesa_de_analisis'
@@ -51,7 +61,7 @@ export const ANALISTAS: Readonly<Record<TipoDeAnalisis, Analista>> = {
   },
   competencia: {
     tipo: 'competencia', agente: 'competitive-intelligence-agent', dimension: 'qué hacen hoy los competidores vigilados y qué hueco dejan', que: 'competidor anuncios cuenta evaluación mapas', clases: 'competidor_anuncios_google,competidor_comentarios,competidor_horas_de_mas_gente', exige: 'cita',
-    reglas: ['Solo lo que las fichas muestran de los competidores: oferta, precio, mensaje, canales, ritmo. Di qué hueco dejan. NO inventes competidores ni cifras que las fichas no traen.'],
+    reglas: ['Solo lo que las fichas muestran de los competidores: oferta, precio, mensaje, canales, ritmo. Di qué hueco dejan. NO inventes competidores ni cifras que las fichas no traen.', ...REGLAS_DE_LA_VARA],
   },
   voz_del_publico: {
     tipo: 'voz_del_publico', agente: 'feedback-synthesizer', dimension: 'qué dice el público: reseñas, comentarios y menciones', que: 'reseñas comentarios menciones público', clases: 'comentarios,resenas,mencion,foro,competidor_comentarios', exige: 'cita',
@@ -73,7 +83,7 @@ export const TOPE_MAXIMO_POR_ANALISTA_USD = 2
 /** FIRMA de Emilio 01-nov 09:50Z: US$ 5 por sobre (5 analistas × US$ 1); antes US$ 4 dejaba fuera siempre al quinto */
 // 18-nov · sigue a la firma de arriba (5 analistas × su tope): con el analista en 1,08, el sobre pasa a 5,40 para que el quinto no quede fuera
 export const TOPE_DE_LA_MESA_USD = Math.round(5 * TOPE_POR_ANALISTA_USD * 100) / 100
-/** el informe que vuelve al plan (ADENDA 1: 6.000, no 2.500) y el material crudo que recibe cada analista */
+/** el informe que vuelve al plan y el material crudo de cada analista: ENTEROS (encargo 14: se quitaron los cortes de 6.000; el tope es el real del pedido) */
 export const TOPE_DEL_INFORME = TOPE_REAL_DEL_PEDIDO
 export const TOPE_DEL_MATERIAL = TOPE_REAL_DEL_PEDIDO
 export const HALLAZGOS_ESPERADOS = { min: 3, max: 7 } as const

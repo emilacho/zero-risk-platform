@@ -42,6 +42,7 @@ beforeEach(() => {
       ficha(F2, { clase: 'competidor_anuncios', atributo: 'competidor:rival', titulo: 'Rival', contenido: 'el competidor rival anuncia 2x1 los jueves' }),
     ],
     cerebro_consultas: [],
+    cerebro_tendencias: [],
   } as never)
   vi.stubEnv('INTERNAL_API_KEY', LLAVE)
   vi.stubEnv('FINANZAS_RUN_SDK_BASE', 'http://corredor.prueba')
@@ -128,6 +129,32 @@ describe('la puerta de la mesa de análisis · corrida real encendida', () => {
     expect(llamadas[1].cuerpo).toMatchObject({ client_id: C, tipo: 'competencia', dry_run: false, pedido_por: { oficina: 'mesa_de_analisis', agente: 'competitive-intelligence-agent' }, workflow_id: firma.workflow_id, workflow_execution_id: '424242' })
     expect([...(llamadas[1].cuerpo.citas as string[])].sort()).toEqual([F1, F2])
   })
+  it('🔴 (encargo 18) el analista de COMPETENCIA recibe la vara: métricas por cuenta (múltiplo sobre la mediana propia), la alerta ≥5×, lo excluido dicho y la paleta M17; sin tendencias, el bloque lo declara', async () => {
+    // una cuenta con 4 videos (mediana 100): uno de 1200 vistas = ×12 (alerta); otra con 2 videos: excluida (mínimo 4)
+    const fila = (post: string, autor: string, vistas: number) => ({ id: `t-${post}`, client_id: C, nivel: 'competencia', red: 'tiktok', origen: 'competidor', subcategoria: 'tendencia', consulta: '#cafe', post_ref: post, url: `https://t/${post}`, autor, texto: 'pieza', tipo: 'video', media_url: null, video_id: null, vistas, me_gusta: 10, compartidos: null, comentarios: null, metricas: {}, pais: 'Ecuador', publicado_en: '2026-11-20T00:00:00Z', observado_en: '2026-11-28T00:00:00Z', observado_dia: '2026-11-28' })
+    base.tablas.cerebro_tendencias.push(fila('p1', 'rivalfuerte', 90), fila('p2', 'rivalfuerte', 100), fila('p3', 'rivalfuerte', 110), fila('p4', 'rivalfuerte', 1200), fila('p5', 'chico', 500), fila('p6', 'chico', 600))
+    const rs = await respuestas(await POST(sobre({ client_id: C, dry_run: false, ...firma, pedidos: [pedido('competencia')] })))
+    expect(rs[0].estado).toBe('trajo')
+    const tarea = String(llamadas[0].cuerpo.task)
+    expect(tarea).toContain('MÉTRICAS POR CUENTA')
+    expect(tarea).toMatch(/@rivalfuerte \(tiktok · 4 piezas leídas · mediana 105 vistas\)/)
+    expect(tarea).toMatch(/×11\.4 ⚠️ ALERTA \(≥5× lo normal de su cuenta; marcada en el cerebro, NO para Emilio\) · @rivalfuerte/)
+    expect(tarea).toMatch(/@chico \(tiktok\): 2 piezas medibles de las 4 mínimas/)
+    expect(tarea).toContain('ETIQUETAS DE LA BIBLIOTECA DEL ESTUDIO')
+    expect(tarea).toContain('gancho_la_cifra')
+    // las reglas de la vara viajan en la tarea
+    expect(tarea).toMatch(/MÚLTIPLO sobre la mediana de su PROPIA cuenta/)
+    expect(tarea).toMatch(/«Hipótesis:»/)
+    // y los otros analistas NO cargan la vara
+    llamadas.length = 0
+    await POST(sobre({ client_id: C, dry_run: false, ...firma, pedidos: [pedido('mercado')] }))
+    expect(String(llamadas[0].cuerpo.task)).not.toContain('MÉTRICAS POR CUENTA')
+  })
+  it('🔴 (encargo 18) sin tendencias guardadas, el material de competencia DECLARA que el múltiplo no se puede calcular (no se estima)', async () => {
+    const rs = await respuestas(await POST(sobre({ client_id: C, dry_run: false, ...firma, pedidos: [pedido('competencia')] })))
+    expect(rs[0].estado).toBe('trajo')
+    expect(String(llamadas[0].cuerpo.task)).toMatch(/Sin lecturas por cuenta guardadas en el cerebro: el múltiplo no se puede calcular/)
+  })
   it('si el portero no archiva (palanca PORTERO_INFORMES apagada), el informe igual vuelve y el motivo viaja en `archivado`', async () => {
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
       llamadas.push({ url: String(url), cuerpo: JSON.parse(String(init?.body ?? '{}')) })
@@ -162,7 +189,9 @@ describe('la puerta de la mesa de análisis · corrida real encendida', () => {
     const rs = await respuestas(await POST(sobre({ client_id: C, dry_run: false, ...firma, pedidos: tipos.map((t) => pedido(t)) })))
     expect(rs).toHaveLength(6)
     expect(String(rs[5].motivo)).toMatch(/el tope de la mesa \(US\$ 5\.4 por sobre\) no alcanza/)
-    expect(rs.slice(0, 5).every((r) => !/tope de la mesa/.test(String(r.motivo ?? '')))).toBe(true)
+    // encargo 18: la vara mete una lectura (US$ 0) dentro de los pedidos de competencia y cambia el orden de las devoluciones del tope;
+    // un reintento sin cupo («no queda cupo en el tope de la mesa») es legítimo por diseño — lo prohibido es negarle a uno de los 5 SU tope inicial
+    expect(rs.slice(0, 5).every((r) => !/el tope de la mesa \(US\$ 5\.4 por sobre\) no alcanza/.test(String(r.motivo ?? '')))).toBe(true)
     const primeras = llamadas.filter((l) => l.url.endsWith('/run-sdk') && !String(l.cuerpo.paso).endsWith('-reintento'))
     expect(primeras).toHaveLength(5)
     expect(primeras.every((l) => l.cuerpo.max_budget_usd === 1.08)).toBe(true)
