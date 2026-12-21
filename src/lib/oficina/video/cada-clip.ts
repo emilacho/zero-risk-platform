@@ -138,12 +138,12 @@ export function leerRevisionDeClips(v: Record<string, unknown>, esperados: numbe
 }
 
 /** la nota que lleva el pedido nuevo de un clip que se vuelve a generar (lo que el revisor pidió corregir) */
-export const notaParaVolverAGenerar = (r: RevisionDelClip): string => `La revisión del clip anterior pidió corregir: ${r.motivo}`.slice(0, 600)
+export const notaParaVolverAGenerar = (r: RevisionDelClip): string => `La revisión del clip anterior pidió corregir: ${r.motivo}`
 
 /** una ficha por clip que queda para una persona: la pieza llega a la bandeja bloqueada (respuesta 4 de Lenovo: sin parada nueva) */
 export function fichasDeLaRevisionDeClips(r: RondaDeRevision): Array<{ que: string; contra: string; propuesta: string }> {
   return r.por_clip.filter((x) => x.veredicto === 'revision_humana').map((x) => ({
-    que: `el clip ${x.clip} necesita revisión humana${x.motivo ? `: ${x.motivo}` : ''}`.slice(0, 700),
+    que: `el clip ${x.clip} necesita revisión humana${x.motivo ? `: ${x.motivo}` : ''}`,
     contra: 'el clip suelto contra su plano del guion y su lámina del storyboard',
     propuesta: `mirar el clip ${x.clip}: aprobarlo igual, pedir cambios o descartar la pieza`,
   }))

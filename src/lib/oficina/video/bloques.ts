@@ -18,11 +18,10 @@ export const bloquesEnLaRevisionEncendido = (pl: Pick<Plantilla, 'limites'>): bo
 /** lo que el agente dijo de UN bloque: el nombre y los segundos como los escribió la mesa, si se cumple en ese tiempo y por qué */
 export interface BloqueRevisado { bloque: string; desde: number | null; hasta: number | null; cumple: boolean; motivo: string }
 
-/** la estructura que va al agente: la de la mesa, recortada a lo que cabe en el pedido (nunca se inventa una si la mesa no la escribió) */
-export const TOPE_DE_LA_ESTRUCTURA = 1500
+/** la estructura que va al agente: la de la mesa, entera (nunca se inventa una si la mesa no la escribió) */
 export const estructuraParaLaRevision = (estructura: unknown): string | null => {
   const t = typeof estructura === 'string' ? estructura.trim() : ''
-  return t ? t.slice(0, TOPE_DE_LA_ESTRUCTURA) : null
+  return t || null
 }
 
 /** la sección del pedido que le pide al agente revisar cada bloque en su tiempo. El formato de `por_bloque` va aquí (el contrato de siempre no lo nombra) */
@@ -65,7 +64,7 @@ export function fichasDeLosBloques(bloques: BloqueRevisado[], se_pidio: boolean)
   if (!bloques.length) return [{ gravedad: 'sugerencia', que: 'la revisión del video no comprobó los bloques del guion: el agente no devolvió ningún bloque', contra: 'la «## Estructura» del guion, bloque por bloque', propuesta: 'revisar a mano que cada bloque pase en sus segundos' }]
   return bloques.filter((b) => !b.cumple).map((b) => ({
     gravedad: 'bloquea' as const,
-    que: `el bloque «${b.bloque}»${tramo(b)} no se cumple en su tiempo${b.motivo ? `: ${b.motivo}` : ''}`.slice(0, 700),
+    que: `el bloque «${b.bloque}»${tramo(b)} no se cumple en su tiempo${b.motivo ? `: ${b.motivo}` : ''}`,
     contra: 'la «## Estructura» del guion, bloque por bloque',
     propuesta: `que el bloque «${b.bloque}» pase en sus segundos${tramo(b)}`,
   }))

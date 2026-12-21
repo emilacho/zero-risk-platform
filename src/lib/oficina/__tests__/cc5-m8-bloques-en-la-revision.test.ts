@@ -12,7 +12,7 @@ import { armarPedidoV, ejecutarCodigoV, procesarValorV } from '../orquestador-vi
 import { VIDEO_MESA } from '../plantillas/video-mesa'
 import { procesarSalida } from '../salida'
 import { CONTRATOS_EN_TEXTO } from '../pedidos'
-import { bloquesEnLaRevisionEncendido, estructuraParaLaRevision, fichasDeLosBloques, leerPorBloque, TOPE_DE_LA_ESTRUCTURA } from '../video/bloques'
+import { bloquesEnLaRevisionEncendido, estructuraParaLaRevision, fichasDeLosBloques, leerPorBloque, } from '../video/bloques'
 import { avisoDeLaMiradaALaMesa, leerMirada, miradaLegible, PASO_MIRAR_VIDEO, tareaDeLaMirada } from '../video/mirada'
 import type { Plano } from '../video/guion'
 import type { Estado, Plantilla } from '../tipos'
@@ -74,7 +74,8 @@ describe('cuadros_video: la estructura viaja con los cuadros SOLO con la llave e
     const r = await ejecutarCodigoV(puertos(), encargo(estadoCon({}, null)), conLlave(VIDEO_MESA, true), pasoCuadros)
     expect(r.res?.artefacto).not.toHaveProperty('bloques_del_guion')
     expect(estructuraParaLaRevision('   ')).toBeNull()
-    expect(estructuraParaLaRevision('x'.repeat(TOPE_DE_LA_ESTRUCTURA + 50))).toHaveLength(TOPE_DE_LA_ESTRUCTURA)
+    // entera: no se recorta lo que escribió la mesa (regla G9, sin cortes nuevos)
+    expect(estructuraParaLaRevision('x'.repeat(4000))).toHaveLength(4000)
   })
 })
 
