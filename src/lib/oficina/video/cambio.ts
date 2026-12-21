@@ -9,7 +9,7 @@
  * la nueva (`queCambioDeLaLinea` y `queCambioDeLaLista`; nunca sale del texto del agente). JUZGA EL AGENTE: el camino y la línea nueva. El código verifica lo
  * exacto aparte (`revisarLineaEditada` / `verificarLista`). Puro: sin red, sin base. Genérico. APAGADO por plantilla (`limites.video.cambios_por_dentro`).
  */
-import { estadoInicial, type Estado, type Paso, type Plantilla } from '../tipos'
+import { ARTEFACTO_REARMADO as ARTEFACTO_REARMADO_DEL_MOTOR, estadoInicial, type Estado, type Paso, type Plantilla } from '../tipos'
 import { clipLegible, leerListaDeCortes, type CaminoDelCambio, type ListaDeCortes, type MaterialDelClip } from './montajista'
 import type { LineaDeLaPieza } from './motor-composicion'
 
@@ -251,6 +251,8 @@ export function estadoParaElCambio(pl: Pick<Plantilla, 'pasos'>, anterior: Estad
   }
   const noSeHereda = new Set(pl.pasos.filter((_p, k) => k >= i).map((p) => p.salida_artefacto))
   const artefactos: Estado['artefactos'] = {}
+  // la marca de rearmado de una versión anterior NO viaja: con ella el motor saltaría al editor (los pasos de agente) · el cambio anterior tampoco
+  noSeHereda.add(ARTEFACTO_REARMADO_DEL_MOTOR).add(ARTEFACTO_CAMBIO).add(ARTEFACTO_CAMBIO_PEDIDO)
   for (const [k, v] of Object.entries(anterior.artefactos ?? {})) if (!noSeHereda.has(k)) artefactos[k] = structuredClone(v)
   // el envío viejo (con su composición) no viaja: el paso `video` registra el del rearmado (como rearmar.ts)
   const pv = artefactos['pedido_video']

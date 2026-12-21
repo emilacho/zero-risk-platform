@@ -56,7 +56,8 @@ import { FUNCION_LEER_TRANSCRIPCIONES, pasoLeerTranscripciones } from './video/t
 import { musicaPropiaEncendida } from './video/audio-del-clip'
 import { mezclaDeLaPieza, refuerzoDeLosEfectos, sonidoEncendido } from './video/mezcla'
 import { cotizarYEnviar, encuadrarFotos, leerPlanos, separarPagados, textoDeLoCobrado, unirClips, type ClipCobrado, type PlanoEnviado } from './video/motor-planos'
-import { ARTEFACTO_REARMADO } from './video/linea-editada'
+import { ARTEFACTO_REARMADO, revisarLineaEditada } from './video/linea-editada'
+import { aplicarElCambio, ARTEFACTO_CAMBIO, ARTEFACTO_CAMBIO_PEDIDO, ESQUEMA_CAMBIO, leerCambio, PASO_APLICAR_CAMBIO, PASO_INTERPRETAR_CAMBIO, tareaDelCambio, type CambioLeido, type CambioPedido } from './video/cambio'
 import { ARTEFACTO_DEL_DIRECTOR, dictamenLegible, directorEncendido, efectosDeLosPlanos, efectosParaElDirector, efectosQueQuedan, ESQUEMA_DIRECTOR, instantesDelClip, leerDirector, PASO_CUADROS_DE_LOS_CLIPS, PASO_DIRIGIR_PLANOS, PASO_UNIR_DIRIGIDO, planosDirigidos, tareaDelDirector, type ClipParaElDirector, type DictamenDelDirector } from './video/director'
 import { componerConPalabras, empezarComposicion, empezarRearmado, pasoDeComposicion, type LineaDeLaPieza, type ComposicionGuardada, type ContextoDeComposicion, type InfoDelCompuesto, type VideoUnido } from './video/motor-composicion'
 import { ARTEFACTO_SUBTITULADO, ESQUEMA_SUBTITULADO, locucionDeLaPieza, palabrasParaComponer, PASO_COMPONER_SUBTITULOS, PASO_SUBTITULAR, subtituladoEncendido, tareaDelSubtitulado, vocabularioDeLaMarca, type OidoDeLaPieza, type SubtituladoGuardado } from './video/subtitulado'
@@ -177,6 +178,8 @@ export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, p
     // 13-dic · S4 (CC1) · el material grabado y la verificación de lo exacto de la lista del montajista
     case 'leer_material_grabado': return leerMaterialDelEncargo(P, enc, pl)
     case 'verificar_cortes': return verificarCortes(enc, pl, paso)
+    // 21-dic · M11 (CC5) · «Pedir cambios» por dentro: lo exacto de lo que propuso el editor (US$ 0)
+    case PASO_APLICAR_CAMBIO: return aplicarCambio(enc, paso)
     // 13-dic · Sprint 4 (CC2) · las descripciones de los clips del material grabado (solo lee lo vigente; US$ 0)
     case FUNCION_DESCRIBIR_CLIPS: return pasoDescribirClips(P, enc)
     // 13-dic · Sprint 4 · el material grabado: la lista del montajista → el unidor → el video listo para los subtítulos de E2
@@ -224,6 +227,33 @@ async function leerMaterialDelEncargo(P: Puertos, enc: Encargo, pl: Plantilla): 
  * lo EXACTO de la lista del montajista (`verificarLista`): pasa → `verificada: true` y sigue a los cortes; no pasa → `verificada: false` con la devolución
  * que lee el montajista en su vuelta (UNA, la de la plantilla) y una ficha que BLOQUEA (si a la vuelta pasa, la ficha se reemplaza y desaparece). Nunca se arregla aquí.
  */
+/**
+ * 21-dic · M11 (CC5) · lo que propuso el editor para el pedido del dueño. Montaje que pasa lo exacto → `rearmado` (el motor salta agentes y jefatura y vuelve
+ * a componer con lo ya pagado, US$ 0); en el grabado, además, la lista nueva (la verifica `verificar_cortes` y la corta `cortar_y_componer`).
+ * No pasa y queda vuelta → vuelve UNA vez al editor con los errores. Sin vuelta → falla visible. Encargo o mesa → falla con la propuesta (su salida espera la decisión de Lenovo).
+ */
+function aplicarCambio(enc: Encargo, paso: Paso): SalidaCodigoV {
+  const e = enc.estado_del_motor
+  const s = datos(e, ARTEFACTO_CAMBIO_PEDIDO) as unknown as CambioPedido | undefined
+  if (!s?.hay) return { res: { costo_usd: 0 }, fallido: 'no hay pedido de cambio que aplicar' }
+  const c = ((datos(e, ARTEFACTO_CAMBIO) as { leido?: CambioLeido } | undefined)?.leido) ?? { ok: false as const, error: 'no llegó la respuesta del editor' }
+  const a = aplicarElCambio(c, s, {
+    revisar: (o, ed) => revisarLineaEditada(o, ed) as ReturnType<Parameters<typeof aplicarElCambio>[2]['revisar']>,
+    verificar: (l) => verificarLista(l, materialDelEncargo(e), rangoGuardado(e)),
+  })
+  const reemplazar = { origen: 'chequeo' as const, donde: 'cambio' }
+  if (a.aplicado) {
+    const avisos = a.avisos.length ? [fichaNueva(`cambio-avisos-${e.pasos_ejecutados}`, 'chequeo', 'cambio', 'sugerencia', a.avisos.join(' · '), 'el cambio pedido', 'mirar el video cambiado')] : []
+    const otros: Record<string, Record<string, unknown>> = { [ARTEFACTO_REARMADO]: a.rearmado }
+    if (a.lista) otros[ARTEFACTO_LISTA] = a.lista as unknown as Record<string, unknown>
+    return { res: { costo_usd: 0, artefacto: { leido: c, aplicado: true, que_hace: a.que_hace, que_cambio: a.que_cambio, avisos: a.avisos }, otros_artefactos: otros, fichas: avisos, reemplazar_fichas: reemplazar } }
+  }
+  if (a.camino) return { res: { costo_usd: 0, artefacto: { leido: c, aplicado: 'cotizar', errores: a.errores } }, fallido: a.errores.join(' · ') }
+  if (!quedaVueltaDelPaso(paso, e)) return { res: { costo_usd: 0, artefacto: { leido: c, aplicado: false, errores: a.errores } }, fallido: `el cambio pedido no se pudo aplicar: ${a.errores.join(' · ')}` }
+  const fichas = [fichaNueva(`cambio-${e.pasos_ejecutados}`, 'chequeo', 'cambio', 'bloquea', `el cambio propuesto no se puede aplicar: ${a.errores.join(' · ')}`, 'el cambio pedido', 'el editor corrige su propuesta')]
+  return { res: { costo_usd: 0, artefacto: { leido: c, aplicado: false, errores: a.errores, devolucion: devolucionDeLaRevision({ errores: a.errores, avisos: [] }) }, fichas, reemplazar_fichas: reemplazar } }
+}
+
 function verificarCortes(enc: Encargo, pl?: Plantilla, paso?: Paso): SalidaCodigoV {
   const e = enc.estado_del_motor
   const reemplazar = { origen: 'chequeo' as const, donde: 'montaje' }
@@ -780,6 +810,21 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string, pl?
     const t = tareaDeLaRevisionDeClips({ planos: g?.planos ?? [], clips, red: b.brief.red, formato: b.brief.formato, contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', intento: segunda ? 1 : 0, ...(errorDeFormato ? { errorDeFormato } : {}) })
     return { ...t, esquema }
   }
+  // 21-dic · M11 (CC5) · el editor lee el pedido del dueño tal cual y la línea (o la lista) vigente; en su vuelta, los errores de `aplicar_cambio`
+  if (paso.clave === PASO_INTERPRETAR_CAMBIO) {
+    const s = datos(e, ARTEFACTO_CAMBIO_PEDIDO) as unknown as CambioPedido | undefined
+    if (!s?.hay) return null
+    const b = baseV(e)
+    const esquema = paso.salida?.esquema ?? ESQUEMA_CAMBIO
+    const previo = datos(e, ARTEFACTO_CAMBIO) as { aplicado?: unknown; devolucion?: unknown } | undefined
+    const task = tareaDelCambio({
+      pedido: s.pedido, red: b?.brief?.red ?? '', formato: b?.brief?.formato ?? 'reel', contrato: CONTRATOS_EN_TEXTO[esquema] ?? '',
+      ...(s.tipo === 'grabado' ? { lista: s.lista_vigente, material: materialDelEncargo(e) } : { linea: s.linea_vigente }),
+      ...(previo?.aplicado === false && typeof previo.devolucion === 'string' ? { devolucion: previo.devolucion } : {}),
+      ...(errorDeFormato ? { errorDeFormato } : {}),
+    })
+    return { task, images: [], esquema }
+  }
   // M14 · el director mira cada clip suelto contra su plano y su lámina, en el orden del guion
   if (paso.clave === PASO_DIRIGIR_PLANOS) {
     const b = baseV(e)
@@ -826,6 +871,11 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string, pl?
 /** lo que el agente vio → el artefacto; si NO coincide queda una ficha que bloquea con lo que faltó (la vuelta a la mesa, si la plantilla la tiene, lee `coincide`) */
 export function procesarValorV(paso: Paso, v: Record<string, unknown>, e: Estado, pl: Plantilla): { res: ResultadoDePaso } | null {
   if (paso.clave === PASO_REVISAR_IMAGENES_CLAVE) return procesarRevisionDeImagenesClave(paso, v, e, pl)
+  // 21-dic · M11 (CC5) · lo que respondió el editor, leído (lo exacto lo hace `aplicar_cambio`, que lee `leido`)
+  if (paso.clave === PASO_INTERPRETAR_CAMBIO) {
+    const s = datos(e, ARTEFACTO_CAMBIO_PEDIDO) as unknown as CambioPedido | undefined
+    return { res: { costo_usd: 0, artefacto: { leido: leerCambio(v, s?.tipo ?? 'generado') } } }
+  }
   // 21-dic · CC5 · la ronda, solo sobre los clips que se revisaron; lo que queda para una persona BLOQUEA en la bandeja (sin parada nueva, Lenovo 22:05Z resp. 4)
   if (paso.clave === PASO_REVISAR_CADA_CLIP || paso.clave === PASO_REVISAR_LOS_REPETIDOS) {
     const segunda = paso.clave === PASO_REVISAR_LOS_REPETIDOS
