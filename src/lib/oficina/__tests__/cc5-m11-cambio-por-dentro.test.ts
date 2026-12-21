@@ -34,6 +34,7 @@ describe('lo apagado y los números', () => {
     expect(cambiosPorDentroEncendidos(undefined)).toBe(false)
     expect(cambiosPorDentroEncendidos({ limites: { video: {} } } as unknown as Plantilla)).toBe(false)
     expect(cambiosPorDentroEncendidos({ limites: { video: { cambios_por_dentro: 'true' } } } as unknown as Plantilla)).toBe(false)
+    expect(cambiosPorDentroEncendidos({ limites: { video: { cambios_por_dentro: 1 } } } as unknown as Plantilla)).toBe(false) // lección del 🟡 de CC7 a #1395
     expect(cambiosPorDentroEncendidos({ limites: { video: { cambios_por_dentro: true } } } as unknown as Plantilla)).toBe(true)
     expect(TOPE_DE_INTERPRETAR_USD).toBe(0.45)
     expect(CONTRATOS_EN_TEXTO[ESQUEMA_CAMBIO]).toContain('"camino"')
