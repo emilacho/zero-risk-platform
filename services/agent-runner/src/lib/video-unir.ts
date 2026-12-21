@@ -21,6 +21,21 @@ export const FUNDIDO_DE_AUDIO_S = 0.4
 /** el apagado del sonido al final del reel */
 export const APAGADO_FINAL_S = 0.5
 export const FPS = 30
+/**
+ * 22-dic · CC3 · CUADRO EXACTO (opcional; sin él, como hoy). Hoy cada clip se corta (`trim`) y DESPUÉS se lleva a 30 cuadros (`fps`): el tramo
+ * cortado pierde su último cuadro, así que la imagen se ADELANTA al sonido un cuadro por cada clip anterior (medido con ffmpeg 7.1: 0,04 s en el
+ * plano 2, 0,08 s en el 3, 0,13 s en el 4). Con `cuadro_exacto`, primero los 30 cuadros y después el corte: el cuadro del clip en su segundo cae en
+ * el mismo cuadro del video unido. Lenovo (22-dic 00:12Z): va detrás de su propio interruptor, APAGADO; **Emilio decide** si queda siempre encendido.
+ * Hallazgo: zr-vault raw/findings/2026-12-22-cc3-unidor-adelanta-un-cuadro-por-clip.md
+ */
+export interface OpcionesDeUnir { cuadro_exacto?: boolean }
+/** la imagen de un clip: cortada a su plano y llevada a las medidas de la red y a 30 cuadros (el orden lo decide `cuadro_exacto`) */
+export function imagenDelClip(i: number, segundos: number, ancho: number, alto: number, o: OpcionesDeUnir = {}): string {
+  const medidas = `scale=${ancho}:${alto}:force_original_aspect_ratio=increase,crop=${ancho}:${alto},setsar=1`
+  return o.cuadro_exacto
+    ? `[${i}:v]setpts=PTS-STARTPTS,fps=${FPS},trim=duration=${segundos},setpts=PTS-STARTPTS,${medidas},format=yuv420p[v${i}]`
+    : `[${i}:v]trim=duration=${segundos},setpts=PTS-STARTPTS,${medidas},fps=${FPS},format=yuv420p[v${i}]`
+}
 /** volumen parejo para redes (-14 LUFS integrados, techo -1,5 dB) */
 export const VOLUMEN = 'loudnorm=I=-14:TP=-1.5:LRA=11'
 export const SEGUNDOS_DE_FFMPEG = 300
@@ -172,7 +187,7 @@ export function validarMezcla(m: unknown, total: number, anfitrion: string | nul
 }
 
 /** valida el pedido de unir · devuelve los errores (vacío = válido) */
-export function validarUnir(b: { clips?: unknown; relacion?: unknown; corto?: unknown; mezcla?: unknown; encima?: unknown; cola_s?: unknown }, anfitrion: string | null): { ok: true; clips: ClipParaUnir[]; ancho: number; alto: number; mezcla: Mezcla; grabado: Grabado } | { ok: false; errores: string[] } {
+export function validarUnir(b: { clips?: unknown; relacion?: unknown; corto?: unknown; mezcla?: unknown; encima?: unknown; cola_s?: unknown; cuadro_exacto?: unknown }, anfitrion: string | null): { ok: true; clips: ClipParaUnir[]; ancho: number; alto: number; mezcla: Mezcla; grabado: Grabado; opciones: OpcionesDeUnir } | { ok: false; errores: string[] } {
   const errores: string[] = []
   const clips = Array.isArray(b.clips) ? b.clips : null
   if (!clips || !clips.length || clips.length > MAX_CLIPS) errores.push(`\`clips\` es una lista de 1 a ${MAX_CLIPS}`)
@@ -197,8 +212,10 @@ export function validarUnir(b: { clips?: unknown; relacion?: unknown; corto?: un
   const total = redondo3(linea + g.grabado.cola_s)
   const m = validarMezcla(b.mezcla, total, anfitrion)
   errores.push(...m.errores)
+  // 22-dic · cuadro exacto (opcional): solo `true` lo enciende; `false` o ausente, como hoy; otra cosa es un error
+  if (b.cuadro_exacto !== undefined && typeof b.cuadro_exacto !== 'boolean') errores.push('`cuadro_exacto` es true o false')
   if (errores.length || !med) return { ok: false, errores }
-  return { ok: true, clips: salida, ...med, mezcla: m.mezcla, grabado: g.grabado }
+  return { ok: true, clips: salida, ...med, mezcla: m.mezcla, grabado: g.grabado, opciones: b.cuadro_exacto === true ? { cuadro_exacto: true } : {} }
 }
 
 /** 13-dic · las tomas de apoyo y la cola: cada toma cae entera dentro de la línea, ninguna pisa a otra; la cola de 0 a MAX_COLA_S */
@@ -231,7 +248,7 @@ export function validarGrabado(encima: unknown, cola: unknown, linea: number, an
  * Imagen: cada clip se corta a su plano, se lleva a ancho × alto (llena y recorta al centro), 30 cuadros, y se encadenan con corte limpio.
  * Sonido: cada plano (salvo el último) se toma con 0,4 s de cola y se funde con el siguiente: el total vuelve a ser la suma de los planos, en sincronía.
  */
-export function argumentosDeUnir(entradas: string[], clips: ClipParaUnir[], conAudio: boolean[], ancho: number, alto: number, salida: string, mezcla?: { m: Mezcla; voz: string[]; musica: string | null; efectos: string[] }, grabado?: { g: Grabado; encima: string[] }): string[] {
+export function argumentosDeUnir(entradas: string[], clips: ClipParaUnir[], conAudio: boolean[], ancho: number, alto: number, salida: string, mezcla?: { m: Mezcla; voz: string[]; musica: string | null; efectos: string[] }, grabado?: { g: Grabado; encima: string[] }, o: OpcionesDeUnir = {}): string[] {
   const n = clips.length
   const D = FUNDIDO_DE_AUDIO_S
   const linea = clips.reduce((s, c) => s + c.segundos, 0)
@@ -251,7 +268,7 @@ export function argumentosDeUnir(entradas: string[], clips: ClipParaUnir[], conA
     const largo = i < n - 1 ? clips[i].segundos + D : clips[i].segundos
     if (conAudio[i]) fuenteDeAudio.push(`[${i}:a]`)
     else { args.push('-f', 'lavfi', '-t', String(largo), '-i', 'anullsrc=r=48000:cl=stereo'); fuenteDeAudio.push(`[${extra++}:a]`) }
-    f.push(`[${i}:v]trim=duration=${clips[i].segundos},setpts=PTS-STARTPTS,scale=${ancho}:${alto}:force_original_aspect_ratio=increase,crop=${ancho}:${alto},setsar=1,fps=${FPS},format=yuv420p[v${i}]`)
+    f.push(imagenDelClip(i, clips[i].segundos, ancho, alto, o))
     f.push(`${fuenteDeAudio[i]}aformat=sample_rates=48000:channel_layouts=stereo,atrim=duration=${largo},asetpts=PTS-STARTPTS,apad,atrim=duration=${largo},asetpts=PTS-STARTPTS[a${i}]`)
   }
   const vestir = !!grabado && (grabado.g.encima.length > 0 || cola > 0)
@@ -442,12 +459,12 @@ export type RespuestaDeUnir =
 export async function atenderUnir(cuerpo: unknown, anfitrion: string | null, hacer: typeof unir = unir): Promise<RespuestaDeUnir> {
   const v = validarUnir((cuerpo && typeof cuerpo === 'object' ? cuerpo : {}) as Record<string, unknown>, anfitrion)
   if (!v.ok) return { codigo: 400, json: { error: 'pedido_invalido', errores: v.errores } }
-  const bytes = await hacer(v.clips, v.ancho, v.alto, fetch, v.mezcla, v.grabado)
+  const bytes = await hacer(v.clips, v.ancho, v.alto, fetch, v.mezcla, v.grabado, v.opciones)
   const linea = v.clips.reduce((s, c) => s + c.segundos, 0)
   return { codigo: 200, bytes, cabeceras: { 'Content-Type': 'video/mp4', 'X-Ancho': String(v.ancho), 'X-Alto': String(v.alto), 'X-Segundos': String(v.grabado.cola_s > 0 ? redondo3(linea + v.grabado.cola_s) : linea) } }
 }
 
-export async function unir(clips: ClipParaUnir[], ancho: number, alto: number, f: typeof fetch = fetch, mezcla: Mezcla = SIN_MEZCLA, grabado: Grabado = SIN_GRABADO): Promise<Buffer> {
+export async function unir(clips: ClipParaUnir[], ancho: number, alto: number, f: typeof fetch = fetch, mezcla: Mezcla = SIN_MEZCLA, grabado: Grabado = SIN_GRABADO, o: OpcionesDeUnir = {}): Promise<Buffer> {
   return enFila(() => enCarpeta(async (dir) => {
     const entradas: string[] = []
     for (const [i, c] of clips.entries()) {
@@ -462,7 +479,7 @@ export async function unir(clips: ClipParaUnir[], ancho: number, alto: number, f
     const pistas = hayMezcla(mezcla) ? await bajarPistas(mezcla, guardar) : undefined
     const salida = join(dir, 'unido.mp4')
     const vestido = grabado.encima.length > 0 || grabado.cola_s > 0 ? { g: grabado, encima: grabado.encima.map((e) => e.url) } : undefined
-    const r = await ejecutar(binarioDeFfmpeg(), argumentosDeUnir(entradas, clips, conAudio, ancho, alto, salida, pistas, vestido))
+    const r = await ejecutar(binarioDeFfmpeg(), argumentosDeUnir(entradas, clips, conAudio, ancho, alto, salida, pistas, vestido, o))
     if (r.codigo !== 0) throw new Error(`ffmpeg no pudo unir (${r.codigo}): ${r.err.slice(-600)}`)
     return readFile(salida)
   }))
