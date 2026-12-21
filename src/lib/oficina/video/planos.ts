@@ -118,6 +118,8 @@ export function buscadorDeFotos(fotos: FotoEtiquetada[]): (id: string) => string
  */
 /** 21-dic · M1 (2) · Lenovo 22:30Z: los cuadros por segundo que se piden son los de la entrega (el unidor sale a 30: `video-unir.ts` FPS), para no convertir */
 export const CUADROS_POR_SEGUNDO_DEL_CLIP = 30
+/** 21-dic · M1 · el interruptor `limites.video.pedido_como_el_video`: solo `true` exacto (apagado en todas las plantillas) */
+export const pedidoComoElVideoEncendido = (pl: { limites?: unknown }): boolean => (((pl.limites ?? {}) as { video?: { pedido_como_el_video?: unknown } }).video?.pedido_como_el_video === true)
 /** 21-dic · M1 (2) · con `pedido_como_el_video` (`relacion` y `fps`): «Shot 1 of 3 · 4 s · 9:16 · 30 fps · …», como el reel 10 («13 seconds, 4:3, 24fps») · sin ellos, la de siempre */
 export const fichaTecnicaDelClip = (p: Pick<Plano, 'n'>, o: { total: number; segundos: number; relacion?: string; fps?: number }): string =>
   `Shot ${p.n} of ${o.total} · ${o.segundos} s${o.relacion && o.fps ? ` · ${o.relacion} · ${o.fps} fps` : ''} · one continuous take, no cuts inside this shot.`

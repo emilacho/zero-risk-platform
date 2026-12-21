@@ -33,6 +33,7 @@ describe('M1 (1) · el papel de cada foto en la hoja', () => {
     expect(leerPapelesDeLasFotos('foto:plato002 (úsala para: el plato)')).toEqual([])
     expect(leerPapelesDeLasFotos('foto:plato002 (no copies: el mantel)')).toEqual([])
     expect(leerPapelesDeLasFotos('foto:plato002 (úsala para:  · no copies: x)')).toEqual([])
+    expect(leerPapelesDeLasFotos('foto:plato002 (úsala para: el plato · no copies:  )')).toEqual([])
     expect(leerPapelesDeLasFotos('foto:plato002 · porque muestra el plato real')).toEqual([])
     const g = traducirGuion(HOJA('foto:plato002 · porque muestra el plato real'))
     expect(g.ok && g.planos[1].papeles_de_las_fotos).toBeUndefined()

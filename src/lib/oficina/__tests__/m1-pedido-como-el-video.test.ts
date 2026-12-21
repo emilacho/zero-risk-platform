@@ -51,6 +51,7 @@ describe('M1 (4) · la escena del ensayo trae los tramos que no se copian (lo es
     expect(revisarEscena(ESCENA, [1]).ok).toBe(true)
     expect(revisarEscena({ ...ESCENA, no_copiar: 'todo' }, [1])).toMatchObject({ ok: false, errores: [expect.stringContaining('«no_copiar» es una lista')] })
     expect(revisarEscena({ ...ESCENA, no_copiar: [{ desde_s: 3, hasta_s: 2, que: 'x' }] }, [1])).toMatchObject({ ok: false, errores: [expect.stringContaining('va de un segundo a otro mayor')] })
+    expect(revisarEscena({ ...ESCENA, no_copiar: [{ desde_s: 2, hasta_s: 2, que: 'x' }] }, [1])).toMatchObject({ ok: false, errores: [expect.stringContaining('va de un segundo a otro mayor')] })
     expect(revisarEscena({ ...ESCENA, no_copiar: [{ desde_s: -1, hasta_s: 2, que: 'x' }] }, [1])).toMatchObject({ ok: false })
     expect(revisarEscena({ ...ESCENA, no_copiar: [{ desde_s: 1, hasta_s: 2, que: ' ' }] }, [1])).toMatchObject({ ok: false, errores: [expect.stringContaining('falta qué pasa en él')] })
   })
