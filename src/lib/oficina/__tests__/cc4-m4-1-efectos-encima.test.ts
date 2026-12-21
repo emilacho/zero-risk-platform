@@ -17,7 +17,7 @@ import { armarVideoCompuesto, type EntradaDelVideoCompuesto } from '../video/com
 import { cifraDelBillete, efectosEncimaDeLaPieza, PAPEL_ANTES_DEL_CORTE, PAPEL_DESPUES_DEL_CORTE } from '../video/efectos-encima-de-la-pieza'
 import { empezarComposicion, pasoDeComposicion, type ContextoDeComposicion, type VideoUnido } from '../video/motor-composicion'
 import type { PlanoConMovimiento } from '../video/recetas-de-movimiento'
-import { efectosEncimaValidos, htmlDeLosEfectos, MOTOR_DE_LOS_EFECTOS, type EfectoEncima } from '../../../../packages/carousel-engine/src/efectos-encima'
+import { efectosEncimaValidos, htmlDeLosEfectos, LETRAS_MAXIMAS, MOTOR_DE_LOS_EFECTOS, textoDelEfecto, type EfectoEncima } from '../../../../packages/carousel-engine/src/efectos-encima'
 import { htmlDeVideo, type PedidoDeVideoCompuesto } from '../../../../packages/carousel-engine/src/video-html'
 
 const marca = (n: string) => disenoDeAnuncio({ colors: { primary: '#3D2466', secondary: '#2d1135', accent: '#51d4b4' }, fonts: { family: 'Inter', headline_family: 'Inter' }, brand_handle: n }, 'semilla')
@@ -296,5 +296,28 @@ describe('M4 (1) · guardas del documento (pedidas por CC6 en la certificación 
     expect(pos('id="texto-1"')).toBeLessThan(pos('id="ef1"'))
     expect(pos('id="ef1"')).toBeLessThan(pos('id="sub-1"'))
     expect(pos('id="sub-1"')).toBeLessThan(pos('id="cierre"'))
+  })
+})
+
+describe('M4 (1) · bordes que pidió CC7 en la certificación de #1391', () => {
+  it('🔴 a1 · el texto en el borde: con el tope de letras pasa, con una más se descarta', () => {
+    const tope = LETRAS_MAXIMAS.palabra_a_lapiz
+    expect(textoDelEfecto('palabra_a_lapiz', 'a'.repeat(tope))).toBe('a'.repeat(tope))
+    expect(textoDelEfecto('palabra_a_lapiz', 'a'.repeat(tope + 1))).toBeNull()
+  })
+  it('🔴 a3 · un efecto que empieza antes del segundo 0 se recorta a 0', () => {
+    expect(efectosEncimaValidos([{ id: 'palabra_a_lapiz', desde: -1, hasta: 2, texto: 'casero' }], 10, true)).toEqual([{ id: 'palabra_a_lapiz', desde: 0, hasta: 2, texto: 'casero' }])
+  })
+  it('🔴 a13 · el trazo del lápiz tiene grosor en el reloj (nunca NaN): el dato viaja en el JSON', () => {
+    const h = htmlDeVideo({ ancho: 720, alto: 1280, segundos: 10, video: 'unido.mp4', logo: null, firma: 'Taller El Pistón', diseno: marca('Taller El Pistón'), textos: [], cierre: null, efectos_encima: [{ id: 'palabra_a_lapiz', desde: 0, hasta: 2.2, texto: 'seguro' }] }, [])
+    const { linea, estilos } = pagina(h)
+    linea.seek(0.5)
+    const grosor = Number(estilos['ef1-t'].strokeWidth)
+    expect(Number.isFinite(grosor)).toBe(true)
+    expect(grosor).toBeGreaterThan(0)
+  })
+  it('🔴 p2 · el papel empieza 0,6 s antes del corte y termina 0,8 s después (los segundos fijos de la receta)', () => {
+    const r = efectosEncimaDeLaPieza([plano(1, 0, 4, { id: 'papel_que_se_rasga', dato: 'antes' }), plano(2, 4, 8)], 8, true)
+    expect(r.efectos).toEqual([{ id: 'papel_que_se_rasga', desde: 3.4, hasta: 4.8, texto: 'antes' }])
   })
 })
