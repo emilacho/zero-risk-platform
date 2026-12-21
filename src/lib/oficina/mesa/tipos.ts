@@ -222,6 +222,8 @@ export interface EstadoMesa {
   video?: import('./pedidos').ParametrosDelVideo
   /** 17-nov · propuestas también en IMAGEN · solo kit, carrusel y foto: cuántas propuestas presenta la mesa (`limites.propuestas`), congelado al abrir; ausente = una pieza, como hoy */
   imagen?: { propuestas: number }
+  /** 21-dic · M15 · solo post y carrusel con `limites.guia_de_la_campana`: la guía de estilo de la campaña (LO DECIDIDO del brief), congelada al abrir; ausente = como hoy */
+  guia_de_la_campana?: import('../video/estilos').GuiaDeLaCampana
   /** 19-nov · la tanda B (`un-autor.ts`): la mesa trabaja con UN autor y revisores (dato `limites.modo_de_la_mesa`), congelado al abrir; ausente = la mesa de siempre */
   modo?: import('./un-autor').ModoDeLaMesa
   /** 17-nov · GO Lenovo (encendido de imagen) · lo que costaron los turnos de agente de esta mesa, en todas sus pasadas (la cota de la mesa se mide contra esto) */

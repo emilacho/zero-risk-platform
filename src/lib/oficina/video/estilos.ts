@@ -252,5 +252,29 @@ export function guiaDeLaCampana(loDecidido: readonly string[] | null | undefined
   return Object.keys(g).length ? g : null
 }
 
+/**
+ * 21-dic · Sprint IMPLEMENTAR · M15 · Emilio 21:37Z: «que la hereden TODAS las piezas de la campaña (posts, carruseles y videos), no solo video».
+ * Las piezas de imagen que la heredan (el kit queda fuera: Emilio no lo nombró; pregunta 3 del DISEÑO a Lenovo). Solo con el interruptor de la plantilla
+ * `limites.guia_de_la_campana` en `true` exacto: apagado, la mesa y el pedido de cada imagen son los de hoy.
+ */
+export const PIEZAS_DE_IMAGEN_CON_GUIA = ['post', 'carrusel'] as const
+export const guiaEnImagenEncendida = (limites: unknown): boolean => !!limites && typeof limites === 'object' && (limites as Record<string, unknown>).guia_de_la_campana === true
+/** lo que la imagen hereda de la guía: paleta, lente y textura (el ritmo es del video) y el estilo cuando la gran idea lo describió con palabras */
+export const PARTES_DE_LA_GUIA_EN_IMAGEN = ['paleta', 'lente', 'textura'] as const
+const EN_INGLES: Record<(typeof PARTES_DE_LA_GUIA_EN_IMAGEN)[number], string> = { paleta: 'palette', lente: 'lens', textura: 'texture' }
+/** el bloque fijo que el CÓDIGO agrega a cada pedido de imagen de la pieza (como «## Lo que no cambia» del video): idéntico en todas las piezas; vacío si la guía no trae nada para imagen */
+export function bloqueFijoDeLaGuia(g: GuiaDeLaCampana | null | undefined): string {
+  const partes = [
+    ...(g?.estilo_texto ? [`style: ${g.estilo_texto}`] : []),
+    ...PARTES_DE_LA_GUIA_EN_IMAGEN.filter((p) => g?.[p]).map((p) => `${EN_INGLES[p]}: ${g![p]}`),
+  ]
+  return partes.length ? `Fixed for every piece of this campaign (keep it identical): ${partes.join('; ')}.` : ''
+}
+/** el pedido de una imagen con el bloque fijo de la guía al final (una sola vez: si ya lo trae, no lo repite) */
+export function conLaGuiaDeLaCampana(prompt: string, g: GuiaDeLaCampana | null | undefined): string {
+  const b = bloqueFijoDeLaGuia(g)
+  return !b || prompt.includes(b) ? prompt : `${prompt.trimEnd()}\n\n${b}`
+}
+
 /** las partes de la guía que no son el estilo, en una línea («paleta: … · lente: …»); vacío si no hay */
 export const textoDeLaGuia = (g: GuiaDeLaCampana | null | undefined): string => PARTES_DE_LA_GUIA.filter((p) => g?.[p]).map((p) => `${p}: ${g![p]}`).join(' · ')
