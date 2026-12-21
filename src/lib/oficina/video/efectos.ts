@@ -123,7 +123,26 @@ export const EFECTOS_QUE_SE_DIBUJAN: ReadonlySet<string> = new Set<string>(DE_BA
  * no frena nada). Su palabra viaja en «dato:» («Palabra a lápiz · dato: casero»); antes `leerEfecto` la soltaba porque su receta no muestra un dato
  * comprobable, y el dibujo avisaba «no dice qué palabra» aunque el guion la trajera.
  */
-export const LLEVAN_SU_PALABRA: ReadonlySet<string> = new Set<string>(['palabra_a_lapiz', 'papel_que_se_rasga', 'comentario_que_cae', 'texto_con_glitch'])
+export const LLEVAN_SU_PALABRA: ReadonlySet<string> = new Set<string>(['palabra_a_lapiz', 'papel_que_se_rasga', 'comentario_que_cae', 'texto_con_glitch', 'clavado_en_la_letra', 'portada_de_diario'])
+
+/**
+ * 29-dic · M4 (2b) · las teclas que predicen llevan en «dato:» lo que se escribe y sus tres sugerencias, separadas con «/»:
+ * «Teclas que predicen · dato: almuerzo / almuerzo casero / almuerzo cerca / almuerzo hoy». null = no son cuatro partes con texto. Puro.
+ */
+/** 29-dic · M4 (2b) · la portada de diario lleva en «dato:» la cabecera (el nombre del diario) y el titular: «dato: Diario de la Costa / ABRIMOS EL JUEVES». null = falta uno */
+export function partesDeLaPortada(dato: string): { cabecera: string; titular: string } | null {
+  const [antes, ...despues] = String(dato ?? '').split('/')
+  if (!despues.length) return null
+  const cabecera = antes.trim()
+  const titular = despues.join('/').trim()
+  return cabecera && titular ? { cabecera, titular } : null
+}
+
+export function partesDeLasTeclas(dato: string): { escribe: string; sugerencias: string[] } | null {
+  const ps = String(dato ?? '').split('/').map((x) => x.trim())
+  if (ps.length !== 4 || ps.some((x) => !x)) return null
+  return { escribe: ps[0], sugerencias: ps.slice(1) }
+}
 
 const llave = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[`*_«»"'.]/g, '').replace(/[\s-]+/g, ' ').trim()
 const POR_NOMBRE: ReadonlyMap<string, RecetaDeEfecto> = new Map(CATALOGO_DE_EFECTOS.flatMap((r) => [[llave(r.nombre), r], [llave(r.nombre_del_reel), r], [llave(r.id), r]] as Array<[string, RecetaDeEfecto]>))
@@ -222,6 +241,14 @@ export function frenosDeLosEfectos(
       if (r.dato.fuente === 'cuenta_del_cliente' && !material.hay_datos_de_la_cuenta) { f('no_se_puede', `«${r.nombre}» muestra ${r.dato.que} y no hay datos de la cuenta del cliente`); continue }
       if (r.dato.fuente !== 'material') continue
       if (!e.dato?.trim()) { f('dato_no_real', `«${r.nombre}» muestra ${r.dato.que} y el plano no trae el dato`); continue }
+      // 29-dic · M4 (2b) · las teclas: cada una de las tres sugerencias tiene que estar en el material (lo que se escribe es la palabra de la pieza)
+      if (r.id === 'teclas_que_predicen') {
+        const pt = partesDeLasTeclas(e.dato)
+        if (!pt) { f('dato_no_real', `«${r.nombre}»: el dato no trae lo que se escribe y tres sugerencias («… / … / … / …»)`); continue }
+        const falta = pt.sugerencias.find((x) => !datoEnElMaterial(x, material.hechos).ok)
+        if (falta) f('dato_no_real', `«${r.nombre}»: «${falta}» no está en el material del cliente`)
+        continue
+      }
       if (!datoEnElMaterial(e.dato, material.hechos).ok) f('dato_no_real', `«${r.nombre}»: «${e.dato.trim()}» no está en el material del cliente`)
     }
   }

@@ -87,7 +87,8 @@ describe('M4c-2 · los frenos exactos para el director (CC1 · M14): solo «dato
       { n: 1, efectos: [{ id: 'billete', dato: '35 años' }] },
       { n: 2, efectos: [{ id: 'billete', dato: '40 años' }] },
       { n: 3, efectos: [{ id: 'billete' }] },
-      { n: 4, efectos: [{ id: 'teclas_que_predicen', dato: '1.200 clientes' }] },
+      // 29-dic · M4 (2b) · las teclas llevan lo que se escribe y tres sugerencias; cada sugerencia está en un hecho
+      { n: 4, efectos: [{ id: 'teclas_que_predicen', dato: 'clientes / 1.200 clientes / 35 años de cocina / desde 1990' }] },
     ], material)
     expect(f).toEqual([
       { plano: 2, efecto: 'billete', regla: 'dato_no_real', motivo: '«Billete»: «40 años» no está en el material del cliente' },

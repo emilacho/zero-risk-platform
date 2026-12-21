@@ -24,9 +24,9 @@ interface DescripcionDelEfecto {
 const DESCRIPCIONES: Record<string, DescripcionDelEfecto> = {
   indice: {
     que_logra: ['ordena la pieza: quien mira sabe en qué parte va y cuánto falta', 'premia al que se queda: cada punto que se resalta es un pequeño logro'],
-    ritmo: 'acompaña la pieza entera; cambia el resaltado en cada salto de tema',
-    como_se_ve: ['una lista corta en un costado o abajo, con tipografía sobria', 'el punto que suena se enciende y los ya vistos quedan tachados o atenuados'],
-    ayuda: ['una pieza que de verdad tiene partes (pasos, consejos, efectos)', 'nombres cortos para cada parte'],
+    ritmo: 'aparece en su plano y acompaña la pieza hasta el final; el resaltado cambia con cada efecto',
+    como_se_ve: ['un recuadro oscuro y translúcido arriba a la izquierda, titulado «en este video», con el nombre de cada efecto que de verdad sale en la pieza', 'el que está sonando se enciende y se corre un poco a la derecha; los demás quedan atenuados', 'la lista la arma la propia pieza: el plano solo pide «Efecto: Índice que corre» (de 2 a 6 efectos más en la pieza)'],
+    ayuda: ['otros efectos en la pieza para nombrar', 'una pieza que de verdad tiene partes (pasos, consejos, efectos)'],
     ejemplos: ['cinco pasos de una receta', 'los tres errores al elegir un seguro', 'las partes de un recorrido por un local'],
   },
   cursor_vivo: {
@@ -51,7 +51,8 @@ const DESCRIPCIONES: Record<string, DescripcionDelEfecto> = {
   },
   teclas_que_predicen: {
     que_logra: ['complicidad: muestra lo que la gente de verdad busca o pregunta', 'genera curiosidad por la tercera sugerencia'],
-    como_se_ve: ['un teclado o una barra de búsqueda que escribe sola', 'debajo, tres sugerencias que aparecen una tras otra'],
+    ritmo: 'dura 2,6 s al empezar el plano: el teclado sube, escribe en el primer segundo y luego aparecen las sugerencias',
+    como_se_ve: ['un teclado de teléfono que sube desde abajo y una barra de búsqueda blanca que escribe sola; la tecla de cada letra se enciende', 'en la franja de arriba del teclado, tres sugerencias que aparecen una tras otra', 'va en la línea del efecto, lo que se escribe y las tres sugerencias: «Teclas que predicen · dato: almuerzo / almuerzo casero / almuerzo cerca / almuerzo hoy» (hasta 16 letras lo escrito y 22 cada sugerencia)'],
     ayuda: ['las búsquedas o preguntas reales del material (preguntas frecuentes, reseñas, mensajes)', 'un nombre de marca o de producto corto para escribir'],
     ejemplos: ['«cómo elegir…» con tres dudas reales del público', 'el nombre de la marca y lo que más se pregunta de ella'],
     parientes: ['buscador_que_sugiere'],
@@ -76,9 +77,9 @@ const DESCRIPCIONES: Record<string, DescripcionDelEfecto> = {
   },
   clavado_en_la_letra: {
     que_logra: ['transición con sorpresa: de un título al video sin corte', 'hace que una palabra sea la puerta de entrada'],
-    ritmo: 'rápido, de un segundo o menos; funciona como entrada',
-    como_se_ve: ['una palabra grande en pantalla', 'la cámara se acerca y entra por el hueco de una letra hasta el video en vivo'],
-    ayuda: ['una palabra corta con letras de huecos amplios (O, D, A)', 'un video que empiece con buena imagen'],
+    ritmo: 'dura 1,8 s al empezar el plano: la letra se ve un instante y la cámara entra; funciona como entrada',
+    como_se_ve: ['una sola letra enorme calada en el color de la marca: el video se ve por dentro de la letra', 'la cámara se acerca y entra por la letra hasta que el video llena la pantalla', 'la letra va en la línea del efecto: «Clavado en la letra · dato: E» (una letra)', 'va sobre una pieza con video'],
+    ayuda: ['la inicial de la marca o de la palabra clave, de trazo grueso', 'un video que empiece con buena imagen'],
     ejemplos: ['el nombre de la marca que abre a una toma del local', '«HOY» que abre a la oferta del día'],
     parientes: ['papel_que_se_rasga', 'clavado_en_el_cuadro'],
   },
@@ -142,8 +143,9 @@ const DESCRIPCIONES: Record<string, DescripcionDelEfecto> = {
   },
   portada_de_diario: {
     que_logra: ['noticia: lo que se cuenta parece importante', 'un marco que da credibilidad sin decirla'],
-    como_se_ve: ['una portada de diario impresa en una sola tinta', 'la foto principal es el video en vivo'],
-    ayuda: ['un titular corto y verdadero', 'una fecha o un lugar reales'],
+    ritmo: 'dura 2,6 s al empezar el plano: la página se asienta, se lee y la cámara se acerca a la foto hasta volver al video',
+    como_se_ve: ['una página de diario color papel, con la cabecera arriba, dos rayas y el titular', 'la foto principal es el video en vivo, en blanco y negro con trama de imprenta; al final la foto llena la pantalla', 'la cabecera y el titular van en la línea del efecto: «Portada de diario · dato: Diario de la Costa / ABRIMOS EN LA PLAYA» (hasta 24 letras la cabecera y 40 el titular)'],
+    ayuda: ['un titular corto y verdadero', 'una pieza con video'],
     ejemplos: ['la apertura de un local', 'un lanzamiento', 'un logro del equipo'],
   },
   papel_que_se_rasga: {
