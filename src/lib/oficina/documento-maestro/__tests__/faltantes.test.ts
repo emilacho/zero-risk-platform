@@ -460,6 +460,10 @@ describe('14 · entrega (Emilio 20:31Z)', () => {
     expect(entregaDesdeLaFicha(FICHA, ['feed', 'feed_1_1']).derivados.map((x) => [x.destino, x.medida])).toEqual([['feed', '1080x1350'], ['feed_1_1', '1080x1080']])
     expect(entregaDesdeLaFicha(FICHA, ['linkedin', 'youtube']).derivados.map((x) => x.medida)).toEqual(['', ''])
   })
+  it('🟡 CC6/CC7 · e2 · la red `instagram` sigue viva (la lista de redes es aparte): 9:16, 1080x1920, con las zonas de Reels 14/20', () => {
+    const [d] = entregaDesdeLaFicha(FICHA, ['instagram']).derivados
+    expect(d).toMatchObject({ destino: 'instagram', relacion: '9:16', medida: '1080x1920', zona_segura: { arriba_pct: 14, abajo_pct: 20 } })
+  })
   it('varias redes → un derivado por cada una, sin repetir', () => {
     expect(entregaDesdeLaFicha(FICHA, ['instagram', 'tiktok', 'instagram']).derivados.map((x) => x.destino)).toEqual(['instagram', 'tiktok'])
   })
