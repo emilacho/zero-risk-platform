@@ -21,7 +21,7 @@ import type { Encargo, Puertos } from '../puertos'
 import type { Ficha, Paso, Plantilla } from '../tipos'
 import { propuestasDe } from './aprobacion'
 import { grabarTramos, PRESUPUESTO_DE_LA_LOCUCION_MS, tramosDeLocucion, vozDeLaPieza, type PerfilDeVoz, type TramoGrabado } from './locucion'
-import { avisoDelLargo, conLargosDeLaVoz, type LargoDelPlano } from './largos-de-la-voz'
+import { avisoDelLargo, avisosDelPlanoLargo, conLargosDeLaVoz, type LargoDelPlano } from './largos-de-la-voz'
 import { locucionEncendida } from './mezcla'
 import { parametrosDelVideo } from './propuestas'
 
@@ -45,7 +45,7 @@ type Salida = { res: { costo_usd: number; artefacto: Record<string, unknown>; fi
 
 const DONDE = 'locucion_propuestas'
 
-export async function pasoDeLocucionDeLasPropuestas(P: Puertos, enc: Encargo, pl: Pick<Plantilla, 'limites'>, minimo_s: number, reloj: () => number = Date.now, tope_usd = 0): Promise<Salida> {
+export async function pasoDeLocucionDeLasPropuestas(P: Puertos, enc: Encargo, pl: Pick<Plantilla, 'limites'>, minimo_s: number, reloj: () => number = Date.now, tope_usd = 0, /** 🟡 CC7 · lo más que el modelo admite por plano */ maximo_plano_s?: number): Promise<Salida> {
   const e = enc.estado_del_motor
   const fin = (l: LocucionDeLasPropuestas, fichas: Ficha[] = [], costo_usd = 0, otros?: Record<string, Record<string, unknown>>): Salida => ({
     res: { costo_usd: Math.round(costo_usd * 1e6) / 1e6, artefacto: l as unknown as Record<string, unknown>, reemplazar_fichas: { origen: 'chequeo', donde: DONDE }, ...(fichas.length ? { fichas } : {}), ...(otros ? { otros_artefactos: otros } : {}) },
@@ -88,6 +88,7 @@ export async function pasoDeLocucionDeLasPropuestas(P: Puertos, enc: Encargo, pl
     hechas.push({ id: p.id, tramos: listos, largos: m.largos, segundos: m.guion.segundos })
     const a = avisoDelLargo(m.guion.segundos, maximo, p.id)
     if (a) avisos.push(a)
+    avisos.push(...avisosDelPlanoLargo(m.largos, maximo_plano_s, p.id))
   }
   // las propuestas re-medidas: versión nueva de `propuestas_video` (lo demás de cada propuesta, igual)
   const nuevas = { ...(pv as unknown as Record<string, unknown>), propuestas: (pv?.propuestas ?? []).map((p) => (guiones.has(p.id) ? { ...p, guion: guiones.get(p.id), segundos: (guiones.get(p.id) as { segundos: number }).segundos } : p)) }

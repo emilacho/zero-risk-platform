@@ -5,7 +5,7 @@
  * US$ 0: servicio y almacén falsos. Diseño: zr-vault raw/evidencia/2026-12-21-cc3-m5-locucion/DISENO.md
  */
 import { describe, expect, it } from 'vitest'
-import { avisoDelLargo, conLargosDeLaVoz, largoConVoz, RESPIRACION_S } from '../src/lib/oficina/video/largos-de-la-voz'
+import { avisoDelLargo, avisosDelPlanoLargo, conLargosDeLaVoz, largoConVoz, RESPIRACION_S } from '../src/lib/oficina/video/largos-de-la-voz'
 import { conLocucionEncendida, FUNCION_LOCUCION_PROPUESTAS, pasoDeLocucionDeLasPropuestas, PASO_LOCUCION_FINAL, PASO_LOCUCION_PROPUESTAS } from '../src/lib/oficina/video/locucion-de-las-propuestas'
 import { locucionYaGrabada, pasoDeLocucion, type PerfilDeVoz } from '../src/lib/oficina/video/locucion'
 import { FUNCIONES_CON_GASTO, FUNCIONES_REGISTRADAS, validarPlantilla } from '../src/lib/oficina/plantilla'
@@ -153,6 +153,26 @@ describe('M5 · el paso `locucion_propuestas`: la voz de CADA propuesta fija sus
     expect(nuevas(t)!.propuestas[0].guion.segundos).toBe(17)
     expect(art(t).avisos).toEqual(['P1: con la voz, la pieza dura 17 s y el máximo pedido es 15 s; no se recorta ni se acelera la voz'])
     expect(t.res.fichas).toEqual([expect.objectContaining({ gravedad: 'sugerencia', origen: 'chequeo', donde: 'locucion_propuestas', que: 'riesgo: P1: con la voz, la pieza dura 17 s y el máximo pedido es 15 s; no se recorta ni se acelera la voz' })])
+  })
+  it('🔴 🟡 de CC7 · un plano que con su voz pasa lo que el modelo admite por plano: aviso en Riesgos (no se recorta; la pieza se caería al pedir los clips)', async () => {
+    const x = puertos({ duraciones: { 'La terraza te espera.': 15.2 } })
+    const s = await pasoDeLocucionDeLasPropuestas(x.P, encargo(), ENCENDIDA, MIN, Date.now, 0, 15)
+    expect(nuevas(s)!.propuestas[1].guion.planos[0]).toMatchObject({ desde: 0, hasta: 16 })
+    expect(art(s).avisos).toEqual([
+      'P2: con la voz, la pieza dura 20 s y el máximo pedido es 15 s; no se recorta ni se acelera la voz',
+      'P2: el plano 1 con la voz dura 16 s y el modelo admite hasta 15 s por plano; no se recorta la voz',
+    ])
+    expect(s.res.fichas).toHaveLength(1)
+    // justo en el máximo del modelo: sin aviso del plano
+    const y = await pasoDeLocucionDeLasPropuestas(puertos({ duraciones: { 'La terraza te espera.': 14.6 } }).P, encargo(), ENCENDIDA, MIN, Date.now, 0, 15)
+    expect(art(y).avisos.filter((a) => a.includes('el modelo admite'))).toEqual([])
+    // sin máximo (llamador viejo): sin aviso del plano
+    const z = await pasoDeLocucionDeLasPropuestas(puertos({ duraciones: { 'La terraza te espera.': 15.2 } }).P, encargo(), ENCENDIDA, MIN)
+    expect(art(z).avisos.filter((a) => a.includes('el modelo admite'))).toEqual([])
+  })
+  it('🔴 el aviso del plano largo solo mira los planos CON voz', () => {
+    expect(avisosDelPlanoLargo([{ plano: 1, antes_s: 20, ahora_s: 20 }, { plano: 2, antes_s: 4, ahora_s: 16, voz_s: 15.2 }], 15, 'P1')).toEqual(['P1: el plano 2 con la voz dura 16 s y el modelo admite hasta 15 s por plano; no se recorta la voz'])
+    expect(avisosDelPlanoLargo([{ plano: 2, antes_s: 4, ahora_s: 16, voz_s: 15.2 }], undefined)).toEqual([])
   })
   it('🔴 APAGADA (sin `locucion: true`): pasa de largo; no llama a nada ni toca las propuestas', async () => {
     const x = puertos()
@@ -331,6 +351,14 @@ describe('M5 · el camino real: el orquestador despacha el paso nuevo con el mí
     const s = await ejecutarCodigoV(x.P, e as unknown as Encargo, ENCENDIDA, PASO_LOCUCION_PROPUESTAS)
     const r = (s as { res: { otros_artefactos?: { propuestas_video?: typeof PROPUESTAS } } }).res
     expect(r.otros_artefactos?.propuestas_video?.propuestas[0].guion.planos.map((p) => p.hasta - p.desde)).toEqual([6, 4, 6])
+  })
+  it('🔴 🟡 CC7 · el orquestador pasa también el MÁXIMO por plano del modelo del encargo', async () => {
+    const x = puertos({ duraciones: { 'En Olón, frente al mar.': 9.8 } })
+    const e = encargo() as unknown as { estado_del_motor: { artefactos: Record<string, unknown> } }
+    e.estado_del_motor.artefactos.encargo = { version: 1, datos: { catalogo_de_modelos: { por_omision: 'm8', fichas: { m8: { segundos_min: 4, segundos_max: 8, referencias_max: 9, audio: true, precio_usd_s: null, fuente: 'prueba' } } } } }
+    const s = await ejecutarCodigoV(x.P, e as unknown as Encargo, ENCENDIDA, PASO_LOCUCION_PROPUESTAS)
+    const a = (s as { res: { artefacto: { avisos: string[] } } }).res.artefacto.avisos
+    expect(a).toContain('P1: el plano 1 con la voz dura 11 s y el modelo admite hasta 8 s por plano; no se recorta la voz')
   })
 })
 

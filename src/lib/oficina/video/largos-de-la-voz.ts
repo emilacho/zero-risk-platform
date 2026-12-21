@@ -47,6 +47,16 @@ export function conLargosDeLaVoz<G extends { segundos?: number; planos: Plano[] 
 }
 
 /** el aviso de Riesgos cuando la voz alarga la pieza por encima del máximo que pidió la plantilla (no se recorta: se avisa) */
+/**
+ * 🟡 de CC7 a #1392 · un plano que con su voz dura más de lo que el modelo admite por plano: la pieza se caería al pedir los clips (`planos.ts:169`).
+ * No se recorta la voz (P2): se avisa en Riesgos al fijar el largo, antes de que el dueño apruebe.
+ */
+export function avisosDelPlanoLargo(largos: LargoDelPlano[], maximo_plano_s: number | undefined, propuesta?: string): string[] {
+  if (maximo_plano_s === undefined || !Number.isFinite(maximo_plano_s)) return []
+  return largos.filter((l) => l.voz_s !== undefined && l.ahora_s > maximo_plano_s)
+    .map((l) => `${propuesta ? `${propuesta}: ` : ''}el plano ${l.plano} con la voz dura ${l.ahora_s} s y el modelo admite hasta ${maximo_plano_s} s por plano; no se recorta la voz`)
+}
+
 export function avisoDelLargo(total_s: number, maximo_s: number, propuesta?: string): string | null {
   if (!(total_s > maximo_s)) return null
   return `${propuesta ? `${propuesta}: ` : ''}con la voz, la pieza dura ${total_s} s y el máximo pedido es ${maximo_s} s; no se recorta ni se acelera la voz`

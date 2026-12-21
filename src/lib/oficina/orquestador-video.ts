@@ -170,7 +170,7 @@ export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, p
     // 01-dic · 🟡 (a) de CC6 a #1335 · la voz de pago no pasa del tope del paso ni de lo que queda del encargo (como los cuadros)
     case FUNCION_LOCUCION: return pasoDeLocucion(P, enc, Date.now, Math.max(0, Math.min(Number(paso.tope_usd) || 0, +((Number(pl.limites?.tope_encargo_usd) || 0) - (Number(enc.estado_del_motor.gasto_usd) || 0)).toFixed(4))))
     // 21-dic · M5 parte 2 (CC3) · la voz ANTES del borrador fija el largo de cada plano · el mínimo es el del modelo del encargo · tope 0 (solo voces nuestras)
-    case FUNCION_LOCUCION_PROPUESTAS: return pasoDeLocucionDeLasPropuestas(P, enc, pl, fichaPorOmision(catalogoDelEncargo(enc.estado_del_motor)).segundos_min, Date.now, 0)
+    case FUNCION_LOCUCION_PROPUESTAS: { const fm = fichaPorOmision(catalogoDelEncargo(enc.estado_del_motor)); return pasoDeLocucionDeLasPropuestas(P, enc, pl, fm.segundos_min, Date.now, 0, fm.segundos_max) }
     case FUNCION_ENSAYO_3D: return pasoDelEnsayo3d(P, enc)
     // 13-dic · S4 (CC1) · el material grabado y la verificación de lo exacto de la lista del montajista
     case 'leer_material_grabado': return leerMaterialDelEncargo(P, enc, pl)
