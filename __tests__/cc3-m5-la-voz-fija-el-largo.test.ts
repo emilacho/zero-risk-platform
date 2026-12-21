@@ -284,6 +284,8 @@ describe('M5 · después de aprobar (P3): la voz se reusa si no cambió; si el d
     expect(locucionYaGrabada(e(() => undefined), { ...PERFIL, motor: 'chatterbox' } as never, tr)).toBeNull()
     expect(locucionYaGrabada(e(() => undefined, { propuesta_id: 'P2' }), PERFIL, tr)).toBeNull()
     expect(locucionYaGrabada(e((l) => { l.propuestas[0].tramos.pop() }), PERFIL, tr)).toBeNull()
+    // 🟡 CC7 (c4) · un tramo DE MÁS en lo grabado antes (el guion aprobado perdió una frase): cualquier diferencia anula el reuso
+    expect(locucionYaGrabada(e((l) => { l.propuestas[0].tramos.push({ ...l.propuestas[0].tramos[0], plano: 99 }) }), PERFIL, tr)).toBeNull()
     expect(locucionYaGrabada(e((l) => { l.propuestas[0].tramos[0].url = '' }), PERFIL, tr)).toBeNull()
     expect(locucionYaGrabada(e((l) => { l.propuestas[0].tramos[0].duracion_s = 0 }), PERFIL, tr)).toBeNull()
     expect(locucionYaGrabada(e((l) => { l.hay_locucion = false }), PERFIL, tr)).toBeNull()
