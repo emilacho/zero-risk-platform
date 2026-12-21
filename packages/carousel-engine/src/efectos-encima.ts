@@ -1,0 +1,184 @@
+/**
+ * 21-dic · M4 (1) · LOS EFECTOS QUE VAN ENCIMA DEL VIDEO (CC4 · SPRINT IMPLEMENTAR · decisión de Emilio 21:24Z · US$ 0).
+ * Decisión literal: «construir el dibujo de los efectos con nombre, empezando por los 10 aprobados el 30-nov».
+ * Cómo se usan en el reel 17 (aprobado el 30-nov a las 17:15Z con «construye los 10 encima»): cada efecto va ENCIMA de la toma, en el plano que
+ * lo pide; el estilo es el del boceto que vio Emilio (`raw/evidencia/2026-11-30-m4c-catalogo-de-efectos/boceto-documento.html`).
+ *
+ * Esta primera tanda dibuja los 5 del boceto: palabra a lápiz, corte de navaja, papel que se rasga, billete y comentario que cae.
+ * Diferencias con el boceto (para el LEEME): el boceto animaba con CSS; aquí cada capa la mueve el MISMO reloj de la línea de animación
+ * (`seek(t)` llama a `window.__zrAlSeek`, como el fondo ilustrado), así el render adelanta los cuadros igual que todo lo demás y nada depende
+ * del reloj real. Las tipografías son las del manual (el titular), no Georgia. Los rótulos del boceto no van.
+ *  · Determinista: el mismo pedido da los mismos cuadros (sin azar, reloj ni red).
+ *  · El texto se ESCAPA; lo que no cuadra (id desconocido, números no finitos, texto que falta o que no cabe) se descarta.
+ *  · Sin efectos, el documento de la composición sale idéntico al de siempre.
+ * Agnóstico: no sabe de rubros ni de clientes.
+ */
+import { escaparHtml, limpio } from './anuncio-html'
+
+export const EFECTOS_ENCIMA = ['palabra_a_lapiz', 'corte_de_navaja', 'papel_que_se_rasga', 'billete', 'comentario_que_cae'] as const
+export type IdDeEfectoEncima = (typeof EFECTOS_ENCIMA)[number]
+
+/**
+ * un efecto encima, en segundos del video. `texto`: la palabra (lápiz, papel), el comentario o la cifra del billete; `bajada`: lo que acompaña
+ * a la cifra del billete («años en la costa»). El corte de navaja no lleva texto.
+ */
+export interface EfectoEncima { id: IdDeEfectoEncima; desde: number; hasta: number; texto?: string; bajada?: string }
+
+/** lo que dura cada efecto (el del boceto); si el plano es más corto, dura lo que dura el plano */
+export const SEGUNDOS_DEL_EFECTO: Record<IdDeEfectoEncima, number> = { palabra_a_lapiz: 2.2, corte_de_navaja: 2, papel_que_se_rasga: 1.4, billete: 2, comentario_que_cae: 2.5 }
+/** un efecto más corto que esto no alcanza a leerse */
+export const SEGUNDOS_MINIMOS_DEL_EFECTO = 0.6
+/** el texto más largo que cabe en una línea, por efecto (no se recorta: si no cabe, no va) */
+export const LETRAS_MAXIMAS: Record<Exclude<IdDeEfectoEncima, 'corte_de_navaja'>, number> = { palabra_a_lapiz: 16, papel_que_se_rasga: 18, billete: 8, comentario_que_cae: 18 }
+export const LETRAS_MAXIMAS_DE_LA_BAJADA = 28
+
+const finito = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const r4 = (n: number) => Math.round(n * 10000) / 10000
+const letras = (s: string): string[] => Array.from(s)
+
+/** el texto que pide el efecto, limpio y en una línea · null = falta o no cabe */
+export function textoDelEfecto(id: IdDeEfectoEncima, texto: unknown): string | null {
+  if (id === 'corte_de_navaja') return null
+  const t = limpio(typeof texto === 'string' ? texto : '')
+  if (!t || letras(t).length > LETRAS_MAXIMAS[id]) return null
+  if (id === 'billete' && !/\d/.test(t)) return null
+  return t
+}
+
+/**
+ * los efectos que se pueden dibujar: id conocido, segundos finitos (recortados a la pieza, al menos `SEGUNDOS_MINIMOS_DEL_EFECTO`), el texto que
+ * cada uno pide y, el corte de navaja, una pieza CON video (parte las dos mitades del video). Dos efectos iguales que se encimen: va el primero.
+ * Ordenados por segundo. Puro.
+ */
+export function efectosEncimaValidos(lista: unknown, segundos: number, conVideo: boolean): EfectoEncima[] {
+  if (!Array.isArray(lista) || !(segundos > 0)) return []
+  const buenos: EfectoEncima[] = []
+  for (const x of lista) {
+    if (!x || typeof x !== 'object') continue
+    const o = x as Record<string, unknown>
+    const id = EFECTOS_ENCIMA.find((e) => e === o.id)
+    if (!id || !finito(o.desde) || !finito(o.hasta)) continue
+    const desde = r4(Math.max(0, o.desde))
+    const hasta = r4(Math.min(segundos, o.hasta))
+    if (hasta - desde < SEGUNDOS_MINIMOS_DEL_EFECTO) continue
+    if (id === 'corte_de_navaja') {
+      if (!conVideo) continue
+      buenos.push({ id, desde, hasta })
+      continue
+    }
+    const texto = textoDelEfecto(id, o.texto)
+    if (!texto) continue
+    const bajada = id === 'billete' ? limpio(typeof o.bajada === 'string' ? o.bajada : '') : ''
+    if (bajada && letras(bajada).length > LETRAS_MAXIMAS_DE_LA_BAJADA) continue
+    buenos.push(bajada ? { id, desde, hasta, texto, bajada } : { id, desde, hasta, texto })
+  }
+  buenos.sort((a, b) => a.desde - b.desde)
+  const sinEncimar: EfectoEncima[] = []
+  for (const e of buenos) {
+    if (sinEncimar.some((p) => p.id === e.id && e.desde < p.hasta)) continue
+    sinEncimar.push(e)
+  }
+  return sinEncimar
+}
+
+/** el reloj de los efectos que corre DENTRO de la página (las pruebas lo ejecutan tal cual). `__ZR_EFECTOS__` = `{ ancho, alto, efectos: [{ id, k, desde, hasta, n }] }` */
+export const MOTOR_DE_LOS_EFECTOS = `(function(){
+var Z=__ZR_EFECTOS__;
+function cl(x){return x<0?0:x>1?1:x}
+function tr(u,a,b){return cl((u-a)/(b-a))}
+function sale(x){var y=1-x;return 1-y*y*y}
+function suave(x){return x<0.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2}
+function r4(n){return Math.round(n*10000)/10000}
+function el(id){return document.getElementById(id)}
+function op(id,v){var e=el(id);if(e)e.style.opacity=String(r4(v))}
+function tf(id,s){var e=el(id);if(e)e.style.transform=s}
+function st(id,p,v){var e=el(id);if(e)e.style[p]=v}
+var kx=Z.ancho/720,ky=Z.alto/1280;
+function lapiz(f,u,dentro){var p='ef'+f.k;op(p,dentro?(u<0.92?1:1-tr(u,0.92,1)):0);if(!dentro)return;
+var a=suave(tr(u,0.045,0.727)),b=sale(tr(u,0.682,0.909));st(p+'-t','strokeDashoffset',String(r4(f.n*(1-a))));st(p+'-t','fillOpacity',String(r4(b)));st(p+'-t','strokeWidth',String(r4(f.g*(1-b))))}
+function navaja(f,u,dentro){var p='ef'+f.k;var v=dentro?1:0;op(p+'-negro',v);op(p+'-a',v);op(p+'-b',v);
+var m=u<0.25?0:u<0.6?suave(tr(u,0.25,0.6)):u<0.85?1:1-suave(tr(u,0.85,1));if(!dentro)m=0;
+var dx=r4(26*kx*m),dy=r4(46*ky*m);tf(p+'-a','translate('+(-dx)+'px,'+(-dy)+'px)');tf(p+'-b','translate('+dx+'px,'+dy+'px)');
+var s=tr(u,0,0.2025);tf(p+'-tajo','rotate(-4.8deg) scaleX('+r4(dentro?s:0)+')');op(p+'-tajo',dentro?1-tr(u,0.2025,0.45):0)}
+function papel(f,u,dentro){var p='ef'+f.k;var v=dentro?tr(u,0,0.08):0;op(p+'-i',v);op(p+'-d',v);
+var m=dentro?suave(tr(u,0.45,1)):0;tf(p+'-i','translateX('+r4(-560*kx*m)+'px) rotate('+r4(-7*m)+'deg)');tf(p+'-d','translateX('+r4(560*kx*m)+'px) rotate('+r4(7*m)+'deg)')}
+function billete(f,u,dentro){var p='ef'+f.k;op(p,dentro?1:0);if(!dentro)return;
+var c=tr(u,0.15,0.5),e=c<1?1+Math.sin(c*Math.PI)*0.12:1;tf(p+'-cifra','scale('+r4((0.8+0.2*sale(c))*e)+')');op(p+'-cifra',c);op(p+'-que',tr(u,0.3,0.6))}
+function comentario(f,u,dentro,s){var p='ef'+f.k;op(p,dentro?1:0);if(!dentro)return;
+var d=f.hasta-f.desde,paso=f.n>1?Math.min(0.2,Math.max(0,(d-1.05)/(f.n-1))):0;
+for(var i=0;i<f.n;i++){var v=cl((s-0.2-paso*i)/0.55),y,g;
+if(v<0.8){var w=v/0.8;w=w*w;y=-760*ky*(1-w)+8*ky*w;g=-20+23*w}else{var w2=(v-0.8)/0.2;y=8*ky*(1-w2);g=3*(1-w2)}
+op(p+'-l-'+(i+1),v>0?1:0);tf(p+'-l-'+(i+1),'translateY('+r4(y)+'px) rotate('+r4(g)+'deg)')}
+op(p+'-c',Math.floor(s/0.25)%2===0?1:0)}
+var dib={palabra_a_lapiz:lapiz,corte_de_navaja:navaja,papel_que_se_rasga:papel,billete:billete,comentario_que_cae:comentario};
+function pintar(t){for(var i=0;i<Z.efectos.length;i++){var f=Z.efectos[i];var dentro=t>=f.desde&&t<f.hasta;var u=cl((t-f.desde)/(f.hasta-f.desde));dib[f.id](f,u,dentro,t-f.desde)}}
+window.__zrAlSeek=(window.__zrAlSeek||[]).concat([pintar]);
+})();`
+
+/** lo que la composición necesita para dibujar los efectos: las medidas, el video (para las mitades del corte) y la tipografía del titular */
+export interface LienzoDeLosEfectos { ancho: number; alto: number; segundos: number; video: string; titular: string }
+
+/**
+ * las piezas del documento para los efectos (ya validados): `css`, `bajo` (las mitades del corte de navaja, justo encima del video y debajo de
+ * los textos), `encima` (lo demás, debajo de subtítulos y cierre) y `script` (el reloj, que va ANTES de la línea de animación). Puro.
+ */
+export function htmlDeLosEfectos(efectos: readonly EfectoEncima[], l: LienzoDeLosEfectos): { css: string; bajo: string; encima: string; script: string } {
+  const { ancho: W, alto: H } = l
+  const kx = W / 720
+  const ky = H / 1280
+  const px = (n: number) => `${Math.round(n)}px`
+  const s = (n: number) => String(r4(n))
+  const fuente = `'${l.titular}',serif`
+  const css = [
+    `.ef-capa{position:absolute;top:0;left:0;width:${W}px;height:${H}px;pointer-events:none;opacity:0}`,
+    `.ef-mitad{position:absolute;top:0;left:0;width:${W}px;height:${H}px;overflow:hidden;opacity:0}`,
+    `.ef-mitad video{position:absolute;top:0;left:0;width:${W}px;height:${H}px;object-fit:cover}`,
+    `.ef-tajo{position:absolute;left:${px(-40 * kx)};top:${px(H / 2 - 2 * ky)};width:${px(W + 80 * kx)};height:${px(Math.max(2, 3 * kx))};background:#ffffff;box-shadow:0 0 ${px(12 * kx)} #ffffff;transform-origin:left center;transform:rotate(-4.8deg) scaleX(0);opacity:0}`,
+    `.ef-lapiz text{font-family:${fuente};font-style:italic;fill:#ffffff;stroke:#ffffff}`,
+    `.ef-hoja{position:absolute;top:0;left:0;width:${W}px;height:${H}px;background:#f1ead9 repeating-linear-gradient(0deg,rgba(0,0,0,.025) 0 2px,transparent 2px 5px);opacity:0}`,
+    `.ef-hoja b{position:absolute;top:${px(560 * ky)};left:0;width:${W}px;text-align:center;font-family:${fuente};font-size:${px(118 * kx)};color:#1a1a1a;font-weight:700;white-space:nowrap}`,
+    `.ef-billete .grabado{position:absolute;inset:0;background:repeating-linear-gradient(115deg,rgba(18,52,38,.55) 0 1.4px,transparent 1.4px 4px);mix-blend-mode:multiply;backdrop-filter:grayscale(1) sepia(.35) hue-rotate(70deg) contrast(1.7) brightness(1.05);-webkit-backdrop-filter:grayscale(1) sepia(.35) hue-rotate(70deg) contrast(1.7) brightness(1.05)}`,
+    `.ef-billete .marco{position:absolute;inset:${px(34 * kx)};border:${px(6 * kx)} double #1d3b2d;border-radius:${px(26 * kx)};box-shadow:inset 0 0 0 ${px(10 * kx)} rgba(241,234,217,.9),inset 0 0 0 ${px(13 * kx)} #1d3b2d}`,
+    `.ef-billete .cifra{position:absolute;left:0;width:${W}px;bottom:${px(250 * ky)};text-align:center;font-family:${fuente};color:#f4eedc;font-size:${px(132 * kx)};font-weight:700;letter-spacing:4px;text-shadow:3px 3px 0 #1d3b2d;opacity:0}`,
+    `.ef-billete .que{position:absolute;left:0;width:${W}px;bottom:${px(212 * ky)};text-align:center;color:#f4eedc;font-size:${px(30 * kx)};letter-spacing:6px;font-weight:700;text-transform:uppercase;text-shadow:2px 2px 0 #1d3b2d;opacity:0}`,
+    `.ef-caja{position:absolute;left:${px(40 * kx)};right:${px(40 * kx)};bottom:${px(280 * ky)};height:${px(120 * kx)};border-radius:${px(60 * kx)};background:rgba(255,255,255,.95);box-shadow:0 10px 30px rgba(0,0,0,.35);display:flex;align-items:center;padding:0 ${px(34 * kx)};gap:4px;font-size:${px(52 * kx)};font-weight:700;color:#111111;overflow:hidden}`,
+    `.ef-caja .l{display:inline-block;white-space:pre;opacity:0}`,
+    `.ef-caja .cursor{width:4px;height:${px(58 * kx)};background:#111111;margin-left:4px}`,
+  ].join('\n')
+  const bajo: string[] = []
+  const encima: string[] = []
+  const datos: Array<{ id: IdDeEfectoEncima; k: number; desde: number; hasta: number; n: number; g?: number }> = []
+  efectos.forEach((e, i) => {
+    const k = i + 1
+    const p = `ef${k}`
+    if (e.id === 'corte_de_navaja') {
+      const copia = (lado: 'a' | 'b', poligono: string) =>
+        `<div id="${p}-${lado}" class="ef-mitad" style="clip-path:polygon(${poligono})"><video class="clip" src="${l.video}" data-start="0" data-duration="${s(l.segundos)}" data-track-index="${10 + 2 * i + (lado === 'a' ? 0 : 1)}" muted playsinline></video></div>`
+      bajo.push(`<div id="${p}-negro" class="ef-capa" style="background:#0b0b0b"></div>${copia('a', '0 0,100% 0,100% 47%,0 53%')}${copia('b', '0 53%,100% 47%,100% 100%,0 100%')}<div class="ef-capa" style="opacity:1"><div id="${p}-tajo" class="ef-tajo"></div></div>`)
+      datos.push({ id: e.id, k, desde: e.desde, hasta: e.hasta, n: 0 })
+      return
+    }
+    const t = e.texto ?? ''
+    if (e.id === 'palabra_a_lapiz') {
+      const tam = Math.round(Math.min(150 * kx, (W * 0.86) / Math.max(1, letras(t).length * 0.55)))
+      const largo = Math.round(letras(t).length * tam * 3)
+      const grosor = r4(Math.max(1.5, 2.2 * (tam / 150)))
+      encima.push(`<svg id="${p}" class="ef-capa ef-lapiz" viewBox="0 0 ${W} ${H}"><text id="${p}-t" x="${Math.round(W / 2)}" y="${Math.round(520 * ky)}" text-anchor="middle" font-size="${tam}" style="fill-opacity:0;stroke-width:${grosor};stroke-dasharray:${largo};stroke-dashoffset:${largo}">${escaparHtml(t)}</text></svg>`)
+      datos.push({ id: e.id, k, desde: e.desde, hasta: e.hasta, n: largo, g: grosor })
+    } else if (e.id === 'papel_que_se_rasga') {
+      const izq = '0 0,52% 0,47% 12%,55% 24%,46% 37%,54% 50%,45% 63%,53% 76%,47% 88%,51% 100%,0 100%'
+      const der = '52% 0,100% 0,100% 100%,51% 100%,47% 88%,53% 76%,45% 63%,54% 50%,46% 37%,55% 24%,47% 12%'
+      encima.push(`<div class="ef-capa" style="opacity:1"><div id="${p}-i" class="ef-hoja" style="clip-path:polygon(${izq})"><b>${escaparHtml(t)}</b></div><div id="${p}-d" class="ef-hoja" style="clip-path:polygon(${der})"><b>${escaparHtml(t)}</b></div></div>`)
+      datos.push({ id: e.id, k, desde: e.desde, hasta: e.hasta, n: 0 })
+    } else if (e.id === 'billete') {
+      encima.push(`<div id="${p}" class="ef-capa ef-billete"><div class="grabado"></div><div class="marco"></div><div id="${p}-cifra" class="cifra">${escaparHtml(t)}</div>${e.bajada ? `<div id="${p}-que" class="que">${escaparHtml(e.bajada)}</div>` : ''}</div>`)
+      datos.push({ id: e.id, k, desde: e.desde, hasta: e.hasta, n: 0 })
+    } else {
+      const ls = letras(t)
+      encima.push(`<div id="${p}" class="ef-capa"><div class="ef-caja">${ls.map((c, j) => `<span id="${p}-l-${j + 1}" class="l">${escaparHtml(c)}</span>`).join('')}<span id="${p}-c" class="cursor"></span></div></div>`)
+      datos.push({ id: e.id, k, desde: e.desde, hasta: e.hasta, n: ls.length })
+    }
+  })
+  const json = JSON.stringify({ ancho: W, alto: H, efectos: datos }).replace(/</g, '\\u003c')
+  return { css, bajo: bajo.join(''), encima: encima.join(''), script: `<script>${MOTOR_DE_LOS_EFECTOS.replace('__ZR_EFECTOS__', () => json)}</script>` }
+}
