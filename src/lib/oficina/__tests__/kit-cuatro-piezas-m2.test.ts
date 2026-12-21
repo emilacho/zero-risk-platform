@@ -184,13 +184,19 @@ describe('M2 en 4 piezas · la cara viaja junto a la hoja (las piezas «se reusa
     const dos = fotosDelPlano(extra(14), llenas[0], [ANA], llenas, [], KIT)
     expect(dos.otras.map((x) => x.id).slice(-2)).toEqual(['kit-ana-cara', 'kit-ana'])
   })
-  it('🔴 CC7 #1390 (1) · clip: el lugar REAL con placa viaja con su placa (como en la imagen clave), no con la foto suelta; sin placa, su foto como hoy', () => {
+  it('🔴 CC7 #1390 (1) + Lenovo 22:30Z (A) · clip: el lugar REAL con placa viaja con su FOTO y después su placa (la foto es la verdad); sin placa, su foto como hoy', () => {
     const PLAZA: PersonajeDeLaHoja = { ...MUELLE }
     const buscarFoto = (id: string) => (id === FOTO.id ? FOTO.url : null)
     const [con] = fichasDeLaPieza({ personajes: [PLAZA], planos, buscarFoto, kits: [{ id: 'muelle', url: 'https://img.test/placa.png' }] })
     expect(con.origen).toBe('kit')
-    expect(con.imagenes).toEqual(['https://img.test/placa.png'])
-    expect(referenciasDelPlano({ n: 2, personajes: ['muelle'] }, [con], null).texto).toContain('reference sheet of the place «El muelle»')
+    expect(con.imagenes).toEqual([FOTO.url, 'https://img.test/placa.png'])
+    const t = referenciasDelPlano({ n: 2, personajes: ['muelle'] }, [con], null).texto
+    expect(t).toContain('Image 1 is the real photo of the place «El muelle»')
+    expect(t).toContain('Image 2 is its reference plate (the same place from other angles); if they differ, the photo is the truth.')
+    // con un solo lugar de cupo, queda la foto (no la placa sola)
+    const uno = referenciasDelPlano({ n: 2, personajes: ['muelle'] }, [con], null, 1)
+    expect(uno.urls).toEqual([FOTO.url])
+    expect(uno.texto).not.toContain('reference plate')
     const [sin] = fichasDeLaPieza({ personajes: [PLAZA], planos, buscarFoto })
     expect(sin.origen).toBe('fotos_propias')
     expect(sin.imagenes).toEqual([FOTO.url])
@@ -242,7 +248,10 @@ describe('M2 en 4 piezas · el paso imagenes_clave por el camino real', () => {
       { id: 'muelle', nombre: 'El muelle', tipo: 'lugar', url: 'https://img.test/4.png', propuesta: null, costo_usd: 0.014, generation_id: 'g-4' },
     ])
     expect(M.llamadas.imagenFotos[4]).toBe('kit-ana-cara')
-    expect(M.llamadas.imagenOtras[4]).toEqual(['kit-ana', 'kit-muelle'])
+    // Lenovo 22:30Z (#1390 A): el lugar real viaja con su FOTO y después su placa
+    expect(M.llamadas.imagenOtras[4]).toEqual(['kit-ana', FOTO.id, 'kit-muelle'])
+    expect(M.llamadas.imagenCalidades[4].prompt).toContain(`is the real photo of the place «El muelle»`)
+    expect(M.llamadas.imagenCalidades[4].prompt).toContain('the reference plate of the real place «El muelle», made from its real photo')
     expect(s.gastos?.length).toBe(7)
     expect(s.res.costo_usd).toBeCloseTo(0.098, 6)
   })

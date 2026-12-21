@@ -16,7 +16,7 @@ import type { PersonajeDeLaHoja, Plano } from './guion'
 import { MAX_FOTOS_POR_IMAGEN } from '../../imagen-sobre-foto'
 import { faseDeLaProduccion } from './propuestas'
 import { fotoPorId } from '../id-de-foto'
-import { idDeLaCara, idDelKit, queEsElKit, queEsLaCara, type KitDelElemento } from './kit'
+import { idDeLaCara, idDelKit, queEsElKit, queEsLaCara, tipoDe, type KitDelElemento } from './kit'
 
 export const PASO_IMAGENES_CLAVE = 'imagenes_clave'
 /** el mismo paso con la propuesta aprobada (orden acordado con CC1: mesa → imagenes_clave → borrador_video → aprobar_propuestas → imagenes_clave_final → pedido…) */
@@ -172,6 +172,13 @@ export function fotosDelPlano(p: Pick<PlanoDeLaHoja, 'fotos_extra' | 'personajes
     const kit = kits.find((k) => k.id === c.id && esTexto(k.url))
     // 21-dic · M2 · con el kit en piezas, la cara fijada va ANTES que la hoja (reel 21: las piezas se reusan en cada plano); sin cara, igual que antes.
     // Solo si caben las dos (CC7 #1390): con un solo lugar libre entra la hoja, nunca la cara sola (sería un kit a medias)
+    // 21-dic · M2 · Lenovo 22:30Z (#1390 A): un lugar REAL viaja con su FOTO primero (es la verdad: «no se inventa») y DESPUÉS su placa (suma los otros ángulos)
+    if (kit && tipoDe(c) === 'lugar' && !c.creacion_nueva && c.fotos_ids.length) {
+      for (const id of c.fotos_ids) poner(de(id), `the real photo of the place «${c.nombre}»: this is the real place; keep it exactly as in the photo`)
+      poner({ id: idDelKit(c.id), url: kit.url }, `the reference plate of the real place «${c.nombre}», made from its real photo: the same place from other angles (if they differ, the photo is the truth)`)
+      if (c.descripcion) lineas.push(rasgosFijos(c))
+      continue
+    }
     if (kit && esTexto(kit.cara) && items.length + 2 <= MAX_FOTOS_POR_IMAGEN) poner({ id: idDeLaCara(c.id), url: kit.cara }, queEsLaCara(c))
     if (kit && poner({ id: idDelKit(c.id), url: kit.url }, queEsElKit(c))) {
       if (c.descripcion) lineas.push(rasgosFijos(c))
