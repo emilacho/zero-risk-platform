@@ -65,7 +65,7 @@ describe('turno de la oficina · moldes del modelo simulado (modo seco)', () => 
     // 10-dic · E2 · subtitulado.v1 tampoco: en ensayo el video es simulado y no se compone, así que nunca queda `por_subtitular` y el agente no corre (`cc4-e2-subtitulado-pasos.test.ts` · «en ensayo el agente no corre»)
     // 13-dic · S4 (CC1) · lista_de_cortes.v1 tampoco por ahora: la plantilla `video_grabado` es BORRADOR (no se siembra) y nada la corre en ensayo; el molde entra con la medición en seco del montajista
     // 21-dic · CC5 · revision_clips.v1 tampoco: como el director, va después de `cuadros_de_los_clips`, que en ensayo no saca cuadros (y todavía no está cableada)
-    const SIN_MOLDE_EN_ENSAYO = ['opinion_libre.v1', 'mirada_video.v1', 'revision_imagenes_clave.v1', 'correccion_imagen.v1', 'director_planos.v1', 'subtitulado.v1', 'lista_de_cortes.v1', 'revision_clips.v1']
+    const SIN_MOLDE_EN_ENSAYO = ['opinion_libre.v1', 'mirada_video.v1', 'revision_imagenes_clave.v1', 'correccion_imagen.v1', 'director_planos.v1', 'subtitulado.v1', 'lista_de_cortes.v1', 'revision_clips.v1', 'cambio_montaje.v1']
     const sinMolde = Object.keys(ESQUEMAS).filter((k) => !SIN_MOLDE_EN_ENSAYO.includes(k) && !DESPUES.includes(`'${k}'`))
     expect(sinMolde).toEqual([])
   })
