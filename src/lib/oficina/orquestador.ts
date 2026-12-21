@@ -54,8 +54,9 @@ import { conCausaDelFallo, type OrigenDeCorteNuestro } from './causa-del-fallo'
 import { decidirPuerta, TARGET_STEP_PRODUCIR, validarSobre, type Sobre } from './sobre'
 import { FAMILIA_CON_MESA, familiaConMesa } from './mesa/con-mesa'
 import { claseDe, tienePasarela } from './clase'
-import { aplicarTopesPorDuracion, coberturaDelTope, conResolucion, resolucionMasCara } from './topes-por-duracion'
-import { CALIDADES_DEL_VIDEO } from './video/propuestas'
+import { aplicarTopesPorDuracion, coberturaDelTope, conResolucion } from './topes-por-duracion'
+import { esCalidadDelVideo } from './video/propuestas'
+import { calidadesQueNoAlcanzan } from './video/calidad-que-alcanza'
 import { ESQUEMA_CORRECCION_IMAGEN, PASO_CORREGIR_IMAGEN, pedidoDeLaCorreccion, saltoDeLaCorreccion, sinLecturaDeLaCorreccion, tareaDeLaCorreccion } from './mesa/correccion-imagen'
 import { CLAVE_DE_LA_DURACION, duracionDeLaPieza, segundosDelEncargo, topesPorSegundoDeVideo, type DuracionDeLaPieza } from './video/duracion-de-la-pieza'
 import { estadoInicial, type Estado, type Ficha, type Paso, type Plantilla, type Siguiente } from './tipos'
@@ -145,15 +146,11 @@ export async function abrirEncargo(P: Puertos, entrada: { cuerpo: unknown; clien
     const parte = await P.parte(v.sobre.parte_id, entrada.client_id)
     duracion = duracionDeLaPieza(parte ? parsearBrief(parte.texto, v.sobre.brief_id) : null, cruda)
   }
-  // 22-dic · (c) · Lenovo 00:12Z (1) · con la calidad elegida en la propuesta, el encargo se abre con la cifra de la resolución más cara ya firmada (hoy 1080p):
-  //   así ninguna elección del dueño corta la pieza a medias. Cada paso gasta luego con la que eligió (`plantillaDe`). Apagado: como hoy
-  const masCara = calidadEnLaPropuestaEncendida(cruda) ? resolucionMasCara(cruda, CALIDADES_DEL_VIDEO) : null
-  const crudaDeTopes = masCara ? conResolucion(cruda, masCara) : cruda
-  const topes = aplicarTopesPorDuracion(crudaDeTopes)
+  const topes = aplicarTopesPorDuracion(cruda)
   if (topes.errores.length) return r(409, { error: 'topes_invalidos', familia: dec.familia, detalle: topes.errores.join(' · ') })
   const plantillaDelEncargo = topes.plantilla
   const topeDelEncargo = Math.min(v.sobre.tope_usd ?? plantillaDelEncargo.limites.tope_encargo_usd, plantillaDelEncargo.limites.tope_encargo_usd)
-  const deLaPieza = duracion ? aplicarTopesPorDuracion(crudaDeTopes, duracion.segundos).plantilla : plantillaDelEncargo
+  const deLaPieza = duracion ? aplicarTopesPorDuracion(cruda, duracion.segundos).plantilla : plantillaDelEncargo
   const cobertura = coberturaDelTope(deLaPieza, Math.min(topeDelEncargo, deLaPieza.limites.tope_encargo_usd))
   if (!cobertura.cubre) return r(409, { error: 'tope_no_cubre', familia: dec.familia, requerido_usd: cobertura.requerido, tope_usd: topeDelEncargo, detalle: `${cobertura.detalle}: el encargo no se abre para no cortarse a medias` })
   // 28-oct · CHEQUEO GRATIS de la puerta del portero: si el portero no contesta (llave rota tras una rotación, flujo apagado), el encargo NO se crea ni gasta; una sola alarma por incidente
@@ -425,6 +422,13 @@ export async function recibirDecisionDelDueno(P: Puertos, encargoId: string, d: 
   const pl = await plantillaDe(P, enc)
   const sig = siguientePaso(enc.estado_del_motor, pl)
   if (sig.accion !== 'ejecutar' || sig.paso.funcion !== FUNCION_APROBAR_PROPUESTAS) return r(409, { error: 'no_espera_al_dueno', detalle: 'el paso pendiente no es la aprobación de las propuestas' })
+  // 22-dic · (c) · Lenovo 00:32Z · una calidad que el tope del encargo no cubre no se acepta (la tarjeta ya lo avisa): nunca se corta a medias
+  if (d.decision === 'aprobar' && esCalidadDelVideo(d.calidad)) {
+    const leida = await P.almacen.leerPlantilla(enc.familia)
+    const cruda = leida?.cruda ?? leida?.plantilla
+    if (cruda && calidadEnLaPropuestaEncendida(cruda) && calidadesQueNoAlcanzan(cruda, enc, [d.calidad]).length)
+      return r(409, { error: 'calidad_no_alcanza', detalle: `el tope de esta pieza (US$ ${enc.tope_usd}) no cubre el video en ${d.calidad}: elige otra calidad o sube el tope de la campaña` })
+  }
   const dec = decidir(enc.estado_del_motor, sig.paso, d)
   if (!dec.ok) return r(dec.status, { error: dec.error, detalle: dec.detalle })
   await aplicar(P, enc, pl, sig.indice, dec.res, { vuelta: sig.vuelta, turno: { paso: sig.paso.clave, tipo: TURNO_DEL_DUENO, agente: null, dispatch_key: abierto.dispatch_key, cost_usd: 0 } })

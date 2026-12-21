@@ -106,22 +106,9 @@ export function aplicarTopesPorDuracion(p: Plantilla, segundos?: number): { plan
 
 /**
  * 22-dic · (c) calidad elegida en la propuesta · Lenovo 00:12Z (1): «al aprobar con 1080p el motor recalcula los topes de ese encargo con la cifra de 1080p ya
- * firmada (no es un tope nuevo)». Los topes por segundo se leen por resolución (`limites.video.resolucion`): esta es la plantilla con otra resolución. Pura
+ * firmada (no es un tope nuevo)»; 00:32Z: al abrir se reserva lo de hoy (720p). Los topes por segundo se leen por resolución (`limites.video.resolucion`): esta es la plantilla con otra resolución. Pura
  */
 export const conResolucion = (p: Plantilla, resolucion: string): Plantilla => ({ ...p, limites: { ...p.limites, video: { ...objeto(p.limites?.video), resolucion } } as Plantilla['limites'] })
-
-/** de las resoluciones que el dueño puede elegir, la del encargo más caro (es la que se reserva al abrir, para que ninguna elección corte la pieza a medias).
- *  null si ninguna calcula. Pura */
-export function resolucionMasCara(p: Plantilla, resoluciones: readonly string[], segundos?: number): string | null {
-  let mejor: { r: string; tope: number } | null = null
-  for (const r of resoluciones) {
-    const a = aplicarTopesPorDuracion(conResolucion(p, r), segundos)
-    if (a.errores.length) continue
-    const tope = a.plantilla.limites.tope_encargo_usd
-    if (!mejor || tope > mejor.tope) mejor = { r, tope }
-  }
-  return mejor?.r ?? null
-}
 
 /** lo que se reserva para VOLVER desde `paso` a su destino: los topes de los pasos que se repiten (destino → paso, inclusive) y, si el destino es la mesa,
  *  un turno de la mesa · pura · sin destino válido, infinito (nunca cabe). 17-nov · T7b: vive aquí para que la guarda de las vueltas (`orquestador-video`)

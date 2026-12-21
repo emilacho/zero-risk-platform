@@ -155,7 +155,7 @@ export function subtitulosDeLaPieza(e: Pick<Estado, 'artefactos'>, g: Pick<Guion
 /**
  * 21-dic · (c) calidad y redes en la propuesta (boceto aprobado por Emilio 20:52Z) · APAGADO salvo `limites.video.calidad_en_la_propuesta: true`.
  * Apagado, la pieza se filma como hoy (la resolución de la plantilla) y en la proporción del encargo, elija lo que elija el dueño.
- * Los topes siguen a la calidad elegida (Lenovo 00:12Z, respuesta 1): al abrir se reserva la cifra de 1080p; cada paso gasta con la elegida (`plantillaDe`).
+ * Los topes de cada paso siguen a la calidad elegida (Lenovo 00:12Z/00:32Z): al abrir, lo de hoy; al aprobar, la elegida (`plantillaDe`); si no alcanza, 409 (`calidadesQueNoAlcanzan`).
  */
 export const calidadEnLaPropuestaEncendida = (pl: Pick<Plantilla, 'limites'>): boolean => ((pl.limites.video ?? {}) as { calidad_en_la_propuesta?: unknown }).calidad_en_la_propuesta === true
 /** la resolución con que se filma ESTA pieza: la que eligió el dueño (con el interruptor), si no la de la plantilla; sin ninguna, undefined (la de siempre del brazo) */
