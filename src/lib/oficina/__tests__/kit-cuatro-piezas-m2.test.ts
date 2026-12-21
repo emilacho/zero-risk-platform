@@ -262,6 +262,14 @@ describe('M2 en 4 piezas · el paso imagenes_clave por el camino real', () => {
     expect(a.kits.map((k) => k.id)).toEqual(['muelle'])
     expect((s.res.fichas ?? []).some((f) => f.id.includes('kit-cuerpo-ana') && /saldría otra persona/.test(f.que ?? ''))).toBe(true)
   })
+  it('🔴 CC6 #1390 b5 · corrida REAL: la hoja de Ana sin el cuerpo en `otras_usadas` se corta en la hoja y deja la ficha (el control no se salta fuera del seco)', async () => {
+    const M = crearMemoria({})
+    const P = { ...M.P, imagen: async (q: Parameters<typeof M.P.imagen>[0]) => { const r = await M.P.imagen(q); if (r.ok && r.referencia) delete r.referencia.otras_usadas; return r } }
+    const s = await ejecutarCodigoV(P as never, encargo() as never, conKit({ encendido: true, cuatro_piezas: true }), paso)
+    const a = s.res.artefacto as { kits: KitDelElemento[] }
+    expect(a.kits.map((k) => k.id)).toEqual(['muelle'])
+    expect((s.res.fichas ?? []).some((f) => f.id.includes('kit-angulos-ana') && /el generador no usó el cuerpo vestido/.test(f.que ?? ''))).toBe(true)
+  })
   it('🔴 CC6 #1390 (B) · en SECO la ruta simulada no informa las otras referencias: el kit se arma igual (solo se exige la cara)', async () => {
     const M = crearMemoria({})
     const P = { ...M.P, imagen: async (q: Parameters<typeof M.P.imagen>[0]) => { const r = await M.P.imagen(q); if (r.ok && r.referencia) delete r.referencia.otras_usadas; return r } }
