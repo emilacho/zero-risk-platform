@@ -12,6 +12,7 @@ import { formasDeIA, frasesDeIA, frasesEncontradas } from './frases-de-ia'
 import { fichasDeLasMedidas } from './video/medidas'
 import { bloquesEnLaRevisionEncendido, estructuraParaLaRevision, fichasDeLosBloques } from './video/bloques'
 import { revisionDeCadaClipEncendida } from './video/cada-clip'
+import { marcasLegibles, reglasDelEditorEncendidas, reglasQueNoSeCumplen, SECCION_DE_LAS_REGLAS } from './video/reglas-del-editor'
 import { fechaLimiteDelBrief, parsearBrief, planDeOrigen, proporcionDelBrief, type BriefLeido } from './brief'
 import { briefEsDelEncargo, claseDeLaFamilia } from './familia-del-brief'
 import { claseDe } from './clase'
@@ -173,7 +174,7 @@ export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, p
     case FUNCION_ENSAYO_3D: return pasoDelEnsayo3d(P, enc)
     // 13-dic · S4 (CC1) · el material grabado y la verificación de lo exacto de la lista del montajista
     case 'leer_material_grabado': return leerMaterialDelEncargo(P, enc, pl)
-    case 'verificar_cortes': return verificarCortes(enc)
+    case 'verificar_cortes': return verificarCortes(enc, pl, paso)
     // 13-dic · Sprint 4 (CC2) · las descripciones de los clips del material grabado (solo lee lo vigente; US$ 0)
     case FUNCION_DESCRIBIR_CLIPS: return pasoDescribirClips(P, enc)
     // 13-dic · Sprint 4 · el material grabado: la lista del montajista → el unidor → el video listo para los subtítulos de E2
@@ -221,14 +222,18 @@ async function leerMaterialDelEncargo(P: Puertos, enc: Encargo, pl: Plantilla): 
  * lo EXACTO de la lista del montajista (`verificarLista`): pasa → `verificada: true` y sigue a los cortes; no pasa → `verificada: false` con la devolución
  * que lee el montajista en su vuelta (UNA, la de la plantilla) y una ficha que BLOQUEA (si a la vuelta pasa, la ficha se reemplaza y desaparece). Nunca se arregla aquí.
  */
-function verificarCortes(enc: Encargo): SalidaCodigoV {
+function verificarCortes(enc: Encargo, pl?: Plantilla, paso?: Paso): SalidaCodigoV {
   const e = enc.estado_del_motor
   const reemplazar = { origen: 'chequeo' as const, donde: 'montaje' }
   const crudo = datos(e, ARTEFACTO_LISTA) as Record<string, unknown> | undefined
   if (!crudo) return { res: { costo_usd: 0, artefacto: { linea: [], encima: [], gancho: null, cierre: null, notas: [], faltantes: [], duracion_s: null, verificada: false, devolucion: 'no llegó ninguna lista de cortes' }, fichas: [fichaNueva(`montaje-${e.pasos_ejecutados}`, 'chequeo', 'montaje', 'bloquea', 'el montajista no entregó una lista de cortes', 'lista de cortes', 'revisar el turno del montajista')], reemplazar_fichas: reemplazar } }
   const { verificada: _v, devolucion: _d, errores: _e, avisos: _a, ...resto } = crudo
   const lista = resto as unknown as ListaDeCortes
-  const r = verificarLista(lista, materialDelEncargo(e), rangoGuardado(e))
+  const exacto = verificarLista(lista, materialDelEncargo(e), rangoGuardado(e))
+  // 21-dic · M12 (CC5) · con `reglas_del_editor`: las pausas > 0,8 s y las muletillas que quedaron DENTRO de un tramo vuelven una vez al editor; sin vuelta, quedan de aviso
+  const reglas = reglasDelEditorEncendidas(pl) ? reglasQueNoSeCumplen(lista.linea, materialDelEncargo(e)) : []
+  const vuelve = !!paso && quedaVueltaDelPaso(paso, e)
+  const r = { errores: [...exacto.errores, ...(vuelve ? reglas : [])], avisos: [...exacto.avisos, ...(vuelve ? [] : reglas)] }
   const avisos = r.avisos.length ? [fichaNueva(`montaje-avisos-${e.pasos_ejecutados}`, 'chequeo', 'montaje', 'sugerencia', r.avisos.join(' · '), 'lista de cortes', 'mirar el corte en el video')] : []
   if (!r.errores.length) return { res: { costo_usd: 0, artefacto: { ...resto, verificada: true, avisos: r.avisos }, fichas: avisos, reemplazar_fichas: reemplazar } }
   const fichas = [fichaNueva(`montaje-${e.pasos_ejecutados}`, 'chequeo', 'montaje', 'bloquea', `la lista de cortes no se puede ejecutar: ${r.errores.join(' · ')}`, 'lista de cortes', 'el montajista corrige su lista'), ...avisos]
@@ -753,7 +758,7 @@ async function fotosDelGuionGrafico(P: Puertos, enc: Encargo, fotos: CuadroDelGu
 }
 
 /** el pedido del agente que mira (solo el paso `mirar_video`; null = no es un paso de video con pedido propio) */
-export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string): { task: string; images: string[]; esquema: string } | null {
+export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string, pl?: Plantilla): { task: string; images: string[]; esquema: string } | null {
   if (paso.clave === PASO_REVISAR_IMAGENES_CLAVE) {
     const bv = baseV(e)
     const gv = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
@@ -780,7 +785,7 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string): { 
     const previa = datos(e, ARTEFACTO_LISTA) as { verificada?: boolean; devolucion?: string } | undefined
     // 16-dic · DECISIÓN de Emilio 18:06Z · el editor monta SEGÚN el guion de la mesa (si la plantilla tiene mesa antes de montar); sin guion, como antes
     const guion = (datos(e, 'guion') as { texto?: unknown } | undefined)?.texto
-    const task = tareaDelMontajista({ brief_texto: b?.brief?.texto ?? '', red: b?.brief?.red ?? '', formato: b?.brief?.formato ?? 'reel', segundos: rangoGuardado(e), material: materialDelEncargo(e), contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', ...(typeof guion === 'string' && guion.trim() ? { guion_texto: guion } : {}),...(previa?.verificada === false && previa.devolucion ? { devolucion: previa.devolucion } : {}), ...(errorDeFormato ? { errorDeFormato } : {}) })
+    const task = tareaDelMontajista({ brief_texto: b?.brief?.texto ?? '', red: b?.brief?.red ?? '', formato: b?.brief?.formato ?? 'reel', segundos: rangoGuardado(e), material: materialDelEncargo(e), contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', ...(typeof guion === 'string' && guion.trim() ? { guion_texto: guion } : {}), ...(reglasDelEditorEncendidas(pl) ? { reglas: { marcas: marcasLegibles, seccion: SECCION_DE_LAS_REGLAS } } : {}),...(previa?.verificada === false && previa.devolucion ? { devolucion: previa.devolucion } : {}), ...(errorDeFormato ? { errorDeFormato } : {}) })
     return { task, images: [], esquema }
   }
   // 10-dic · E2 · el agente corrige los subtítulos: el borrador del oído, la Locución del guion y las palabras de la marca
