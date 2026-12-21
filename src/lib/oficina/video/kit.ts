@@ -208,13 +208,13 @@ export const idDeLaCara = (elementoId: string): string => `kit-${elementoId}-car
 
 type Ref = { id: string; url: string }
 export type PedirImagenDelKit = (prompt: string, foto: Ref | null, otras: Ref[] | undefined, size: string) => Promise<
-  { ok: true; url: string; costo_usd: number; generation_id: string; referencia?: { usada?: boolean; motivo?: string } } | { ok: false; error: string }
+  { ok: true; url: string; costo_usd: number; generation_id: string; referencia?: { usada?: boolean; motivo?: string; otras_usadas?: string[] } } | { ok: false; error: string }
 >
 
 /** cómo terminó el armado: la lámina (con sus piezas si es personaje) o en qué pieza se cortó y por qué (gasto ya hecho incluido) */
 export type ArmadoDelKit =
   | { ok: true; url: string; costo_usd: number; generation_id: string; piezas?: { cara: string; cuerpo: string } }
-  | { ok: false; pieza: 'cara' | 'cuerpo' | 'angulos' | 'placa'; motivo: 'tope' | 'falla' | 'sin_foto_real'; error?: string; costo_usd: number }
+  | { ok: false; pieza: 'cara' | 'cuerpo' | 'angulos' | 'placa'; motivo: 'tope' | 'falla' | 'sin_foto_real' | 'sin_referencia'; error?: string; costo_usd: number }
 
 /**
  * Arma el kit en piezas de UN elemento (solo con `cuatro_piezas`):
@@ -231,6 +231,8 @@ export async function armarKitEnPiezas(c: ElementoDelKit & { id: string }, o: {
   /** la foto real del elemento (solo cuenta para un lugar) */
   fotoReal: Ref | null
   size: string
+  /** ensayo en seco: la ruta simulada no informa `otras_usadas`, así que ahí no se exige (sí `usada`) */
+  simulado?: boolean
 }): Promise<ArmadoDelKit> {
   let costo = 0
   const paso = async (pieza: 'cara' | 'cuerpo' | 'angulos' | 'placa', prompt: string, foto: Ref | null, otras: Ref[] | undefined, size: string) => {
@@ -255,10 +257,16 @@ export async function armarKitEnPiezas(c: ElementoDelKit & { id: string }, o: {
   const cara = await paso('cara', promptDeLaCara(c, { con_base_de_estilo: !!o.estilo }), o.estilo, undefined, TAMANO_DE_LA_CARA)
   if (!cara.ok) return cara.corte
   const refCara = { id: idDeLaCara(c.id), url: cara.r.url }
+  // 21-dic · CC6 #1390 (B) · cada pieza que se pide CON otra de referencia comprueba que el generador la usó: si dejó caer la cara (o el cuerpo), saldría otra
+  //   persona; se corta ahí, sin kit a medias, con su ficha (igual que la placa del lugar real)
+  const sinRef = (pieza: 'cuerpo' | 'angulos', motivo: string) => ({ ok: false as const, pieza, motivo: 'sin_referencia' as const, error: motivo, costo_usd: +costo.toFixed(6) })
   const cuerpo = await paso('cuerpo', promptDelCuerpo(c), refCara, undefined, TAMANO_DEL_CUERPO)
   if (!cuerpo.ok) return cuerpo.corte
+  if (cuerpo.r.referencia?.usada !== true) return sinRef('cuerpo', cuerpo.r.referencia?.motivo ?? 'el generador no usó la cara fijada')
   const hoja = await paso('angulos', promptDeLosAngulos(c), refCara, [{ id: `kit-${c.id}-cuerpo`, url: cuerpo.r.url }], o.size)
   if (!hoja.ok) return hoja.corte
+  if (hoja.r.referencia?.usada !== true) return sinRef('angulos', hoja.r.referencia?.motivo ?? 'el generador no usó la cara fijada')
+  if (!o.simulado && !(hoja.r.referencia.otras_usadas ?? []).includes(cuerpo.r.url)) return sinRef('angulos', 'el generador no usó el cuerpo vestido')
   return { ok: true, url: hoja.r.url, costo_usd: +costo.toFixed(6), generation_id: hoja.r.generation_id, piezas: { cara: cara.r.url, cuerpo: cuerpo.r.url } }
 }
 
