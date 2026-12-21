@@ -12,6 +12,7 @@
 import type { Plantilla } from '../tipos'
 import type { EfectoDelPlano } from './sonido'
 import type { LockDelKit } from '../../voz/kit'
+import { HOLGURA_DEL_TRAMO_S } from './locucion'
 
 /** lo que espera el unidor (services/agent-runner/src/lib/video-unir.ts · `Mezcla`) */
 export interface EfectoParaMezclar { url: string; en_s: number; volumen_db: number }
@@ -135,8 +136,8 @@ export function vozDeLaPieza(locucion: unknown, clips: ClipEnOrden[]): { voz: Tr
   }).sort((a, b) => a.en_s - b.en_s)
   return { voz, avisos }
 }
-/** lo que una voz puede pasarse de su plano sin aviso (una respiración) · la misma `HOLGURA_DEL_TRAMO_S` de `./locucion` */
-export const HOLGURA_DE_LA_VOZ_S = 0.3
+/** lo que una voz puede pasarse de su plano sin aviso (una respiración) · la MISMA de `./locucion` (🟡 de CC7: importada, no copiada) */
+export const HOLGURA_DE_LA_VOZ_S = HOLGURA_DEL_TRAMO_S
 
 /** 10-dic · M6d · lo que la música propia NO puede hacer todavía (regla de Lenovo: ningún reel sin música) */
 export const AVISO_SIN_MUSICA = 'la música propia está encendida, pero todavía no hay biblioteca de música: los clips se pidieron sin música y la pieza sale sin ella (apagar `limites.video.musica_propia` hasta tener la biblioteca)'

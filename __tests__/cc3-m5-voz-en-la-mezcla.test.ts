@@ -51,6 +51,9 @@ describe('M5 · la voz ubicada en el video unido (vozDeLaPieza)', () => {
     expect(vozDeLaPieza({ hay_locucion: false, tramos: [], causa: 'x', avisos: [] }, clips3)).toEqual({ voz: [], avisos: [] })
     expect(vozDeLaPieza(undefined, clips3)).toEqual({ voz: [], avisos: [] })
     expect(vozDeLaPieza({ hay_locucion: true, tramos: [] }, clips3)).toEqual({ voz: [], avisos: [] })
+    // 🟡 k11 de CC7 · la guarda es la que respeta «Sin voz» del dueño: aunque vinieran tramos válidos, `hay_locucion` distinto de true = sin voz
+    const valido = locucion([{ plano: 1, duracion_s: 2 }]).tramos
+    for (const hay of [false, undefined, 'true', 1]) expect(vozDeLaPieza({ hay_locucion: hay, tramos: valido }, clips3)).toEqual({ voz: [], avisos: [] })
   })
   it('🔴 TODO O NADA: si un plano con voz no está en el video unido, la pieza sale sin locución y lo dice', () => {
     const r = vozDeLaPieza(locucion([{ plano: 1, duracion_s: 2 }, { plano: 4, duracion_s: 2 }]), clips3)
