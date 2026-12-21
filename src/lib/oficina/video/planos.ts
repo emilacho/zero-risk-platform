@@ -13,6 +13,18 @@ import { fichasDeLaPieza, referenciasDelPlano, type FichaDePersonaje } from './f
 import type { Plano, TraduccionDeGuion } from './guion'
 import { lineaDeAudio } from './audio-del-clip'
 import { textoDelVideoDeReferencia, type VideoDeReferencia } from './video-de-referencia'
+import { COLOR_EN_INGLES, type EscenaDelPlano } from './ensayo-3d'
+
+/**
+ * 21-dic · M1 (4) · decisión de Emilio 21:21Z: «no copies este tramo» y «enlace figura de color → personaje» (reel 10: «Mapa de color a personaje»).
+ * La referencia del ensayo de un plano + qué figura es quién (su color en inglés → lo que la mesa escribió en `es`) + los tramos de la escena que no se copian,
+ * que tienen que caer dentro del ensayo. Solo con el interruptor: el artefacto del ensayo no cambia.
+ */
+export function referenciaComoElVideo(r: VideoDeReferencia, escena: EscenaDelPlano, segundos: number): VideoDeReferencia {
+  const figuras = (escena.figuras ?? []).map((f) => ({ color: COLOR_EN_INGLES[f.color] ?? String(f.color), es: f.es }))
+  const no_copiar = [...(r.no_copiar ?? []), ...(escena.no_copiar ?? [])]
+  return { ...r, ...(figuras.length ? { figuras } : {}), ...(no_copiar.length ? { no_copiar } : {}), duracion_s: segundos }
+}
 
 export interface PedidoDePlano {
   /** número del plano en el guion (el orden de la unión) */
@@ -154,6 +166,8 @@ export function pedidosPorPlano(o: {
    * y qué se toma de él. El texto de `textoDelVideoDeReferencia` va delante del pedido; sin ensayos, todo como hoy.
    */
   ensayos?: Array<{ n: number; url: string; segundos: number; referencia: VideoDeReferencia }>
+  /** 21-dic · M1 · `limites.video.pedido_como_el_video` (decisión de Emilio 21:21Z «corregir para que quede como el video») · apagado = como hoy */
+  pedido_como_el_video?: boolean
 }): { ok: true; pedidos: PedidoDePlano[]; /** Sprint 3 · T2 · las fichas de la pieza (vacío si la hoja no trae personajes) */ fichas: FichaDePersonaje[] } | { ok: false; errores: string[] } {
   const ficha = fichaPorOmision(o.catalogo)
   const planos = [...(o.guion.planos ?? [])].sort((a, b) => a.n - b.n || a.desde - b.desde)
@@ -173,7 +187,7 @@ export function pedidosPorPlano(o: {
     // Sprint 3 · T2 · cuántas imágenes admite el modelo que se va a usar: la ficha del catálogo del encargo (el mismo que valida la ruta · CC7 sobre #1108)
     const ref = referenciasDelPlano(p, fichas, url, ficha.referencias_max)
     // 01-dic · M16 · el ensayo del plano: su texto (para qué sirve y qué no se dibuja de él) va delante, junto a la ficha de los personajes
-    const ensayo = ensayoDelPlano(p.n, o.ensayos)
+    const ensayo = ensayoDelPlano(p.n, o.ensayos, o.pedido_como_el_video === true ? p.ensayo : undefined)
     if (ensayo && !ensayo.ok) { errores.push(...ensayo.errores.map((e) => `plano ${p.n}: ${e}`)); continue }
     const delante = [ensayo?.texto ?? '', ref.texto].filter(Boolean).join('\n\n')
     // 29-nov · M1 · la ficha técnica y lo que no cambia van delante del texto del plano, sin desplazarlo (`textoDelClip`)
@@ -193,13 +207,13 @@ export function pedidosPorPlano(o: {
  * 01-dic · M16 · el ensayo de un plano: ninguno (sin ensayos o sin ensayo para ese plano), o su video y el texto que lo acompaña.
  * Dos ensayos para el mismo plano es un error (no se elige uno a ciegas). El texto lo arma `textoDelVideoDeReferencia` (CC1, #1305): si le falta algo, el plano no sale.
  */
-export function ensayoDelPlano(n: number, ensayos: Array<{ n: number; url: string; segundos: number; referencia: VideoDeReferencia }> | undefined):
+export function ensayoDelPlano(n: number, ensayos: Array<{ n: number; url: string; segundos: number; referencia: VideoDeReferencia }> | undefined, /** 21-dic · M1 (4) · la escena del plano, SOLO con `limites.video.pedido_como_el_video`: suma qué figura es quién y los tramos que no se copian · sin ella, el texto de siempre */ escena?: EscenaDelPlano):
   | null | { ok: true; texto: string; video: { url: string; segundos: number } } | { ok: false; errores: string[] } {
   const suyos = (ensayos ?? []).filter((e) => e.n === n)
   if (!suyos.length) return null
   if (suyos.length > 1) return { ok: false, errores: [`hay ${suyos.length} ensayos para el mismo plano`] }
   const e = suyos[0]
-  const t = textoDelVideoDeReferencia({ ...e.referencia, indice: 1 })
+  const t = textoDelVideoDeReferencia({ ...(escena ? referenciaComoElVideo(e.referencia, escena, e.segundos) : e.referencia), indice: 1 })
   if (!t.ok) return { ok: false, errores: t.errores.map((x) => `ensayo 3D: ${x}`) }
   return { ok: true, texto: t.texto, video: { url: e.url, segundos: e.segundos } }
 }
