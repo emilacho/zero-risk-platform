@@ -49,6 +49,7 @@ describe('la llave', () => {
     expect(bloquesEnLaRevisionEncendido(conLlave(VIDEO_MESA, true))).toBe(true)
     // solo `true` enciende (un texto o un 1 no)
     expect(bloquesEnLaRevisionEncendido({ limites: { video: { bloques_en_la_revision: 'true' } } } as unknown as Plantilla)).toBe(false)
+    expect(bloquesEnLaRevisionEncendido({ limites: { video: { bloques_en_la_revision: 1 } } } as unknown as Plantilla)).toBe(false) // 🟡 CC7 23:14Z
   })
 })
 

@@ -10,6 +10,7 @@ import { escribirHoja } from '@/lib/cadena/hoja'
 import { VOZ_DEL_GANCHO } from '../mesa/pedidos'
 import { abrirEncargo, recibirResultado } from '../orquestador'
 import { armarPedidoV, revisionVigente, sondearVideos, type VideoDelEncargo } from '../orquestador-video'
+import { clipsRepetidos } from '../video/cada-clip'
 import { TARGET_STEP_PRODUCIR } from '../sobre'
 import type { Plantilla } from '../tipos'
 import { conDirector, PASO_DIRIGIR_PLANOS, PASO_UNIR_DIRIGIDO } from '../video/director'
@@ -194,5 +195,15 @@ describe('dictamenConLaRevision (puro)', () => {
     expect(d.quitar_efecto).toEqual(D.quitar_efecto)
     expect(dictamenConLaRevision(D, null).rehacer).toEqual([])
     expect(dictamenConLaRevision(null, null)).toMatchObject({ rehacer: [], por_plano: [] })
+  })
+})
+
+// 🟡 CC7 22-dic 23:14Z (c18, defensa) · los clips repetidos salen solo de números enteros: nada raro entra a la segunda ronda
+describe('clips repetidos', () => {
+  it('🔴 solo enteros; sin director o sin lista, ninguno', () => {
+    expect(clipsRepetidos({ director: { rehechos: [2, 2.5, '3', null, 4, NaN] } })).toEqual([2, 4])
+    expect(clipsRepetidos({ director: { rehechos: 'todos' } })).toEqual([])
+    expect(clipsRepetidos({})).toEqual([])
+    expect(clipsRepetidos(undefined)).toEqual([])
   })
 })

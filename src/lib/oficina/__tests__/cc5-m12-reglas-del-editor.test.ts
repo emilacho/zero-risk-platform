@@ -87,6 +87,11 @@ describe('lo que mide el código', () => {
 describe('el pedido al editor (segmento por segmento)', () => {
   it('🔴 apagado: el pedido de siempre (sin palabras con tiempo ni la sección)', () => {
     expect(reglasDelEditorEncendidas(VIDEO_GRABADO_BORRADOR)).toBe(false)
+    // 🟡 CC7 22-dic 23:14Z · solo `true` enciende: ni texto ni `1`
+    const conValor = (v: unknown) => ({ ...VIDEO_GRABADO_BORRADOR, limites: { ...VIDEO_GRABADO_BORRADOR.limites, video: { ...(VIDEO_GRABADO_BORRADOR.limites.video as Record<string, unknown>), reglas_del_editor: v } } }) as unknown as Plantilla
+    expect(reglasDelEditorEncendidas(conValor(true))).toBe(true)
+    expect(reglasDelEditorEncendidas(conValor('true'))).toBe(false)
+    expect(reglasDelEditorEncendidas(conValor(1))).toBe(false)
     const t = armarPedidoV(paso(PASO_MONTAR), estado(), undefined, VIDEO_GRABADO_BORRADOR as Plantilla)!
     expect(t.task).not.toContain('Palabras con su tiempo')
     expect(t.task).not.toContain('## Revisa segmento por segmento')
