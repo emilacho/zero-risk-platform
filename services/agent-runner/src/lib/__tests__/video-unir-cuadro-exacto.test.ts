@@ -2,7 +2,7 @@
  * 22-dic · CC3 · CUADRO EXACTO en el unidor (`cuadro_exacto`, que la plataforma pide con `limites.video.cuadro_exacto`, APAGADO).
  * Nació de la condición de Lenovo para M6-A (21-dic 22:55Z): «una prueba que compruebe que el segundo elegido en el clip cae en el mismo cuadro del
  * video unido (si no, es B)». Con ffmpeg 7.1 y el unidor de hoy, NO cae: la imagen se adelanta un cuadro por cada clip anterior (corta y después lleva
- * a 30 cuadros). Lenovo (22-dic 00:12Z): «de noche va detrás de su propio interruptor, APAGADO, certificado, con su prueba. Emilio decide si queda
+ * a 30 cuadros; con el 4.1 empaquetado no pasa: depende de la versión). Lenovo (22-dic 00:12Z): «de noche va detrás de su propio interruptor, APAGADO, certificado, con su prueba. Emilio decide si queda
  * siempre encendido». Hallazgo: zr-vault raw/findings/2026-12-22-cc3-unidor-adelanta-un-cuadro-por-clip.md
  * Lo puro (apagado = argumentos IDÉNTICOS a los de hoy) y, con ffmpeg REAL, el unidor ENTERO: cada clip con su color que cambia en el tiempo y el
  * contador de testsrc; el cuadro del clip en su segundo contra el cuadro del video unido en el segundo que calcula la mezcla.
@@ -71,7 +71,7 @@ describe('cuadro exacto · lo puro', () => {
 
 describe.runIf(process.env.EXIGIR_FFMPEG === '1' && !FF)('ffmpeg exigido (mismo cuadro)', () => { it('CI tiene ffmpeg', () => { expect(FF).not.toBeNull() }) })
 describe.skipIf(!FF)('cuadro exacto con ffmpeg REAL: el segundo elegido en el clip es el MISMO cuadro en el video unido', () => {
-  it('🔴 encendido, en el orden del guion, reordenados y con un clip cortado: mismo cuadro; 0,25 s al lado, otro cuadro · apagado, el desfase de hoy', async () => {
+  it('🔴 encendido, en el orden del guion, reordenados y con un clip cortado: mismo cuadro; 0,25 s al lado, otro cuadro', async () => {
     const ff = FF as string
     const dir = mkdtempSync(join(tmpdir(), 'mismo-cuadro-'))
     const correr = (args: string[]) => { const r = spawnSync(ff, ['-hide_banner', '-y', ...args]); expect(r.status, String(r.stderr).slice(-400)).toBe(0) } // corte: solo el final del error en el mensaje · firma CC3 2026-12-21
@@ -124,10 +124,9 @@ describe.skipIf(!FF)('cuadro exacto con ffmpeg REAL: el segundo elegido en el cl
           expect(mismo, `${donde}: el mismo cuadro`).toBeLessThan(0.5)
           expect(antesD, `${donde}: 0,25 s antes es otro cuadro`).toBeGreaterThan(10)
           expect(despues, `${donde}: 0,25 s después es otro cuadro`).toBeGreaterThan(10)
-          // apagado (hoy): el primer clip cae exacto; desde el segundo clip, la imagen ya se adelantó (un cuadro por cada clip anterior)
-          const deHoy = distancia(cuadro(hoy, en_video), delClip)
-          if (orden.indexOf(plano) === 0) expect(deHoy, `${donde}: hoy, el primer clip`).toBeLessThan(0.5)
-          else expect(deHoy, `${donde}: hoy, adelantado`).toBeGreaterThan(1.5)
+          // apagado (hoy): el desfase DEPENDE de la versión de ffmpeg (medido 22-dic: el 7.1 adelanta un cuadro por clip; el 4.1 empaquetado no).
+          // No se afirma: se deja a la vista con VER_DISTANCIAS. Lo que se exige es que ENCENDIDO caiga exacto con cualquier versión.
+          if (process.env.VER_DISTANCIAS) console.log(donde, 'hoy:', distancia(cuadro(hoy, en_video), delClip))
         }
       }
     } finally { rmSync(dir, { recursive: true, force: true }) }
