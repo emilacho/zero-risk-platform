@@ -40,7 +40,7 @@ describe('M4 (2) · nada en silencio: lo que no se dibuja se avisa', () => {
     ])
     expect(avisosDeLoQueNoSeDibuja({ n: 1 })).toEqual([])
   })
-  it('🔴 en la pieza: el aviso va junto a los movimientos que sí salen, plano por plano, y no se repite lo que ya avisó la receta', () => {
+  it('🔴 en la pieza: el aviso va junto a los movimientos que sí salen, plano por plano; el aviso de una receta (efecto con dibujo) queda aparte', () => {
     const m = movimientosDeLaPieza([plano(1, 0, 3, 'respira', 'portada_de_diario'), plano(2, 3, 6, 'palabra_gigante', 'anillo')], [])
     expect(m.dibujados).toEqual([{ n: 1, id: 'respira' }])
     expect(m.avisos).toEqual([

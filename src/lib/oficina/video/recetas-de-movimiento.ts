@@ -203,16 +203,16 @@ export function movimientosDeLaPieza(planos: readonly PlanoConMovimiento[], text
     }
     // 21-dic · M4 (2) · decisión de Emilio 21:24Z: «mientras un efecto no se dibuje, avisar (nada en silencio)». Lo que el plano pidió y no tiene
     // dibujo (los de los reels, los que esperan a M12 o un nombre fuera del catálogo) se avisa una vez por plano, con su motivo.
-    avisos.push(...avisosDeLoQueNoSeDibuja(p, avisos))
+    avisos.push(...avisosDeLoQueNoSeDibuja(p))
   }
   return { animaciones, avisos, dibujados }
 }
 
 /**
- * 21-dic · M4 (2) · los efectos que el plano pidió y no salen en el video por no tener dibujo. No repite un efecto ya avisado por su receta
- * (la cámara ocupada, el texto ocupado, sin cifra…) ni el mismo efecto dos veces en el plano. Puro.
+ * 21-dic · M4 (2) · los efectos que el plano pidió y no salen en el video por no tener dibujo; el mismo efecto dos veces en el plano se avisa una vez.
+ * No choca con los avisos de las recetas: esos son de efectos que SÍ tienen dibujo (y aquí se saltan). Puro.
  */
-export function avisosDeLoQueNoSeDibuja(p: Pick<PlanoConMovimiento, 'n' | 'efectos'>, yaAvisados: readonly string[] = []): string[] {
+export function avisosDeLoQueNoSeDibuja(p: Pick<PlanoConMovimiento, 'n' | 'efectos'>): string[] {
   const out: string[] = []
   const vistos = new Set<string>()
   for (const e of p.efectos ?? []) {
@@ -222,7 +222,6 @@ export function avisosDeLoQueNoSeDibuja(p: Pick<PlanoConMovimiento, 'n' | 'efect
     vistos.add(clave)
     if (r && EFECTOS_QUE_SE_DIBUJAN.has(r.id)) continue
     if (!r) { out.push(`plano ${p.n}: el efecto «${e.id}» no está en el catálogo: no sale en el video`); continue }
-    if (yaAvisados.some((a) => a.startsWith(`plano ${p.n}: «${r.nombre}»`))) continue
     out.push(r.necesita === 'encima'
       ? `plano ${p.n}: «${r.nombre}» está en el catálogo pero todavía no tiene dibujo: no sale en el video`
       : `plano ${p.n}: «${r.nombre}» necesita ${r.necesita === 'separar_persona' ? 'separar a la persona del fondo' : 'ubicar la cara'} (M12): no sale en el video`)
