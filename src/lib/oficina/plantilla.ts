@@ -31,6 +31,8 @@ export const FUNCIONES_REGISTRADAS = [
   'locucion',
   // 01-dic · M16 C2 (CC3) · el ensayo 3D gris de los planos que la mesa decidió ensayar (`video/ensayo-del-plano.ts`; US$ 0: servicio de render propio)
   'ensayo_3d',
+  // 21-dic · M16 (C) (CC4) · el gris de cada propuesta, antes de la parada del dueño (`video/ensayo-del-plano.ts`; US$ 0; apagado por `limites.video.ensayo_en_la_propuesta`)
+  'ensayo_3d_propuestas',
   // 13-dic · S4 (CC1) · el material grabado del encargo y la verificación de lo exacto de la lista del montajista (`video/montajista.ts`; US$ 0)
   'leer_material_grabado', 'verificar_cortes',
   // 13-dic · Sprint 4 (CC2) · las descripciones vigentes de los clips grabados, sacadas fuera del encargo (`video/descripciones-del-material.ts`; US$ 0: solo lee)
