@@ -74,7 +74,7 @@ export const llevaDosCuadros = (p: PlanoDeLaHoja): boolean =>
  * el segundo cuadro de un plano largo: el MISMO prompt base (misma escena, misma foto) congelado en el instante en que el plano termina.
  * Así el borrador cuenta el plano entero y el clip tiene adónde llegar.
  */
-export function promptDelCierre(p: PlanoDeLaHoja, o: { total: number; proporcion: string }): string {
+export function promptDelCierre(p: PlanoDeLaHoja, o: { total: number; proporcion: string; estilo?: { receta: string; ancla: string } }): string {
   const fin = esTexto(p.estado_final) ? p.estado_final.trim() : `the moment right after this movement ends: ${String(p.movimiento ?? '').trim()}`
   return [
     // CC7 🟡 (17-nov): el cuerpo heredado no puede pedir a la vez «congela el inicio» y «congela el final»: en el cierre el movimiento es lo que ya pasó
@@ -89,8 +89,20 @@ export function promptDelCierre(p: PlanoDeLaHoja, o: { total: number; proporcion
  * el prompt de la imagen clave: el de la hoja si lo trae; si no, se compone con todo lo que la hoja sabe del plano. Siempre pide un cuadro vertical, sin texto
  * (el texto en pantalla se compone por código) y que se pueda continuar en movimiento (es el primer cuadro del clip).
  */
-export function promptDeImagenClave(p: PlanoDeLaHoja, o: { total: number; proporcion: string }): string {
-  const cuerpo = esTexto(p.prompt_imagen)
+export function promptDeImagenClave(p: PlanoDeLaHoja, o: { total: number; proporcion: string; /** 21-dic · M3 (ii) · el estilo que el dueño eligió en la prueba */ estilo?: { receta: string; ancla: string } }): string {
+  // 21-dic · M3 (ii) · Lenovo 22:55Z: el dueño eligió OTRO estilo en la prueba de estilos → la escena del plano queda igual y solo cambia la capa de estilo
+  //   (reel 24). No se usa el «Prompt de imagen» de la mesa (trae su estilo destilado) ni la luz (es parte del estilo): la escena + la receta elegida
+  const cuerpo = o.estilo
+    ? [
+        esTexto(p.se_ve) ? `Scene: ${p.se_ve.trim()}` : '',
+        esTexto(p.intencion) ? `Intention: ${p.intencion.trim()}` : '',
+        esTexto(p.lente) ? `Lens / shot size: ${p.lente.trim()}` : '',
+        esTexto(p.movimiento) ? `The clip will move like this (freeze the starting instant): ${p.movimiento.trim()}` : '',
+        esTexto(p.estado_final) ? `End state of the shot: ${p.estado_final.trim()}` : '',
+        `Style layer: ${o.estilo.receta.trim()}`,
+        o.estilo.ancla?.trim() ? `Quality anchor: ${o.estilo.ancla.trim()}` : '',
+      ].filter(Boolean).join('\n')
+    : esTexto(p.prompt_imagen)
     ? p.prompt_imagen.trim()
     : [
         esTexto(p.se_ve) ? `Scene: ${p.se_ve.trim()}` : '',
@@ -203,7 +215,7 @@ export function bloqueDeLoQueNoCambia(noCambia: string | undefined): string {
  */
 export const rasgosFijos = (c: Pick<PersonajeDeLaHoja, 'nombre' | 'descripcion'>): string => `«${c.nombre}» has exactly these traits in every shot (keep them identical): ${String(c.descripcion ?? '').trim()}.`
 
-export function pedidosDeImagenClave(o: { planos: PlanoDeLaHoja[]; aptas: FotoDeReferencia[]; proporcion: string; rotar?: boolean; /** 18-nov · los personajes de la hoja */ personajes?: PersonajeDeLaHoja[]; /** 18-nov · las fotos propias con dirección (para las extra y las de los personajes) */ propias?: FotoDeReferencia[]; /** 29-nov · M1 · «## Lo que no cambia» de la hoja */ no_cambia?: string; /** 29-nov · M2 · las láminas de los elementos creados de ESTA hoja */ kits?: Array<{ id: string; url: string }> }): { pedidos: PedidoDeImagenClave[]; no_aptas: Array<{ n: number; id: string }> } {
+export function pedidosDeImagenClave(o: { /** 21-dic · M3 (ii) · el estilo elegido por el dueño (solo en el final) */ estilo?: { receta: string; ancla: string }; planos: PlanoDeLaHoja[]; aptas: FotoDeReferencia[]; proporcion: string; rotar?: boolean; /** 18-nov · los personajes de la hoja */ personajes?: PersonajeDeLaHoja[]; /** 18-nov · las fotos propias con dirección (para las extra y las de los personajes) */ propias?: FotoDeReferencia[]; /** 29-nov · M1 · «## Lo que no cambia» de la hoja */ no_cambia?: string; /** 29-nov · M2 · las láminas de los elementos creados de ESTA hoja */ kits?: Array<{ id: string; url: string }> }): { pedidos: PedidoDeImagenClave[]; no_aptas: Array<{ n: number; id: string }> } {
   const fijo = bloqueDeLoQueNoCambia(o.no_cambia)
   const deProducto = o.planos.filter(esPlanoDeProducto)
   const pedidas = deProducto.map((p) => (esTexto(p.foto_id) ? p.foto_id.trim() : null))
@@ -216,7 +228,7 @@ export function pedidosDeImagenClave(o: { planos: PlanoDeLaHoja[]; aptas: FotoDe
   const pedidos = o.planos.map((p) => {
     const producto = esPlanoDeProducto(p)
     const fotoDelPlano = producto ? fotoDe.get(p.n) ?? null : fotoNombradaApta(p, o.aptas)
-    const forma = { total: o.planos.length, proporcion: o.proporcion }
+    const forma = { total: o.planos.length, proporcion: o.proporcion, ...(o.estilo ? { estilo: o.estilo } : {}) }
     const r = fotosDelPlano(p, fotoDelPlano, o.personajes ?? [], o.propias ?? [], p.fotos_extra?.length || p.personajes?.length ? [] : deLaPieza, o.kits ?? [])
     const mas = (s: string) => [s, fijo, r.texto].filter(Boolean).join('\n')
     return {

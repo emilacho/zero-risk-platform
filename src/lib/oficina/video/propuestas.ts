@@ -195,6 +195,8 @@ export interface AprobacionDePropuestas {
   ensayo_3d?: boolean
   /** 10-dic · botón «Subtítulos» (boceto aprobado por Emilio 18:34Z) · el dueño eligió, al aprobar, si la pieza lleva subtítulos. Sin el dato (aprobaciones de antes), manda el guion («## Subtítulos») */
   subtitulos?: boolean
+  /** 21-dic · M3 (ii) · Lenovo 22:55Z («Emilio elige en las propuestas») · la clave del estilo del catálogo que el dueño eligió en la prueba de estilos. Sin el dato: el de la propuesta */
+  estilo?: string
   /**
    * 01-dic · voz a pedido (boceto aprobado por Emilio 07:56Z: «en cada pieza se puede cambiar la voz desde la biblioteca») · la voz que el dueño eligió al aprobar:
    * el id de una voz de la biblioteca (`src/lib/voz/biblioteca.ts`), o null = «Sin voz» (la pieza sale sin locución). Sin el dato (aprobaciones de antes), manda la voz del cliente.
@@ -213,3 +215,6 @@ export function faseDeLaProduccion(e: Pick<Estado, 'artefactos'>): 'propuesta' |
   const a = e.artefactos.aprobacion_propuestas?.datos as Partial<AprobacionDePropuestas> | undefined
   return a?.estado === 'aprobada' ? 'final' : 'propuesta'
 }
+
+/** 21-dic · M3 (ii) · una clave de estilo bien formada (que exista en el catálogo lo decide quien fabrica: el catálogo es de la plantilla) */
+export const esClaveDeEstilo = (x: unknown): x is string => typeof x === 'string' && /^[a-z0-9_]{1,40}$/.test(x)

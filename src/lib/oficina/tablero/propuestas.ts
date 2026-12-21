@@ -13,6 +13,7 @@ import { recibirDecisionDelDueno } from '../orquestador'
 import { OBSERVACIONES_MAX, type DecisionDelDueno } from '../video/aprobacion'
 import { esObjeto, rechazo, textoEntre, UUID, type Fila, type Manejador, type Salida } from './comun'
 import { vozDeLaBiblioteca } from '../../voz/biblioteca'
+import { esClaveDeEstilo } from '../video/propuestas'
 
 const RE_PROPUESTA = /^P\d{1,2}$/
 
@@ -47,7 +48,9 @@ export const propuestasAprobar: Manejador = async (c, { cuerpo }) => {
   if (cuerpo.subtitulos !== undefined && typeof cuerpo.subtitulos !== 'boolean') return rechazo(400, 'entrada_invalida', '`subtitulos` debe ser verdadero o falso', toca)
   // 01-dic · voz a pedido · la voz de ESTA pieza: una voz de la biblioteca que algún servicio lee, o null = «Sin voz»; una que no existe o sin motor no se adivina
   if (cuerpo.voz !== undefined && cuerpo.voz !== null && (typeof cuerpo.voz !== 'string' || !vozDeLaBiblioteca(cuerpo.voz)?.motor)) return rechazo(400, 'entrada_invalida', '`voz` debe ser el id de una voz de la biblioteca que se pueda usar, o null para «Sin voz»', toca)
-  return decidirDesdeElTablero(c, e.encargo_id, { decision: 'aprobar', ronda: e.ronda, propuesta_id: cuerpo.propuesta_id, ...(typeof cuerpo.texto_animado === 'boolean' ? { texto_animado: cuerpo.texto_animado } : {}), ...(typeof cuerpo.ensayo_3d === 'boolean' ? { ensayo_3d: cuerpo.ensayo_3d } : {}), ...(typeof cuerpo.subtitulos === 'boolean' ? { subtitulos: cuerpo.subtitulos } : {}), ...(cuerpo.voz === null || typeof cuerpo.voz === 'string' ? { voz: cuerpo.voz } : {}) }, toca)
+  // 21-dic · M3 (ii) · el estilo elegido en la prueba de estilos: una clave del catálogo (si no está en el catálogo de la pieza, no se usa y queda la ficha)
+  if (cuerpo.estilo !== undefined && !esClaveDeEstilo(cuerpo.estilo)) return rechazo(400, 'entrada_invalida', '`estilo` debe ser la clave de un estilo del catálogo (minúsculas, números y guion bajo)', toca)
+  return decidirDesdeElTablero(c, e.encargo_id, { decision: 'aprobar', ronda: e.ronda, propuesta_id: cuerpo.propuesta_id, ...(typeof cuerpo.texto_animado === 'boolean' ? { texto_animado: cuerpo.texto_animado } : {}), ...(typeof cuerpo.ensayo_3d === 'boolean' ? { ensayo_3d: cuerpo.ensayo_3d } : {}), ...(typeof cuerpo.subtitulos === 'boolean' ? { subtitulos: cuerpo.subtitulos } : {}), ...(cuerpo.voz === null || typeof cuerpo.voz === 'string' ? { voz: cuerpo.voz } : {}), ...(esClaveDeEstilo(cuerpo.estilo) ? { estilo: cuerpo.estilo } : {}) }, toca)
 }
 
 // ───────────────────────── propuestas-cambios (la mesa corrige y vuelve a presentar)

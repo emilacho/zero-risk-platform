@@ -41,6 +41,7 @@ import { fotoPorId } from './id-de-foto'
 import { configDelKit,elementosConKit, kitDe, kitsDeLaHoja, promptDelKit, promptDelKitFinal, tipoDe, type KitDelElemento } from './video/kit'
 import { configDeLaPruebaDeEstilos, estilosDeLaPrueba, planoDeLaPrueba, promptDeLaPrueba, type PruebaDeEstilos, type VersionDeLaPrueba } from './video/prueba-de-estilos'
 import { catalogoDeEstilos } from './video/estilos'
+import { esClaveDeEstilo } from './video/propuestas'
 import { avisoDeLaRevisionALaMesa, calidadDeLaFase, faseDeProduccion, imagenesClaveVigentes, leerRevisionDeImagenesClave, pedidosDeImagenClave, promptDeImagenClave, PASO_IMAGENES_CLAVE, PASO_REVISAR_IMAGENES_CLAVE, SEGUNDOS_PARA_DOS_CUADROS, tareaDeLaRevisionDeImagenesClave, type ImagenClaveDelPlano, type ImagenesClave, type PlanoDeLaHoja } from './video/imagen-clave'
 import { aprobacionDe, propuestasDe } from './video/aprobacion'
 import { ARTEFACTO_PEDIDO_BORRADOR, avisoDeBorradorIncompleto, borradorActivo, borradoresOmitidos, OMITIDO_APAGADO, FUNCION_BORRADOR_VIDEO, pedidosDeLosBorradores, RESOLUCION_DEL_BORRADOR_POR_OMISION, resolucionDelBorrador, type BorradorDeLaPropuesta, type BorradoresDeVideo } from './video/borradores'
@@ -151,6 +152,21 @@ export function subtitulosDeLaPieza(e: Pick<Estado, 'artefactos'>, g: Pick<Guion
   const a = aprobacionDe(e)
   if (a?.estado === 'aprobada' && typeof a.subtitulos === 'boolean') return a.subtitulos
   return componer && !!g?.subtitulos
+}
+
+/**
+ * 21-dic · M3 (ii) · Lenovo 22:55Z («Emilio dijo "Emilio elige en las propuestas": se suma `estilo` a la aprobación») · el estilo que el dueño eligió en la
+ * prueba de estilos, para las imágenes clave del FINAL. Solo con la prueba encendida, la propuesta aprobada y una clave del catálogo de la pieza con receta.
+ * Si es el MISMO estilo que ya trae la propuesta aprobada, null: la pieza sale como hoy (la mesa ya destiló ese estilo en cada plano).
+ */
+export function estiloElegidoDeLaPieza(pl: Plantilla, e: Pick<Estado, 'artefactos'>): { clave: string; receta: string; ancla: string } | 'no_esta' | null {
+  if (!configDeLaPruebaDeEstilos(pl.limites as unknown as Record<string, unknown>).encendido) return null
+  const a = aprobacionDe(e)
+  if (a?.estado !== 'aprobada' || !esClaveDeEstilo(a.estilo)) return null
+  const propia = propuestasDe(e)?.propuestas.find((p) => p.id === a.propuesta_id)?.guion?.estilo?.clave
+  if (propia === a.estilo) return null
+  const c = catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>).find((x) => x.clave === a.estilo)
+  return c ? { clave: c.clave, receta: c.receta, ancla: c.ancla ?? '' } : 'no_esta'
 }
 
 /** 11-nov · camino B (GO Lenovo 16:43) · se enciende por la plantilla (`limites.video.plano_por_plano: true`); apagado => camino A (una toma), como hoy */
@@ -648,10 +664,14 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
       }
     }
   }
+  // 21-dic · M3 (ii) · en el final, el estilo que el dueño eligió en la prueba cambia solo la capa de estilo de cada imagen clave (la escena queda igual)
+  const elegidoEst = fase === 'final' ? estiloElegidoDeLaPieza(pl, e) : null
+  if (elegidoEst === 'no_esta') fichas.push(fichaNueva(`${prefijo}-estilo-elegido-no-esta`, 'chequeo', 'imagen_clave', 'sugerencia', `el estilo elegido al aprobar («${String(aprobacionDe(e)?.estilo)}») no está en el catálogo de esta pieza: las imágenes salen con el estilo de la propuesta`))
+  const estiloFinal = elegidoEst && elegidoEst !== 'no_esta' ? { receta: elegidoEst.receta, ancla: elegidoEst.ancla } : undefined
   const tandas = prep.map(({ h, planos, personajes }) => {
     const nombradas = planos.flatMap((x) => (x.foto_id ? [{ id: x.foto_id }] : []))
     const aptas: FotoDeReferencia[] = fotosDeReferencia(propias, Array.isArray(cands) ? [...nombradas.filter((n) => cands.some((c) => c.id === n.id && !c.cercana)), ...cands] : nombradas)
-    const { pedidos, no_aptas } = pedidosDeImagenClave({ planos, aptas, proporcion: b.proporcion, rotar: Array.isArray(cands), personajes, propias: propiasRef, no_cambia: h.no_cambia, ...kitsDeLaHoja(kits, h.id) })
+    const { pedidos, no_aptas } = pedidosDeImagenClave({ ...(estiloFinal ? { estilo: estiloFinal } : {}), planos, aptas, proporcion: b.proporcion, rotar: Array.isArray(cands), personajes, propias: propiasRef, no_cambia: h.no_cambia, ...kitsDeLaHoja(kits, h.id) })
     for (const q of pedidos) if (q.personajes_sin_foto?.length) fichas.push(fichaNueva(clave(h.id, `personaje-sin-foto-${q.n}`), 'chequeo', 'imagen_clave', 'sugerencia', `el plano ${q.n}${deLa(h.id)} muestra a ${q.personajes_sin_foto.map((x) => `«${x}»`).join(', ')} sin foto ni marca de creación nueva: se dibuja nuevo desde su descripción, no como uno que ya existe`, 'hoja de planos de la mesa', 'la mesa puede nombrar su foto o marcarlo «creación nueva»'))
     for (const x of no_aptas) {
       const otra = pedidos.find((q) => q.n === x.n)?.foto
