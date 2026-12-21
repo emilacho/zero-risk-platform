@@ -426,12 +426,32 @@ describe('14 · entrega (Emilio 20:31Z)', () => {
       ['feed_1_1', '1080x1080', '1:1', undefined],
     ])
   })
-  it('una red sin especificación conocida NO se inventa: sale sin medida y se avisa', () => {
+  it('una red sin especificación conocida NO se inventa: sale sin medida y se avisa (el máster sí la tiene: sale de la relación)', () => {
     expect(redConEspecificacion('youtube')).toBe(false)
     const r = validar((d) => { d.secciones.entrega = { ...entregaDesdeLaFicha({ ...FICHA, red: 'youtube' }), donde_queda: 'x' } })
     expect(r.ok).toBe(true)
     expect(avisa(r, '14 · derivado 1: falta la medida')).toBe(true)
-    expect(avisa(r, '14 · máster: falta la medida')).toBe(true)
+    expect(avisa(r, '14 · máster: falta la medida')).toBe(false)
+  })
+  it('🟡 CC6/CC7 · la red desconocida NO hereda la medida ni la zona de un máster de red conocida', () => {
+    const e = entregaDesdeLaFicha(FICHA, ['instagram', 'youtube'])
+    expect(e.derivados[1]).toEqual({ destino: 'youtube', formato: 'mp4', codec_video: 'H.264', codec_audio: 'AAC', medida: '', relacion: '9:16', fps: 30, duracion_s_max: 20, subtitulos: 'quemados' })
+    const r = validar((d) => { d.secciones.entrega = { ...e, donde_queda: 'x' } })
+    expect(avisa(r, '14 · derivado 2: falta la medida')).toBe(true)
+    expect(avisa(r, '14 · derivado 1: falta la medida')).toBe(false)
+  })
+  it('🟡 CC7 · la medida del máster sale de la relación de la ficha, no de la red; si una espec dice otra cosa, se avisa', () => {
+    expect(entregaDesdeLaFicha({ ...FICHA, formato: '4:5' }).master).toMatchObject({ medida: '1080x1350', relacion: '4:5' })
+    expect(entregaDesdeLaFicha({ ...FICHA, formato: '1:1' }).master.medida).toBe('1080x1080')
+    expect(entregaDesdeLaFicha({ ...FICHA, formato: '16:9' }).master.medida).toBe('')
+    const r = validar((d) => { d.secciones.entrega!.master = { ...d.secciones.entrega!.master, medida: '1080x1920', relacion: '4:5' } })
+    expect(avisa(r, '14 · máster: la medida «1080x1920» no es la de 4:5 (1080x1350)')).toBe(true)
+    expect(avisa(validar(() => {}), 'no es la de')).toBe(false)
+  })
+  it('🟡 CC6 e7 · el máster lleva los subtítulos aparte; los derivados, quemados', () => {
+    const e = entregaDesdeLaFicha(FICHA, ['instagram', 'youtube'])
+    expect(e.master.subtitulos).toBe('archivo_aparte')
+    expect(e.derivados.map((x) => x.subtitulos)).toEqual(['quemados', 'quemados'])
   })
   it('varias redes → un derivado por cada una, sin repetir', () => {
     expect(entregaDesdeLaFicha(FICHA, ['instagram', 'tiktok', 'instagram']).derivados.map((x) => x.destino)).toEqual(['instagram', 'tiktok'])
@@ -474,6 +494,11 @@ describe('el director · dos turnos por el orden acordado (visión → … → a
   it('le toca la visión mientras falten el tratamiento o las referencias; después, los planos', () => {
     expect(turnoQueToca(sinLoDelDirector())).toBe('vision')
     expect(turnoQueToca(completo())).toBe('planos')
+    // 🟡 CC6 d2 · con el tratamiento pero sin las referencias, todavía toca la visión (las dos secciones del primer turno)
+    const soloTratamiento = sinLoDelDirector(); soloTratamiento.secciones.tratamiento = completo().secciones.tratamiento
+    expect(turnoQueToca(soloTratamiento)).toBe('vision')
+    const soloReferencias = sinLoDelDirector(); soloReferencias.secciones.referencias = completo().secciones.referencias
+    expect(turnoQueToca(soloReferencias)).toBe('vision')
   })
   it('turno visión: pide la 2 y la 4 (casting, vestuario, dirección de arte), muestra el inventario y no pide los planos', () => {
     const t = tareaDelDirector({ documento: sinLoDelDirector(), herramientas: [], fuentes: [] })
@@ -506,5 +531,13 @@ describe('el director · dos turnos por el orden acordado (visión → … → a
     const r = leerRespuestaDelDirector(sinLoDelDirector(), JSON.stringify({ tratamiento: completo().secciones.tratamiento }))
     expect(r.validacion.ok).toBe(false)
     expect(r.validacion.problemas).toContain('falta la sección «referencias» (la escribe el director)')
+  })
+  it('🟡 CC6 d7 · el turno visión sin una de sus secciones dice ok: false aunque lo demás del documento esté bien', () => {
+    const c = completo()
+    // un tratamiento que no nombra referencias (sin casting): sin la sección 4, lo único que falta es la sección del turno
+    const { casting: _c, ...tratamiento } = c.secciones.tratamiento!
+    const r = leerRespuestaDelDirector(sinLoDelDirector(), JSON.stringify({ tratamiento }), undefined, 'vision')
+    expect(r.validacion.problemas).toEqual(['falta la sección «referencias» (la escribe el director)'])
+    expect(r.validacion.ok).toBe(false)
   })
 })

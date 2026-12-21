@@ -18,6 +18,7 @@ import {
   ETAPAS_POR_CAMINO,
   caminoDeLaPieza,
   FORMAS_DE_SUBTITULO,
+  MEDIDA_POR_RELACION,
   MIRADAS_DE_CALIDAD,
   RESULTADOS_DE_LA_MIRADA,
   TIPOS_DE_CASTING,
@@ -409,6 +410,8 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
         for (const k of ['destino', 'formato', 'codec_video', 'codec_audio', 'relacion'] as const) if (!texto(x[k])) problemas.push(`${d}: no dice «${k}»`)
         if (!texto(x.medida)) avisos.push(`${d}: falta la medida (ancho×alto) · completar`)
         else if (!/^\d+x\d+$/.test(x.medida)) problemas.push(`${d}: la medida «${x.medida}» no es ancho×alto (p. ej. 1080x1920)`)
+        // 21-dic · 🟡 de CC7 (#1386): la medida y la relación no pueden decir dos cosas distintas
+        else if (texto(x.relacion) && MEDIDA_POR_RELACION[x.relacion.trim()] && MEDIDA_POR_RELACION[x.relacion.trim()] !== x.medida) avisos.push(`${d}: la medida «${x.medida}» no es la de ${x.relacion} (${MEDIDA_POR_RELACION[x.relacion.trim()]})`)
         if (!numero(x.fps) || x.fps <= 0) problemas.push(`${d}: fps no válido`)
         for (const k of ['duracion_s_max', 'peso_mb_max'] as const) if (x[k] !== undefined && (!numero(x[k]) || (x[k] as number) <= 0)) problemas.push(`${d}: «${k}» no válido`)
         if (!entre(FORMAS_DE_SUBTITULO, x.subtitulos)) problemas.push(`${d}: subtítulos «${String(x.subtitulos)}» no válido`)

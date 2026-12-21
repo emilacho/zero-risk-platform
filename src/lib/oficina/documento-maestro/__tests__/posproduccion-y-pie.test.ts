@@ -10,7 +10,7 @@ const fila = (plano: number, herramienta: string, extra: Partial<FilaDePlano> = 
   quien_ejecuta: 'sala', entrega: 'mp4', sigue_a: 'unir', si_falla: 'reintento gratis', costo_usd_estimado: 0, ...extra,
 })
 const doc = (filas: FilaDePlano[], dichos: Array<string | undefined> = []): DocumentoMaestro => {
-  const d = documentoNuevo({ tipo_de_pieza: 'video', red: 'instagram-reel', formato: '9:16', duracion_s: 15, idioma: 'es-EC', tope_usd: 45 })
+  const d = documentoNuevo({ tipo_de_pieza: 'video', red: 'instagram', formato: '9:16', duracion_s: 15, idioma: 'es-EC', tope_usd: 45 })
   d.secciones.lista_de_planos = { filas }
   d.secciones.guion = { planos: filas.map((f, i) => ({ numero: f.plano, que_pasa: f.accion, duracion_s: f.duracion_s, ...(dichos[i] ? { se_dice: dichos[i] } : {}) })) }
   return d

@@ -8,7 +8,7 @@
  * Puro: sin red, sin base, sin modelo. Agnóstico: no nombra clientes. Nada de la oficina lo llama mientras `documentoMaestroEncendido` sea falso.
  * Lo que la decisión no da (zonas de TikTok y del feed, duración máxima y peso máximo por red) NO se inventa: queda sin llenar.
  */
-import { MIRADAS_DE_CALIDAD, type EspecificacionDeEntrega, type Entrega, type FichaDelEncargo, type Pie, type RevisionDeCalidad } from './contrato'
+import { MEDIDA_POR_RELACION, MIRADAS_DE_CALIDAD, type EspecificacionDeEntrega, type Entrega, type FichaDelEncargo, type Pie, type RevisionDeCalidad } from './contrato'
 
 /** la revisión recién abierta: las tres miradas, pendientes, contra el tratamiento */
 export const revisionNueva = (): RevisionDeCalidad => ({
@@ -34,7 +34,7 @@ const POR_RED: Readonly<Record<string, EspecDeRed>> = {
 
 export const redConEspecificacion = (red: string): boolean => Object.prototype.hasOwnProperty.call(POR_RED, red.trim().toLowerCase())
 
-/** el máster: la mejor versión, sin recortes de ninguna red · toma la medida de la ficha si es la de una red conocida */
+/** el máster: la mejor versión, sin recortes de ninguna red · su medida sale de la relación de la ficha (🟡 de CC7: no de la red, que podía decir otra) */
 function master(ficha: FichaDelEncargo): EspecificacionDeEntrega {
   const base = POR_RED[ficha.red.trim().toLowerCase()]
   return {
@@ -42,7 +42,7 @@ function master(ficha: FichaDelEncargo): EspecificacionDeEntrega {
     formato: base?.formato ?? VIDEO.formato,
     codec_video: base?.codec_video ?? VIDEO.codec_video,
     codec_audio: base?.codec_audio ?? VIDEO.codec_audio,
-    medida: base?.medida ?? '',
+    medida: MEDIDA_POR_RELACION[ficha.formato.trim()] ?? '',
     relacion: ficha.formato,
     fps: base?.fps ?? VIDEO.fps,
     ...(ficha.duracion_s ? { duracion_s_max: ficha.duracion_s } : {}),
@@ -60,7 +60,8 @@ export function entregaDesdeLaFicha(ficha: FichaDelEncargo, redes: readonly stri
     const base = POR_RED[red.toLowerCase()]
     return base
       ? { destino: red, ...base, ...(ficha.duracion_s ? { duracion_s_max: ficha.duracion_s } : {}), subtitulos: 'quemados' }
-      : { ...m, destino: red, subtitulos: 'quemados' }
+      // 21-dic · 🟡 de CC6 y CC7 (#1386): una red sin especificación NO hereda la medida ni la zona del máster (eso era adivinar): sale sin medida y `validar` avisa
+      : { destino: red, formato: m.formato, codec_video: m.codec_video, codec_audio: m.codec_audio, medida: '', relacion: m.relacion, fps: m.fps, ...(ficha.duracion_s ? { duracion_s_max: ficha.duracion_s } : {}), subtitulos: 'quemados' }
   })
   return { master: m, derivados, archivos_aparte: ['subtitulos', 'audio'], revisado_en_celular: false, donde_queda, ...(pie ? { pie } : {}), se_declara_que_es_ia: false }
 }

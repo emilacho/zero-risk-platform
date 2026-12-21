@@ -529,6 +529,8 @@ export interface RevisionDeCalidad {
 
 /** 14 · ENTREGA · «máster + derivados por red (9:16 Reels/TikTok, 4:5 o 1:1 feed), portada y zonas libres» (Emilio 20:31Z) · cada uno con su especificación */
 export const FORMAS_DE_SUBTITULO = ['quemados', 'archivo_aparte', 'ambos', 'sin_subtitulos'] as const
+/** 21-dic · 🟡 de CC7 (#1386) · la medida sale de la relación, a 1080 de ancho (las tres de la decisión de Emilio 20:31Z: 9:16, 4:5 y 1:1) */
+export const MEDIDA_POR_RELACION: Readonly<Record<string, string>> = { '9:16': '1080x1920', '4:5': '1080x1350', '1:1': '1080x1080' }
 export interface EspecificacionDeEntrega {
   /** la red de destino (en el máster: «máster») */
   destino: string
