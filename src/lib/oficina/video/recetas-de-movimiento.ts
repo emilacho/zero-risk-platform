@@ -209,10 +209,6 @@ export function movimientosDeLaPieza(planos: readonly PlanoConMovimiento[], text
 }
 
 /**
- * 21-dic · M4 (2) · los efectos que el plano pidió y no salen en el video por no tener dibujo; el mismo efecto dos veces en el plano se avisa una vez.
- * No choca con los avisos de las recetas: esos son de efectos que SÍ tienen dibujo (y aquí se saltan). Puro.
- */
-/**
  * 21-dic · M4 (2) · 🟡 de CC6 y CC7 en #1388: cuando la pieza NO se compone (el dueño no eligió texto ni subtítulos, solo subtítulos, sin identidad visual,
  * sin servicio de render…), ningún efecto pedido sale. Un solo aviso por pieza, con el motivo y cada efecto por plano. null = no se pidió ninguno. Puro.
  */
@@ -231,6 +227,10 @@ export function avisoDeEfectosQueNoSalen(planos: ReadonlyArray<Pick<PlanoConMovi
   return lista.length ? `los efectos pedidos no salen en el video (${motivo}): ${lista.join(', ')}` : null
 }
 
+/**
+ * 21-dic · M4 (2) · los efectos que el plano pidió y no salen en el video por no tener dibujo; el mismo efecto dos veces en el plano se avisa una vez.
+ * No choca con los avisos de las recetas: esos son de efectos que SÍ tienen dibujo (y aquí se saltan). Puro.
+ */
 export function avisosDeLoQueNoSeDibuja(p: Pick<PlanoConMovimiento, 'n' | 'efectos'>): string[] {
   const out: string[] = []
   const vistos = new Set<string>()

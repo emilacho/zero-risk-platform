@@ -15,6 +15,7 @@ import { sondearPlanos, sondearVideos } from '../orquestador-video'
 import { TARGET_STEP_PRODUCIR } from '../sobre'
 import type { PuertoDeComposicionDeVideo, EstadoDelTrabajoDeRender } from '../puertos'
 import type { Plantilla } from '../tipos'
+import { ARTEFACTO_DEL_DIRECTOR } from '../video/director'
 import { MINUTOS_PARA_RENDIR, NOMBRE_DEL_UNIDO, PEDIDOS_DE_RENDER_MAX, type InfoDelCompuesto, type LineaDeLaPieza } from '../video/motor-composicion'
 import type { PedidoDeVideoCompuesto } from '../../../../packages/carousel-engine/src/video-html'
 import { SEGUNDOS_DE_CIERRE } from '../../../../packages/carousel-engine/src/video-html'
@@ -161,6 +162,13 @@ describe('1b · 21-dic · M4 (2) · 🟡 de CC6/CC7 en #1388 · si la pieza no s
     expect(x.video()?.video_url).toMatch(/video-unido-/)
     expect(x.video()?.compuesto).toBeUndefined()
     expect(x.video()?.aviso).toContain(`${AVISO} (no se pudo leer la plantilla: la pieza no se compone): plano 1 «Corte de navaja»`)
+  })
+  it('🔴 (n11 de CC7) con el dictamen del director: el aviso nombra lo que QUEDÓ, no lo que el director quitó', async () => {
+    const dos = guion().replace('Texto en pantalla: Pan del día', 'Texto en pantalla: Pan del día\nEfecto: Corte de navaja; Comentario que cae')
+    const x = await hastaElBrazo({ plantilla: PLANTILLA_B, guion: dos })
+    x.enc().estado_del_motor.artefactos[ARTEFACTO_DEL_DIRECTOR] = { version: 1, datos: { efectos: { quedan: [], quitados: [{ plano: 1, id: 'corte_de_navaja', por: 'director', motivo: 'la línea cae sobre la cara' }] } } } as never
+    await x.vuelta(1)
+    expect(x.video()?.aviso).toBe(`${AVISO} (la pieza no se compone: no lleva texto animado ni subtítulos): plano 1 «Comentario que cae»`)
   })
   it('sin efectos pedidos, los dos caminos quedan igual que siempre', async () => {
     const x = await hastaElBrazo({ plantilla: PLANTILLA_B })
