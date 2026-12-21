@@ -16,8 +16,10 @@ import {
   SECCIONES_DEL_DIRECTOR,
   SECCIONES_DEL_DOCUMENTO,
   SECCIONES_QUE_VE_EMILIO,
+  DE_LA_ENTREGA_VE_EMILIO_EN_LA_PROPUESTA,
   caminoDeLaPieza,
   documentoNuevo,
+  planosConClipReal,
   numeroDe,
   type DocumentoMaestro,
   type FichaDelEncargo,
@@ -26,6 +28,7 @@ import { validarDocumento } from '../validar'
 import { entregaDesdeLaFicha, redConEspecificacion, revisionNueva } from '../entrega'
 import { CLAVES_DE_POSPRODUCCION } from '../posproduccion'
 import { leerRespuestaDelDirector, tareaDelDirector, turnoQueToca } from '../director'
+import { abrirLaSala } from '../sala'
 
 const FICHA: FichaDelEncargo = { tipo_de_pieza: 'reel', grabada_o_generada: 'generada', red: 'instagram', formato: '9:16', duracion_s: 20, idioma: 'es-EC', tope_usd: 6 }
 
@@ -160,6 +163,7 @@ describe('1 · inventario del material del cliente', () => {
     expect(validar((d) => {
       d.secciones.ficha!.grabada_o_generada = 'mixta'
       d.secciones.inventario!.materiales.push({ id: 'c', tipo: 'clip', descripcion: 'el dueño cocina', fuente: 'cerebro', transcripcion: '' })
+      d.secciones.animatic!.clips_reales = [1]
     }).ok).toBe(true)
   })
 })
@@ -246,6 +250,41 @@ describe('7 · animatic (sección propia)', () => {
   })
 })
 
+describe('pieza mixta (Lenovo 22:05Z): «animatic con clips reales donde hay y la imagen del storyboard donde no; solo se generan los planos sin material»', () => {
+  const mixta = (d: DocumentoMaestro, reales?: number[]) => {
+    d.secciones.ficha!.grabada_o_generada = 'mixta'
+    d.secciones.inventario!.materiales.push({ id: 'c', tipo: 'clip', descripcion: 'el dueño cocina', fuente: 'cerebro', transcripcion: '' })
+    d.secciones.posproduccion = { pasos: [] }
+    if (reales) d.secciones.animatic!.clips_reales = reales
+  }
+  it('el animatic dice qué planos llevan clip real; si no, problema', () => {
+    expect(hay(validar((d) => mixta(d)), 'la pieza es mixta y el animatic no dice qué planos llevan clip real')).toBe(true)
+    expect(validar((d) => mixta(d, [1]))).toMatchObject({ ok: true, avisos: [] })
+  })
+  it('un plano sin clip real tiene que tener su cuadro del storyboard (aviso)', () => {
+    expect(avisa(validar((d) => { mixta(d, [1]); d.secciones.storyboard = { cuadros: [{ plano: 1 }] } }), 'el plano 2 no tiene clip real ni cuadro en el storyboard')).toBe(true)
+  })
+  it('si todos los planos tienen clip real, es grabada (aviso)', () => {
+    expect(avisa(validar((d) => mixta(d, [1, 2])), 'todos los planos tienen clip real: es grabada')).toBe(true)
+  })
+  it('la sala solo pide los planos sin material; en la generada no se salta ninguno', () => {
+    const d = structuredClone(completo())
+    expect(abrirLaSala(d).decisiones.map((x) => x.plano)).toEqual([1, 2])
+    expect(planosConClipReal({ ...d, secciones: { ...d.secciones, animatic: { ...d.secciones.animatic!, clips_reales: [1] } } }).size).toBe(0)
+    mixta(d, [1])
+    expect([...planosConClipReal(d)]).toEqual([1])
+    expect(abrirLaSala(d).decisiones.map((x) => x.plano)).toEqual([2])
+    expect(abrirLaSala(d).produccion.filas.map((x) => x.plano)).toEqual([2])
+  })
+})
+
+describe('el pie en la propuesta (Lenovo 22:05Z): se guarda en la 14 y Emilio lo sigue viendo al aprobar', () => {
+  it('la 14 no entra entera a la propuesta, pero su pie sí', () => {
+    expect(SECCIONES_QUE_VE_EMILIO).not.toContain('entrega')
+    expect([...DE_LA_ENTREGA_VE_EMILIO_EN_LA_PROPUESTA]).toEqual(['pie'])
+  })
+})
+
 describe('8 · la columna «referencias que usa este plano»', () => {
   it('está nombrada en las columnas y apunta al campo que ya se validaba', () => {
     expect(COLUMNAS_DE_LA_LISTA_DE_PLANOS.find((c) => c.clave === 'referencias')?.titulo).toBe('Referencias que usa este plano')
@@ -299,15 +338,21 @@ describe('12 · posproducción · armar, escalar, color, sonido final, gráficos
   it('grabada: montar sobre el primer montaje del animatic → escalar → acabado', () => {
     expect(ETAPAS_POR_CAMINO.grabada.map((e) => [e.clave, e.grupo])).toEqual([['montar', 1], ['escalar', 2], ['color', 3], ['mezcla_final', 3], ['subtitulos', 3], ['graficos', 3]])
   })
-  it('el camino sale de la ficha: grabada → grabada; mixta y generada → generada; las fichas de antes por `video_grabado`', () => {
+  it('mixta (Lenovo 22:05Z): montar los clips reales + reemplazar los cuadros generados → escalar → acabado', () => {
+    expect(ETAPAS_POR_CAMINO.mixta.map((e) => [e.clave, e.grupo])).toEqual([
+      ['montar', 1], ['reemplazar_cuadros', 1], ['escalar', 2], ['color', 3], ['mezcla_final', 3], ['subtitulos', 3], ['graficos', 3],
+    ])
+  })
+  it('el camino sale de la ficha: grabada → grabada; mixta → mixta; generada → generada; las fichas de antes por `video_grabado`', () => {
     expect(caminoDeLaPieza({ grabada_o_generada: 'grabada' })).toBe('grabada')
+    expect(caminoDeLaPieza({ grabada_o_generada: 'mixta', tipo_de_pieza: 'video_grabado' })).toBe('mixta')
     expect(caminoDeLaPieza({ grabada_o_generada: 'generada', tipo_de_pieza: 'video_grabado' })).toBe('generada')
     expect(caminoDeLaPieza({ tipo_de_pieza: 'video_grabado' })).toBe('grabada')
     expect(caminoDeLaPieza({ tipo_de_pieza: 'reel' })).toBe('generada')
     expect(caminoDeLaPieza(undefined)).toBe('generada')
   })
   it('cada paso de hoy (las 8 claves de CC5, sin mover) cae en una sección y, si es la 12, en una etapa de su camino', () => {
-    for (const camino of ['generada', 'grabada'] as const)
+    for (const camino of ['generada', 'grabada', 'mixta'] as const)
       for (const c of CLAVES_DE_POSPRODUCCION) {
         const donde = DONDE_CAE_CADA_PASO[camino][c]
         expect(SECCIONES_DEL_DOCUMENTO.map((s) => s.clave as string)).toContain(donde.seccion)

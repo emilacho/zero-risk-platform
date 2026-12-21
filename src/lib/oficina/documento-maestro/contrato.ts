@@ -57,6 +57,12 @@ export const APRUEBA_EMILIO_DESPUES_DE: ClaveDeSeccion = 'riesgos'
 export const SECCIONES_QUE_VE_EMILIO: readonly ClaveDeSeccion[] = SECCIONES_DEL_DOCUMENTO.filter((s) => s.etapa === 'preproduccion' && s.clave !== 'ficha').map((s) => s.clave)
 
 /**
+ * Lo de la 14 que Emilio TAMBIÉN ve en la propuesta. Lenovo, 21-dic 22:05Z (provisional, para que Emilio lo revise en raw/refs/DECISIONES-NOCHE-LENOVO-2026-12-21.md):
+ * «Pie y hashtags: se guardan en la 14 y se siguen mostrando en la propuesta (no se le quita a Emilio nada que hoy aprueba)».
+ */
+export const DE_LA_ENTREGA_VE_EMILIO_EN_LA_PROPUESTA = ['pie'] as const
+
+/**
  * Los códigos de herramienta del Listado 1 (CC2 · raw/evidencia/2026-12-16-listado-herramientas/). Son el VOCABULARIO del contrato:
  * una fila de la lista de planos nombra su herramienta por código. El catálogo vivo (estado, costo, licencia) es de CC2 y se pasa a la validación.
  */
@@ -379,7 +385,7 @@ export interface Posproduccion {
  * Escalar: «la calidad la elige Emilio en la propuesta» (paso 3, punto 9, 20:28Z). Color: «posproducción iguala el color entre clips (referencia común) y aplica
  * el look del manual de marca; automático, US$ 0» (punto 10, 20:30Z). `grupo` iguales = van en paralelo. Después siguen la 13 (revisión de calidad) y la 14 (entrega).
  */
-export const CAMINOS_DE_LA_PIEZA = ['generada', 'grabada'] as const
+export const CAMINOS_DE_LA_PIEZA = ['generada', 'grabada', 'mixta'] as const
 export type CaminoDeLaPieza = (typeof CAMINOS_DE_LA_PIEZA)[number]
 const ESCALAR_Y_ACABADO = [
   { clave: 'escalar', titulo: 'Escalar a la calidad que eligió Emilio', grupo: 2 },
@@ -391,12 +397,29 @@ const ESCALAR_Y_ACABADO = [
 export const ETAPAS_POR_CAMINO = {
   generada: [{ clave: 'reemplazar_cuadros', titulo: 'Armar: reemplazar cada cuadro del animatic por su clip', grupo: 1 }, ...ESCALAR_Y_ACABADO],
   grabada: [{ clave: 'montar', titulo: 'Armar: montar el material sobre el primer montaje del animatic', grupo: 1 }, ...ESCALAR_Y_ACABADO],
+  /** mixta (Lenovo 22:05Z): «animatic con clips reales donde hay y la imagen del storyboard donde no; solo se generan los planos sin material» */
+  mixta: [
+    { clave: 'montar', titulo: 'Armar: montar los clips reales en sus planos del animatic', grupo: 1 },
+    { clave: 'reemplazar_cuadros', titulo: 'Armar: reemplazar los cuadros del storyboard por los clips generados', grupo: 1 },
+    ...ESCALAR_Y_ACABADO,
+  ],
 } as const
 export type EtapaDeLaPosproduccion = (typeof ETAPAS_POR_CAMINO)[CaminoDeLaPieza][number]['clave']
 
-/** el camino de una pieza: grabada si la ficha lo dice (o, en las fichas de antes, si es `video_grabado`); todo lo demás se genera */
+/** el camino de una pieza: el que dice la ficha (grabada o mixta); en las fichas de antes, grabada si es `video_grabado`; todo lo demás se genera */
 export const caminoDeLaPieza = (ficha: { tipo_de_pieza?: string; grabada_o_generada?: string } | undefined): CaminoDeLaPieza =>
-  ficha?.grabada_o_generada === 'grabada' || (ficha?.grabada_o_generada === undefined && ficha?.tipo_de_pieza === 'video_grabado') ? 'grabada' : 'generada'
+  ficha?.grabada_o_generada === 'mixta'
+    ? 'mixta'
+    : ficha?.grabada_o_generada === 'grabada' || (ficha?.grabada_o_generada === undefined && ficha?.tipo_de_pieza === 'video_grabado')
+      ? 'grabada'
+      : 'generada'
+
+/**
+ * Los planos que NO se generan: en una pieza mixta, los que tienen clip real en el animatic (`animatic.clips_reales`).
+ * Lenovo 22:05Z: «solo se generan los planos sin material». En la generada no hay ninguno.
+ */
+export const planosConClipReal = (doc: { secciones: { ficha?: { tipo_de_pieza?: string; grabada_o_generada?: string }; animatic?: { clips_reales?: number[] } } }): Set<number> =>
+  new Set(caminoDeLaPieza(doc.secciones.ficha) === 'mixta' && Array.isArray(doc.secciones.animatic?.clips_reales) ? doc.secciones.animatic.clips_reales : [])
 
 /**
  * Dónde cae cada paso que hoy arma la posproducción (CC5 · `posproduccion.ts`, sus 8 claves sin mover): en qué SECCIÓN y, si es la 12, en qué etapa.
@@ -419,6 +442,7 @@ const PASOS_EN_COMUN = {
 export const DONDE_CAE_CADA_PASO: Readonly<Record<CaminoDeLaPieza, Readonly<Record<string, DondeCaeElPaso>>>> = {
   generada: { ...PASOS_EN_COMUN, unir: { seccion: 'posproduccion', etapa: 'reemplazar_cuadros' } },
   grabada: { ...PASOS_EN_COMUN, unir: { seccion: 'posproduccion', etapa: 'montar' } },
+  mixta: { ...PASOS_EN_COMUN, unir: { seccion: 'posproduccion', etapa: 'montar' } },
 }
 
 /**

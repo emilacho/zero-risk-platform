@@ -11,13 +11,15 @@
  *     (`limites.caminos_de_la_sala: ['A8', …]`); apagadas, como las demás;
  *   · las demás se piden con el REEMPLAZO que escribió el director, si es un código que hoy sí se puede pedir (decisión de Lenovo n.º 3: no bloquea la pieza);
  *   · sin camino ni reemplazo pedible, la fila queda fallida con el motivo (la validación de CC1 ya lo frena antes; aquí no se inventa un reemplazo).
- * - Antes de pedir, las referencias del plano deben estar FIJADAS (sección 3) o ir solo por su descripción: si una está por generar, le falta material
+ * - Antes de pedir, las referencias del plano deben estar FIJADAS (sección 4) o ir solo por su descripción: si una está por generar, le falta material
  *   o es una persona real sin permiso, la fila espera.
  * - Un camino que necesita un insumo (la foto para el 3D, el clip para editar, la paleta, el texto de la voz) y no lo trae no se pide a medias.
- * - La sección 6 solo avanza: pendiente → pedida → hecha | fallida (o pendiente → fallida). Hecha y fallida no se reabren aquí.
+ * - En una pieza mixta, los planos con clip real en el animatic no se piden: solo se generan los planos sin material (Lenovo 21-dic 22:05Z).
+ * - La sección 11 (generar) solo avanza: pendiente → pedida → hecha | fallida (o pendiente → fallida). Hecha y fallida no se reabren aquí.
  */
 import {
   SIN_CAMINO_SEGUN_EL_LISTADO_1,
+  planosConClipReal,
   type DocumentoMaestro,
   type ElementoFijado,
   type FilaDePlano,
@@ -261,7 +263,9 @@ export interface ResultadoDeLaSala {
 
 /** la sala entera: decide cada fila de la sección 5 y abre la sección 6. El documento ya pasó la validación de CC1. */
 export function abrirLaSala(doc: DocumentoMaestro, opciones: OpcionesDeLaSala = {}): ResultadoDeLaSala {
-  const filas = [...(doc.secciones.lista_de_planos?.filas ?? [])].sort((a, b) => a.plano - b.plano)
+  // mixta: solo se generan los planos sin material (Lenovo 22:05Z); los que tienen clip real no se piden
+  const reales = planosConClipReal(doc)
+  const filas = [...(doc.secciones.lista_de_planos?.filas ?? [])].filter((f) => !reales.has(f.plano)).sort((a, b) => a.plano - b.plano)
   const elementos = doc.secciones.referencias?.elementos ?? []
   const decisiones = filas.map((f) => decidirFila(f, elementos, opciones))
   const produccion: Produccion = {

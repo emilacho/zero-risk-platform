@@ -240,6 +240,17 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
       // «en pieza grabada: primer montaje con los clips reales»
       if (modo === 'grabada' && !(Array.isArray(animatic.clips_reales) && animatic.clips_reales.length > 0))
         problemas.push('7 · la pieza es grabada y el animatic no es el primer montaje con los clips reales')
+      // mixta (Lenovo 22:05Z): «animatic con clips reales donde hay y la imagen del storyboard donde no»
+      if (modo === 'mixta') {
+        const reales = Array.isArray(animatic.clips_reales) ? animatic.clips_reales : []
+        if (reales.length === 0) problemas.push('7 · la pieza es mixta y el animatic no dice qué planos llevan clip real')
+        else if (filas.length > 0 && filas.every((f) => objeto(f) && reales.includes(f.plano as number)))
+          avisos.push('7 · la pieza es mixta y todos los planos tienen clip real: es grabada')
+        const cuadros = objeto(s.storyboard) && Array.isArray(s.storyboard.cuadros) ? s.storyboard.cuadros : []
+        for (const f of filas)
+          if (objeto(f) && numero(f.plano) && !reales.includes(f.plano) && !cuadros.some((c) => objeto(c) && c.plano === f.plano))
+            avisos.push(`7 · el plano ${f.plano} no tiene clip real ni cuadro en el storyboard`)
+      }
     }
   }
 
