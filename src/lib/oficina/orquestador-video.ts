@@ -39,6 +39,7 @@ import { CONTRATOS_EN_TEXTO } from './pedidos'
 import { fotosDeReferencia, type FotoDeReferencia } from './foto-de-referencia'
 import { fotoPorId } from './id-de-foto'
 import { configDelKit,elementosConKit, kitDe, kitsDeLaHoja, promptDelKit, promptDelKitFinal, tipoDe, type KitDelElemento } from './video/kit'
+import { idDeLaGuia, promptDeLaGuia, seriePorEtapasEncendida, type GuiaDeLaSerieGenerada, type SerieDeEtapas } from './video/serie'
 import { avisoDeLaRevisionALaMesa, calidadDeLaFase, faseDeProduccion, imagenesClaveVigentes, leerRevisionDeImagenesClave, pedidosDeImagenClave, PASO_IMAGENES_CLAVE, PASO_REVISAR_IMAGENES_CLAVE, SEGUNDOS_PARA_DOS_CUADROS, tareaDeLaRevisionDeImagenesClave, type ImagenClaveDelPlano, type ImagenesClave, type PlanoDeLaHoja } from './video/imagen-clave'
 import { aprobacionDe, propuestasDe } from './video/aprobacion'
 import { ARTEFACTO_PEDIDO_BORRADOR, avisoDeBorradorIncompleto, borradorActivo, borradoresOmitidos, OMITIDO_APAGADO, FUNCION_BORRADOR_VIDEO, pedidosDeLosBorradores, RESOLUCION_DEL_BORRADOR_POR_OMISION, resolucionDelBorrador, type BorradorDeLaPropuesta, type BorradoresDeVideo } from './video/borradores'
@@ -401,7 +402,7 @@ async function pedido(P: Puertos, enc: Encargo, pl: Plantilla, e: Estado): Promi
     const ic = imagenesClaveVigentes(e)
     // 01-dic · M16 C2 · los ensayos dibujados viajan solo si el dueño eligió «ensayo 3D» al aprobar
     const ensayos = ensayosParaElClip(e)
-    const pp = pedidosPorPlano({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...(ensayos ? { ensayos } : {}), ...(lim.resolucion ? { resolucion: lim.resolucion } : {}), ...(ic?.planos?.length ? { imagenesClave: ic.planos.map((x) => ({ n: x.n, url: x.url })) } : {}), ...kitsDeLaHoja(ic?.kits, null), ...mp })
+    const pp = pedidosPorPlano({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...(ensayos ? { ensayos } : {}), ...(lim.resolucion ? { resolucion: lim.resolucion } : {}), ...(ic?.planos?.length ? { imagenesClave: ic.planos.map((x) => ({ n: x.n, url: x.url })) } : {}), ...kitsDeLaHoja(ic?.kits, null), ...mp, ...(seriePorEtapasEncendida(pl.limites) ? { serie_por_etapas: true } : {}) })
     if (!pp.ok) return { res: { costo_usd: 0 }, fallido: `los pedidos por plano no son válidos: ${pp.errores.join(' · ')}` }
     planos = pp.pedidos
   }
@@ -589,9 +590,12 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
   // 18-nov · cada hoja trae también sus personajes (sus fotos viajan como referencia de la imagen clave)
   // 29-nov · M1 · y lo que no cambia en la pieza (va igual en cada imagen)
   const noCambiaDe = (x: unknown): string | undefined => { const t = (x as { no_cambia?: unknown } | undefined)?.no_cambia; return typeof t === 'string' && t.trim() ? t : undefined }
-  const hojas: Array<{ id: string | null; planos: PlanoDeLaHoja[]; personajes: PersonajeDeLaHoja[]; no_cambia?: string }> = fase === 'final'
-    ? [{ id: null, planos: Array.isArray(g?.planos) ? g.planos : [], personajes: Array.isArray(g?.personajes) ? g.personajes : [], no_cambia: noCambiaDe(g) }]
-    : (propuestasDe(e)?.propuestas ?? []).map((x) => ({ id: x.id, planos: (Array.isArray(x.guion?.planos) ? x.guion.planos : []) as PlanoDeLaHoja[], personajes: Array.isArray(x.guion?.personajes) ? x.guion.personajes : [], no_cambia: noCambiaDe(x.guion) }))
+  // 22-dic · M10 (b) · y su serie por etapas (solo con el interruptor: apagado, una hoja que la traiga se pide como hoy)
+  const conSerie = seriePorEtapasEncendida(pl.limites)
+  const serieDe = (x: unknown): SerieDeEtapas | undefined => { const s = (x as { serie?: SerieDeEtapas } | undefined)?.serie; return conSerie && s && typeof s === 'object' ? s : undefined }
+  const hojas: Array<{ id: string | null; planos: PlanoDeLaHoja[]; personajes: PersonajeDeLaHoja[]; no_cambia?: string; serie?: SerieDeEtapas }> = fase === 'final'
+    ? [{ id: null, planos: Array.isArray(g?.planos) ? g.planos : [], personajes: Array.isArray(g?.personajes) ? g.personajes : [], no_cambia: noCambiaDe(g), serie: serieDe(g) }]
+    : (propuestasDe(e)?.propuestas ?? []).map((x) => ({ id: x.id, planos: (Array.isArray(x.guion?.planos) ? x.guion.planos : []) as PlanoDeLaHoja[], personajes: Array.isArray(x.guion?.personajes) ? x.guion.personajes : [], no_cambia: noCambiaDe(x.guion), serie: serieDe(x.guion) }))
   const vacio = (): SalidaCodigoV => ({ res: { costo_usd: 0, artefacto: { fase, calidad, planos: [], ...(fase === 'borrador' ? { propuestas: [] } : {}), hay_imagenes: false } as unknown as Record<string, unknown>, fichas: [fichaNueva(`${prefijo}-sin-planos`, 'chequeo', 'imagen_clave', 'sugerencia', fase === 'borrador' ? 'no hubo imágenes clave: las propuestas de la mesa no traen hojas de planos legibles' : 'no hubo imágenes clave: la hoja no trae planos', fase === 'borrador' ? 'propuestas de la mesa' : 'hoja de planos de la mesa', 'el video sale sin storyboard')], reemplazar_fichas: reemplazar } })
   if (!hojas.some((h) => h.planos.length)) return vacio()
   const propias = fotosPropiasConDireccion(b.F.fotos)
@@ -646,10 +650,32 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
       }
     }
   }
+  // 0b · 22-dic · M10 (b) · la IMAGEN GUÍA de cada serie, ANTES de las imágenes clave: una foto propia se usa tal cual; «generar» se dibuja una vez (dentro del tope
+  //   del paso) y en final se reusa la de la propuesta aprobada (la misma que vio el dueño, sin gastar otra vez). Sin guía, la serie va solo con el texto
+  const guias: GuiaDeLaSerieGenerada[] = []
+  const guiaDe = new Map<string | null, FotoDeReferencia>()
+  for (const x of prep) {
+    const s = x.h.serie
+    if (!s) continue
+    if (s.guia.foto_id) {
+      const f = fotoPorId(propiasRef, idCompleto(s.guia.foto_id) ?? s.guia.foto_id)
+      if (f && f.url) guiaDe.set(x.h.id, { id: f.id, url: f.url })
+      else fichas.push(fichaNueva(clave(x.h.id, 'guia-de-la-serie-sin-foto'), 'chequeo', 'imagen_clave', 'sugerencia', `la imagen guía de la serie${deLa(x.h.id)} es la foto «${s.guia.foto_id}», que no está entre las fotos propias con dirección`, 'hoja de planos de la mesa', 'la serie va solo con su encuadre y su luz'))
+      continue
+    }
+    if (!s.guia.generar) continue
+    const reusada = fase === 'final' && aprobada ? previa?.guias_de_serie?.find((q) => q.propuesta === aprobada) : undefined
+    if (reusada) { guiaDe.set(x.h.id, { id: idDeLaGuia(x.h.id), url: reusada.url }); continue }
+    if (!cabe()) { fichas.push(fichaNueva(clave(x.h.id, 'tope-guia-de-la-serie'), 'chequeo', 'imagen_clave', 'sugerencia', `la serie${deLa(x.h.id)} quedó sin imagen guía: no cabía otra imagen en el tope del paso (US$ ${tope.toFixed(2)})`, 'tope del paso', 'la serie va solo con su encuadre y su luz')); continue }
+    const r = await pedir(promptDeLaGuia(s), null)
+    if (!r.ok) { fichas.push(fichaNueva(clave(x.h.id, 'falla-guia-de-la-serie'), 'chequeo', 'imagen_clave', 'sugerencia', `el generador no devolvió la imagen guía de la serie${deLa(x.h.id)}: ${r.error}`, 'generador de imágenes', 'la serie va solo con su encuadre y su luz')); continue }
+    guiaDe.set(x.h.id, { id: idDeLaGuia(x.h.id), url: r.url })
+    guias.push({ propuesta: x.h.id, url: r.url, costo_usd: r.costo_usd, ...(r.generation_id ? { generation_id: r.generation_id } : {}) })
+  }
   const tandas = prep.map(({ h, planos, personajes }) => {
     const nombradas = planos.flatMap((x) => (x.foto_id ? [{ id: x.foto_id }] : []))
     const aptas: FotoDeReferencia[] = fotosDeReferencia(propias, Array.isArray(cands) ? [...nombradas.filter((n) => cands.some((c) => c.id === n.id && !c.cercana)), ...cands] : nombradas)
-    const { pedidos, no_aptas } = pedidosDeImagenClave({ planos, aptas, proporcion: b.proporcion, rotar: Array.isArray(cands), personajes, propias: propiasRef, no_cambia: h.no_cambia, ...kitsDeLaHoja(kits, h.id) })
+    const { pedidos, no_aptas } = pedidosDeImagenClave({ planos, aptas, proporcion: b.proporcion, rotar: Array.isArray(cands), personajes, propias: propiasRef, no_cambia: h.no_cambia, ...kitsDeLaHoja(kits, h.id), ...(h.serie ? { serie: h.serie, guia_de_la_serie: guiaDe.get(h.id) ?? null } : {}) })
     for (const q of pedidos) if (q.personajes_sin_foto?.length) fichas.push(fichaNueva(clave(h.id, `personaje-sin-foto-${q.n}`), 'chequeo', 'imagen_clave', 'sugerencia', `el plano ${q.n}${deLa(h.id)} muestra a ${q.personajes_sin_foto.map((x) => `«${x}»`).join(', ')} sin foto ni marca de creación nueva: se dibuja nuevo desde su descripción, no como uno que ya existe`, 'hoja de planos de la mesa', 'la mesa puede nombrar su foto o marcarlo «creación nueva»'))
     for (const x of no_aptas) {
       const otra = pedidos.find((q) => q.n === x.n)?.foto
@@ -693,10 +719,10 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
   let artefacto: ImagenesClave
   if (fase === 'final') {
     const sin = sinDe(tandas[0])
-    artefacto = { fase, calidad, planos: tandas[0].hechas, hay_imagenes: alguna && !enc.dry_run, ...(enc.dry_run ? { simulado: true } : {}), ...(sin.length ? { planos_sin_imagen: sin } : {}), ...(kits.length ? { kits } : {}) }
+    artefacto = { fase, calidad, planos: tandas[0].hechas, hay_imagenes: alguna && !enc.dry_run, ...(enc.dry_run ? { simulado: true } : {}), ...(sin.length ? { planos_sin_imagen: sin } : {}), ...(kits.length ? { kits } : {}), ...(guias.length ? { guias_de_serie: guias } : {}) }
   } else {
     const propuestas = tandas.map((t) => { const sin = sinDe(t); return { id: t.id as string, planos: t.hechas, costo_usd: +t.hechas.reduce((m, h) => m + h.costo_usd, 0).toFixed(6), ...(sin.length ? { planos_sin_imagen: sin } : {}) } })
-    artefacto = { fase, calidad, planos: [], propuestas, hay_imagenes: false, ...(enc.dry_run ? { simulado: true } : {}), ...(kits.length ? { kits } : {}) }
+    artefacto = { fase, calidad, planos: [], propuestas, hay_imagenes: false, ...(enc.dry_run ? { simulado: true } : {}), ...(kits.length ? { kits } : {}), ...(guias.length ? { guias_de_serie: guias } : {}) }
   }
   return { res: { costo_usd: +costo.toFixed(6), artefacto: artefacto as unknown as Record<string, unknown>, ...(fichas.length ? { fichas } : {}), reemplazar_fichas: reemplazar }, ...(gastos.length ? { gastos } : {}) }
 }
@@ -983,7 +1009,7 @@ async function enviarBorradores(P: Puertos, enc: Encargo, pl: Plantilla, paso: P
   if (!propuestasDe(e)?.propuestas?.length) return pasa('sin_propuestas')
   if (faseDeProduccion(e) !== 'borrador') return pasa('propuesta_aprobada')
   const b = baseV(e)
-  const arm = pedidosDeLosBorradores({ e, enc, brief: b.brief, fotos: b.F.fotos, relacion: b.proporcion, resolucion, catalogo: catalogoDelEncargo(b), ...(musicaPropiaEncendida(pl) ? { musica_propia: true } : {}) })
+  const arm = pedidosDeLosBorradores({ e, enc, brief: b.brief, fotos: b.F.fotos, relacion: b.proporcion, resolucion, catalogo: catalogoDelEncargo(b), ...(musicaPropiaEncendida(pl) ? { musica_propia: true } : {}), ...(seriePorEtapasEncendida(pl.limites) ? { serie_por_etapas: true } : {}) })
   if (!arm.pedidos.length) return { res: { costo_usd: 0, artefacto: { fase: 'borrador', resolucion, costo_usd: 0, propuestas: arm.ids.map((id) => ({ id, url: null, costo_usd: 0, planos: 0, error: arm.errores.find((x) => x.id === id)?.error ?? 'sin planos' })) } satisfies BorradoresDeVideo as unknown as Record<string, unknown> } }
   if (!P.video) return { fallido: 'el puerto del brazo de video no está configurado' }
   const tope = Math.max(0, Math.min(paso.tope_usd, +(pl.limites.tope_encargo_usd - e.gasto_usd).toFixed(4)))

@@ -24,6 +24,7 @@ import { leerEfectos, type EfectoDelPlano } from './efectos'
 import { avisosDelEstilo, leerEstilo, leerSello, type EstiloDeLaHoja } from './estilos'
 import { efectosDelPlano, type EfectoDelPlano as EfectoDeSonido } from './sonido'
 import { revisarEscena, type EscenaDelPlano } from './ensayo-3d'
+import { esSerie, faltasDeLaSerie, leerEtapa, leerSerie, type EtapaDelPlano, type SerieDeEtapas } from './serie'
 export { ROLES_DEL_PLANO }
 
 /** lo que escribió la dirección → la clave del rol (la misma de la biblioteca de planos de CC4, S2-2) si coincide; si no, el texto tal cual (guía, no lista cerrada) */
@@ -89,6 +90,8 @@ export interface Plano {
   personajes?: string[]
   /** Sprint 3 · M4c-2 · los efectos con nombre que pide el plano (`efectos.ts`), sin tope (30-nov · Emilio): solo los del catálogo que no esperan a M12 y traen su dato cuando lo muestran */
   efectos?: EfectoDelPlano[]
+  /** 22-dic · M10 (b) · la etapa del plano en la serie de la hoja («Etapa: k de N · lo que cambia»); solo con `limites.video.serie_por_etapas` */
+  etapa?: EtapaDelPlano
 }
 
 /**
@@ -135,6 +138,8 @@ export interface TraduccionDeGuion {
   estructura?: string
   /** 29-nov · Sprint 3 · M3 · el estilo que eligió la mesa del catálogo (sección «## Estilo»): su clave, su recurso distintivo y en qué planos va */
   estilo?: EstiloDeLaHoja
+  /** 22-dic · M10 (b) · la serie por etapas de la hoja (imagen guía, encuadre y luz fijos), COMPLETA; solo con `limites.video.serie_por_etapas` */
+  serie?: SerieDeEtapas
 }
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -393,7 +398,7 @@ function personajesDelPlano(texto: string | undefined, declarados: PersonajeDeLa
   return { ids, no_hallados }
 }
 
-export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreguntas?: number; /** Sprint 2 · S2-1 · la duración aprobada es DATO de la plantilla (`limites.video.segundos_min/max`); sin ella, la de siempre (8–15 s) */ segundosMin?: number; segundosMax?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente: con ellas se revisa «## Estilo» (sin ellas, se lee pero no se avisa) */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña (clave del catálogo o «manual») */ estiloDeLaCampana?: string } = {}): TraduccionDeGuion {
+export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreguntas?: number; /** Sprint 2 · S2-1 · la duración aprobada es DATO de la plantilla (`limites.video.segundos_min/max`); sin ella, la de siempre (8–15 s) */ segundosMin?: number; segundosMax?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente: con ellas se revisa «## Estilo» (sin ellas, se lee pero no se avisa) */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña (clave del catálogo o «manual») */ estiloDeLaCampana?: string; /** 22-dic · M10 (b) · `limites.video.serie_por_etapas` (solo `true` exacto): se lee la serie por etapas */ seriePorEtapas?: boolean } = {}): TraduccionDeGuion {
   const maxP = o.maxPreguntas ?? 1
   const MIN = Number.isFinite(o.segundosMin) && (o.segundosMin as number) > 0 ? Math.round(o.segundosMin as number) : fichaPorOmision().segundos_min
   const MAX = Number.isFinite(o.segundosMax) && (o.segundosMax as number) >= MIN ? Math.round(o.segundosMax as number) : Math.max(MIN, fichaPorOmision().segundos_max)
@@ -401,6 +406,9 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
   const avisos: string[] = []
   let pie = '', audio = '', noCambia = '', estructura = ''
   let estilo: EstiloDeLaHoja | null = null
+  let serie: SerieDeEtapas | null = null
+  const conSerie = o.seriePorEtapas === true
+  const etapasIlegibles: number[] = []
   let subtitulos: TraduccionDeGuion['subtitulos']
   let tags: string[] = []
   const bloques: Seccion[] = []
@@ -413,6 +421,7 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
     else if (esEstilo(s.titulo)) estilo = leerEstilo(s.lineas)
     else if (esLoQueNoCambia(s.titulo)) noCambia = limpiarTexto(s.lineas.join('\n'), true)
     else if (esEstructura(s.titulo)) estructura = limpiarTexto(s.lineas.join('\n'), true)
+    else if (conSerie && esSerie(s.titulo)) serie = leerSerie(s.lineas)
     else if (esPlano(s.titulo)) bloques.push(s)
   }
   if (!pie || !tags.length) {
@@ -497,6 +506,12 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
       if (ef.efectos.length) p.efectos = ef.efectos
       avisos.push(...ef.avisos)
     }
+    // 22-dic · M10 (b) · «Etapa: k de N · lo que cambia», en su propia línea; apagado no se lee (la hoja queda como hoy)
+    if (conSerie) {
+      const et = leerEtapa(s.lineas)
+      if (et === 'ilegible') etapasIlegibles.push(i + 1)
+      else if (et) p.etapa = et
+    }
     planos.push(p)
   })
   if (sinQueVer.length && (o.preguntasHechas ?? 0) < maxP) {
@@ -542,7 +557,17 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
   //   el recurso distintivo es el «Sello» de «## Estructura» (M8): si la línea del estilo no lo trae, se toma de ahí (una sola instrucción para la mesa)
   if (estilo && !estilo.recurso && !estilo.planos_del_recurso && estructura) estilo = { ...estilo, ...leerSello(estructura.split('\n')) }
   if (o.estilos) avisos.push(...avisosDelEstilo({ estilo, planos, claves: o.estilos, ...(o.estiloDeLaCampana ? { deLaCampana: o.estiloDeLaCampana } : {}) }))
-  return { ok: true, planos, segundos: total, audio, pie_de_foto: pie, hashtags: tags, fotos_ids: fotos, avisos, ...(estilo ? { estilo } : {}), ...(personajes.length ? { personajes } : {}), ...(subtitulos ? { subtitulos } : {}), ...(noCambia ? { no_cambia: noCambia } : {}), ...(estructura ? { estructura } : {}) }
+  // 22-dic · M10 (b) · la serie se usa COMPLETA o no se usa: lo que falta vuelve a la mesa (si quedan preguntas) o queda como aviso y la serie no se aplica
+  let serieValida: SerieDeEtapas | null = null
+  if (conSerie) {
+    const falta = faltasDeLaSerie(planos, serie, etapasIlegibles)
+    if (falta.length && (o.preguntasHechas ?? 0) < maxP) return { ...vacio('la serie por etapas está incompleta'), pregunta: `La serie por etapas de la hoja está incompleta: ${falta.join('; ')}. Complétala (o quita la serie y las líneas «Etapa») y entrega la hoja otra vez.` }
+    if (falta.length) {
+      avisos.push(...falta.map((f) => `serie por etapas: ${f}; la serie no se aplica`))
+      for (const p of planos) delete p.etapa
+    } else if (serie) serieValida = serie
+  }
+  return { ok: true, planos, segundos: total, audio, pie_de_foto: pie, hashtags: tags, fotos_ids: fotos, avisos, ...(estilo ? { estilo } : {}), ...(personajes.length ? { personajes } : {}), ...(subtitulos ? { subtitulos } : {}), ...(noCambia ? { no_cambia: noCambia } : {}), ...(estructura ? { estructura } : {}), ...(serieValida ? { serie: serieValida } : {}) }
 }
 
 /**

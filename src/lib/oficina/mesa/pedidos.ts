@@ -199,6 +199,8 @@ export interface ParametrosDelVideo {
   /** 16-dic · DECISIÓN de Emilio 18:06Z · la pieza se MONTA con el material grabado del cliente (`limites.video.material_grabado: true`): la hoja no se filma ni se genera;
    *  cada plano dice con qué parte del material se arma y el editor de video lo monta según la hoja */
   material_grabado?: boolean
+  /** 22-dic · M10 (b) · la hoja puede llevar una serie por etapas con imagen guía y encuadre/luz fijos (`limites.video.serie_por_etapas: true`) */
+  serie_por_etapas?: boolean
 }
 export const VIDEO_POR_OMISION: ParametrosDelVideo = { segundos_min: fichaPorOmision().segundos_min, segundos_max: fichaPorOmision().segundos_max, propuestas: 1 }
 
@@ -251,6 +253,18 @@ const LO_QUE_NO_CAMBIA = [
  * 29-nov · Sprint 3 · M8 (bloques con tiempo) + A3 de OpenMontage (apertura, momento clave, cierre y un solo sello) · el arco de la pieza ANTES de los planos.
  * Guía, no reja: los bloques los nombra la mesa si la pieza no es problema → solución.
  */
+/**
+ * 22-dic · M10 (b) · Emilio 21:30Z: «series por etapas con imagen guía y encuadre/luz fijos» (reel 27: «la primera imagen es el contorno de la casa terminada…
+ * en las 12 etapas no cambian ni el encuadre ni la luz»). Opcional para la mesa; solo se ofrece con `limites.video.serie_por_etapas`.
+ */
+export const SERIE_POR_ETAPAS = [
+  '## Serie por etapas   (opcional: solo si varios planos SEGUIDOS muestran el MISMO sujeto en etapas: lo que se construye, se arma o se transforma; si no, no escribas esta sección)',
+  'Imagen guía: foto:<id> | generar: <el resultado terminado, p. ej. el contorno o el boceto de lo que se construye>',
+  'Encuadre: <el mismo en todas las etapas: dónde está la cámara, a qué altura, qué entra en cuadro>',
+  'Luz: <la misma en todas las etapas>',
+  '(y en cada plano de la serie, su propia línea «Etapa: 2 de 4 · <lo que cambia en esta etapa>», de 1 a N y en planos seguidos; lo demás no cambia: el código copia el encuadre y la luz palabra por palabra en cada imagen y cada clip, y la imagen guía va de referencia en cada etapa)',
+]
+
 const ESTRUCTURA_DE_LA_PIEZA = [
   '## Estructura   (el arco de la pieza antes de los planos; guía, no formulario)',
   'Bloques: Gancho 0–3 s · Problema … · Solución … · Llamado …   (cada bloque con sus segundos, que suman la duración; si la pieza no es problema → solución, nombra los suyos)',
@@ -349,13 +363,14 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
         ...PERSONAJES_DE_LA_PIEZA,
         ...LO_QUE_NO_CAMBIA,
         ...ESTRUCTURA_DE_LA_PIEZA,
+        ...(v.serie_por_etapas === true ? SERIE_POR_ETAPAS : []),
         ...estiloDeLaPieza(v.guia),
         PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true),
         '## Plano 2 · 3–8 s   (…una sección por plano)',
         ...cierreDeLaPieza(puedeComponerse(v)),
         ...cierreDeLasPropuestas(v.propuestas),
       ]
-    : [...PERSONAJES_DE_LA_PIEZA, ...LO_QUE_NO_CAMBIA, ...ESTRUCTURA_DE_LA_PIEZA, ...estiloDeLaPieza(v.guia), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
+    : [...PERSONAJES_DE_LA_PIEZA, ...LO_QUE_NO_CAMBIA, ...ESTRUCTURA_DE_LA_PIEZA, ...(v.serie_por_etapas === true ? SERIE_POR_ETAPAS : []), ...estiloDeLaPieza(v.guia), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
   return [
     variasPropuestas
       ? pedidoDePropuestas(v.propuestas, 'del video', 'concepto, duración, red, objetivo y su hoja de planos')
