@@ -47,6 +47,8 @@ describe('las medidas de M9 de cada clip', () => {
     expect(revisionDeCadaClipEncendida(undefined)).toBe(false)
     expect(revisionDeCadaClipEncendida(conLlave(true))).toBe(true)
     expect(revisionDeCadaClipEncendida({ limites: { video: { revision_de_cada_clip: 'true' } } } as unknown as Plantilla)).toBe(false)
+    // 🟡 CC7 22-dic 23:14Z · `1` también apaga (con `== true` encendería)
+    expect(revisionDeCadaClipEncendida({ limites: { video: { revision_de_cada_clip: 1 } } } as unknown as Plantilla)).toBe(false)
   })
   it('🔴 apagada: los clips son los de siempre (sin `medidas`)', async () => {
     const r = await ejecutarCodigoV(puertos(), encargo(), VIDEO_MESA, PASO)
