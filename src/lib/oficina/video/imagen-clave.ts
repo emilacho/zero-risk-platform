@@ -151,7 +151,7 @@ export interface FotosDelPlano {
  *  · un personaje sin foto ni marca: el prompt pide diseñarlo nuevo desde su descripción, sin presentarlo como uno que ya existe (no se inventa lo real).
  * Cada foto va una vez; hasta MAX_FOTOS_POR_IMAGEN con la base. Solo fotos propias con dirección (`propias`). Puro y agnóstico: no sabe de clientes ni de rubros.
  */
-export function fotosDelPlano(p: Pick<PlanoDeLaHoja, 'fotos_extra' | 'personajes'>, base: FotoDeReferencia | null, personajes: PersonajeDeLaHoja[], propias: FotoDeReferencia[], /** 19-nov · «lo real es el set» · las fotos que la mesa eligió para la pieza (solo viajan si hay base) */ heredadas: string[] = [], /** 29-nov · M2 · las láminas (kit) de los elementos creados para la pieza: mandan sobre su descripción suelta */ kits: Array<{ id: string; url: string }> = []): FotosDelPlano {
+export function fotosDelPlano(p: Pick<PlanoDeLaHoja, 'fotos_extra' | 'personajes' | 'papeles_de_las_fotos'>, base: FotoDeReferencia | null, personajes: PersonajeDeLaHoja[], propias: FotoDeReferencia[], /** 19-nov · «lo real es el set» · las fotos que la mesa eligió para la pieza (solo viajan si hay base) */ heredadas: string[] = [], /** 29-nov · M2 · las láminas (kit) de los elementos creados para la pieza: mandan sobre su descripción suelta */ kits: Array<{ id: string; url: string }> = []): FotosDelPlano {
   const items: Array<{ foto: FotoDeReferencia; que: string }> = []
   const lineas: string[] = []
   const sin_foto: string[] = []
@@ -161,8 +161,13 @@ export function fotosDelPlano(p: Pick<PlanoDeLaHoja, 'fotos_extra' | 'personajes
     if (!f || items.length >= MAX_FOTOS_POR_IMAGEN || items.some((x) => x.foto.id === f.id)) return false
     items.push({ foto: f, que }); return true
   }
-  if (base) poner(base, 'the real photo chosen for this shot')
-  for (const id of p.fotos_extra ?? []) poner(de(id), 'another real element of the client that this shot shows: keep it exactly as in the photo')
+  // 21-dic · M1 (1) · decisión de Emilio 21:21Z: la foto con su papel dice «úsala solo para X, no copies Y» (no «cópiala igual») · solo llega con `pedido_como_el_video`
+  const papel = (f: FotoDeReferencia | null): string | null => {
+    const x = f ? (p.papeles_de_las_fotos ?? []).find((y) => fotoPorId([f], y.foto_id)) : undefined
+    return x ? `a reference of the client used only for ${x.para.replace(/[.\s]+$/, '')}. Do not copy ${x.no_copiar.replace(/[.\s]+$/, '')}` : null
+  }
+  if (base) poner(base, papel(base) ?? 'the real photo chosen for this shot')
+  for (const id of p.fotos_extra ?? []) { const f = de(id); poner(f, papel(f) ?? 'another real element of the client that this shot shows: keep it exactly as in the photo') }
   if (base) for (const id of heredadas) poner(de(id), 'a real photo of the client chosen for this piece: keep the same real place, light and colors (do not add its contents if this shot does not show them)')
   for (const pid of p.personajes ?? []) {
     const c = personajes.find((x) => x.id === pid)
@@ -182,7 +187,8 @@ export function fotosDelPlano(p: Pick<PlanoDeLaHoja, 'fotos_extra' | 'personajes
     } else if (c.descripcion) lineas.push(rasgosFijos(c))
   }
   const [primera, ...otras] = items
-  const roles = items.length > 1 || (items.length === 1 && items[0].foto.id !== base?.id) ? items.map((x, i) => `Image ${i + 1} is ${x.que}.`) : []
+  const conPapel = (p.papeles_de_las_fotos ?? []).length > 0
+  const roles = items.length > 1 || (items.length === 1 && (items[0].foto.id !== base?.id || conPapel)) ? items.map((x, i) => `Image ${i + 1} is ${x.que}.`) : []
   const texto = [...(roles.length ? [`Reference images, in order: ${roles.join(' ')}`] : []), ...lineas].join('\n')
   return { base: primera?.foto ?? null, otras: otras.map((x) => x.foto), texto, sin_foto }
 }
@@ -202,7 +208,7 @@ export function bloqueDeLoQueNoCambia(noCambia: string | undefined): string {
  */
 export const rasgosFijos = (c: Pick<PersonajeDeLaHoja, 'nombre' | 'descripcion'>): string => `«${c.nombre}» has exactly these traits in every shot (keep them identical): ${String(c.descripcion ?? '').trim()}.`
 
-export function pedidosDeImagenClave(o: { planos: PlanoDeLaHoja[]; aptas: FotoDeReferencia[]; proporcion: string; rotar?: boolean; /** 18-nov · los personajes de la hoja */ personajes?: PersonajeDeLaHoja[]; /** 18-nov · las fotos propias con dirección (para las extra y las de los personajes) */ propias?: FotoDeReferencia[]; /** 29-nov · M1 · «## Lo que no cambia» de la hoja */ no_cambia?: string; /** 29-nov · M2 · las láminas de los elementos creados de ESTA hoja */ kits?: Array<{ id: string; url: string }> }): { pedidos: PedidoDeImagenClave[]; no_aptas: Array<{ n: number; id: string }> } {
+export function pedidosDeImagenClave(o: { /** 21-dic · M1 · `limites.video.pedido_como_el_video`: cada foto con su papel · apagado = como hoy */ pedido_como_el_video?: boolean; planos: PlanoDeLaHoja[]; aptas: FotoDeReferencia[]; proporcion: string; rotar?: boolean; /** 18-nov · los personajes de la hoja */ personajes?: PersonajeDeLaHoja[]; /** 18-nov · las fotos propias con dirección (para las extra y las de los personajes) */ propias?: FotoDeReferencia[]; /** 29-nov · M1 · «## Lo que no cambia» de la hoja */ no_cambia?: string; /** 29-nov · M2 · las láminas de los elementos creados de ESTA hoja */ kits?: Array<{ id: string; url: string }> }): { pedidos: PedidoDeImagenClave[]; no_aptas: Array<{ n: number; id: string }> } {
   const fijo = bloqueDeLoQueNoCambia(o.no_cambia)
   const deProducto = o.planos.filter(esPlanoDeProducto)
   const pedidas = deProducto.map((p) => (esTexto(p.foto_id) ? p.foto_id.trim() : null))
@@ -216,7 +222,8 @@ export function pedidosDeImagenClave(o: { planos: PlanoDeLaHoja[]; aptas: FotoDe
     const producto = esPlanoDeProducto(p)
     const fotoDelPlano = producto ? fotoDe.get(p.n) ?? null : fotoNombradaApta(p, o.aptas)
     const forma = { total: o.planos.length, proporcion: o.proporcion }
-    const r = fotosDelPlano(p, fotoDelPlano, o.personajes ?? [], o.propias ?? [], p.fotos_extra?.length || p.personajes?.length ? [] : deLaPieza, o.kits ?? [])
+    // 21-dic · M1 (1) · apagado, el papel de las fotos no viaja: el texto es el de siempre
+    const r = fotosDelPlano(o.pedido_como_el_video === true ? p : { ...p, papeles_de_las_fotos: undefined }, fotoDelPlano, o.personajes ?? [], o.propias ?? [], p.fotos_extra?.length || p.personajes?.length ? [] : deLaPieza, o.kits ?? [])
     const mas = (s: string) => [s, fijo, r.texto].filter(Boolean).join('\n')
     return {
       n: p.n, prompt: mas(promptDeImagenClave(p, forma)), foto: r.base, sin_foto_apta: producto && !fotoDelPlano,

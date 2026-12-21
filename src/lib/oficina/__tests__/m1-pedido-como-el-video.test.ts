@@ -89,8 +89,10 @@ describe('M1 (4) · el pedido del clip, con el interruptor', () => {
     expect(hoy.pedidos[0].prompt).not.toContain('the blue figure is')
     expect(encendido.pedidos[0].prompt).toContain('the blue figure is the waitress')
     expect(encendido.pedidos[0].prompt).toContain('from 0:02.5 to 0:03.5, the camera sees only the back of the blue figure. Do not copy that.')
-    // el texto cambió: la huella también (un clip pagado con el texto viejo no se reutiliza para el nuevo); el plano sin ensayo no se mueve
+    // el texto cambió: la huella también (un clip pagado con el texto viejo no se reutiliza para el nuevo); el plano sin ensayo no lleva figuras ni tramos
+    // (sí cambia su ficha técnica, que es la parte (2) de M1: ver m1-pedido-como-el-video-fotos-ficha-bloque)
     expect(encendido.pedidos[0].huella).not.toBe(hoy.pedidos[0].huella)
-    expect(encendido.pedidos[1]).toEqual(hoy.pedidos[1])
+    expect(encendido.pedidos[1].prompt).not.toMatch(/figure is|Do not copy that/)
+    expect(encendido.pedidos[1].videos ?? []).toEqual([])
   })
 })
