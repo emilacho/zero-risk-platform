@@ -26,6 +26,7 @@ const INVENTARIO: Record<string, { n: number; motivo: string }> = {
   'orquestador-video.ts': { n: 8, motivo: 'punto 8 (video que no llegó, que no cuenta el guion, que no se pudo mirar o bajar): vuelve a su creador; al cierre es observación + 13-dic S4 (CC1): sin material grabado no hay reel (falla visible, no se inventa) y la lista del montajista que no se puede ejecutar vuelve UNA vez al montajista' },
   'paso-jefatura.ts': { n: 4, motivo: 'desacuerdo del jefe (criterio) + sentido de #1148 (lo duro lleva `dura`)' },
   // 21-dic · M8 (CC5) · como la ficha de siempre de la mirada (punto 8): sin `dura`, al cierre es observación
+  'video/cada-clip.ts': { n: 2, motivo: 'punto 8 (Emilio 20:26Z «revisión humana»): el clip que la revisión deja para una persona llega a la bandeja bloqueado, sin parada nueva (Lenovo 22:05Z resp. 4) · el tipo de la gravedad' },
   'video/bloques.ts': { n: 2, motivo: 'punto 8 (bloque del guion que el agente dice que no se cumple en su tiempo): vuelve a su creador; al cierre es observación · el tipo de la gravedad' },
   'mesa/observar.ts': { n: 2, motivo: 'punto 8 (imagen que no se pudo juzgar o muestra algo no pedido): vuelve a su creador; al cierre es observación' },
   'hechos-del-negocio.ts': { n: 1, motivo: 'filtro que reconoce el desacuerdo de hechos del jefe (criterio)' },

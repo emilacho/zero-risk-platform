@@ -15,7 +15,8 @@
  * APAGADO por plantilla (`limites.video.revision_de_cada_clip`): apagado, nada cambia.
  */
 import { MAX_IMAGENES } from '../../imagenes-del-pedido'
-import type { Plantilla } from '../tipos'
+import type { Paso, Plantilla } from '../tipos'
+import { directorEncendido, PASO_CUADROS_DE_LOS_CLIPS, PASO_DIRIGIR_PLANOS, PASO_UNIR_DIRIGIDO, type DictamenDelDirector } from './director'
 import type { Plano } from './guion'
 import { medidasLegibles, type MedidasDelVideo } from './medidas'
 import type { ParteDelPlano } from './mirada'
@@ -142,8 +143,9 @@ export function leerRevisionDeClips(v: Record<string, unknown>, esperados: numbe
 export const notaParaVolverAGenerar = (r: RevisionDelClip): string => `La revisión del clip anterior pidió corregir: ${r.motivo}`
 
 /** una ficha por clip que queda para una persona: la pieza llega a la bandeja bloqueada (respuesta 4 de Lenovo: sin parada nueva) */
-export function fichasDeLaRevisionDeClips(r: RondaDeRevision): Array<{ que: string; contra: string; propuesta: string }> {
+export function fichasDeLaRevisionDeClips(r: RondaDeRevision): Array<{ gravedad: 'bloquea'; que: string; contra: string; propuesta: string }> {
   return r.por_clip.filter((x) => x.veredicto === 'revision_humana').map((x) => ({
+    gravedad: 'bloquea' as const,
     que: `el clip ${x.clip} necesita revisión humana${x.motivo ? `: ${x.motivo}` : ''}`,
     contra: 'el clip suelto contra su plano del guion y su lámina del storyboard',
     propuesta: `mirar el clip ${x.clip}: aprobarlo igual, pedir cambios o descartar la pieza`,
@@ -157,3 +159,88 @@ export function revisionLegible(r: RondaDeRevision): string {
     ...r.por_clip.map((x) => `- clip ${x.clip}: ${x.veredicto}${x.motivo ? ` · ${x.motivo}` : ''}`),
   ].join('\n')
 }
+
+// ───────────────────────── 21-dic · el cableado · Lenovo 22:30Z: **A** (una llamada por ronda, un veredicto por clip) + la segunda revisión solo de los repetidos
+/** la primera ronda: después de los cuadros de cada clip, antes del director */
+export const PASO_REVISAR_CADA_CLIP = 'revisar_cada_clip'
+/** su dictamen (el artefacto que lee `unir_dirigido`) */
+export const ARTEFACTO_REVISION_DE_CLIPS = 'revision_clips'
+/** después de unir: los cuadros de los clips que se volvieron a generar (solo esos) */
+export const PASO_CUADROS_DE_LOS_REPETIDOS = 'cuadros_de_los_repetidos'
+/** la segunda ronda, solo de los repetidos: ya no ofrece volver a generar; lo que no pasa queda para una persona */
+export const PASO_REVISAR_LOS_REPETIDOS = 'revisar_los_repetidos'
+export const ARTEFACTO_SEGUNDA_REVISION = 'revision_de_los_repetidos'
+/** quién revisa: la mirada del video (Emilio 20:26Z, literal) */
+export const AGENTE_QUE_REVISA_CADA_CLIP = 'marketing_video_optimization_specialist'
+/**
+ * el tope de UNA ronda: una llamada con hasta 20 imágenes. Estimado ~0,15 (≈ 30 mil fichas de entrada con las imágenes + el veredicto); regla de Emilio: tope = 2–3× lo estimado.
+ * Lo real se mide en la primera pieza. OJO: este tope también corta la corrida (`max_budget_usd`).
+ */
+export const TOPE_DE_UNA_RONDA_USD = 0.45
+
+const cuadrosDe = (artefacto: string) => ({ tipo: 'si_artefacto', artefacto, campo: 'hay_cuadros', igual: true }) as const
+/** los 3 pasos (en su sitio los pone `conRevisionDeCadaClip`) */
+export function pasosDeLaRevisionDeCadaClip(): { primera: Paso; cuadros_repetidos: Paso; segunda: Paso } {
+  return {
+    primera: { clave: PASO_REVISAR_CADA_CLIP, tipo: 'agente', quien: AGENTE_QUE_REVISA_CADA_CLIP, condicion: cuadrosDe(PASO_CUADROS_DE_LOS_CLIPS), entrada: [PASO_CUADROS_DE_LOS_CLIPS, 'guion'], salida_artefacto: ARTEFACTO_REVISION_DE_CLIPS, salida: { esquema: ESQUEMA_REVISION_DE_CLIPS, reintento_formato: 1 }, tope_usd: TOPE_DE_UNA_RONDA_USD } as Paso,
+    cuadros_repetidos: { clave: PASO_CUADROS_DE_LOS_REPETIDOS, tipo: 'codigo', quien: 'sala', funcion: PASO_CUADROS_DE_LOS_REPETIDOS, condicion: { tipo: 'si_artefacto', artefacto: ARTEFACTO_REVISION_DE_CLIPS, campo: 'hay_repetidos', igual: true }, entrada: ['video', ARTEFACTO_REVISION_DE_CLIPS], salida_artefacto: PASO_CUADROS_DE_LOS_REPETIDOS, tope_usd: 0 } as Paso,
+    segunda: { clave: PASO_REVISAR_LOS_REPETIDOS, tipo: 'agente', quien: AGENTE_QUE_REVISA_CADA_CLIP, condicion: cuadrosDe(PASO_CUADROS_DE_LOS_REPETIDOS), entrada: [PASO_CUADROS_DE_LOS_REPETIDOS, 'guion'], salida_artefacto: ARTEFACTO_SEGUNDA_REVISION, salida: { esquema: ESQUEMA_REVISION_DE_CLIPS, reintento_formato: 1 }, tope_usd: TOPE_DE_UNA_RONDA_USD } as Paso,
+  }
+}
+
+/**
+ * ENCENDER la revisión de cada clip (lo usa la migración, que es otra decisión de Emilio): pide al director ya cableado y encendido
+ * (`video` → `cuadros_de_los_clips` → `dirigir_planos` → `unir_dirigido`) y queda:
+ * `video` → `cuadros_de_los_clips` → **`revisar_cada_clip`** → `dirigir_planos` → `unir_dirigido` → **`cuadros_de_los_repetidos`** → **`revisar_los_repetidos`** → lo de siempre.
+ * Ninguna vuelta nueva (el motor no anida vueltas): la repetición la hace el `unir_dirigido` que ya existe (rehace lo marcado 1 vez y une), y la segunda ronda va después.
+ * Margen +3 (los 3 pasos) por cada pasada que puede repetirlos; tope del encargo + las 2 rondas. Puro: devuelve una plantilla nueva.
+ */
+export function conRevisionDeCadaClip(pl: Plantilla): Plantilla {
+  const claves = pl.pasos.map((p) => p.clave)
+  if (revisionDeCadaClipEncendida(pl) || claves.includes(PASO_REVISAR_CADA_CLIP)) throw new Error(`la plantilla ${pl.familia} ya tiene la revisión de cada clip`)
+  const i = claves.indexOf(PASO_CUADROS_DE_LOS_CLIPS)
+  if (i < 0 || claves[i + 1] !== PASO_DIRIGIR_PLANOS || claves[i + 2] !== PASO_UNIR_DIRIGIDO) throw new Error(`la plantilla ${pl.familia} no tiene al director cableado (cuadros → dirigir → unir)`)
+  if (!directorEncendido(pl)) throw new Error(`la plantilla ${pl.familia} no tiene al director encendido: la revisión de cada clip repite con su «unir_dirigido»`)
+  const n = pasosDeLaRevisionDeCadaClip()
+  const video = claves.indexOf('video')
+  const pasadas = 1 + pl.pasos.reduce((s, p, k) => {
+    const destino = p.vuelve_a ? claves.indexOf(p.vuelve_a.paso) : -1
+    return s + (k > video && destino >= 0 && destino <= video ? Number(p.vuelve_a?.max) || 0 : 0)
+  }, 0)
+  const pasos = pl.pasos.flatMap((p) => {
+    const c = structuredClone(p)
+    if (p.clave === PASO_CUADROS_DE_LOS_CLIPS) return [c, structuredClone(n.primera)]
+    if (p.clave === PASO_UNIR_DIRIGIDO) return [c, structuredClone(n.cuadros_repetidos), structuredClone(n.segunda)]
+    return [c]
+  })
+  const l = structuredClone(pl.limites) as Record<string, unknown>
+  return {
+    ...structuredClone(pl),
+    pasos,
+    limites: {
+      ...l,
+      video: { ...(l.video as Record<string, unknown>), revision_de_cada_clip: true },
+      margen: Number(l.margen ?? 0) + 3 * pasadas,
+      tope_encargo_usd: +(Number(l.tope_encargo_usd ?? 0) + 2 * TOPE_DE_UNA_RONDA_USD).toFixed(4),
+    } as unknown as Plantilla['limites'],
+  }
+}
+
+/**
+ * lo que lee `unir_dirigido` con la revisión encendida: QUÉ clip se repite lo decide la revisión (`volver_a_generar`, con su motivo); los efectos siguen siendo
+ * del director (Lenovo 22:05Z resp. 1). El «rehacer» del director se ignora (queda anotado en su dictamen). Sin revisión vigente: ningún clip se repite. Puro.
+ */
+export function dictamenConLaRevision(d: DictamenDelDirector | null, r: Pick<RondaDeRevision, 'por_clip' | 'volver_a_generar'> | null): DictamenDelDirector {
+  const base: DictamenDelDirector = d ?? { por_plano: [], rehacer: [], quitar_efecto: [], sin_veredicto: [], para_la_ficha: '', observaciones: '' }
+  const repetir = new Map((r?.por_clip ?? []).filter((x) => r!.volver_a_generar.includes(x.clip)).map((x) => [x.clip, x.motivo]))
+  const vistos = new Set(base.por_plano.map((x) => x.plano))
+  const por_plano = [
+    ...base.por_plano.map((x) => (repetir.has(x.plano) ? { ...x, veredicto: 'rehacer' as const, motivo: repetir.get(x.plano)! } : { ...x, veredicto: 'aprobado' as const })),
+    ...[...repetir].filter(([n]) => !vistos.has(n)).map(([plano, motivo]) => ({ plano, veredicto: 'rehacer' as const, motivo })),
+  ].sort((a, b) => a.plano - b.plano)
+  return { ...base, por_plano, rehacer: [...repetir.keys()].sort((a, b) => a - b) }
+}
+
+/** los clips que se repitieron de verdad (los que `unir_dirigido` volvió a pedir), para la segunda ronda */
+export const clipsRepetidos = (video: { director?: { rehechos?: unknown } } | undefined): number[] =>
+  (Array.isArray(video?.director?.rehechos) ? video!.director!.rehechos : []).filter((n): n is number => Number.isInteger(n))

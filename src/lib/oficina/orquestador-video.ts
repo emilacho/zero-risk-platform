@@ -11,7 +11,7 @@ import { datos, fichaNueva } from './ayudas'
 import { formasDeIA, frasesDeIA, frasesEncontradas } from './frases-de-ia'
 import { fichasDeLasMedidas } from './video/medidas'
 import { bloquesEnLaRevisionEncendido, estructuraParaLaRevision, fichasDeLosBloques } from './video/bloques'
-import { revisionDeCadaClipEncendida } from './video/cada-clip'
+import { ARTEFACTO_REVISION_DE_CLIPS, clipsRepetidos, dictamenConLaRevision, ESQUEMA_REVISION_DE_CLIPS, fichasDeLaRevisionDeClips, leerRevisionDeClips, PASO_CUADROS_DE_LOS_REPETIDOS, PASO_REVISAR_CADA_CLIP, PASO_REVISAR_LOS_REPETIDOS, revisionDeCadaClipEncendida, revisionLegible, tareaDeLaRevisionDeClips, type ClipParaRevisar, type RondaDeRevision } from './video/cada-clip'
 import { marcasLegibles, reglasDelEditorEncendidas, reglasQueNoSeCumplen, SECCION_DE_LAS_REGLAS } from './video/reglas-del-editor'
 import { fechaLimiteDelBrief, parsearBrief, planDeOrigen, proporcionDelBrief, type BriefLeido } from './brief'
 import { briefEsDelEncargo, claseDeLaFamilia } from './familia-del-brief'
@@ -167,6 +167,8 @@ export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, p
     case 'chequeos_video': return chequeos(enc.estado_del_motor, pl, enc)
     case 'cuadros_video': return cuadrosDelVideo(P, enc, pl)
     case PASO_CUADROS_DE_LOS_CLIPS: return cuadrosDeLosClips(P, enc, pl)
+    // 21-dic · CC5 · revisión de cada clip · después de unir, los cuadros SOLO de los clips que se volvieron a generar (para la segunda ronda)
+    case PASO_CUADROS_DE_LOS_REPETIDOS: return cuadrosDeLosClips(P, enc, pl, clipsRepetidos(datos(enc.estado_del_motor, 'video') as never))
     case 'imagenes_clave': return imagenesClave(P, enc, pl, paso)
     case 'empaquetar_entrega_video': return empaquetar(P, enc)
     // 01-dic · 🟡 (a) de CC6 a #1335 · la voz de pago no pasa del tope del paso ni de lo que queda del encargo (como los cuadros)
@@ -768,6 +770,16 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string, pl?
     const t = tareaDeLaRevisionDeImagenesClave({ imagenes: ic?.planos ?? [], planos: (gv?.planos ?? []) as PlanoDeLaHoja[], fotos, brief_texto: bv.brief.texto, red: bv.brief.red, contrato: CONTRATOS_EN_TEXTO[esq] ?? '', ...(errorDeFormato ? { errorDeFormato } : {}) })
     return { ...t, esquema: esq }
   }
+  // 21-dic · CC5 · la revisión de cada clip (la mirada): todos los clips del lote en la primera ronda; en la segunda, solo los que se volvieron a generar
+  if (paso.clave === PASO_REVISAR_CADA_CLIP || paso.clave === PASO_REVISAR_LOS_REPETIDOS) {
+    const b = baseV(e)
+    const g = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
+    const esquema = paso.salida?.esquema ?? ESQUEMA_REVISION_DE_CLIPS
+    const segunda = paso.clave === PASO_REVISAR_LOS_REPETIDOS
+    const clips = arr<ClipParaRevisar>(datos(e, segunda ? PASO_CUADROS_DE_LOS_REPETIDOS : PASO_CUADROS_DE_LOS_CLIPS)?.clips)
+    const t = tareaDeLaRevisionDeClips({ planos: g?.planos ?? [], clips, red: b.brief.red, formato: b.brief.formato, contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', intento: segunda ? 1 : 0, ...(errorDeFormato ? { errorDeFormato } : {}) })
+    return { ...t, esquema }
+  }
   // M14 · el director mira cada clip suelto contra su plano y su lámina, en el orden del guion
   if (paso.clave === PASO_DIRIGIR_PLANOS) {
     const b = baseV(e)
@@ -814,6 +826,14 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string, pl?
 /** lo que el agente vio → el artefacto; si NO coincide queda una ficha que bloquea con lo que faltó (la vuelta a la mesa, si la plantilla la tiene, lee `coincide`) */
 export function procesarValorV(paso: Paso, v: Record<string, unknown>, e: Estado, pl: Plantilla): { res: ResultadoDePaso } | null {
   if (paso.clave === PASO_REVISAR_IMAGENES_CLAVE) return procesarRevisionDeImagenesClave(paso, v, e, pl)
+  // 21-dic · CC5 · la ronda, solo sobre los clips que se revisaron; lo que queda para una persona BLOQUEA en la bandeja (sin parada nueva, Lenovo 22:05Z resp. 4)
+  if (paso.clave === PASO_REVISAR_CADA_CLIP || paso.clave === PASO_REVISAR_LOS_REPETIDOS) {
+    const segunda = paso.clave === PASO_REVISAR_LOS_REPETIDOS
+    const cc = datos(e, segunda ? PASO_CUADROS_DE_LOS_REPETIDOS : PASO_CUADROS_DE_LOS_CLIPS)
+    const r = leerRevisionDeClips(v, arr<ClipParaRevisar>(cc?.clips).map((c) => c.n), segunda ? 1 : 0)
+    const fichas = fichasDeLaRevisionDeClips(r).map((x, i) => fichaNueva(`clip-${e.pasos_ejecutados}-${i}`, 'chequeo', 'revision_de_clips', x.gravedad, x.que, x.contra, x.propuesta))
+    return { res: { costo_usd: 0, artefacto: { ...r, hay_repetidos: r.volver_a_generar.length > 0, legible: revisionLegible(r), del_video: String(cc?.del_video ?? '') } as unknown as Record<string, unknown>, fichas } }
+  }
   // M14 · el dictamen, solo sobre los clips que el director vio; lo lee `unir_dirigido` (si es de estos clips)
   if (paso.clave === PASO_DIRIGIR_PLANOS) {
     const cc = datos(e, PASO_CUADROS_DE_LOS_CLIPS)
@@ -1101,6 +1121,13 @@ export function locucionDelVideo(v: Pick<VideoDelEncargo, 'locucion'> | undefine
 }
 
 /** M14 · el dictamen del director, solo si es de ESTOS clips (el de una pasada anterior, después de volver a la mesa, no vale) */
+/** 21-dic · CC5 · la primera ronda de la revisión de cada clip, si es de ESTOS clips sueltos (como el dictamen del director) */
+export function revisionVigente(e: Estado): RondaDeRevision | null {
+  const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
+  const r = datos(e, ARTEFACTO_REVISION_DE_CLIPS) as unknown as (RondaDeRevision & { del_video?: string }) | undefined
+  return v?.request_id && r && r.del_video === v.request_id && Array.isArray(r.por_clip) ? r : null
+}
+
 export function dictamenVigente(e: Estado): DictamenDelDirector | null {
   const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
   const d = datos(e, ARTEFACTO_DEL_DIRECTOR) as unknown as (DictamenDelDirector & { del_video?: string }) | undefined
@@ -1118,7 +1145,8 @@ async function enviarUnirDirigido(P: Puertos, enc: Encargo, pl: Plantilla, paso:
   const planos = arr<PedidoDePlano>(datos(e, 'pedido_video')?.planos)
   if (!v?.por_unir || !Array.isArray(v.planos) || !v.planos.length) return { fallido: 'no hay clips sueltos que unir' }
   if (!P.video) return { fallido: 'el puerto del brazo de video no está configurado' }
-  const d = dictamenVigente(e)
+  // 21-dic · CC5 · con la revisión de cada clip, QUÉ clip se repite lo decide la revisión (con su motivo); los efectos siguen siendo del director
+  const d = revisionDeCadaClipEncendida(pl) ? dictamenConLaRevision(dictamenVigente(e), revisionVigente(e)) : dictamenVigente(e)
   const tope = Math.max(0, Math.min(paso.tope_usd, +(pl.limites.tope_encargo_usd - e.gasto_usd).toFixed(4)))
   const dir = planosDirigidos(planos, d, 0, tope > 0)
   const hecho = (c: NonNullable<VideoDelEncargo['planos']>[number]): PlanoEnviado => {
@@ -1137,19 +1165,22 @@ async function enviarUnirDirigido(P: Puertos, enc: Encargo, pl: Plantilla, paso:
  * M14 · los cuadros de CADA clip suelto (inicio, medio y final de 0 a lo que dura), para el director. Sin cuadros no hay director: se une igual (el paso `unir_dirigido`
  * no depende de él) y la mirada de siempre juzga el video unido. En ensayo no corre. US$ 0
  */
-async function cuadrosDeLosClips(P: Puertos, enc: Encargo, pl?: Plantilla): Promise<SalidaCodigoV> {
+async function cuadrosDeLosClips(P: Puertos, enc: Encargo, pl?: Plantilla, /** 21-dic · CC5 · solo estos clips (la segunda ronda de la revisión) */ solo?: number[]): Promise<SalidaCodigoV> {
   const e = enc.estado_del_motor
   const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
   const planos = arr<PedidoDePlano>(datos(e, 'pedido_video')?.planos)
   const sin = (causa: string): SalidaCodigoV => ({ res: { costo_usd: 0, artefacto: { clips: [], hay_cuadros: false, causa } } })
   if (enc.dry_run || v?.simulado) return { res: { costo_usd: 0, artefacto: { clips: [], hay_cuadros: false, simulado: true } } }
-  if (!v?.por_unir || !Array.isArray(v.planos) || !v.planos.length) return sin('no hay clips sueltos')
+  if (solo && (!Array.isArray(v?.planos) || !solo.length)) return sin('no se volvió a generar ningún clip')
+  if (!solo && (!v?.por_unir || !Array.isArray(v.planos) || !v.planos.length)) return sin('no hay clips sueltos')
+  if (!v || !Array.isArray(v.planos)) return sin('no hay clips')
   if (!P.sacarCuadros) return sin('el sacador de cuadros no está conectado en este entorno')
   const laminas = arr<{ n: number; url: string }>(imagenesClaveVigentes(e)?.planos)
   // 21-dic · CC5 · revisión de cada clip (parte 1) · con la llave encendida, las medidas de M9 de cada clip se guardan (antes se tiraban); apagada, nada cambia
   const conMedidas = revisionDeCadaClipEncendida(pl)
   const clips: ClipParaElDirector[] = []
   for (const c of v.planos) {
+    if (solo && !solo.includes(c.n)) continue
     const dura = planos.find((p) => p.n === c.n)?.segundos ?? 0
     const bytes = dura > 0 ? await P.descargar(c.video_url) : null
     if (!bytes) continue
