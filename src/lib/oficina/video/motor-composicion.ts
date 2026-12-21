@@ -18,7 +18,7 @@ import type { CierreDelVideo, GrupoDeSubtitulo, PalabraConTiempo, TextoDelPlano 
 import type { PlanoParaComponer } from './composicion-del-video'
 import { agruparPalabras, leerPalabras, type EnergiaDeSubtitulos } from './subtitulos'
 import type { OidoDeLaPieza } from './subtitulado'
-import { avisoDeEfectosQueNoSalen } from './recetas-de-movimiento'
+import { avisoDeEfectosQueNoSalen } from './avisos-de-efectos'
 
 export const MINUTOS_PARA_ANALIZAR = 10
 export const MINUTOS_PARA_RENDIR = 20
