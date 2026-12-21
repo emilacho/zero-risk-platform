@@ -333,3 +333,79 @@ describe('M5 · el camino real: el orquestador despacha el paso nuevo con el mí
     expect(r.otros_artefactos?.propuestas_video?.propuestas[0].guion.planos.map((p) => p.hasta - p.desde)).toEqual([6, 4, 6])
   })
 })
+
+// ───────────────────────── la migración 202612212300 (ESCRITA, NO APLICADA) ─────────────────────────
+describe('M5 · la migración 202612212300 y su gemela en código (ensayada en un Postgres en memoria: 24/24, raw/evidencia/2026-12-21-cc3-m5-locucion/)', async () => {
+  const fs = await import('node:fs')
+  const path = await import('node:path')
+  const RAIZ = path.resolve(__dirname, '..')
+  const NOMBRE = '202612212300_oficina_video_locucion_encendida'
+  const sinComentarios = (s: string) => s.replace(/--.*$/gm, '')
+  const sqlCrudo = fs.readFileSync(path.join(RAIZ, `supabase/migrations/${NOMBRE}.sql`), 'utf8')
+  const sql = sinComentarios(sqlCrudo)
+  const rev = sinComentarios(fs.readFileSync(path.join(RAIZ, `supabase/reversas/${NOMBRE}_REVERSA.sql`), 'utf8'))
+  const { _origen, ...V12 } = JSON.parse(fs.readFileSync(path.join(RAIZ, '__tests__/fixtures/video-mesa-v12-kit-202612131200.json'), 'utf8')) as Record<string, unknown>
+  const v12 = V12 as unknown as Parameters<typeof conLocucionEncendida>[0] & { version: number }
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const guarda = (cond: string, msg: string) => new RegExp(`${esc(cond)}[^;]*?THEN\\s*RAISE EXCEPTION '[^']*${esc(msg)}`)
+  const ifsQueLanzan = (s: string) => ({ ifs: (s.match(/(?<!END )\bIF\b/g) ?? []).length, lanzan: (s.match(/(?<!END )\bIF\b[^;]*?THEN\s*RAISE EXCEPTION/g) ?? []).length })
+
+  it('🔴 dice en su cabecera que NO se aplica (base inactiva, decisión de Emilio)', () => {
+    expect(sqlCrudo.split('\n')[0]).toContain('ESCRITA, NO APLICADA')
+    expect(sqlCrudo).toContain('NO APLICAR')
+  })
+  it('🔴 número único: ninguna otra migración usa 202612212300', () => {
+    expect(fs.readdirSync(path.join(RAIZ, 'supabase/migrations')).filter((f) => f.startsWith('202612212300'))).toEqual([`${NOMBRE}.sql`])
+  })
+  it('🔴 los 2 pasos que escribe son EXACTAMENTE los del código', () => {
+    const lits = [...sql.matchAll(/'(\{"clave": "locucion[^']*)'::jsonb/g)].map((m) => JSON.parse(m[1]))
+    expect(lits).toEqual([PASO_LOCUCION_PROPUESTAS, PASO_LOCUCION_FINAL])
+    expect(sql).toMatch(/e\.o \* 10 - 5 FROM [^;]*?WHERE e\.p->>'funcion' = 'borrador_video'/)
+    expect(sql).toMatch(/e\.o \* 10 \+ 5 FROM [^;]*?WHERE e\.p->>'funcion' = 'aprobar_propuestas'/)
+    expect(sql).toContain(`(t.limites->'video') || '{"locucion": true}'::jsonb`)
+  })
+  it('🔴 los pasos SIN función (los de agentes) no se pierden: el filtro usa coalesce (NULL NOT IN no es verdadero; el ensayo lo cazó)', () => {
+    expect(rev).toContain(`WHERE coalesce(e.p->>'funcion', '') NOT IN ('locucion', 'locucion_propuestas')`)
+    expect(sql).toContain(`coalesce(x.p->>'funcion', '') NOT IN ('locucion', 'locucion_propuestas')`)
+    expect(`${sql}\n${rev}`).not.toMatch(/(?<!coalesce\()[ex]\.p->>'funcion' NOT IN/)
+  })
+  it('🔴 la gemela sobre la última plantilla conocida (v12): la voz entre la segunda mirada y el borrador, y después de aprobar', () => {
+    const g = conLocucionEncendida(structuredClone(v12))!
+    const c = g.pasos.map((p) => p.clave)
+    expect(c.slice(c.indexOf('segunda_mirada'), c.indexOf('imagenes_clave_final') + 1)).toEqual(['segunda_mirada', 'locucion_propuestas', 'borrador_video', 'aprobar_propuestas', 'locucion', 'imagenes_clave_final'])
+    const { locucion, ...resto } = g.limites.video as Record<string, unknown>
+    expect(locucion).toBe(true)
+    expect(resto).toEqual(v12.limites.video)
+    expect(g.pasos.filter((p) => p.clave !== 'locucion' && p.clave !== 'locucion_propuestas')).toEqual(v12.pasos)
+    expect(validarPlantilla(g as never)).toEqual(validarPlantilla(structuredClone(v12) as never))
+    expect((v12.limites.video as { musica_propia?: unknown }).musica_propia).toBeUndefined()
+  })
+  const TIPO = "FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa')"
+  it('🔴 la ida: sus 7 guardas y sus 6 post-chequeos LANZAN', () => {
+    expect(sql).toMatch(guarda("e.estado IN ('abierto', 'en_paso')", 'hay encargos de la oficina vivos'))
+    expect(sql).toMatch(guarda(`WHERE familia = 'video_mesa') IS DISTINCT FROM 1`, 'no hay exactamente una plantilla video_mesa'))
+    expect(sql).toMatch(guarda("jsonb_typeof(limites->'video')", 'limites.video no es un objeto'))
+    expect(sql).toMatch(guarda("limites->'video' ? 'locucion'", 'limites.video.locucion ya existe; no se pisa'))
+    expect(sql).toMatch(guarda("p->>'funcion' IN ('locucion', 'locucion_propuestas')) > 0", 'ya hay un paso de locución'))
+    expect(sql).toMatch(guarda("p->>'funcion' = 'aprobar_propuestas') IS DISTINCT FROM 1", 'no hay exactamente un borrador_video y un aprobar_propuestas'))
+    expect(sql).toMatch(guarda('IS NOT TRUE', 'el orden no es storyboard, borrador, aprobar'))
+    expect(sql).toMatch(guarda(`limites->'video'->'locucion' ${TIPO} IS DISTINCT FROM 'true'::jsonb`, 'la locución no quedó encendida'))
+    expect(sql).toMatch(guarda("(limites->'video') - 'locucion')", 'limites cambió en algo más que video.locucion'))
+    expect(sql).toMatch(guarda('(SELECT pasos FROM antes_202612212300)', 'cambiaron los demás pasos o las indicaciones'))
+    expect(sql).toMatch(guarda('jsonb_array_length(pasos) + 2', 'no quedaron exactamente 2 pasos nuevos'))
+    expect(sql).toMatch(guarda("'aprobar_propuestas' END)", 'los pasos de la voz no quedaron junto al borrador y a la aprobación'))
+    expect(sql).toMatch(guarda(`SELECT version ${TIPO} IS DISTINCT FROM (SELECT version + 1 FROM antes_202612212300)`, 'la versión no subió exactamente 1'))
+    expect(ifsQueLanzan(sql)).toEqual({ ifs: 13, lanzan: 13 })
+  })
+  it('🔴 la reversa: sus 3 guardas y sus 4 post-chequeos LANZAN; sube la versión 1', () => {
+    expect(rev).toMatch(guarda("e.estado IN ('abierto', 'en_paso')", 'hay encargos de la oficina vivos'))
+    expect(rev).toMatch(guarda(`WHERE familia = 'video_mesa') IS DISTINCT FROM 1`, 'no hay exactamente una plantilla video_mesa'))
+    expect(rev).toMatch(guarda(`limites->'video'->'locucion' ${TIPO} IS DISTINCT FROM 'true'::jsonb`, 'la locución no está encendida; nada que apagar'))
+    expect(rev).toMatch(guarda("limites->'video' ? 'locucion'", 'la locución no quedó apagada'))
+    expect(rev).toMatch(guarda("IN ('locucion', 'locucion_propuestas')) > 0", 'quedó un paso de locución'))
+    expect(rev).toMatch(guarda(`SELECT limites ${TIPO} IS DISTINCT FROM`, 'cambió algo más que la locución'))
+    expect(rev).toMatch(guarda('(SELECT version + 1 FROM antes_r202612212300)', 'la versión no subió exactamente 1'))
+    expect(ifsQueLanzan(rev)).toEqual({ ifs: 7, lanzan: 7 })
+    expect(rev).toMatch(/version = t\.version \+ 1/)
+  })
+})
