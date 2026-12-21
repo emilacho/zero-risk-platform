@@ -197,6 +197,20 @@ describe('M2 en 4 piezas · la cara viaja junto a la hoja (las piezas «se reusa
     const uno = referenciasDelPlano({ n: 2, personajes: ['muelle'] }, [con], null, 1)
     expect(uno.urls).toEqual([FOTO.url])
     expect(uno.texto).not.toContain('reference plate')
+    // CC6 f6 · en la imagen clave: el lugar REAL lleva su foto y su placa; el CREADO (su foto es solo base de estilo) lleva su placa sola, sin «real photo»
+    const real = fotosDelPlano({ personajes: ['muelle'] }, null, [PLAZA], [FOTO], [], [{ id: 'muelle', url: 'https://img.test/placa.png' }])
+    expect([real.base?.id, ...real.otras.map((x) => x.id)]).toEqual([FOTO.id, 'kit-muelle'])
+    const creadoIC = fotosDelPlano({ personajes: ['muelle'] }, null, [{ ...PLAZA, creacion_nueva: true }], [FOTO], [], [{ id: 'muelle', url: 'https://img.test/placa.png' }])
+    expect([creadoIC.base?.id, ...creadoIC.otras.map((x) => x.id)]).toEqual(['kit-muelle'])
+    expect(creadoIC.texto).not.toContain('real photo')
+    // CC6 f6 · un lugar CREADO con una foto solo de estilo NO es real: viaja con su placa sola, nunca como «the real photo… keep it exactly»
+    const [creado] = fichasDeLaPieza({ personajes: [{ ...PLAZA, creacion_nueva: true }], planos, buscarFoto, kits: [{ id: 'muelle', url: 'https://img.test/placa.png' }] })
+    expect(creado.origen).toBe('kit')
+    expect(creado.imagenes).toEqual(['https://img.test/placa.png'])
+    expect(creado.foto_real).toBeUndefined()
+    const tc = referenciasDelPlano({ n: 2, personajes: ['muelle'] }, [creado], null).texto
+    expect(tc).not.toContain('real photo')
+    expect(tc).toContain('Image 1 is the reference sheet of the place «El muelle»')
     const [sin] = fichasDeLaPieza({ personajes: [PLAZA], planos, buscarFoto })
     expect(sin.origen).toBe('fotos_propias')
     expect(sin.imagenes).toEqual([FOTO.url])
