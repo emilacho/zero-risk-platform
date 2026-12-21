@@ -146,6 +146,8 @@ ESQUEMAS['mirada_video.v1'] = {
     faltantes: { t: 'arr', max: 20, de: { t: 'obj', req: ['que_falta'], props: { plano: { t: 'num', min: 0, max: 60 }, que_falta: str(1, 600), campo: str(0, 80), limite: str(0, 300) } } },
     por_plano: { t: 'arr', max: 40, de: { t: 'obj', req: ['plano', 'se_ve'], props: { plano: { t: 'num', min: 0, max: 60 }, se_ve: str(1, 600) } } },
     para_la_mesa: str(0, 2000),
+    // 21-dic · M8 (CC5) · los bloques de la «## Estructura» en su tiempo; opcional: solo se pide con `bloques_en_la_revision` encendido (ver `video/bloques.ts`)
+    por_bloque: { t: 'arr', max: 12, de: { t: 'obj', req: ['bloque', 'cumple'], props: { bloque: str(1, 80), desde: { t: 'num', min: 0, max: 600 }, hasta: { t: 'num', min: 0, max: 600 }, cumple: { t: 'bool' }, motivo: str(0, 600) } } },
   },
 }
 // 30-nov · M14 · el director mira cada clip suelto antes de unir (ver `video/director.ts`): JUZGA él; el código lee el veredicto por plano

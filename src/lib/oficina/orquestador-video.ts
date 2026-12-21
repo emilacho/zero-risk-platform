@@ -10,6 +10,8 @@ import crypto from 'node:crypto'
 import { datos, fichaNueva } from './ayudas'
 import { formasDeIA, frasesDeIA, frasesEncontradas } from './frases-de-ia'
 import { fichasDeLasMedidas } from './video/medidas'
+import { bloquesEnLaRevisionEncendido, estructuraParaLaRevision, fichasDeLosBloques } from './video/bloques'
+import { revisionDeCadaClipEncendida } from './video/cada-clip'
 import { fechaLimiteDelBrief, parsearBrief, planDeOrigen, proporcionDelBrief, type BriefLeido } from './brief'
 import { briefEsDelEncargo, claseDeLaFamilia } from './familia-del-brief'
 import { claseDe } from './clase'
@@ -162,8 +164,8 @@ export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, p
     case 'abrir_video': return abrir(P, enc, pl)
     case 'pedido_de_video': return pedido(P, enc, pl, enc.estado_del_motor)
     case 'chequeos_video': return chequeos(enc.estado_del_motor, pl, enc)
-    case 'cuadros_video': return cuadrosDelVideo(P, enc)
-    case PASO_CUADROS_DE_LOS_CLIPS: return cuadrosDeLosClips(P, enc)
+    case 'cuadros_video': return cuadrosDelVideo(P, enc, pl)
+    case PASO_CUADROS_DE_LOS_CLIPS: return cuadrosDeLosClips(P, enc, pl)
     case 'imagenes_clave': return imagenesClave(P, enc, pl, paso)
     case 'empaquetar_entrega_video': return empaquetar(P, enc)
     // 01-dic · 🟡 (a) de CC6 a #1335 · la voz de pago no pasa del tope del paso ni de lo que queda del encargo (como los cuadros)
@@ -703,7 +705,7 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
 
 // ───────────────────────── un agente mira el video antes de la bandeja (GO Lenovo 11-nov 16:43 · ver `video/mirada.ts`)
 /** los cuadros de cada plano del guion (S2-7: inicio, medio y final) y las señales que midió ffmpeg, guardados en la carpeta del encargo. Sin cuadros (sin ffmpeg, mp4 ilegible…) no hay mirada: ficha QUE BLOQUEA, nunca pasa callado. En ensayo no corre */
-async function cuadrosDelVideo(P: Puertos, enc: Encargo): Promise<SalidaCodigoV> {
+async function cuadrosDelVideo(P: Puertos, enc: Encargo, pl?: Plantilla): Promise<SalidaCodigoV> {
   const e = enc.estado_del_motor
   const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
   const g = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
@@ -727,8 +729,10 @@ async function cuadrosDelVideo(P: Puertos, enc: Encargo): Promise<SalidaCodigoV>
   // 29-nov · Sprint 3 · M9 · lo exacto que midió el código (cuadro 0, saltos, audio, promesa de movimiento): fichas de SUGERENCIA, nunca frenan
   const medidas = fichasDeLasMedidas({ medidas: c.senales?.medidas ?? null, planos: porCorte.planos, audio_de_la_hoja: g.audio ?? '', congelado_por_plano: c.senales?.por_plano ?? [] })
   const fichas = medidas.map((x, i) => fichaNueva(`medida-${e.pasos_ejecutados}-${i}`, 'chequeo', 'medidas', 'sugerencia', x.que, x.contra, x.propuesta))
+  // 21-dic · M8 (CC5) · con `bloques_en_la_revision` encendido, la «## Estructura» de la mesa viaja con los cuadros a la mirada (apagado o sin estructura: nada cambia)
+  const estructura = pl && bloquesEnLaRevisionEncendido(pl) ? estructuraParaLaRevision(g.estructura) : null
   // cada pasada reemplaza las fichas de la mirada y de las medidas anteriores (la de una vuelta a la mesa no arrastra la ficha vieja)
-  return { res: { costo_usd: 0, artefacto: { cuadros, hay_cuadros: true, duracion_s: c.duracion_s, senales: c.senales ?? null, ...(faltan.length ? { planos_sin_cuadro: faltan } : {}), ...(porCorte.movidos.length ? { planos_con_tiempo_del_corte: porCorte.movidos } : {}), ...(porCorte.fuera_del_guion.length ? { planos_fuera_del_guion: porCorte.fuera_del_guion } : {}), ...(guion_grafico.length ? { guion_grafico, fotos_por_escena: fotosPorEscena(c.duracion_s ?? g.segundos) } : {}) }, ...(fichas.length ? { fichas } : {}), reemplazar_fichas: { origen: 'chequeo' as const, donde: ['mirada', 'medidas'] } } }
+  return { res: { costo_usd: 0, artefacto: { cuadros, hay_cuadros: true, duracion_s: c.duracion_s, senales: c.senales ?? null, ...(estructura ? { bloques_del_guion: estructura } : {}), ...(faltan.length ? { planos_sin_cuadro: faltan } : {}), ...(porCorte.movidos.length ? { planos_con_tiempo_del_corte: porCorte.movidos } : {}), ...(porCorte.fuera_del_guion.length ? { planos_fuera_del_guion: porCorte.fuera_del_guion } : {}), ...(guion_grafico.length ? { guion_grafico, fotos_por_escena: fotosPorEscena(c.duracion_s ?? g.segundos) } : {}) }, ...(fichas.length ? { fichas } : {}), reemplazar_fichas: { origen: 'chequeo' as const, donde: ['mirada', 'medidas'] } } }
 }
 
 /**
@@ -796,7 +800,9 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string): { 
   const imagenes_clave = arr<{ n: number; url: string }>(imagenesClaveVigentes(e)?.planos)
   const senales = (cv?.senales ?? null) as SenalesDelVideo | null
   const esquema = paso.salida?.esquema ?? 'mirada_video.v1'
-  const t = tareaDeLaMirada({ cuadros, planos: g?.planos ?? [], segundos: g?.segundos ?? 0, brief_texto: b.brief.texto, red: b.brief.red, formato: b.brief.formato, contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', imagenes_clave, senales, manual_texto: b.F.manual_texto, plan_texto: b.F.plan_texto, ...(errorDeFormato ? { errorDeFormato } : {}) })
+  // 21-dic · M8 (CC5) · los bloques solo si `cuadros_video` los trajo (la llave se leyó allí, con la plantilla)
+  const estructura = typeof cv?.bloques_del_guion === 'string' ? cv.bloques_del_guion : null
+  const t = tareaDeLaMirada({ cuadros, planos: g?.planos ?? [], segundos: g?.segundos ?? 0, brief_texto: b.brief.texto, red: b.brief.red, formato: b.brief.formato, contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', imagenes_clave, senales, manual_texto: b.F.manual_texto, plan_texto: b.F.plan_texto, ...(estructura ? { estructura } : {}), ...(errorDeFormato ? { errorDeFormato } : {}) })
   return { ...t, esquema }
 }
 
@@ -823,17 +829,22 @@ export function procesarValorV(paso: Paso, v: Record<string, unknown>, e: Estado
   }
   if (paso.clave !== PASO_MIRAR_VIDEO) return null
   const m = leerMirada(v)
+  // 21-dic · M8 (CC5) · los bloques mandan: cada bloque que el agente marcó «no se cumple» bloquea; pedidos y sin respuesta, una sugerencia (nunca en silencio)
+  const sePidieronBloques = typeof datos(e, 'cuadros_video')?.bloques_del_guion === 'string'
+  const deLosBloques = fichasDeLosBloques(m.por_bloque ?? [], sePidieronBloques).map((x, i) => fichaNueva(`bloque-${e.pasos_ejecutados}-${i}`, 'chequeo', 'mirada', x.gravedad, x.que, x.contra, x.propuesta))
   const detalle = m.faltantes.map((f) => lineaDeLaDevolucion(f).slice(2)).join(' · ') || m.para_la_mesa || 'sin detalle'
   // 11-nov · ADENDA Emilio 16:43 «no se trata de yo mandarlo a corregir»: si no coincide y al paso le queda su vuelta (`vuelve_a` de la plantilla), el video vuelve SOLO
   //   a la mesa con lo que faltó (mecanismo de #1047); sin vuelta, la ficha que bloquea. Nunca un lazo: la vuelta se cuenta al cerrar la mesa y a la segunda sigue de largo
   // 11-nov · CC7 🟡: volver SOLO si además CABE lo que cuesta volver (filmar otro video, mirarlo…); si no, el encargo se cerraría por tope ANTES de la jefatura y el video
   //   ya pagado se perdería: peor que no mirar. Sin espacio sigue a la jefatura con la ficha que bloquea, que dice que no se rehízo por tope
-  const queda = !m.coincide && quedaVueltaDelPaso(paso, e)
+  // 21-dic · M8 (CC5) · un bloque que no se cumple cuenta como «no coincide»: el video vuelve solo a la mesa (si cabe) con el bloque en el aviso; si no cabe, su ficha bloquea
+  const bloqueRoto = deLosBloques.some((f) => f.gravedad === 'bloquea')
+  const queda = (!m.coincide || bloqueRoto) && quedaVueltaDelPaso(paso, e)
   const costo = queda ? costoDeVolver(pl, paso) : 0
   const cabe = queda && cabeLaVuelta(pl, e, costo)
   if (cabe) return { res: { costo_usd: 0, artefacto: { ...m, vuelve_a_la_mesa: true, aviso_a_la_mesa: avisoDeLaMiradaALaMesa(m) } as unknown as Record<string, unknown>, reemplazar_fichas: { origen: 'chequeo' as const, donde: 'mirada' } } }
   const sinTope = queda ? ` · no se rehízo solo: volver a la mesa y filmar otro video (reserva US$ ${costo.toFixed(2)}) pasa el tope del encargo (US$ ${pl.limites.tope_encargo_usd}; van US$ ${e.gasto_usd.toFixed(2)})` : ''
-  const fichas: Ficha[] = m.coincide ? [] : [fichaNueva(`video-no-coincide-${e.pasos_ejecutados}`, 'chequeo', 'mirada', 'bloquea', `el agente que miró el video dice que no cuenta lo que pide el guion: ${detalle}`.slice(0, 700) + sinTope, 'los cuadros del video contra el guion y la fila', m.para_la_mesa || 'rehacer el video con lo que faltó')]
+  const fichas: Ficha[] = [...(m.coincide ? [] : [fichaNueva(`video-no-coincide-${e.pasos_ejecutados}`, 'chequeo', 'mirada', 'bloquea', `el agente que miró el video dice que no cuenta lo que pide el guion: ${detalle}`.slice(0, 700) + sinTope, 'los cuadros del video contra el guion y la fila', m.para_la_mesa || 'rehacer el video con lo que faltó')]), ...deLosBloques]
   return { res: { costo_usd: 0, artefacto: { ...m, vuelve_a_la_mesa: false } as unknown as Record<string, unknown>, fichas, reemplazar_fichas: { origen: 'chequeo' as const, donde: 'mirada' } } }
 }
 
@@ -1121,7 +1132,7 @@ async function enviarUnirDirigido(P: Puertos, enc: Encargo, pl: Plantilla, paso:
  * M14 · los cuadros de CADA clip suelto (inicio, medio y final de 0 a lo que dura), para el director. Sin cuadros no hay director: se une igual (el paso `unir_dirigido`
  * no depende de él) y la mirada de siempre juzga el video unido. En ensayo no corre. US$ 0
  */
-async function cuadrosDeLosClips(P: Puertos, enc: Encargo): Promise<SalidaCodigoV> {
+async function cuadrosDeLosClips(P: Puertos, enc: Encargo, pl?: Plantilla): Promise<SalidaCodigoV> {
   const e = enc.estado_del_motor
   const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
   const planos = arr<PedidoDePlano>(datos(e, 'pedido_video')?.planos)
@@ -1130,6 +1141,8 @@ async function cuadrosDeLosClips(P: Puertos, enc: Encargo): Promise<SalidaCodigo
   if (!v?.por_unir || !Array.isArray(v.planos) || !v.planos.length) return sin('no hay clips sueltos')
   if (!P.sacarCuadros) return sin('el sacador de cuadros no está conectado en este entorno')
   const laminas = arr<{ n: number; url: string }>(imagenesClaveVigentes(e)?.planos)
+  // 21-dic · CC5 · revisión de cada clip (parte 1) · con la llave encendida, las medidas de M9 de cada clip se guardan (antes se tiraban); apagada, nada cambia
+  const conMedidas = revisionDeCadaClipEncendida(pl)
   const clips: ClipParaElDirector[] = []
   for (const c of v.planos) {
     const dura = planos.find((p) => p.n === c.n)?.segundos ?? 0
@@ -1141,7 +1154,7 @@ async function cuadrosDeLosClips(P: Puertos, enc: Encargo): Promise<SalidaCodigo
     if (!gu.ok) continue
     const inst = instantesDelClip(c.n, dura)
     const cuadros = s.cuadros.map((x, i) => ({ parte: x.parte ?? inst[i]?.parte ?? 'medio', segundo: x.segundo, url: gu.urls[nombreDelCuadro(x)] })).filter((x) => !!x.url)
-    if (cuadros.length) clips.push({ n: c.n, cuadros, lamina: laminas.find((l) => l.n === c.n)?.url ?? null })
+    if (cuadros.length) clips.push({ n: c.n, cuadros, lamina: laminas.find((l) => l.n === c.n)?.url ?? null, ...(conMedidas ? { medidas: s.senales?.medidas ?? null } : {}) })
   }
   if (!clips.length) return sin('no salió ningún cuadro de ningún clip')
   return { res: { costo_usd: 0, artefacto: { clips, hay_cuadros: true, del_video: v.request_id, ...(clips.length < v.planos.length ? { clips_sin_cuadros: v.planos.filter((c) => !clips.some((x) => x.n === c.n)).map((c) => c.n) } : {}) } } }
