@@ -199,6 +199,8 @@ export interface ParametrosDelVideo {
   /** 16-dic · DECISIÓN de Emilio 18:06Z · la pieza se MONTA con el material grabado del cliente (`limites.video.material_grabado: true`): la hoja no se filma ni se genera;
    *  cada plano dice con qué parte del material se arma y el editor de video lo monta según la hoja */
   material_grabado?: boolean
+  /** 21-dic · M1 · decisión de Emilio 21:21Z «corregir para que quede como el video» (`limites.video.pedido_como_el_video: true`): cada foto con su papel y «## Lo que no cambia» obligatorio */
+  pedido_como_el_video?: boolean
 }
 export const VIDEO_POR_OMISION: ParametrosDelVideo = { segundos_min: fichaPorOmision().segundos_min, segundos_max: fichaPorOmision().segundos_max, propuestas: 1 }
 
@@ -212,7 +214,7 @@ export const LINEA_DE_ENSAYO_DE_LA_HOJA = 'Ensayo 3D: ninguno | <la escena en JS
 /** el plano de la HOJA (Sprint 2 · S2-1): lo que se pide por plano; el traductor tolera lo que falte y lo avisa */
 /** 16-dic · DECISIÓN de Emilio 18:06Z · solo con material grabado: con qué parte del material se arma el plano (el editor monta según esto; lo que no esté, va a faltantes) */
 export const LINEA_DE_MATERIAL_DE_LA_HOJA = 'Material: <id de la toma> <desde–hasta s> o «la frase literal» que cumple este plano (solo de la sección «Material grabado del cliente»; si no hay toma que lo cumpla, escribe: falta)'
-const PLANO_DE_LA_HOJA = (n: number, tiempos: string, extra = '', locucion = false, sonido = false, ensayo = false, material = false) => [
+const PLANO_DE_LA_HOJA = (n: number, tiempos: string, extra = '', locucion = false, sonido = false, ensayo = false, material = false, /** 21-dic · M1 · `pedido_como_el_video`: cada foto con su papel */ fotoConPapel = false) => [
   `## Plano ${n} · ${tiempos}${extra}`,
   'Rol: captar | situar | informar | prueba | giro | conclusion | llamado | ambiente   (guía: si es otro, nómbralo)',
   'Dice: … (la información NUEVA que da este plano; si no da nada nuevo, sobra)',
@@ -232,7 +234,7 @@ const PLANO_DE_LA_HOJA = (n: number, tiempos: string, extra = '', locucion = fal
   'Texto en pantalla: … (solo si lo lleva; literal, corto: se compone en edición, la IA no lo escribe)',
   // 30-nov · Sprint 3 · M4c-4 · decisión de Emilio 17:15Z/17:32Z: la mesa propone el efecto por plano (paleta, no menú; sin tope); el director lo revisa (M14) y Emilio lo ve en la lámina (M7)
   'Efecto: <nombre de un efecto de la biblioteca del estudio> · dato: <la cifra tal como está en el material, si el efecto muestra una> | ninguno   (opcional; varios se separan con «;»; un efecto que muestra un dato va solo con una cifra que esté en el material: sin ella, ninguno. Por qué lo elegiste va en tu «Por qué»)',
-  'Foto: foto:<id de una foto propia>, foto:<id> · <por qué la elegiste, en una frase> | ninguna   (en todo plano que muestre un elemento real del cliente: producto o plato, el local, un uniforme, un empaque; la 1.ª es el cuadro, las demás van de referencia)',
+  fotoConPapel ? LINEA_DE_FOTO_CON_PAPEL : 'Foto: foto:<id de una foto propia>, foto:<id> · <por qué la elegiste, en una frase> | ninguna   (en todo plano que muestre un elemento real del cliente: producto o plato, el local, un uniforme, un empaque; la 1.ª es el cuadro, las demás van de referencia)',
   'Personajes: <los nombres de «## Personajes» que salen en este plano> | ninguno   (solo si la pieza tiene personajes; un personaje de la marca que sale en cuadro va aquí)',
   'Prompt de imagen: … (en inglés: el cuadro clave del plano con sus 5 partes: el sujeto con sus rasgos, lo que hace, la escena, dónde está en el cuadro y su profundidad (adelante, medio, fondo) y la cámara (altura, ángulo, lente, foco); con el tipo de imagen y el estilo que fija el manual del cliente para producir con IA (si el manual no trae esa sección, su DIRECCIÓN DE FOTOGRAFÍA), sin texto en la imagen)',
   'Prompt de video: … (en inglés: desde ese cuadro, por tramos de segundos dentro del plano, cada tramo con cámara + acción + escenario, p. ej. «[0–2 s] slow push-in as steam rises from the bowl · [2–4 s] …»; y cómo termina. No vuelvas a describir lo que ya está en el cuadro: solo lo que se mueve. Cada tramo empieza en la posición en que terminó el anterior y el último termina dentro del plano. Escribe la acción como física, no con adjetivos: cómo se acerca, el contacto, la fuerza y cómo se recupera, y lo blando con su retraso (la tela, el vapor o el pelo se asientan un instante después). Cámara de rodaje real (trípode, riel, grúa, en mano), un solo movimiento dominante; si es fija, que no derive. El sonido del plano, solo lo que la escena produce y nombrado en positivo («the sizzle of the pan, cutlery, room tone»), en la misma línea del tramo y sin «:»; nunca «sin música» ni instrumentos o géneros (la música va una sola vez sobre el video unido))',
@@ -242,6 +244,16 @@ const PLANO_DE_LA_HOJA = (n: number, tiempos: string, extra = '', locucion = fal
  * 29-nov · Sprint 3 · M1 · lo que es IGUAL en todos los planos (reels 10, 21 y 25; OpenMontage A1). El código lo copia tal cual en cada imagen clave y cada clip,
  * porque cada clip se genera aparte y el modelo no ve el anterior. Solo lo invariable: el estilo de cada plano va en su prompt (un prefijo igual en todo vuelve iguales las escenas).
  */
+/**
+ * 21-dic · M1 (1) · decisión de Emilio 21:21Z: «fotos del cliente con su papel «úsala solo para X, no copies Y» (no «cópiala igual»)». Reel 10: «Image 1 is a location and boat reference only».
+ * Solo con `limites.video.pedido_como_el_video`: cada foto del plano dice para qué se usa y qué NO se copia; la imagen clave lo dice así (ver `fotosDelPlano`).
+ */
+export const LINEA_DE_FOTO_CON_PAPEL = 'Foto: foto:<id de una foto propia> (úsala para: <lo único que se toma de ella, p. ej. «el lugar y la luz»> · no copies: <lo que NO se toma, p. ej. «la gente, el texto ni el encuadre»>), foto:<id> (úsala para: … · no copies: …) | ninguna   (en todo plano que muestre un elemento real del cliente: producto o plato, el local, un uniforme, un empaque; la 1.ª es el cuadro, las demás van de referencia; CADA foto lleva su papel entre paréntesis, si no, la hoja vuelve)'
+
+/** 21-dic · M1 (5) · decisión de Emilio 21:21Z «bloque fijo de estilo/lugar obligatorio, no opcional» · Lenovo 22:30Z: también con un solo plano */
+export const TITULO_DE_LO_QUE_NO_CAMBIA_OBLIGATORIO = '## Lo que no cambia   (OBLIGATORIO, también con un solo plano: lo que es IGUAL en todos los planos; el equipo de video lo copia tal cual en cada imagen y cada clip, así que solo lo invariable; si falta, la hoja vuelve)'
+const loQueNoCambia = (v: Pick<ParametrosDelVideo, 'pedido_como_el_video'>): string[] => (v.pedido_como_el_video === true ? [TITULO_DE_LO_QUE_NO_CAMBIA_OBLIGATORIO, ...LO_QUE_NO_CAMBIA.slice(1)] : LO_QUE_NO_CAMBIA)
+
 const LO_QUE_NO_CAMBIA = [
   '## Lo que no cambia   (opcional, recomendado si hay más de un plano: lo que es IGUAL en todos los planos; el equipo de video lo copia tal cual en cada imagen y cada clip, así que solo lo invariable)',
   'Lugar: … · Luz: … · Paleta: … · Producto: <3–6 rasgos visibles que no cambian: silueta, colores, etiqueta> | ninguno · Regla general: <una frase para toda la pieza, p. ej. «física y peso reales, dos manos con cinco dedos cada una, cámara estable»>',
@@ -347,15 +359,15 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
     ? [
         ...cabeceraDeLaPropuesta('este video', 'Duración: <N s> · Red: <la red> · Objetivo: <lo que tiene que lograr>'),
         ...PERSONAJES_DE_LA_PIEZA,
-        ...LO_QUE_NO_CAMBIA,
+        ...loQueNoCambia(v),
         ...ESTRUCTURA_DE_LA_PIEZA,
         ...estiloDeLaPieza(v.guia),
-        PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true),
+        PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true),
         '## Plano 2 · 3–8 s   (…una sección por plano)',
         ...cierreDeLaPieza(puedeComponerse(v)),
         ...cierreDeLasPropuestas(v.propuestas),
       ]
-    : [...PERSONAJES_DE_LA_PIEZA, ...LO_QUE_NO_CAMBIA, ...ESTRUCTURA_DE_LA_PIEZA, ...estiloDeLaPieza(v.guia), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
+    : [...PERSONAJES_DE_LA_PIEZA, ...loQueNoCambia(v), ...ESTRUCTURA_DE_LA_PIEZA, ...estiloDeLaPieza(v.guia), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
   return [
     variasPropuestas
       ? pedidoDePropuestas(v.propuestas, 'del video', 'concepto, duración, red, objetivo y su hoja de planos')

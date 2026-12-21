@@ -29,6 +29,13 @@ export interface VideoDeReferencia {
   nunca_dibujar: string[]
   /** los tramos que no se copian, con lo que pasa en ellos («the camera sees only the back of the blue figure's head») */
   no_copiar?: Array<{ desde_s: number; hasta_s: number; que: string }>
+  /**
+   * 21-dic · M1 (4) · decisión de Emilio 21:21Z: «enlace figura de color → personaje» (reel 10: el «Mapa de color a personaje»).
+   * Qué figura es quién: el color en inglés, como lo dice el pedido («blue»), y a quién representa («the client»). Colores únicos.
+   */
+  figuras?: Array<{ color: string; es: string }>
+  /** 21-dic · M1 (4) · cuánto dura el video: un tramo que no se copia tiene que caer dentro */
+  duracion_s?: number
 }
 
 /** «a», «a and b», «a, b and c» (sin quitar nada de la lista) */
@@ -58,11 +65,20 @@ export function textoDelVideoDeReferencia(v: VideoDeReferencia): { ok: true; tex
   for (const t of tramos) {
     if (!(Number.isFinite(t.desde_s) && Number.isFinite(t.hasta_s) && t.desde_s >= 0 && t.hasta_s > t.desde_s)) errores.push(`el tramo «${t.que}» va de un segundo a otro mayor`)
     if (!sinPuntoFinal(t.que ?? '')) errores.push('a un tramo que no se copia le falta qué pasa en él')
+    if (v.duracion_s !== undefined && Number.isFinite(t.hasta_s) && t.hasta_s > v.duracion_s + 1e-9) errores.push(`el tramo «${t.que}» termina después del video (${v.duracion_s} s)`)
   }
+  const figuras = v.figuras ?? []
+  for (const f of figuras) {
+    if (!(f.color ?? '').trim()) errores.push('a una figura le falta su color')
+    if (!sinPuntoFinal(f.es ?? '')) errores.push(`la figura ${f.color || 'sin color'} no dice a quién representa`)
+  }
+  const colores = figuras.map((f) => (f.color ?? '').trim().toLowerCase()).filter(Boolean)
+  if (new Set(colores).size !== colores.length) errores.push('dos figuras con el mismo color: el pedido no sabría cuál es cuál')
   if (errores.length) return { ok: false, errores }
   const partes = [
     `Video ${i} is ${que}. Use it only for ${lista(usos.map((u) => USOS[u]))}.`,
     `Never render ${lista(nunca)}.`,
+    ...(figuras.length ? [`In Video ${i}, ${lista(figuras.map((f) => `the ${f.color.trim()} figure is ${sinPuntoFinal(f.es)}`))}.`] : []),
     ...tramos.map((t) => `In Video ${i}, from ${instante(t.desde_s)} to ${instante(t.hasta_s)}, ${sinPuntoFinal(t.que)}. Do not copy that.`),
   ]
   return { ok: true, texto: partes.join(' ') }

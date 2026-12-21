@@ -75,7 +75,12 @@ export interface EscenaDelPlano {
   /** la pared del fondo, a esta profundidad · sin esto, no hay pared */
   pared_y?: number
   camara: CamaraDelEnsayo
+  /** 21-dic · M1 (4) · decisión de Emilio 21:21Z «no copies este tramo»: los tramos del ensayo que el clip no copia, con lo que pasa en ellos (en inglés, como el pedido) */
+  no_copiar?: Array<{ desde_s: number; hasta_s: number; que: string }>
 }
+
+/** 21-dic · M1 (4) · el color de cada figura en inglés, como lo nombra el pedido del clip («the blue figure is …») */
+export const COLOR_EN_INGLES: Readonly<Record<ColorDeFigura, string>> = { azul: 'blue', amarillo: 'yellow', rojo: 'red', verde: 'green', naranja: 'orange', morado: 'purple', blanco: 'white' }
 
 export const FIGURAS_MAX = 6
 export const OBJETOS_MAX = 12
@@ -176,6 +181,15 @@ export function revisarEscena(e: unknown, planosDeLaHoja: number[]): { ok: true;
       if (distancia(p.desde, p.mira) < DISTANCIA_MIN_DE_MIRADA_M) errores.push('cámara: al empezar mira un punto pegado a ella')
       if (distancia(p.hasta ?? p.desde, p.mira_hasta ?? p.mira) < DISTANCIA_MIN_DE_MIRADA_M) errores.push('cámara: al terminar mira un punto pegado a ella')
     }
+  }
+  if (o.no_copiar !== undefined) {
+    if (!Array.isArray(o.no_copiar)) errores.push('«no_copiar» es una lista de tramos { desde_s, hasta_s, que }')
+    else
+      for (const [i, t] of (o.no_copiar as unknown[]).entries()) {
+        const x = (t ?? {}) as Record<string, unknown>
+        if (!(esNumero(x.desde_s) && esNumero(x.hasta_s) && x.desde_s >= 0 && x.hasta_s > x.desde_s)) errores.push(`tramo que no se copia ${i + 1}: va de un segundo a otro mayor`)
+        if (typeof x.que !== 'string' || !x.que.trim()) errores.push(`tramo que no se copia ${i + 1}: falta qué pasa en él`)
+      }
   }
   return errores.length ? { ok: false, errores } : { ok: true, escena: o as unknown as EscenaDelPlano }
 }

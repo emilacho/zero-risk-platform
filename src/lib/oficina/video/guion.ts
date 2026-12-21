@@ -58,6 +58,8 @@ export interface Plano {
   foto_id?: string
   /** 18-nov · las OTRAS fotos que nombra el plano («Foto: foto:a, foto:b»): viajan como referencia detrás de la primera */
   fotos_extra?: string[]
+  /** 21-dic · M1 (1) · el papel de cada foto que nombra el plano: «foto:<id> (úsala para: … · no copies: …)» · solo lo que la mesa escribió con ese formato */
+  papeles_de_las_fotos?: PapelDeLaFoto[]
   // ── Sprint 2 · S2-1 · la hoja de planos (todo opcional: el traductor sigue tolerante; lo que falta se avisa, no se rechaza) ──
   /** el rol del plano en la historia (ver `ROLES_DEL_PLANO`; guía, no lista cerrada) */
   rol?: string
@@ -315,6 +317,32 @@ function leerFoto(texto: string | undefined): string | undefined {
 /** la clave de un personaje: su nombre sin tildes, en minúsculas y con guiones */
 export const idDelPersonaje = (nombre: string): string => sinTildes(nombre).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)
 
+/** 21-dic · M1 (1) · para qué se usa una foto del cliente en un plano y qué NO se copia de ella */
+export interface PapelDeLaFoto { foto_id: string; para: string; no_copiar: string }
+
+/** 21-dic · M1 (1) · «foto:abc (úsala para: el lugar y la luz · no copies: la gente)» → [{ foto_id: 'abc', para: 'el lugar y la luz', no_copiar: 'la gente' }] · sin los dos, no hay papel */
+export function leerPapelesDeLasFotos(texto: string | undefined): PapelDeLaFoto[] {
+  const out: PapelDeLaFoto[] = []
+  for (const m of String(texto ?? '').replace(/`/g, '').matchAll(/\bfoto:\s*([A-Za-z0-9_.-]{4,80})\s*\(([^)]*)\)/gi)) {
+    const r = /^\s*[uú]sala\s+(?:solo\s+)?para\s*:\s*(.+?)\s*·\s*no\s+copies\s*:\s*(.+?)\s*$/i.exec(m[2])
+    const para = r ? limpiarTexto(r[1]) : '', no_copiar = r ? limpiarTexto(r[2]) : ''
+    if (para && no_copiar && !out.some((x) => x.foto_id === m[1])) out.push({ foto_id: m[1], para, no_copiar })
+  }
+  return out
+}
+
+/**
+ * 21-dic · M1 (1)(5) · lo que la hoja debe traer con `limites.video.pedido_como_el_video` (decisión de Emilio 21:21Z; Lenovo 22:30Z: el bloque fijo también con un solo plano):
+ * cada foto que nombra un plano, con su papel (para qué se usa y qué no se copia), y «## Lo que no cambia». Devuelve una frase por falta (vacío = cumple).
+ */
+export function faltasDelPedidoComoElVideo(planos: Array<Pick<Plano, 'n' | 'foto_id' | 'fotos_extra' | 'papeles_de_las_fotos'>>, noCambia: string): string[] {
+  const out: string[] = []
+  const sinPapel = planos.filter((p) => [p.foto_id, ...(p.fotos_extra ?? [])].some((id) => id && !(p.papeles_de_las_fotos ?? []).some((x) => x.foto_id === id))).map((p) => p.n)
+  if (sinPapel.length) out.push(`En ${sinPapel.length === 1 ? 'el plano' : 'los planos'} ${sinPapel.join(', ')} hay una foto sin su papel: escribe cada una como «foto:<id> (úsala para: … · no copies: …)».`)
+  if (!noCambia.trim()) out.push('Falta «## Lo que no cambia»: es obligatorio, también con un solo plano.')
+  return out
+}
+
 /** «foto:abc, foto:def y foto:ghi» → ['abc', 'def', 'ghi'] (sin repetir; «ninguna» → []) */
 function leerFotos(texto: string | undefined): string[] {
   const out: string[] = []
@@ -393,7 +421,7 @@ function personajesDelPlano(texto: string | undefined, declarados: PersonajeDeLa
   return { ids, no_hallados }
 }
 
-export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreguntas?: number; /** Sprint 2 · S2-1 · la duración aprobada es DATO de la plantilla (`limites.video.segundos_min/max`); sin ella, la de siempre (8–15 s) */ segundosMin?: number; segundosMax?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente: con ellas se revisa «## Estilo» (sin ellas, se lee pero no se avisa) */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña (clave del catálogo o «manual») */ estiloDeLaCampana?: string } = {}): TraduccionDeGuion {
+export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreguntas?: number; /** Sprint 2 · S2-1 · la duración aprobada es DATO de la plantilla (`limites.video.segundos_min/max`); sin ella, la de siempre (8–15 s) */ segundosMin?: number; segundosMax?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente: con ellas se revisa «## Estilo» (sin ellas, se lee pero no se avisa) */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña (clave del catálogo o «manual») */ estiloDeLaCampana?: string; /** 21-dic · M1 · `limites.video.pedido_como_el_video`: cada foto con su papel y «## Lo que no cambia» obligatorios; si faltan, la hoja vuelve a la mesa */ pedidoComoElVideo?: boolean } = {}): TraduccionDeGuion {
   const maxP = o.maxPreguntas ?? 1
   const MIN = Number.isFinite(o.segundosMin) && (o.segundosMin as number) > 0 ? Math.round(o.segundosMin as number) : fichaPorOmision().segundos_min
   const MAX = Number.isFinite(o.segundosMax) && (o.segundosMax as number) >= MIN ? Math.round(o.segundosMax as number) : Math.max(MIN, fichaPorOmision().segundos_max)
@@ -462,6 +490,9 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
     const fotosDelPlano = /\bfoto:/i.test(String(c.foto ?? '')) ? leerFotos(c.foto) : [leerFoto(c.foto)].filter((x): x is string => !!x)
     if (fotosDelPlano[0]) p.foto_id = fotosDelPlano[0]
     if (fotosDelPlano.length > 1) p.fotos_extra = fotosDelPlano.slice(1)
+    // 21-dic · M1 (1) · el papel de cada foto (solo si la mesa lo escribió con su formato; lo usa la imagen clave con el interruptor encendido)
+    const papeles = leerPapelesDeLasFotos(c.foto)
+    if (papeles.length) p.papeles_de_las_fotos = papeles
     // Sprint 2 · S2-1 · los campos de la hoja (lo que no viene, no se inventa)
     for (const k of ['dice', 'intencion', 'tamano', 'lente', 'luz', 'estado_final'] as const) { const v = limpiarTexto(c[k] ?? ''); if (v) p[k] = v }
     // 29-nov · Sprint 3 · M5 · la voz en off se lee TAL CUAL: sin comillas alrededor; «ninguna», «—» o «sin voz» = el plano no lleva voz; una nota del director no se lee
@@ -503,6 +534,12 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
     return { ...vacio('planos sin «Se ve»'), pregunta: `En ${sinQueVer.length === 1 ? 'el plano' : 'los planos'} ${sinQueVer.join(', ')} no encuentro qué se ve. ¿Qué muestra ${sinQueVer.length === 1 ? 'ese plano' : 'cada uno'}?` }
   }
   if (!planos.length) return vacio('ningún plano dice qué se ve')
+  // 21-dic · M1 (1)(5) · con el interruptor: lo que falta vuelve a la mesa (una pregunta, con el tope de siempre); sin preguntas, queda el aviso
+  if (o.pedidoComoElVideo === true) {
+    const falta = faltasDelPedidoComoElVideo(planos, noCambia)
+    if (falta.length && (o.preguntasHechas ?? 0) < maxP) return { ...vacio('la hoja no cumple el pedido como el video'), pregunta: `${falta.join(' ')} Corrige la hoja y entrégala completa.` }
+    avisos.push(...falta)
+  }
   if (sinQueVer.length) avisos.push(`${sinQueVer.length} plano(s) sin «Se ve» se descartaron (${sinQueVer.join(', ')})`)
 
   // la duración: la del último plano con tiempos; sin tiempos, el mínimo aprobado repartido en partes iguales
