@@ -43,7 +43,7 @@ export function fichasDeLaPieza(o: {
   buscarFoto: (id: string) => string | null
   imagenesClave?: Array<{ n: number; url: string }>
   /** 29-nov · M2 · las láminas (kit) de los elementos creados de esta hoja: van antes que la imagen clave de su primer plano */
-  kits?: Array<{ id: string; url: string }>
+  kits?: Array<{ id: string; url: string; /** 21-dic · M2 · la cara fijada del kit en piezas */ cara?: string }>
   max?: number
 }): FichaDePersonaje[] {
   const max = Math.max(1, o.max ?? MAX_IMAGENES_POR_PERSONAJE)
@@ -58,7 +58,8 @@ export function fichasDeLaPieza(o: {
     const base = { id: p.id, nombre: p.nombre, ...(p.descripcion ? { descripcion: p.descripcion } : {}), fotos_no_halladas, ...(p.tipo ? { tipo: p.tipo } : {}) }
     // 29-nov · M2 · un «creación nueva» con lámina usa la lámina (sus fotos eran solo base de estilo); uno real con fotos sigue con sus fotos
     const kit = (o.kits ?? []).find((k) => k.id === p.id && esHttps(k.url))
-    if (kit && (p.creacion_nueva || !imagenes.length)) return { ...base, imagenes: [kit.url], origen: 'kit' as const }
+    // 21-dic · M2 · con el kit en piezas viajan la hoja y DESPUÉS la cara fijada (si el cupo corta, queda la hoja); sin cara, solo la hoja: igual que antes
+    if (kit && (p.creacion_nueva || !imagenes.length)) return { ...base, imagenes: esHttps(kit.cara) ? [kit.url, kit.cara] : [kit.url], origen: 'kit' as const }
     if (imagenes.length) return { ...base, imagenes, origen: 'fotos_propias' as const }
     const primero = planos.find((x) => (x.personajes ?? []).includes(p.id))
     const ic = primero ? (o.imagenesClave ?? []).find((x) => x.n === primero.n && esHttps(x.url)) : undefined
@@ -99,7 +100,7 @@ export function referenciasDelPlano(plano: Pick<Plano, 'n' | 'personajes'>, fich
       const primera = desde + (primerCuadro ? 2 : 1)
       const ultima = primera + suyas - 1
       lineas.push(f.origen === 'kit'
-        ? `Image ${primera} is the reference sheet of ${tipoDe(f) === 'personaje' ? 'the character' : `the ${tipoDe(f) === 'producto' ? 'product' : 'place'}`} «${f.nombre}»${como} (several views of the same ${tipoDe(f) === 'lugar' ? 'place' : tipoDe(f) === 'producto' ? 'object' : 'character'}). Keep it exactly like this; do not copy the sheet layout.`
+        ? `Image ${primera} is the reference sheet of ${tipoDe(f) === 'personaje' ? 'the character' : `the ${tipoDe(f) === 'producto' ? 'product' : 'place'}`} «${f.nombre}»${como} (several views of the same ${tipoDe(f) === 'lugar' ? 'place' : tipoDe(f) === 'producto' ? 'object' : 'character'}). Keep it exactly like this; do not copy the sheet layout.${suyas > 1 ? ` Image ${ultima} is the fixed face of «${f.nombre}» (grey background, base t-shirt): keep exactly this face; do not copy the background or the t-shirt.` : ''}`
         : `${suyas === 1 ? `Image ${primera} is` : `Images ${primera}-${ultima} are`} the character reference of «${f.nombre}»${como}. Keep the same face, hair, body and clothing.`)
     } else {
       sin_imagen.push(f.nombre)
