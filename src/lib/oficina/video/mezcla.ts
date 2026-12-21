@@ -93,6 +93,51 @@ export function mezclaDeLosEfectos(planos: PlanoConSonido[], clips: ClipEnOrden[
   return { mezcla: { voz: [], musica: null, efectos }, avisos }
 }
 
+/**
+ * 21-dic · M5 «una sola locución por pieza» (CC3, decisión de Emilio 21:25Z: «construir la mezcla (voz + música + efectos) para que suene en el video») ·
+ * interruptor APAGADO: `limites.video.locucion` ausente o distinto de `true` = como hoy (la pieza sale con la voz que trae cada clip).
+ * Diseño: zr-vault raw/evidencia/2026-12-21-cc3-m5-locucion/DISENO.md
+ */
+export const locucionEncendida = (pl: Pick<Plantilla, 'limites'> | null | undefined): boolean =>
+  !!pl && ((pl.limites.video ?? {}) as { locucion?: unknown }).locucion === true
+
+export interface TramoDeVozParaMezclar { url: string; en_s: number }
+/** lo que se lee del artefacto `locucion` (`Locucion` de `./locucion`): solo lo que la mezcla necesita */
+interface TramoLeido { plano: number; url: string; duracion_s: number }
+
+/**
+ * 21-dic · M5 · la VOZ de la pieza, ubicada en el video unido: cada tramo entra al inicio de su plano (la suma de los clips anteriores).
+ * Puro. Todo o nada, como la locución (`locucion.ts:7`): si un tramo no se puede ubicar, la pieza sale sin locución y lo dice (una narración
+ * con un hueco se oye peor que ninguna). Un tramo más largo que su plano entra igual (no se recorta la voz) y se avisa: pisaría al plano siguiente.
+ */
+export function vozDeLaPieza(locucion: unknown, clips: ClipEnOrden[]): { voz: TramoDeVozParaMezclar[]; aviso?: string; avisos: string[] } {
+  const l = (locucion && typeof locucion === 'object' ? locucion : {}) as { hay_locucion?: unknown; tramos?: unknown }
+  if (l.hay_locucion !== true || !Array.isArray(l.tramos) || !l.tramos.length) return { voz: [], avisos: [] }
+  const tramos: TramoLeido[] = []
+  for (const x of l.tramos as unknown[]) {
+    const t = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>
+    const plano = Number(t.plano), duracion_s = Number(t.duracion_s)
+    if (!Number.isInteger(plano) || typeof t.url !== 'string' || !t.url || !Number.isFinite(duracion_s) || duracion_s <= 0) {
+      return { voz: [], aviso: 'la pieza sale sin locución: un tramo de la voz llegó incompleto', avisos: [] }
+    }
+    tramos.push({ plano, url: t.url, duracion_s })
+  }
+  const inicio = new Map<number, { en: number; dura: number }>()
+  let t = 0
+  for (const c of clips) { if (!inicio.has(c.n)) inicio.set(c.n, { en: t, dura: c.cortar_a_s }); t += c.cortar_a_s }
+  const faltan = tramos.filter((x) => !inicio.has(x.plano)).map((x) => x.plano)
+  if (faltan.length) return { voz: [], aviso: `la pieza sale sin locución: ${faltan.length === 1 ? 'el plano' : 'los planos'} ${faltan.join(', ')} no ${faltan.length === 1 ? 'está' : 'están'} en el video unido`, avisos: [] }
+  const avisos: string[] = []
+  const voz = tramos.map((x) => {
+    const p = inicio.get(x.plano)!
+    if (x.duracion_s > p.dura + HOLGURA_DE_LA_VOZ_S) avisos.push(`plano ${x.plano}: la voz dura ${x.duracion_s.toFixed(1)} s y el plano ${p.dura.toFixed(1)} s; pisa al plano siguiente`)
+    return { url: x.url, en_s: redondear(p.en) }
+  }).sort((a, b) => a.en_s - b.en_s)
+  return { voz, avisos }
+}
+/** lo que una voz puede pasarse de su plano sin aviso (una respiración) · la misma `HOLGURA_DEL_TRAMO_S` de `./locucion` */
+export const HOLGURA_DE_LA_VOZ_S = 0.3
+
 /** 10-dic · M6d · lo que la música propia NO puede hacer todavía (regla de Lenovo: ningún reel sin música) */
 export const AVISO_SIN_MUSICA = 'la música propia está encendida, pero todavía no hay biblioteca de música: los clips se pidieron sin música y la pieza sale sin ella (apagar `limites.video.musica_propia` hasta tener la biblioteca)'
 
@@ -100,7 +145,16 @@ export const AVISO_SIN_MUSICA = 'la música propia está encendida, pero todaví
  * la mezcla de UNA pieza: los efectos de su hoja con el kit del cliente · el kit se pide SOLO si algún plano trae efectos (no se fabrica para nada).
  * `aviso` = lo que el dueño debe saber (la pieza sale con el sonido de los clips); `avisos` = los efectos sueltos que no entraron. Nunca lanza.
  */
-export async function mezclaDeLaPieza(o: {
+export async function mezclaDeLaPieza(o: Parameters<typeof efectosDeLaPieza>[0] & {
+  /** 21-dic · M5 · la voz ya ubicada (`vozDeLaPieza`); vacía o ausente = como hoy */
+  voz?: TramoDeVozParaMezclar[]
+}): Promise<{ mezcla?: MezclaDelUnidor; aviso?: string; avisos: string[] }> {
+  const r = await efectosDeLaPieza(o)
+  if (!o.voz?.length) return r
+  return { ...r, mezcla: { ...(r.mezcla ?? { voz: [], musica: null, efectos: [] }), voz: o.voz.map((v) => ({ url: v.url, en_s: v.en_s })) } }
+}
+
+async function efectosDeLaPieza(o: {
   encendido: boolean
   musicaPropia: boolean
   /** 16-dic · `refuerzoDeLosEfectos(plantilla)`: null o ausente = como hoy */
