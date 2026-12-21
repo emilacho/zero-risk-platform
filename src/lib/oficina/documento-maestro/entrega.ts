@@ -32,6 +32,14 @@ const POR_RED: Readonly<Record<string, EspecDeRed>> = {
   feed_1_1: { ...VIDEO, medida: '1080x1080', relacion: '1:1' },
 }
 
+/**
+ * 21-dic · Lenovo 22:55Z (alineado al boceto que Emilio aprobó a las 20:52Z): en la propuesta se eligen FORMATOS, no redes fijas:
+ * 9:16 (Reels · TikTok · Shorts) = `reels`, feed 4:5 = `feed` y feed 1:1 = `feed_1_1`; combinables y, por omisión, 9:16. Son los tres botones.
+ * La lista de redes donde se publica es aparte: una red sin medida dada por Emilio (LinkedIn, YouTube largo) sale sin medida y con aviso.
+ */
+export const FORMATOS_DE_ENTREGA = ['reels', 'feed', 'feed_1_1'] as const
+export const FORMATO_POR_OMISION: (typeof FORMATOS_DE_ENTREGA)[number] = 'reels'
+
 export const redConEspecificacion = (red: string): boolean => Object.prototype.hasOwnProperty.call(POR_RED, red.trim().toLowerCase())
 
 /** el máster: la mejor versión, sin recortes de ninguna red · su medida sale de la relación de la ficha (🟡 de CC7: no de la red, que podía decir otra) */
@@ -51,10 +59,10 @@ function master(ficha: FichaDelEncargo): EspecificacionDeEntrega {
 }
 
 /**
- * La entrega recién abierta: el máster y un derivado por cada red que eligió Emilio en la propuesta (`redes`; si todavía no eligió, la red del encargo).
+ * La entrega recién abierta: el máster y un derivado por cada formato (o red) que eligió Emilio en la propuesta (`redes`; si todavía no eligió, 9:16, Lenovo 22:55Z).
  * El pie de la mesa va adentro («pie y hashtags»). No se declara que es IA (decisión de Emilio).
  */
-export function entregaDesdeLaFicha(ficha: FichaDelEncargo, redes: readonly string[] = [ficha.red], donde_queda = '', pie?: Pie): Entrega {
+export function entregaDesdeLaFicha(ficha: FichaDelEncargo, redes: readonly string[] = [FORMATO_POR_OMISION], donde_queda = '', pie?: Pie): Entrega {
   const m = master(ficha)
   const derivados = [...new Set(redes.map((r) => r.trim()).filter(Boolean))].map((red): EspecificacionDeEntrega => {
     const base = POR_RED[red.toLowerCase()]

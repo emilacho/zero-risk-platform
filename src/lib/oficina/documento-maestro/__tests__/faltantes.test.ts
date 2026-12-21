@@ -25,7 +25,7 @@ import {
   type FichaDelEncargo,
 } from '../contrato'
 import { validarDocumento } from '../validar'
-import { entregaDesdeLaFicha, redConEspecificacion, revisionNueva } from '../entrega'
+import { FORMATOS_DE_ENTREGA, FORMATO_POR_OMISION, entregaDesdeLaFicha, redConEspecificacion, revisionNueva } from '../entrega'
 import { CLAVES_DE_POSPRODUCCION } from '../posproduccion'
 import { leerRespuestaDelDirector, tareaDelDirector, turnoQueToca } from '../director'
 import { abrirLaSala } from '../sala'
@@ -294,10 +294,10 @@ describe('8 · la columna «referencias que usa este plano»', () => {
 
 describe('la propuesta · Emilio elige la calidad, las redes y los subtítulos', () => {
   const conAprobacion = (d: DocumentoMaestro, redes: string[], calidad: string | null = '1080p') => { d.aprobacion = { calidad, redes, subtitulos: true } }
-  it('cada red que eligió Emilio tiene su derivado en la entrega', () => {
-    expect(validar((d) => conAprobacion(d, ['instagram'])).ok).toBe(true)
-    expect(hay(validar((d) => conAprobacion(d, ['instagram', 'tiktok'])), 'Emilio eligió «tiktok» y la entrega no tiene su derivado')).toBe(true)
-    expect(validar((d) => { conAprobacion(d, ['instagram', 'tiktok']); d.secciones.entrega = { ...entregaDesdeLaFicha(FICHA, ['instagram', 'tiktok']), donde_queda: 'x' } }).ok).toBe(true)
+  it('cada formato que eligió Emilio tiene su derivado en la entrega (Lenovo 22:55Z: se eligen formatos)', () => {
+    expect(validar((d) => conAprobacion(d, ['reels'])).ok).toBe(true)
+    expect(hay(validar((d) => conAprobacion(d, ['reels', 'feed'])), 'Emilio eligió «feed» y la entrega no tiene su derivado')).toBe(true)
+    expect(validar((d) => { conAprobacion(d, ['reels', 'feed']); d.secciones.entrega = { ...entregaDesdeLaFicha(FICHA, ['reels', 'feed']), donde_queda: 'x' } }).ok).toBe(true)
   })
   it('la posproducción escala a la calidad que eligió Emilio (si dice otra, aviso)', () => {
     expect(avisa(validar((d) => { conAprobacion(d, ['instagram']); d.secciones.posproduccion!.calidad = '4k' }), 'Emilio eligió «1080p»')).toBe(true)
@@ -408,11 +408,11 @@ describe('13 · revisión de calidad', () => {
 })
 
 describe('14 · entrega (Emilio 20:31Z)', () => {
-  it('desde la ficha: máster + un derivado por red, con la especificación de Reels', () => {
+  it('desde la ficha, sin elección de Emilio: máster + el formato por omisión, 9:16 con las zonas de Reels (Lenovo 22:55Z)', () => {
     const e = entregaDesdeLaFicha(FICHA)
     expect(e.master.destino).toBe('máster')
     expect(e.derivados).toEqual([
-      { destino: 'instagram', formato: 'mp4', codec_video: 'H.264', codec_audio: 'AAC', medida: '1080x1920', relacion: '9:16', fps: 30, zona_segura: { arriba_pct: 14, abajo_pct: 20 }, duracion_s_max: 20, subtitulos: 'quemados' },
+      { destino: 'reels', formato: 'mp4', codec_video: 'H.264', codec_audio: 'AAC', medida: '1080x1920', relacion: '9:16', fps: 30, zona_segura: { arriba_pct: 14, abajo_pct: 20 }, duracion_s_max: 20, subtitulos: 'quemados' },
     ])
     expect(e.archivos_aparte).toEqual(['subtitulos', 'audio'])
     expect(e.revisado_en_celular).toBe(false)
@@ -428,7 +428,7 @@ describe('14 · entrega (Emilio 20:31Z)', () => {
   })
   it('una red sin especificación conocida NO se inventa: sale sin medida y se avisa (el máster sí la tiene: sale de la relación)', () => {
     expect(redConEspecificacion('youtube')).toBe(false)
-    const r = validar((d) => { d.secciones.entrega = { ...entregaDesdeLaFicha({ ...FICHA, red: 'youtube' }), donde_queda: 'x' } })
+    const r = validar((d) => { d.secciones.entrega = { ...entregaDesdeLaFicha({ ...FICHA, red: 'youtube' }, ['youtube']), donde_queda: 'x' } })
     expect(r.ok).toBe(true)
     expect(avisa(r, '14 · derivado 1: falta la medida')).toBe(true)
     expect(avisa(r, '14 · máster: falta la medida')).toBe(false)
@@ -452,6 +452,13 @@ describe('14 · entrega (Emilio 20:31Z)', () => {
     const e = entregaDesdeLaFicha(FICHA, ['instagram', 'youtube'])
     expect(e.master.subtitulos).toBe('archivo_aparte')
     expect(e.derivados.map((x) => x.subtitulos)).toEqual(['quemados', 'quemados'])
+  })
+  it('Lenovo 22:55Z · los tres botones son formatos combinables (no se borran) y por omisión va 9:16; LinkedIn y YouTube largo, sin medida', () => {
+    expect(FORMATOS_DE_ENTREGA).toEqual(['reels', 'feed', 'feed_1_1'])
+    expect(FORMATO_POR_OMISION).toBe('reels')
+    for (const f of FORMATOS_DE_ENTREGA) expect(redConEspecificacion(f)).toBe(true)
+    expect(entregaDesdeLaFicha(FICHA, ['feed', 'feed_1_1']).derivados.map((x) => [x.destino, x.medida])).toEqual([['feed', '1080x1350'], ['feed_1_1', '1080x1080']])
+    expect(entregaDesdeLaFicha(FICHA, ['linkedin', 'youtube']).derivados.map((x) => x.medida)).toEqual(['', ''])
   })
   it('varias redes → un derivado por cada una, sin repetir', () => {
     expect(entregaDesdeLaFicha(FICHA, ['instagram', 'tiktok', 'instagram']).derivados.map((x) => x.destino)).toEqual(['instagram', 'tiktok'])
