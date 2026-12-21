@@ -216,7 +216,7 @@ async function paso(P: PuertosDeComposicion, enc: { id: string; client_id: strin
     const entrada = ctx.entradaDelTexto ? await ctx.entradaDelTexto().catch(() => false) : false
     const { armarVideoCompuesto } = await import('./composicion-del-video')
     const arm = armarVideoCompuesto({ planos: ctx.planos, clips: c.clips, relacion: ctx.relacion, resolucion: ctx.resolucion, nombre_del_video: NOMBRE_DEL_UNIDO, logo: m.logo, firma: m.firma, diseno: m.diseno, subtitulos: c.subtitulos, ...(c.editado ? { editado: c.editado } : {}), ...(c.solo_subtitulos ? { solo_subtitulos: true } : {}), ...(entrada ? { entrada_del_texto: true } : {}) })
-    if (!arm.ok) return sinComponer({ ...c, avisos: sinRepetir([...c.avisos, ...m.avisos]) }, arm.motivo, false)
+    if (!arm.ok) return sinComponer({ ...c, avisos: sinRepetir([...c.avisos, ...m.avisos, ...(arm.avisos ?? [])]) }, arm.motivo, false)
     const r = await S.rendir({ pedido: arm.pedido, archivos: [{ nombre: NOMBRE_DEL_UNIDO, url: c.unido.video_url }] })
     const pedidos = c.pedidos_de_render + 1
     const avisos = sinRepetir([...c.avisos, ...m.avisos, ...arm.avisos, ...(r.ok && r.fonts_faltantes.length ? [`tipografías del manual que no se pudieron cargar (se dibujó con la de reserva): ${r.fonts_faltantes.join(', ')}`] : []), ...(r.ok && r.aviso_fuente ? [r.aviso_fuente] : [])])

@@ -7,7 +7,9 @@
  * Agnóstico: dos clientes de rubros distintos (panadería, taller).
  */
 import { describe, expect, it } from 'vitest'
-import { avisosDeLoQueNoSeDibuja, movimientosDeLaPieza, type PlanoConMovimiento } from '../video/recetas-de-movimiento'
+import { avisoDeEfectosQueNoSalen, avisosDeLoQueNoSeDibuja, movimientosDeLaPieza, type PlanoConMovimiento } from '../video/recetas-de-movimiento'
+import { empezarComposicion, pasoDeComposicion, type ContextoDeComposicion, type VideoUnido } from '../video/motor-composicion'
+import type { PuertoDeComposicionDeVideo } from '../puertos'
 import { armarVideoCompuesto, type EntradaDelVideoCompuesto } from '../video/composicion-del-video'
 import { CATALOGO_DE_EFECTOS, EFECTOS_QUE_SE_DIBUJAN, esperaAM12 } from '../video/efectos'
 import { disenoDeAnuncio } from '../composicion'
@@ -65,5 +67,60 @@ describe('M4 (2) · nada en silencio: lo que no se dibuja se avisa', () => {
       expect(r.avisos).toContain(`plano 1: «${efecto}» está en el catálogo pero todavía no tiene dibujo: no sale en el video`)
       expect(r.pedido.animaciones).toBeUndefined()
     }
+  })
+})
+
+/**
+ * 🟡 de CC6 y CC7 en #1388 (21-dic 21:53Z/21:54Z): «nada en silencio» se cumple entero solo si también avisan los caminos en que la pieza NO se
+ * compone: (a) sin texto ni subtítulos (`orquestador-video.ts`, en `t5-tramo-3-componiendo.test.ts`), (b) solo subtítulos y (c) sin identidad visual.
+ */
+describe('M4 (2) · cuando la pieza no se compone, los efectos pedidos tampoco salen: un aviso por pieza', () => {
+  const marca = (n: string) => disenoDeAnuncio({ colors: { primary: '#3D2466', secondary: '#2d1135', accent: '#51d4b4' }, fonts: { family: 'Inter', headline_family: 'Inter' }, brand_handle: n }, 'semilla')
+  const entrada = (o: Partial<EntradaDelVideoCompuesto> = {}): EntradaDelVideoCompuesto => ({
+    planos: [{ n: 1, texto_en_pantalla: 'Recién hecho', efectos: [{ id: 'billete' }, { id: 'respira' }] }, { n: 2 }, { n: 3, efectos: [{ id: 'Paper tear' }, { id: 'papel_que_se_rasga' }] }],
+    clips: [1, 2, 3].map((n) => ({ n, cortar_a_s: 3 })),
+    relacion: '9:16', resolucion: '720p', nombre_del_video: 'unido.mp4', logo: null, firma: 'Taller Ruedas', diseno: marca('Taller Ruedas'), subtitulos: null, ...o,
+  })
+  const LISTA = 'plano 1 «Billete», plano 1 «Cámara que respira», plano 3 «Papel que se rasga»'
+  const subs = [{ desde: 0, hasta: 2, palabras: [{ texto: 'hola', desde: 0, hasta: 1 }, { texto: 'mundo', desde: 1, hasta: 2 }] }]
+
+  it('🔴 el aviso: cada efecto por plano (también los que sí se dibujarían), sin repetir, con su motivo; sin efectos pedidos, nada', () => {
+    expect(avisoDeEfectosQueNoSalen(entrada().planos, 'la pieza no se compone')).toBe(`los efectos pedidos no salen en el video (la pieza no se compone): ${LISTA}`)
+    expect(avisoDeEfectosQueNoSalen([{ n: 1 }, { n: 2, efectos: [] }], 'x')).toBeNull()
+    expect(avisoDeEfectosQueNoSalen([{ n: 4, efectos: [{ id: 'Confeti dorado' }] }], 'x')).toBe('los efectos pedidos no salen en el video (x): plano 4 «Confeti dorado»')
+  })
+  it('🔴 (b) solo subtítulos: el pedido no cambia y el aviso lo dice; sin efectos pedidos, sin aviso', () => {
+    const con = armarVideoCompuesto(entrada({ solo_subtitulos: true, subtitulos: subs }))
+    const sin = armarVideoCompuesto(entrada({ solo_subtitulos: true, subtitulos: subs, planos: [{ n: 1 }, { n: 2 }, { n: 3 }] }))
+    if (!con.ok || !sin.ok) throw new Error('no armó')
+    expect(con.pedido).toEqual(sin.pedido)
+    expect(con.avisos).toEqual([`los efectos pedidos no salen en el video (el dueño pidió solo subtítulos): ${LISTA}`])
+    expect(sin.avisos).toEqual([])
+  })
+  it('🔴 (c) sin identidad visual (y los demás fallos al armar): el motivo de siempre + el aviso de los efectos; sin efectos, igual que siempre', () => {
+    expect(armarVideoCompuesto(entrada({ diseno: null }))).toEqual({ ok: false, motivo: 'el cliente no tiene identidad visual legible en el manual: el video sale sin textos ni cierre de la marca', avisos: [`los efectos pedidos no salen en el video (la pieza no se compone): ${LISTA}`] })
+    expect(armarVideoCompuesto(entrada({ clips: [] }))).toMatchObject({ ok: false, avisos: [expect.stringContaining(LISTA)] })
+    expect(armarVideoCompuesto(entrada({ solo_subtitulos: true }))).toMatchObject({ ok: false, motivo: 'no hay subtítulos que dibujar', avisos: [expect.stringContaining(LISTA)] })
+    expect(armarVideoCompuesto(entrada({ diseno: null, planos: [{ n: 1 }] }))).toEqual({ ok: false, motivo: 'el cliente no tiene identidad visual legible en el manual: el video sale sin textos ni cierre de la marca' })
+  })
+  it('🔴 (c) en el motor: el video unido sale con el aviso de los efectos (no se pierde al no componer)', async () => {
+    const UNIDO: VideoUnido = { ok: true, status: 'completed', video_url: 'https://almacen.test/u.mp4', url_proveedor: null, costo_usd: 0, expires_at: null, copia: 'bucket', aviso: null, planos: [1, 2, 3].map((n) => ({ n, request_id: `req-${n}`, costo_usd: 0, video_url: `https://almacen.test/${n}.mp4` })) }
+    const AHORA = new Date('2026-12-21T22:00:00Z')
+    const S: PuertoDeComposicionDeVideo = {
+      async analizar() { return { ok: true, id: 'an' } },
+      async analisis() { return { ok: true, estado: 'en_fila', error: null, resultado: null } },
+      async rendir() { throw new Error('no se compone: no debe pedir render') },
+      async render() { return { ok: true, estado: 'en_fila', error: null, segundos_de_render: null } },
+      async bajar() { return { ok: true, mp4: Buffer.from('mp4') } },
+    }
+    const ctx: ContextoDeComposicion = {
+      planos: entrada().planos, relacion: '9:16', resolucion: '720p', subtitulos: null, idioma: 'es',
+      async marca() { return { logo: null, firma: null, diseno: null, avisos: [] } },
+    }
+    const P = { componerVideo: S, async guardarArchivos() { return { ok: true as const, urls: {} } } }
+    const r = await pasoDeComposicion(P, { id: 'enc', client_id: 'cli' }, empezarComposicion(UNIDO, [1, 2, 3].map((n) => ({ n, cortar_a_s: 3 })), false, AHORA), ctx, AHORA)
+    if (!('fin' in r)) throw new Error('debía terminar sin componer')
+    expect(r.fin.aviso).toContain(`los efectos pedidos no salen en el video (la pieza no se compone): ${LISTA}`)
+    expect(r.fin.aviso).toContain('identidad visual')
   })
 })

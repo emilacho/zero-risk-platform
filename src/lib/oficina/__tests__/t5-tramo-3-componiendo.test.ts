@@ -134,6 +134,44 @@ describe('1 · apagado no cambia nada · sin servicio, el unido con UN aviso', (
   })
 })
 
+describe('1b · 21-dic · M4 (2) · 🟡 de CC6/CC7 en #1388 · si la pieza no se compone, los efectos pedidos se avisan (nada en silencio)', () => {
+  const conEfecto = guion().replace('Texto en pantalla: Pan del día', 'Texto en pantalla: Pan del día\nEfecto: Corte de navaja')
+  const AVISO = 'los efectos pedidos no salen en el video'
+  it('🔴 (a) sin `componer` (sin texto animado ni subtítulos): el unido sale igual, con el aviso de los efectos', async () => {
+    const x = await hastaElBrazo({ plantilla: PLANTILLA_B, guion: conEfecto })
+    await x.vuelta(1)
+    expect(x.video()?.video_url).toMatch(/video-unido-/)
+    expect(x.video()?.compuesto).toBeUndefined()
+    expect(x.video()?.aviso).toBe(`${AVISO} (la pieza no se compone: no lleva texto animado ni subtítulos): plano 1 «Corte de navaja»`)
+  })
+  it('🔴 con `componer` y SIN servicio: el aviso del servicio y el de los efectos', async () => {
+    const x = await hastaElBrazo({ servicio: null, guion: conEfecto })
+    await x.vuelta(1)
+    expect(x.video()?.aviso).toContain(`${AVISO} (el servicio de render no está configurado): plano 1 «Corte de navaja»`)
+    expect(x.video()?.aviso).toMatch(/sin textos ni cierre de marca: el servicio de render no está configurado/)
+    expect(x.alarmas()).toHaveLength(0)
+  })
+  it('🔴 la plantilla no se puede leer al unir: el unido sale como hoy, con el aviso de los efectos', async () => {
+    const x = await hastaElBrazo({ guion: conEfecto })
+    // solo la lectura de la plantilla al unir falla (la de los pasos de después, no)
+    const leer = x.M.P.almacen.leerPlantilla.bind(x.M.P.almacen)
+    let fallas = 1
+    x.M.P.almacen.leerPlantilla = async (f) => (fallas-- > 0 ? null : leer(f))
+    await x.vuelta(1)
+    expect(x.video()?.video_url).toMatch(/video-unido-/)
+    expect(x.video()?.compuesto).toBeUndefined()
+    expect(x.video()?.aviso).toContain(`${AVISO} (no se pudo leer la plantilla: la pieza no se compone): plano 1 «Corte de navaja»`)
+  })
+  it('sin efectos pedidos, los dos caminos quedan igual que siempre', async () => {
+    const x = await hastaElBrazo({ plantilla: PLANTILLA_B })
+    await x.vuelta(1)
+    expect(x.video()?.aviso).toBeNull()
+    const y = await hastaElBrazo({ servicio: null })
+    await y.vuelta(1)
+    expect(y.video()?.aviso).not.toContain(AVISO)
+  })
+})
+
 describe('2 · las fases se retoman entre vueltas, sin repetir pedidos · plazo desde la hora guardada · máximo 2 renders', () => {
   it('🔴 5 vueltas con el render en fila ⇒ 1 pedido; los clips no se vuelven a preguntar ni a unir; el encargo sigue en paso con el brazo corriendo', async () => {
     const s = servicio({ renders: [{ estado: 'en_fila' }] })
