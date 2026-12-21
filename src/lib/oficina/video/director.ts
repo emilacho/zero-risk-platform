@@ -11,7 +11,7 @@ import type { Plano } from './guion'
 import { elegirImagenes, instantesPorPlano, type CuadroDelVideo, type ParteDelPlano } from './mirada'
 import { TOPE_DEL_TEXTO_DEL_CLIP, type PedidoDePlano } from './planos'
 import { efectoPorNombre, frenosDeLosEfectos, type EfectoDelPlano } from './efectos'
-import { fichaLegiblePorId } from '../biblioteca-del-estudio'
+import { fichaLegiblePorId, fichasCitadas } from '../biblioteca-del-estudio'
 
 export const ESQUEMA_DIRECTOR = 'director_planos.v1'
 /** el paso de la plantilla que dirige (una sola clave: la conocen el orquestador y la plantilla) */
@@ -252,6 +252,26 @@ export const efectosParaElDirector = (propuestos: EfectoPropuesto[], fichas: Fic
  * va al director como «sin verificar: no lo apruebes sin la cifra a la vista». La opción B (leer `hechosDelNegocio`, que toca la lectura del cerebro) espera a
  * Cerebro. Puro: sin red, sin base.
  */
+/**
+ * 21-dic · SPRINT IMPLEMENTAR · M17 (CC2) · Emilio 21:38Z (literal): «el director revisa TODAS las fichas elegidas (no solo efectos)».
+ * APAGADO salvo `limites.video.director_revisa_fichas: true`: con él apagado, el pedido del director es idéntico al de hoy.
+ */
+export const directorRevisaLasFichas = (pl: Pick<Plantilla, 'limites'> | null | undefined): boolean =>
+  ((pl?.limites?.video ?? {}) as { director_revisa_fichas?: unknown }).director_revisa_fichas === true
+
+/** una ficha de la biblioteca que eligió la mesa, entera (lo que el director lee para juzgar si está bien usada) */
+export interface FichaElegida { id: string; ficha: string }
+
+/**
+ * las fichas de la biblioteca que la mesa citó en el texto de la propuesta aprobada (su «Por qué» y su hoja), en orden y sin repetir, menos los efectos
+ * (esos ya van con su sección propia). Una cita que ya no está en la biblioteca no va (no se adivina). Puro.
+ */
+export function fichasElegidasDeLaPieza(texto: string, efectos: readonly string[], o: { citadas?: (t: string) => string[]; fichaPorId?: (id: string) => string | null } = {}): FichaElegida[] {
+  const citadas = (o.citadas ?? ((t: string) => fichasCitadas(t)))(texto ?? '')
+  const porId = o.fichaPorId ?? ((id: string) => fichaLegiblePorId(id))
+  return citadas.filter((id) => !efectos.includes(id)).flatMap((id) => { const ficha = porId(id); return ficha ? [{ id, ficha }] : [] })
+}
+
 export const SIN_VERIFICAR = 'SIN VERIFICAR: nadie comprobó todavía que este dato esté en el material del cliente; no lo apruebes sin la cifra a la vista'
 export function efectosDeLosPlanos(
   planos: ReadonlyArray<{ n: number; efectos?: ReadonlyArray<EfectoDelPlano> }>,
@@ -300,6 +320,8 @@ export function tareaDelDirector(o: {
   planos: Plano[]; clips: ClipParaElDirector[]; red: string; formato: string; contrato: string; vuelta: number; errorDeFormato?: string; max?: number
   /** 30-nov · los efectos que propuso la mesa y lo que el código ya midió (ausentes = el pedido de siempre) */
   efectos?: EfectoPropuesto[]; fichas_de_efectos?: FichaDeEfecto[]
+  /** 21-dic · M17 · las demás fichas que eligió la mesa (estilo, estructura, gancho, cámara, transición…); ausentes = el pedido de siempre */
+  fichas_elegidas?: FichaElegida[]
 }): { task: string; images: string[] } {
   const efectos = [...(o.efectos ?? [])].sort((a, b) => a.plano - b.plano)
   const fichas = o.fichas_de_efectos ?? []
@@ -331,6 +353,7 @@ export function tareaDelDirector(o: {
     // 30-nov · DALE de Emilio 20:05Z (manual del equipo de video de una marca de relojes, sección 63): criterios para OBSERVAR, no reglas; no deciden nada
     '## Lo que observas de la pieza entera (no decide nada: ni aprueba, ni rechaza, ni rehace)\nCuando aplique, dilo en `observaciones`: si la pieza cuenta con imágenes o se apoya en texto; si el estilo y el ritmo son parejos de principio a fin (si chocan, puedes sugerir partirla en dos piezas); y si la idea visual tiene una analogía o una imagen fuerte. Si nada de esto aplica, déjalo vacío.',
     ...(efectos.length ? [`## Los efectos que propuso la mesa (se dibujan ENCIMA del clip al componer; no están en los cuadros)\n${efectosTxt}${juzga.length ? `\nEn los planos ${juzga.join(', ')}, decide tú, efecto por efecto, si está bien usado para lo que cuenta ese plano según su ficha de uso, y si en el plano hay efectos de más o uno estorba a otro (no hay un número fijo: lo juzgas tú y lo explicas). Responde en \`efectos\` cada uno con \`"bien"\` o \`"quitar"\` y su motivo. Quitar un efecto NO rehace el clip: el veredicto del clip es aparte.` : ''}`] : []),
+    ...(o.fichas_elegidas?.length ? [`## Las fichas de la biblioteca que eligió la mesa (además de los efectos)\nLa mesa eligió estas fichas para la pieza y dijo por qué en su propuesta. La ficha describe, no ordena. Revisa ficha por ficha si está bien usada en los planos donde se ve. Si alguna está mal usada o no se nota, dilo en \`observaciones\` con su id y el plano. Una ficha sola no es motivo para rehacer un plano: eso lo decides por lo que cuenta el plano.\n\n${o.fichas_elegidas.map((f) => f.ficha).join('\n\n')}`] : []),
     ...(o.errorDeFormato ? [`## Corrige el formato\n${o.errorDeFormato}`] : []),
     `## Formato de tu respuesta\nSolo este JSON:\n${o.contrato}`,
   ].join('\n\n')
