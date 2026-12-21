@@ -357,7 +357,7 @@ describe('M5 · el camino real: el orquestador despacha el paso nuevo con el mí
     const e = encargo() as unknown as { estado_del_motor: { artefactos: Record<string, unknown> } }
     e.estado_del_motor.artefactos.encargo = { version: 1, datos: { catalogo_de_modelos: { por_omision: 'm8', fichas: { m8: { segundos_min: 4, segundos_max: 8, referencias_max: 9, audio: true, precio_usd_s: null, fuente: 'prueba' } } } } }
     const s = await ejecutarCodigoV(x.P, e as unknown as Encargo, ENCENDIDA, PASO_LOCUCION_PROPUESTAS)
-    const a = (s as { res: { artefacto: { avisos: string[] } } }).res.artefacto.avisos
+    const a = (s as unknown as { res: { artefacto: { avisos: string[] } } }).res.artefacto.avisos
     expect(a).toContain('P1: el plano 1 con la voz dura 11 s y el modelo admite hasta 8 s por plano; no se recorta la voz')
   })
 })
