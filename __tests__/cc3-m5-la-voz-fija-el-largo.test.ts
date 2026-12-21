@@ -67,6 +67,12 @@ describe('M5 · la regla del largo (P2 de Lenovo)', () => {
     expect(g).toEqual(copia)
     expect(r.guion.planos.map((p) => [p.desde, p.hasta])).toEqual([[0, 4], [4, 8], [8, 12]])
   })
+  it('🔴 🟡 CC7 (l7) · una voz de 0 s no cuenta: el plano conserva su largo (no baja al mínimo)', () => {
+    const largo = { segundos: 10, planos: [{ n: 1, desde: 0, hasta: 7, se_ve: 'a' }, { n: 2, desde: 7, hasta: 10, se_ve: 'b' }] as Plano[] }
+    const r = conLargosDeLaVoz(largo, [{ plano: 1, duracion_s: 0 }], 4)
+    expect(r.guion.planos.map((p) => [p.desde, p.hasta])).toEqual([[0, 7], [7, 10]])
+    expect(r.largos[0]).toEqual({ plano: 1, antes_s: 7, ahora_s: 7 })
+  })
   it('🔴 el aviso de Riesgos solo si se pasa del máximo; nombra la propuesta', () => {
     expect(avisoDelLargo(15, 15)).toBeNull()
     expect(avisoDelLargo(16, 15, 'P2')).toBe('P2: con la voz, la pieza dura 16 s y el máximo pedido es 15 s; no se recorta ni se acelera la voz')
@@ -351,6 +357,17 @@ describe('M5 · el camino real: el orquestador despacha el paso nuevo con el mí
     const s = await ejecutarCodigoV(x.P, e as unknown as Encargo, ENCENDIDA, PASO_LOCUCION_PROPUESTAS)
     const r = (s as { res: { otros_artefactos?: { propuestas_video?: typeof PROPUESTAS } } }).res
     expect(r.otros_artefactos?.propuestas_video?.propuestas[0].guion.planos.map((p) => p.hasta - p.desde)).toEqual([6, 4, 6])
+  })
+  it('🔴 🟡 CC7 (p5) · US$ 0 por el ORQUESTADOR: con una voz de pago, no se pide y no se gasta (el tope que pasa es 0)', async () => {
+    const pago = { ...PERFIL, motor: 'openai', voz: 'oa_marin' } as unknown as PerfilDeVoz
+    const x = puertos({ perfil: pago })
+    const s = await ejecutarCodigoV(x.P, encargo(), ENCENDIDA, PASO_LOCUCION_PROPUESTAS)
+    const r = (s as unknown as { res: { costo_usd: number; otros_artefactos?: unknown; artefacto: { hay_locucion: boolean; causa?: string } } }).res
+    expect(x.pedidos).toEqual([])
+    expect(r.costo_usd).toBe(0)
+    expect(r.otros_artefactos).toBeUndefined()
+    expect(r.artefacto.hay_locucion).toBe(false)
+    expect(r.artefacto.causa).toMatch(/pago/)
   })
   it('🔴 🟡 CC7 · el orquestador pasa también el MÁXIMO por plano del modelo del encargo', async () => {
     const x = puertos({ duraciones: { 'En Olón, frente al mar.': 9.8 } })
