@@ -17,6 +17,7 @@ import { MAX_FOTOS_POR_IMAGEN } from '../../imagen-sobre-foto'
 import { faseDeLaProduccion } from './propuestas'
 import { fotoPorId } from '../id-de-foto'
 import { idDelKit, queEsElKit, type KitDelElemento } from './kit'
+import type { PruebaDeEstilos } from './prueba-de-estilos'
 
 export const PASO_IMAGENES_CLAVE = 'imagenes_clave'
 /** el mismo paso con la propuesta aprobada (orden acordado con CC1: mesa → imagenes_clave → borrador_video → aprobar_propuestas → imagenes_clave_final → pedido…) */
@@ -266,6 +267,8 @@ export interface ImagenesClave {
   planos_sin_imagen?: number[]
   /** 29-nov · M2 · las láminas de los elementos creados (solo con el kit encendido y si alguno vuelve en varios planos) */
   kits?: KitDelElemento[]
+  /** 21-dic · M3 · la prueba de estilos del borrador (solo encendida): el mismo plano en 2–3 estilos (`video/prueba-de-estilos.ts`) */
+  prueba_de_estilos?: PruebaDeEstilos
 }
 
 /**

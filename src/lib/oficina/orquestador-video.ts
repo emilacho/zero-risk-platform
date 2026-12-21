@@ -39,7 +39,9 @@ import { CONTRATOS_EN_TEXTO } from './pedidos'
 import { fotosDeReferencia, type FotoDeReferencia } from './foto-de-referencia'
 import { fotoPorId } from './id-de-foto'
 import { configDelKit,elementosConKit, kitDe, kitsDeLaHoja, promptDelKit, promptDelKitFinal, tipoDe, type KitDelElemento } from './video/kit'
-import { avisoDeLaRevisionALaMesa, calidadDeLaFase, faseDeProduccion, imagenesClaveVigentes, leerRevisionDeImagenesClave, pedidosDeImagenClave, PASO_IMAGENES_CLAVE, PASO_REVISAR_IMAGENES_CLAVE, SEGUNDOS_PARA_DOS_CUADROS, tareaDeLaRevisionDeImagenesClave, type ImagenClaveDelPlano, type ImagenesClave, type PlanoDeLaHoja } from './video/imagen-clave'
+import { configDeLaPruebaDeEstilos, estilosDeLaPrueba, planoDeLaPrueba, promptDeLaPrueba, type PruebaDeEstilos, type VersionDeLaPrueba } from './video/prueba-de-estilos'
+import { catalogoDeEstilos } from './video/estilos'
+import { avisoDeLaRevisionALaMesa, calidadDeLaFase, faseDeProduccion, imagenesClaveVigentes, leerRevisionDeImagenesClave, pedidosDeImagenClave, promptDeImagenClave, PASO_IMAGENES_CLAVE, PASO_REVISAR_IMAGENES_CLAVE, SEGUNDOS_PARA_DOS_CUADROS, tareaDeLaRevisionDeImagenesClave, type ImagenClaveDelPlano, type ImagenesClave, type PlanoDeLaHoja } from './video/imagen-clave'
 import { aprobacionDe, propuestasDe } from './video/aprobacion'
 import { ARTEFACTO_PEDIDO_BORRADOR, avisoDeBorradorIncompleto, borradorActivo, borradoresOmitidos, OMITIDO_APAGADO, FUNCION_BORRADOR_VIDEO, pedidosDeLosBorradores, RESOLUCION_DEL_BORRADOR_POR_OMISION, resolucionDelBorrador, type BorradorDeLaPropuesta, type BorradoresDeVideo } from './video/borradores'
 import { pedidosPorPlano, type PedidoDePlano } from './video/planos'
@@ -686,6 +688,36 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
       h.costo_usd = +(h.costo_usd + r.costo_usd).toFixed(6)
     }
   }
+  // 3 · 21-dic · M3 · LA PRUEBA DE ESTILOS (Emilio 21:23Z: «mismo plano en 2–3 estilos, centavos, Emilio elige en las propuestas»; reel 24: «la descripción de la
+  //   escena … queda igual y solo cambia la capa de estilo»). Apagada salvo `limites.imagen_clave.prueba_de_estilos.encendido`. Solo en el borrador y DESPUÉS
+  //   del storyboard: nunca le quita tope a las propuestas. Las mismas fotos de referencia del plano en todas las versiones (la escena no cambia).
+  let prueba: PruebaDeEstilos | null = null
+  const peCfg = configDeLaPruebaDeEstilos(pl.limites as unknown as Record<string, unknown>)
+  if (fase === 'borrador' && peCfg.encendido) {
+    const estilos = estilosDeLaPrueba((propuestasDe(e)?.propuestas ?? []).map((x) => ({ id: x.id, estilo: x.guion?.estilo ?? null })), catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>), peCfg.cuantos)
+    const elegido = planoDeLaPrueba(tandas)
+    if (!estilos.length || !elegido) {
+      fichas.push(fichaNueva(`${prefijo}-prueba-de-estilos`, 'chequeo', 'imagen_clave', 'sugerencia', `no hubo prueba de estilos: ${!estilos.length ? 'no hay 2 estilos del catálogo para comparar' : 'ninguna propuesta trae un plano con escena («Se ve»)'}`, 'prueba de estilos', 'las propuestas se presentan sin la comparación de estilos'))
+    } else {
+      const ped = elegido.hoja.pedidos.find((q) => q.n === elegido.plano.n)
+      const base = promptDeImagenClave(elegido.plano, { total: elegido.hoja.planos.length, proporcion: b.proporcion })
+      // lo que sigue a la escena en el pedido del plano (lo que no cambia de la pieza y qué es cada foto): igual en todas las versiones
+      const cola = ped && ped.prompt.startsWith(base) ? ped.prompt.slice(base.length) : ''
+      const versiones: VersionDeLaPrueba[] = []
+      let gastoPrueba = 0
+      for (const es of estilos) {
+        const sinImagen: VersionDeLaPrueba = { clave: es.clave, nombre: es.nombre, propuesta: es.propuesta, url: null, costo_usd: 0 }
+        const pr = promptDeLaPrueba(elegido.plano, es, { proporcion: b.proporcion })
+        if (!pr) { versiones.push(sinImagen); continue }
+        if (!cabe()) { versiones.push(sinImagen); fichas.push(fichaNueva(`${prefijo}-prueba-de-estilos-tope-${es.clave}`, 'chequeo', 'imagen_clave', 'sugerencia', `la prueba de estilos quedó sin «${es.nombre}»: no cabía otra imagen en el tope del paso (US$ ${tope.toFixed(2)})`, 'tope del paso', 'la comparación muestra los estilos que sí salieron')); continue }
+        const r = await pedir(pr + cola, ped?.foto ?? null, ped?.otras_fotos)
+        if (!r.ok) { versiones.push(sinImagen); fichas.push(fichaNueva(`${prefijo}-prueba-de-estilos-falla-${es.clave}`, 'chequeo', 'imagen_clave', 'sugerencia', `el generador no devolvió «${es.nombre}» de la prueba de estilos: ${r.error}`, 'generador de imágenes', 'la comparación muestra los estilos que sí salieron')); continue }
+        gastoPrueba += r.costo_usd
+        versiones.push({ clave: es.clave, nombre: es.nombre, propuesta: es.propuesta, url: r.url, costo_usd: r.costo_usd, generation_id: r.generation_id, ...(ped?.foto ? { referencia_usada: r.referencia?.usada === true } : {}) })
+      }
+      prueba = { propuesta: elegido.hoja.id as string, plano: elegido.plano.n, versiones, costo_usd: +gastoPrueba.toFixed(6) }
+    }
+  }
   const sinDe = (t: (typeof tandas)[number]) => t.planos.filter((x) => !t.hechas.some((h) => h.n === x.n)).map((x) => x.n)
   const alguna = tandas.some((t) => t.hechas.length > 0)
   // en ensayo las imágenes son simuladas (no hay nada que mirar): quedan en el artefacto, pero la revisión con visión no se llama (como los cuadros del video).
@@ -696,7 +728,7 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
     artefacto = { fase, calidad, planos: tandas[0].hechas, hay_imagenes: alguna && !enc.dry_run, ...(enc.dry_run ? { simulado: true } : {}), ...(sin.length ? { planos_sin_imagen: sin } : {}), ...(kits.length ? { kits } : {}) }
   } else {
     const propuestas = tandas.map((t) => { const sin = sinDe(t); return { id: t.id as string, planos: t.hechas, costo_usd: +t.hechas.reduce((m, h) => m + h.costo_usd, 0).toFixed(6), ...(sin.length ? { planos_sin_imagen: sin } : {}) } })
-    artefacto = { fase, calidad, planos: [], propuestas, hay_imagenes: false, ...(enc.dry_run ? { simulado: true } : {}), ...(kits.length ? { kits } : {}) }
+    artefacto = { fase, calidad, planos: [], propuestas, hay_imagenes: false, ...(enc.dry_run ? { simulado: true } : {}), ...(kits.length ? { kits } : {}), ...(prueba ? { prueba_de_estilos: prueba } : {}) }
   }
   return { res: { costo_usd: +costo.toFixed(6), artefacto: artefacto as unknown as Record<string, unknown>, ...(fichas.length ? { fichas } : {}), reemplazar_fichas: reemplazar }, ...(gastos.length ? { gastos } : {}) }
 }
