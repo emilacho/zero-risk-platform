@@ -58,7 +58,8 @@ describe('el paso «pedido» de la sala lee la plantilla (clips plano por plano)
     return (r.res.artefacto as { planos?: PedidoDePlano[] }).planos ?? []
   }
   it('apagada (o con algo que solo «parece» verdadero): la ficha técnica de siempre; encendida: proporción y 30 fps', async () => {
-    for (const o of [{}, { pedido_como_el_video: false }, { pedido_como_el_video: 'true' }]) {
+    // 22-dic · p1 de CC7: `1` lo acepta `== true` (no `'true'`): un interruptor con igualdad floja no pasa
+    for (const o of [{}, { pedido_como_el_video: false }, { pedido_como_el_video: 'true' }, { pedido_como_el_video: 1 }]) {
       const p = await planos(o)
       expect(p.length).toBe(2)
       for (const x of p) expect(x.prompt).not.toContain('fps')

@@ -29,6 +29,11 @@ describe('M1 (1) · el papel de cada foto en la hoja', () => {
     const g = traducirGuion(HOJA(CON_PAPEL))
     expect(g.ok && g.planos[1]).toMatchObject({ foto_id: 'plato002', fotos_extra: ['local001'], papeles_de_las_fotos: [{ foto_id: 'plato002' }, { foto_id: 'local001' }] })
   })
+  it('g2 de CC7 · una foto escrita dos veces lleva su papel una sola vez (el primero)', () => {
+    expect(leerPapelesDeLasFotos('foto:plato002 (úsala para: el plato · no copies: el mantel), foto:plato002 (úsala para: otra cosa · no copies: nada)')).toEqual([
+      { foto_id: 'plato002', para: 'el plato', no_copiar: 'el mantel' },
+    ])
+  })
   it('sin los dos lados (para y no copies), no hay papel; la forma vieja «· por qué» tampoco', () => {
     expect(leerPapelesDeLasFotos('foto:plato002 (úsala para: el plato)')).toEqual([])
     expect(leerPapelesDeLasFotos('foto:plato002 (no copies: el mantel)')).toEqual([])
