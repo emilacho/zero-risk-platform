@@ -153,7 +153,7 @@ export function htmlDeLosEfectos(efectos: readonly EfectoEncima[], l: LienzoDeLo
     const p = `ef${k}`
     if (e.id === 'corte_de_navaja') {
       const copia = (lado: 'a' | 'b', poligono: string) =>
-        `<div id="${p}-${lado}" class="ef-mitad" style="clip-path:polygon(${poligono})"><video class="clip" src="${l.video}" data-start="0" data-duration="${s(l.segundos)}" data-track-index="${10 + 2 * i + (lado === 'a' ? 0 : 1)}" muted playsinline></video></div>`
+        `<div id="${p}-${lado}" class="ef-mitad" style="clip-path:polygon(${poligono})"><video id="${p}-${lado}-video" class="clip" src="${l.video}" data-start="0" data-duration="${s(l.segundos)}" data-track-index="${10 + 2 * i + (lado === 'a' ? 0 : 1)}" muted playsinline></video></div>`
       bajo.push(`<div id="${p}-negro" class="ef-capa" style="background:#0b0b0b"></div>${copia('a', '0 0,100% 0,100% 47%,0 53%')}${copia('b', '0 53%,100% 47%,100% 100%,0 100%')}<div class="ef-capa" style="opacity:1"><div id="${p}-tajo" class="ef-tajo"></div></div>`)
       datos.push({ id: e.id, k, desde: e.desde, hasta: e.hasta, n: 0 })
       return

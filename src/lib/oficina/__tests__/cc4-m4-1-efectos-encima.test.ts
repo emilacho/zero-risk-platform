@@ -137,7 +137,11 @@ describe('M4 (1) · el documento: capas, orden y reloj', () => {
     expect(pos('id="texto-1"')).toBeLessThan(pos('id="ef1"'))
     expect(pos('__zrAlSeek')).toBeLessThan(pos('__timelines'))
     // las dos mitades son copias MUDAS del mismo video, cada una en su pista
-    expect(h.match(/<video class="clip" src="unido\.mp4" data-start="0" data-duration="10" data-track-index="1[23]" muted playsinline>/g)).toHaveLength(2)
+    expect(h.match(/<video id="ef2-[ab]-video" class="clip" src="unido\.mp4" data-start="0" data-duration="10" data-track-index="1[23]" muted playsinline>/g)).toHaveLength(2)
+    // el render (hyperframes) solo mueve un <video> con id: sin él, la mitad queda CONGELADA (lo halló el render real de M4 (4)). Todos con id, sin repetir
+    const videos = [...h.matchAll(/<video[^>]*>/g)].map((m) => /\sid="([^"]+)"/.exec(m[0])?.[1] ?? null)
+    expect(videos.every((x) => x !== null)).toBe(true)
+    expect(new Set(videos).size).toBe(videos.length)
     // cada letra del comentario va en su capa, escapada: «<» y «>» nunca abren una etiqueta
     expect(h).toContain('<span id="ef5-l-7" class="l">&lt;</span><span id="ef5-l-8" class="l">b</span><span id="ef5-l-9" class="l">&gt;</span>')
     // la tipografía es la del titular del manual (no la del boceto)
