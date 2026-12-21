@@ -173,6 +173,17 @@ describe('M5 · el orquestador: el paso final de unir lleva la voz solo con el i
       expect(x.r).toMatchObject({ ok: true, aviso: null })
     }
   })
+  it('🔴 🟡 de CC6 · encendida y la pieza SIN artefacto de locución: nada en silencio, el aviso llega al video', async () => {
+    const x = await correr({ locucion: true })
+    expect(x.pedidos.map((p) => 'mezcla' in p)).toEqual([false])
+    expect(x.r.aviso).toBe('la locución está encendida, pero la pieza no trajo locución: los clips se pidieron sin voz y la pieza sale sin narración')
+    // apagada y sin artefacto: como hoy, sin aviso
+    expect((await correr({ locucion: undefined })).r.aviso).toBeNull()
+    // en seco tampoco avisa (no se pidió nada)
+    const seco = await correr({ locucion: true, enSeco: true })
+    expect(seco.pedidos).toEqual([])
+    expect(seco.r.aviso ?? null).toBeNull()
+  })
   it('🔴 encendida pero el plano con voz no está en el video: sin voz y el aviso llega al video', async () => {
     const x = await correr({ locucion: true, artefacto: locucion([{ plano: 1, duracion_s: 3 }, { plano: 7, duracion_s: 2 }]) })
     expect(x.pedidos.map((p) => 'mezcla' in p)).toEqual([false])

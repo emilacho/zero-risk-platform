@@ -136,6 +136,8 @@ export function vozDeLaPieza(locucion: unknown, clips: ClipEnOrden[]): { voz: Tr
   }).sort((a, b) => a.en_s - b.en_s)
   return { voz, avisos }
 }
+/** 🟡 de CC6 · la locución está encendida pero la pieza no trae su artefacto (el paso no corrió): los clips se pidieron sin voz, así que se avisa */
+export const AVISO_LOCUCION_SIN_ARTEFACTO = 'la locución está encendida, pero la pieza no trajo locución: los clips se pidieron sin voz y la pieza sale sin narración'
 /** lo que una voz puede pasarse de su plano sin aviso (una respiración) · la MISMA de `./locucion` (🟡 de CC7: importada, no copiada) */
 export const HOLGURA_DE_LA_VOZ_S = HOLGURA_DEL_TRAMO_S
 
