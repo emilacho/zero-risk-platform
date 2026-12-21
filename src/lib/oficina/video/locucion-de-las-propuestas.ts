@@ -114,6 +114,6 @@ export function conLocucionEncendida<T extends Pick<Plantilla, 'limites' | 'paso
   const iA = sin.findIndex((p) => p.funcion === 'aprobar_propuestas')
   const iIc = sin.findIndex((p) => p.funcion === 'imagenes_clave')
   if (iB < 0 || iA < 0 || iIc < 0 || !(iIc < iB && iB < iA)) return null
-  const pasos = [...sin.slice(0, iB), PASO_LOCUCION_PROPUESTAS, ...sin.slice(iB, iA + 1), PASO_LOCUCION_FINAL, ...sin.slice(iA + 1)]
+  const pasos = sin.flatMap((p, i) => (i === iB ? [PASO_LOCUCION_PROPUESTAS, p] : i === iA ? [p, PASO_LOCUCION_FINAL] : [p]))
   return { ...pl, pasos, limites: { ...pl.limites, video: { ...((pl.limites.video ?? {}) as Record<string, unknown>), locucion: true } } }
 }
