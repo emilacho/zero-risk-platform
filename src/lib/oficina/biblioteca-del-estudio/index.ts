@@ -18,6 +18,7 @@ export { FICHAS_DE_MOTION } from './motion'
 export { FICHAS_DE_CAMARA } from './camara'
 export { FICHAS_DE_TRANSICION_Y_CIERRE } from './transiciones-y-cierres'
 export { fichaDeEstilo, fichasDeOtrosCatalogos } from './de-otros-catalogos'
+export { fichaDeVoz, fichasDeVoces, idDeLaFichaDeVoz } from './voces'
 
 /** todas las fichas de la biblioteca (las propias, las de otros catálogos y las extra), en el orden de sus clases.
  *  `estilos`: el catálogo de estilos de la plantilla (`limites.video.estilos`, el mismo que lee el traductor); sin él, el del estudio (🟡 de CC6 21:53Z) */
