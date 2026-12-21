@@ -29,7 +29,7 @@ import { CATALOGO_POR_OMISION, RELACIONES_PERMITIDAS, RELACION_POR_FORMATO, RESO
 import { sessionIdDeVideo } from '../video/libro'
 import { guionLegible, type PersonajeDeLaHoja, type Plano, type TraduccionDeGuion } from './video/guion'
 import { LISTA_DE_FOTOS } from './mesa/pedidos'
-import { aplicarTopesPorDuracion, costoDeVolver } from './topes-por-duracion'
+import { aplicarTopesPorDuracion, conResolucion, costoDeVolver } from './topes-por-duracion'
 import { CLAVE_DE_LA_DURACION, duracionAbierta } from './video/duracion-de-la-pieza'
 import { armarPedidoDeLaOficina, buscarFotoPropia, formatoDeEntrega, formatoDeVideo, fotosPropiasConDireccion, pedidosParaCotizar, type PedidoDeVideoDeLaOficina } from './video/pedido'
 import { avisoDeLaMiradaALaMesa, leerMirada, lineaDeLaDevolucion, miradaLegible, nombreDelCuadro, PASO_MIRAR_VIDEO, tareaDeLaMirada, type CuadroDelVideo, type MiradaDelVideo, type SenalesDelVideo } from './video/mirada'
@@ -155,7 +155,7 @@ export function subtitulosDeLaPieza(e: Pick<Estado, 'artefactos'>, g: Pick<Guion
 /**
  * 21-dic · (c) calidad y redes en la propuesta (boceto aprobado por Emilio 20:52Z) · APAGADO salvo `limites.video.calidad_en_la_propuesta: true`.
  * Apagado, la pieza se filma como hoy (la resolución de la plantilla) y en la proporción del encargo, elija lo que elija el dueño.
- * ⚠ No se enciende hasta que los topes sigan a la calidad elegida (pregunta 1 a Lenovo, 21-dic): hoy se arman al abrir con la resolución de la plantilla.
+ * Los topes siguen a la calidad elegida (Lenovo 00:12Z, respuesta 1): al abrir se reserva la cifra de 1080p; cada paso gasta con la elegida (`plantillaDe`).
  */
 export const calidadEnLaPropuestaEncendida = (pl: Pick<Plantilla, 'limites'>): boolean => ((pl.limites.video ?? {}) as { calidad_en_la_propuesta?: unknown }).calidad_en_la_propuesta === true
 /** la resolución con que se filma ESTA pieza: la que eligió el dueño (con el interruptor), si no la de la plantilla; sin ninguna, undefined (la de siempre del brazo) */
@@ -390,7 +390,9 @@ async function pedido(P: Puertos, enc: Encargo, pl: Plantilla, e: Estado): Promi
   if (abierta !== null && Number.isFinite(g.segundos) && g.segundos > abierta) {
     const leida = await P.almacen.leerPlantilla(enc.familia)
     const cruda = leida?.cruda ?? leida?.plantilla
-    const nueva = cruda ? aplicarTopesPorDuracion(cruda, g.segundos).plantilla : null
+    // 22-dic · (c) · el recálculo por duración usa también la calidad elegida (con el interruptor)
+    const crudaR = cruda && calidadEnLaPropuestaEncendida(cruda) ? ((r) => (r ? conResolucion(cruda, r) : cruda))(calidadDeLaPieza(cruda, e)) : cruda
+    const nueva = crudaR ? aplicarTopesPorDuracion(crudaR, g.segundos).plantilla : null
     const segundos = Math.round(g.segundos)
     if (nueva && nueva.limites.tope_encargo_usd <= enc.tope_usd + 1e-9) {
       duracionNueva = { duracion_s: segundos, aviso_duracion: `el guion dura ${segundos} s y la pieza se abrió con ${abierta} s: los topes se recalcularon para ${segundos} s (encargo hasta US$ ${nueva.limites.tope_encargo_usd}), dentro del tope de la campaña (US$ ${enc.tope_usd})` }

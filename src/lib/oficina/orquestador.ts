@@ -26,7 +26,7 @@ import { chequeosExactos, fichaConCierreVivo } from './exactos-de-la-ficha'
 import { fechaDeLaFila } from './piezas-por-publicar'
 import { previueloDeLaminas } from './identidad-visual'
 import { armarPedidoL, contextoDeRevisorL, decisionDeReImagenL, ejecutarCodigoL, familiaDeLaminas, procesarValorL, resumenDeCierreL, saltoL, sinLecturaDeMirarL } from './orquestador-laminas'
-import { armarPedidoV, cabeLaVuelta, contextoDeRevisorV, costoDeVolver, ejecutarCodigoV, quedaVueltaDelPaso, enviarVideo, familiaDeVideo, procesarValorV, resumenDeCierreV, sinLecturaDeMirarV, sinRespuestaDelSubtituladoV, sinLecturaDelDirectorV, sinLecturaDelSubtituladoV, sinLecturaDeRevisarImagenesClaveV, TOPE_POR_VIDEO } from './orquestador-video'
+import { armarPedidoV, calidadDeLaPieza, calidadEnLaPropuestaEncendida, cabeLaVuelta, contextoDeRevisorV, costoDeVolver, ejecutarCodigoV, quedaVueltaDelPaso, enviarVideo, familiaDeVideo, procesarValorV, resumenDeCierreV, sinLecturaDeMirarV, sinRespuestaDelSubtituladoV, sinLecturaDelDirectorV, sinLecturaDelSubtituladoV, sinLecturaDeRevisarImagenesClaveV, TOPE_POR_VIDEO } from './orquestador-video'
 import { PASO_DIRIGIR_PLANOS } from './video/director'
 import { PASO_SUBTITULAR } from './video/subtitulado'
 import { FUNCION_BORRADOR_VIDEO } from './video/borradores'
@@ -54,7 +54,8 @@ import { conCausaDelFallo, type OrigenDeCorteNuestro } from './causa-del-fallo'
 import { decidirPuerta, TARGET_STEP_PRODUCIR, validarSobre, type Sobre } from './sobre'
 import { FAMILIA_CON_MESA, familiaConMesa } from './mesa/con-mesa'
 import { claseDe, tienePasarela } from './clase'
-import { aplicarTopesPorDuracion, coberturaDelTope } from './topes-por-duracion'
+import { aplicarTopesPorDuracion, coberturaDelTope, conResolucion, resolucionMasCara } from './topes-por-duracion'
+import { CALIDADES_DEL_VIDEO } from './video/propuestas'
 import { ESQUEMA_CORRECCION_IMAGEN, PASO_CORREGIR_IMAGEN, pedidoDeLaCorreccion, saltoDeLaCorreccion, sinLecturaDeLaCorreccion, tareaDeLaCorreccion } from './mesa/correccion-imagen'
 import { CLAVE_DE_LA_DURACION, duracionDeLaPieza, segundosDelEncargo, topesPorSegundoDeVideo, type DuracionDeLaPieza } from './video/duracion-de-la-pieza'
 import { estadoInicial, type Estado, type Ficha, type Paso, type Plantilla, type Siguiente } from './tipos'
@@ -144,11 +145,15 @@ export async function abrirEncargo(P: Puertos, entrada: { cuerpo: unknown; clien
     const parte = await P.parte(v.sobre.parte_id, entrada.client_id)
     duracion = duracionDeLaPieza(parte ? parsearBrief(parte.texto, v.sobre.brief_id) : null, cruda)
   }
-  const topes = aplicarTopesPorDuracion(cruda)
+  // 22-dic · (c) · Lenovo 00:12Z (1) · con la calidad elegida en la propuesta, el encargo se abre con la cifra de la resolución más cara ya firmada (hoy 1080p):
+  //   así ninguna elección del dueño corta la pieza a medias. Cada paso gasta luego con la que eligió (`plantillaDe`). Apagado: como hoy
+  const masCara = calidadEnLaPropuestaEncendida(cruda) ? resolucionMasCara(cruda, CALIDADES_DEL_VIDEO) : null
+  const crudaDeTopes = masCara ? conResolucion(cruda, masCara) : cruda
+  const topes = aplicarTopesPorDuracion(crudaDeTopes)
   if (topes.errores.length) return r(409, { error: 'topes_invalidos', familia: dec.familia, detalle: topes.errores.join(' · ') })
   const plantillaDelEncargo = topes.plantilla
   const topeDelEncargo = Math.min(v.sobre.tope_usd ?? plantillaDelEncargo.limites.tope_encargo_usd, plantillaDelEncargo.limites.tope_encargo_usd)
-  const deLaPieza = duracion ? aplicarTopesPorDuracion(cruda, duracion.segundos).plantilla : plantillaDelEncargo
+  const deLaPieza = duracion ? aplicarTopesPorDuracion(crudaDeTopes, duracion.segundos).plantilla : plantillaDelEncargo
   const cobertura = coberturaDelTope(deLaPieza, Math.min(topeDelEncargo, deLaPieza.limites.tope_encargo_usd))
   if (!cobertura.cubre) return r(409, { error: 'tope_no_cubre', familia: dec.familia, requerido_usd: cobertura.requerido, tope_usd: topeDelEncargo, detalle: `${cobertura.detalle}: el encargo no se abre para no cortarse a medias` })
   // 28-oct · CHEQUEO GRATIS de la puerta del portero: si el portero no contesta (llave rota tras una rotación, flujo apagado), el encargo NO se crea ni gasta; una sola alarma por incidente
@@ -182,7 +187,9 @@ export async function plantillaDe(P: Puertos, enc: Encargo): Promise<Plantilla> 
   // el tope de ESTE encargo (el del sobre, nunca más que el de la plantilla) manda sobre el de la plantilla
   // 17-nov · T7a · idempotente (el almacén real ya los aplicó): un almacén que no los aplica no deja al motor con la parte fija sola
   // 19-nov · G5b · los topes con la duración de ESTE encargo (la del brief, o la recalculada por el guion) sobre la plantilla cruda; sin cruda, como antes
-  const cruda = p.cruda ?? p.plantilla
+  // 22-dic · (c) · Lenovo 00:12Z (1) · los topes de cada paso con la calidad que eligió el dueño al aprobar (con el interruptor); antes de aprobar, la de la plantilla
+  const crudaLeida = p.cruda ?? p.plantilla
+  const cruda = ((r) => (r ? conResolucion(crudaLeida, r) : crudaLeida))(enc.estado_del_motor ? calidadDeLaPieza(crudaLeida, enc.estado_del_motor) : undefined)
   const pl = aplicarTopesPorDuracion(cruda, segundosDelEncargo(enc, cruda)).plantilla
   return { ...pl, limites: { ...pl.limites, tope_encargo_usd: Math.min(pl.limites.tope_encargo_usd, enc.tope_usd) } }
 }
