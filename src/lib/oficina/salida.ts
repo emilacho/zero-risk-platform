@@ -150,6 +150,13 @@ ESQUEMAS['mirada_video.v1'] = {
     por_bloque: { t: 'arr', max: 12, de: { t: 'obj', req: ['bloque', 'cumple'], props: { bloque: str(1, 80), desde: { t: 'num', min: 0, max: 600 }, hasta: { t: 'num', min: 0, max: 600 }, cumple: { t: 'bool' }, motivo: str(0, 600) } } },
   },
 }
+// 21-dic · CC5 · la revisión de cada clip apenas sale (ver `video/cada-clip.ts`): JUZGA el agente; el código cuenta intentos y decide qué se repite
+ESQUEMAS['revision_clips.v1'] = {
+  t: 'obj', req: ['por_clip'],
+  props: {
+    por_clip: { t: 'arr', max: 40, de: { t: 'obj', req: ['clip', 'veredicto'], props: { clip: { t: 'num', min: 0, max: 60 }, veredicto: { t: 'enum', v: ['pasa', 'volver_a_generar', 'revision_humana'] }, motivo: str(0, 800) } } },
+  },
+}
 // 30-nov · M14 · el director mira cada clip suelto antes de unir (ver `video/director.ts`): JUZGA él; el código lee el veredicto por plano
 ESQUEMAS['director_planos.v1'] = {
   t: 'obj', req: ['por_plano'],
