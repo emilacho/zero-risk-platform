@@ -162,6 +162,9 @@ describe('la respuesta: esquema, lectura y fichas', () => {
     const r = procesarValorV(PASO, valor(respuesta(BLOQUES, true)), estadoCon({}), VIDEO_MESA)!.res
     expect(r.fichas ?? []).toEqual([])
     expect(fichasDeLosBloques(leerPorBloque(BLOQUES), false)).toEqual([])
+    // y aunque quepa volver a la mesa, un bloque que nadie pidió no la hace volver
+    const conEspacio = procesarValorV(PASO, valor(respuesta(BLOQUES, true)), estadoCon({}, ESTRUCTURA, 0), VIDEO_MESA)!.res
+    expect(conEspacio.artefacto?.vuelve_a_la_mesa).toBe(false)
   })
   it('🔴 cuando el video vuelve a la mesa, el aviso nombra el bloque que no se cumplió', () => {
     const aviso = avisoDeLaMiradaALaMesa(leerMirada(valor(respuesta(BLOQUES, false))))

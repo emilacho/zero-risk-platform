@@ -838,7 +838,7 @@ export function procesarValorV(paso: Paso, v: Record<string, unknown>, e: Estado
   // 11-nov · CC7 🟡: volver SOLO si además CABE lo que cuesta volver (filmar otro video, mirarlo…); si no, el encargo se cerraría por tope ANTES de la jefatura y el video
   //   ya pagado se perdería: peor que no mirar. Sin espacio sigue a la jefatura con la ficha que bloquea, que dice que no se rehízo por tope
   // 21-dic · M8 (CC5) · un bloque que no se cumple cuenta como «no coincide»: el video vuelve solo a la mesa (si cabe) con el bloque en el aviso; si no cabe, su ficha bloquea
-  const bloqueRoto = deLosBloques.some((f) => f.gravedad === 'bloquea')
+  const bloqueRoto = sePidieronBloques && (m.por_bloque ?? []).some((x) => !x.cumple)
   const queda = (!m.coincide || bloqueRoto) && quedaVueltaDelPaso(paso, e)
   const costo = queda ? costoDeVolver(pl, paso) : 0
   const cabe = queda && cabeLaVuelta(pl, e, costo)
