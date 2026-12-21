@@ -257,3 +257,44 @@ describe('M4 (1) · el interruptor (apagado = como hoy)', () => {
     expect((await rendirCon(async () => true)).efectos_encima).toEqual([{ id: 'billete', desde: 0, hasta: 2, texto: '35', bajada: 'años' }])
   })
 })
+
+describe('M4 (1) · guardas del documento (pedidas por CC6 en la certificación de #1391)', () => {
+  const lienzo = { ancho: 720, alto: 1280, segundos: 10, video: 'unido.mp4', titular: 'Inter' }
+  it('🔴 h1 · todo texto de un efecto va escapado: lápiz, papel (sus dos mitades), billete (cifra y bajada) y comentario', () => {
+    const { encima } = htmlDeLosEfectos([
+      { id: 'palabra_a_lapiz', desde: 0, hasta: 2, texto: 'a<i>&b' },
+      { id: 'papel_que_se_rasga', desde: 2, hasta: 3.5, texto: 'c<i>&d' },
+      { id: 'billete', desde: 4, hasta: 6, texto: '9<i>&', bajada: 'e<i>&f' },
+      { id: 'comentario_que_cae', desde: 7, hasta: 9, texto: '<i>' },
+    ], lienzo)
+    expect(encima).not.toContain('<i>')
+    expect(encima).toContain('a&lt;i&gt;&amp;b</text>')
+    expect(encima.split('<b>c&lt;i&gt;&amp;d</b>')).toHaveLength(3)
+    expect(encima).toContain('class="cifra">9&lt;i&gt;&amp;</div>')
+    expect(encima).toContain('class="que">e&lt;i&gt;&amp;f</div>')
+    expect(encima).toContain('class="l">&lt;</span>')
+  })
+  it('🔴 h9 · nada que llegue al reloj cierra su <script>: el JSON va con «<» escapado', () => {
+    const { script } = htmlDeLosEfectos([{ id: '</script><i>' as never, desde: 0, hasta: 2, texto: 'x' }], lienzo)
+    expect(script.startsWith('<script>')).toBe(true)
+    expect(script.indexOf('</')).toBe(script.length - '</script>'.length)
+    expect(script).toContain('\\u003c/script>')
+  })
+  it('🔴 h3 · el validador del paquete descarta un billete sin cifra (la guarda del motor, aunque la planificación lo frene antes)', () => {
+    expect(efectosEncimaValidos([{ id: 'billete', desde: 0, hasta: 2, texto: 'muchos' }], 10, true)).toEqual([])
+    expect(efectosEncimaValidos([{ id: 'billete', desde: 0, hasta: 2, texto: '35' }], 10, true)).toHaveLength(1)
+  })
+  it('🔴 v2 · el orden de las capas: textos < efectos encima < subtítulos < cierre', () => {
+    const h = htmlDeVideo({
+      ancho: 720, alto: 1280, segundos: 10, video: 'unido.mp4', logo: null, firma: 'Taller El Pistón', diseno: marca('Taller El Pistón'),
+      textos: [{ desde: 0, hasta: 3, texto: 'Frenos al día' }],
+      subtitulos: [{ desde: 1, hasta: 2, palabras: [{ texto: 'hola', desde: 1, hasta: 2 }] }],
+      cierre: { desde: 8, etiqueta: '', titular: 'Agenda hoy', bajada: '', boton: 'Escríbenos' } as never,
+      efectos_encima: [{ id: 'palabra_a_lapiz', desde: 3, hasta: 5, texto: 'seguro' }],
+    }, [])
+    const pos = (x: string) => { const i = h.indexOf(x); expect(i).toBeGreaterThan(-1); return i }
+    expect(pos('id="texto-1"')).toBeLessThan(pos('id="ef1"'))
+    expect(pos('id="ef1"')).toBeLessThan(pos('id="sub-1"'))
+    expect(pos('id="sub-1"')).toBeLessThan(pos('id="cierre"'))
+  })
+})
