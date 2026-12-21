@@ -129,6 +129,23 @@ describe('🔴 el camino entero, encendido', () => {
     expect(b.reg.enviados.length - enviadosAntes).toBe(1)
   })
 
+  it('🔴 sin cuadros del clip repetido: no hay segunda ronda, pero queda un aviso (nunca en silencio)', async () => {
+    const pl = conRevisionDeCadaClip(conDirectorEncendido())
+    const { M, id } = await hastaLaRevision(pl)
+    const t1 = await turno(M, id)
+    await responder(M, id, t1.n, { por_clip: [{ clip: 1, veredicto: 'pasa', motivo: '' }, { clip: 2, veredicto: 'volver_a_generar', motivo: 'la mano no parte el pan' }, { clip: 3, veredicto: 'pasa', motivo: '' }] }, 'ex-r1')
+    const t2 = await turno(M, id)
+    await responder(M, id, t2.n, DIRECTOR_TODO_BIEN, 'ex-dir')
+    M.P.sacarCuadros = async () => ({ duracion_s: 4, cuadros: [] })
+    const t3 = await turno(M, id)
+    await sondearVideos(M.P, [{ encargo_id: id, n: t3.n, paso: PASO_UNIR_DIRIGIDO, inicio: '2026-11-30T22:00:00Z' }], new Date('2026-11-30T22:01:00Z'))
+    expect(art(M, id, PASO_CUADROS_DE_LOS_REPETIDOS)).toMatchObject({ hay_cuadros: false })
+    expect(art(M, id, 'revision_de_los_repetidos')).toBeUndefined()
+    const f = M.encargos.get(id)!.estado_del_motor.fichas.find((x) => x.donde === 'revision_de_clips')
+    expect(f).toMatchObject({ gravedad: 'sugerencia' })
+    expect(f?.que).toContain('no se pudo revisar otra vez el clip 2')
+  })
+
   it('ronda 1 todo «pasa»: nada se repite, no hay segunda ronda ni ficha', async () => {
     const pl = conRevisionDeCadaClip(conDirectorEncendido())
     const { M, id, b } = await hastaLaRevision(pl)

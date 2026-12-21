@@ -1169,7 +1169,9 @@ async function cuadrosDeLosClips(P: Puertos, enc: Encargo, pl?: Plantilla, /** 2
   const e = enc.estado_del_motor
   const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
   const planos = arr<PedidoDePlano>(datos(e, 'pedido_video')?.planos)
-  const sin = (causa: string): SalidaCodigoV => ({ res: { costo_usd: 0, artefacto: { clips: [], hay_cuadros: false, causa } } })
+  const sinNada = (causa: string): SalidaCodigoV => ({ res: { costo_usd: 0, artefacto: { clips: [], hay_cuadros: false, causa } } })
+  // 21-dic · CC5 · en la segunda ronda, que no haya cuadros de un clip repetido no pasa en silencio: ese clip queda sin la segunda mirada, con su aviso
+  const sin = (causa: string): SalidaCodigoV => (solo?.length ? { res: { ...sinNada(causa).res, fichas: [fichaNueva(`repetidos-sin-cuadros-${e.pasos_ejecutados}`, 'chequeo', 'revision_de_clips', 'sugerencia', `no se pudo revisar otra vez ${solo.length > 1 ? 'los clips' : 'el clip'} ${solo.join(', ')} después de volver a generar${solo.length > 1 ? 'los' : 'lo'}: ${causa}`, 'el clip vuelto a generar', 'mirar ese clip en el video antes de aprobar')] } } : sinNada(causa))
   if (enc.dry_run || v?.simulado) return { res: { costo_usd: 0, artefacto: { clips: [], hay_cuadros: false, simulado: true } } }
   if (solo && (!Array.isArray(v?.planos) || !solo.length)) return sin('no se volvió a generar ningún clip')
   if (!solo && (!v?.por_unir || !Array.isArray(v.planos) || !v.planos.length)) return sin('no hay clips sueltos')
