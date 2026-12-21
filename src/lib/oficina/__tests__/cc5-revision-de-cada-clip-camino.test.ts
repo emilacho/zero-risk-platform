@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { escribirHoja } from '@/lib/cadena/hoja'
 import { VOZ_DEL_GANCHO } from '../mesa/pedidos'
 import { abrirEncargo, recibirResultado } from '../orquestador'
-import { armarPedidoV, sondearVideos, type VideoDelEncargo } from '../orquestador-video'
+import { armarPedidoV, revisionVigente, sondearVideos, type VideoDelEncargo } from '../orquestador-video'
 import { TARGET_STEP_PRODUCIR } from '../sobre'
 import type { Plantilla } from '../tipos'
 import { conDirector, PASO_DIRIGIR_PLANOS, PASO_UNIR_DIRIGIDO } from '../video/director'
@@ -157,6 +157,14 @@ describe('🔴 el camino entero, encendido', () => {
     expect(art(M, id, 'revision_clips')).toMatchObject({ volver_a_generar: [], revision_humana: [1, 2, 3], hay_repetidos: false })
     expect(enc.estado_del_motor.fichas.filter((f) => f.donde === 'revision_de_clips' && f.gravedad === 'bloquea')).toHaveLength(3)
     expect((await turno(M, id)).paso).toBe(PASO_DIRIGIR_PLANOS)
+  })
+})
+
+describe('revisionVigente: solo la de ESTOS clips sueltos', () => {
+  const est = (del_video: string) => ({ artefactos: { video: { datos: { request_id: 'req-v' } }, revision_clips: { datos: { del_video, por_clip: [], volver_a_generar: [2] } } } }) as never
+  it('🔴 una revisión de otro video (vieja) no vale: no repite nada', () => {
+    expect(revisionVigente(est('req-v'))).toMatchObject({ volver_a_generar: [2] })
+    expect(revisionVigente(est('req-viejo'))).toBeNull()
   })
 })
 

@@ -55,6 +55,14 @@ describe('lo que mide el código', () => {
     ])
     expect(medirElHabla(undefined)).toEqual({ pausas: [], muletillas: [] })
   })
+  it('🔴 «o sea» pide las DOS palabras seguidas: una «o» sola («pan o torta») no es muletilla', () => {
+    const k = medirElHabla([{ desde: 0, hasta: 0.3, texto: 'pan' }, { desde: 0.4, hasta: 0.5, texto: 'o' }, { desde: 0.6, hasta: 0.9, texto: 'torta' }])
+    expect(k.muletillas).toEqual([])
+  })
+  it('🔴 lo que el tramo corta por la mitad no cuenta como «dentro» (una muletilla partida o una pausa en el borde se van con el corte)', () => {
+    expect(reglasQueNoSeCumplen([tramo(1, 0.6, 1.7)], [CLIP])).toEqual([])
+    expect(reglasQueNoSeCumplen([tramo(1, 1.3, 2.0)], [CLIP])).toEqual([])
+  })
   it('🔴 lo que lee el editor: las palabras con su tiempo, las pausas medidas y las «posibles» muletillas (decide él)', () => {
     const t = marcasLegibles(CLIP)
     expect(t).toContain('- Palabras con su tiempo: Hola, (0–0,4) este, (0,5–0,8)')
