@@ -116,7 +116,8 @@ export function leerRevisionDeClips(v: Record<string, unknown>, esperados: numbe
     if (!x || typeof x !== 'object') continue
     const r = x as Record<string, unknown>
     const n = Number(r.clip)
-    if (!esperados.includes(n) || visto.has(n)) continue
+    // los veredictos de clips que no se revisaron no se leen: la ronda recorre solo `esperados`
+    if (visto.has(n)) continue
     if (!(VEREDICTOS_DEL_CLIP as readonly unknown[]).includes(r.veredicto)) continue
     visto.set(n, { veredicto: r.veredicto as VeredictoDelClip, motivo: txt(r.motivo) })
   }
