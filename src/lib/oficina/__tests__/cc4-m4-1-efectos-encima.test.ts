@@ -128,6 +128,13 @@ describe('M4 (1) · el documento: capas, orden y reloj', () => {
     expect(htmlDeVideo(base({ efectos_encima: [] }), [])).toBe(htmlDeVideo(base(), []))
     expect(htmlDeVideo(base({ efectos_encima: [{ id: 'inventado' } as never] }), [])).toBe(htmlDeVideo(base(), []))
   })
+  it('🔴 dos cortes de navaja: cada copia del video con su id, ninguno repetido (el render congela un <video> sin id o con id ajeno)', () => {
+    const h = htmlDeVideo(base({ efectos_encima: [{ id: 'corte_de_navaja', desde: 1, hasta: 3 }, { id: 'corte_de_navaja', desde: 5, hasta: 7 }] }), [])
+    const videos = [...h.matchAll(/<video[^>]*>/g)].map((m) => /\sid="([^"]+)"/.exec(m[0])?.[1] ?? null)
+    expect(videos).toHaveLength(5)
+    expect(videos.every((x) => x !== null)).toBe(true)
+    expect(new Set(videos).size).toBe(5)
+  })
   it('🔴 con efectos: las mitades del corte sobre el video y bajo los textos; lo demás sobre los textos; el reloj antes de la línea; el texto escapado', () => {
     const h = htmlDeVideo(base({ efectos_encima: efectos }), [])
     expect(h).not.toContain('data-no-timeline')
