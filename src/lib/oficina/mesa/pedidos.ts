@@ -192,6 +192,8 @@ export interface ParametrosDelVideo {
   estilos?: EstiloDelCatalogo[]
   /** 30-nov · Sprint 3 · M6 (CC3) · la pieza lleva efectos propios (`limites.video.sonido: true`): solo entonces cada plano pide su «Sonido» (papeles del kit) */
   sonido?: boolean
+  /** 21-dic · M17 (CC2) · las voces de la biblioteca de voces entran como fichas a la biblioteca de la mesa (`limites.video.voces_en_la_biblioteca: true`) */
+  voces_en_la_biblioteca?: boolean
   /** 01-dic · M16 C2 (CC3) · la pieza puede llevar ensayo 3D gris (`limites.video.ensayo_3d: true`): solo entonces cada plano ofrece «Ensayo 3D» (la mesa decide si lo usa) */
   ensayo_3d?: boolean
   /** 30-nov · Sprint 3 · M15 · la guía de estilo de la campaña (LO DECIDIDO del brief): estilo, paleta, lente, textura y ritmo que heredan todas sus piezas */
