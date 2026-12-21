@@ -9,6 +9,14 @@
  */
 import {
   CODIGOS_DE_HERRAMIENTA,
+  CAMINOS_DE_LA_PIEZA,
+  DECISIONES_DEL_CLIP,
+  ETAPAS_POR_CAMINO,
+  caminoDeLaPieza,
+  FORMAS_DE_SUBTITULO,
+  MIRADAS_DE_CALIDAD,
+  RESULTADOS_DE_LA_MIRADA,
+  TIPOS_DE_CASTING,
   ESTADOS_DE_LA_FILA,
   ESTADOS_DE_LA_REFERENCIA,
   ORIGENES_DEL_INSUMO,
@@ -69,6 +77,8 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
     for (const k of ['tratamiento', 'referencias', 'lista_de_planos', 'riesgos'] as const) if (!s[k]) problemas.push(`falta la sección «${k}» (la escribe el director)`)
 
   // 1 · tratamiento
+  const castingConReferencia: Array<{ d: string; id: string; tipo: string }> = []
+  const elementosPorId = new Map<string, Record<string, unknown>>()
   if (s.tratamiento !== undefined) {
     const t = s.tratamiento
     if (!objeto(t)) problemas.push('1 · el tratamiento no es un objeto')
@@ -76,6 +86,25 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
       for (const k of ['objetivo', 'publico', 'idea', 'tono', 'estilo_visual', 'sonido'] as const) if (!texto(t[k])) problemas.push(`1 · el tratamiento no trae «${k}»`)
       if (!Array.isArray(t.fuentes) || t.fuentes.length === 0) problemas.push('1 · el tratamiento no dice de dónde salió (fuentes)')
       else t.fuentes.forEach((f, i) => revisarInsumo(f, `1 · fuente ${i + 1}`, problemas))
+      // 21-dic · casting, vestuario y dirección de arte: si faltan, AVISO (los documentos de antes no los traían); si vienen mal, problema
+      if (t.casting === undefined) avisos.push('1 · el tratamiento no dice el casting (quién aparece)')
+      else if (!Array.isArray(t.casting)) problemas.push('1 · el casting no es una lista')
+      else
+        t.casting.forEach((c, i) => {
+          const d = `1 · casting ${i + 1}`
+          if (!objeto(c)) return void problemas.push(`${d}: no es un objeto`)
+          if (!texto(c.papel)) problemas.push(`${d}: no dice el papel`)
+          if (!entre(TIPOS_DE_CASTING, c.tipo)) problemas.push(`${d}: tipo «${String(c.tipo)}» no es ${TIPOS_DE_CASTING.join(', ')}`)
+          if (c.referencia !== undefined) {
+            if (!texto(c.referencia)) problemas.push(`${d}: la referencia no es un id`)
+            else castingConReferencia.push({ d, id: c.referencia, tipo: String(c.tipo) })
+          }
+        })
+      if (t.vestuario === undefined) avisos.push('1 · el tratamiento no dice el vestuario')
+      else if (!texto(t.vestuario)) problemas.push('1 · el vestuario está vacío')
+      if (t.direccion_de_arte === undefined) avisos.push('1 · el tratamiento no dice la dirección de arte')
+      else if (!objeto(t.direccion_de_arte)) problemas.push('1 · la dirección de arte no es un objeto')
+      else for (const k of ['locacion', 'utileria', 'ambientacion'] as const) if (!texto(t.direccion_de_arte[k])) problemas.push(`1 · la dirección de arte no dice «${k}»`)
     }
   }
 
@@ -106,7 +135,14 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
         if (e.persona_real !== undefined && typeof e.persona_real !== 'boolean') problemas.push(`${d}: «persona_real» no es sí/no`)
         // regla de la casa: lo real sale de su foto, nunca se dibuja · una persona real no puede ser «creada»
         if (e.persona_real === true && e.origen === 'creado') problemas.push(`${d}: «${String(e.nombre)}» es una persona real y no se puede crear: sale de su foto con permiso`)
+        if (texto(e.id) && objeto(e)) elementosPorId.set(e.id, e as Record<string, unknown>)
       })
+  }
+  // el casting que sale en cuadro nombra su referencia de la sección 3 · un actor real tiene que ser persona real allí (lo real sale de su foto)
+  for (const c of castingConReferencia) {
+    const el = elementosPorId.get(c.id)
+    if (!el) problemas.push(`${c.d}: usa la referencia «${c.id}», que no está en la sección 3`)
+    else if (c.tipo === 'actor_real' && el.persona_real !== true) avisos.push(`${c.d}: es un actor real y su referencia «${c.id}» no está marcada como persona real`)
   }
 
   // 5 · lista de planos
@@ -158,6 +194,68 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
     else fs.forEach((f, i) => { if (!objeto(f) || !entre(ESTADOS_DE_LA_FILA, f.estado)) problemas.push(`6 · fila ${i + 1}: estado no válido`) })
   }
 
+  // 4 · el animatic (21-dic · CORRECCIÓN): la lista de planos toma sus duraciones de él · si no coinciden, se AVISA (no se bloquea)
+  const animatic = objeto(s.storyboard) ? s.storyboard.animatic : undefined
+  if (animatic !== undefined) {
+    if (!objeto(animatic) || !Array.isArray(animatic.duraciones)) problemas.push('4 · el animatic no trae «duraciones»')
+    else {
+      if (!texto(animatic.voz)) problemas.push('4 · el animatic no dice con qué voz se cronometró')
+      const filas = objeto(s.lista_de_planos) && Array.isArray(s.lista_de_planos.filas) ? s.lista_de_planos.filas : []
+      animatic.duraciones.forEach((x, i) => {
+        if (!objeto(x) || !numero(x.plano) || !numero(x.duracion_s) || x.duracion_s <= 0) return void problemas.push(`4 · animatic ${i + 1}: plano o duración no válidos`)
+        const f = filas.find((y) => objeto(y) && y.plano === x.plano)
+        if (!f) avisos.push(`4 · el animatic cronometra el plano ${x.plano}, que no está en la lista de planos`)
+        else if (numero(f.duracion_s) && Math.abs(f.duracion_s - x.duracion_s) > 1e-9)
+          avisos.push(`4 · el plano ${x.plano} dura ${f.duracion_s} s en la lista y ${x.duracion_s} s en el animatic: la lista toma la del animatic`)
+      })
+    }
+  }
+
+  // 7 · posproducción · las etapas (21-dic · CORRECCIÓN) van en el orden de su camino: generada (animatic primero) o grabada (montar → bloquear → acabar)
+  if (s.posproduccion !== undefined) {
+    const p = s.posproduccion
+    if (!objeto(p) || !Array.isArray(p.pasos)) problemas.push('7 · la posproducción no trae «pasos»')
+    else {
+      if (p.camino !== undefined && !entre(CAMINOS_DE_LA_PIEZA, p.camino)) problemas.push(`7 · camino «${String(p.camino)}» no es ${CAMINOS_DE_LA_PIEZA.join(' ni ')}`)
+      const camino = entre(CAMINOS_DE_LA_PIEZA, p.camino) ? p.camino : caminoDeLaPieza(objeto(ficha) ? ficha : undefined)
+      if (p.etapas !== undefined) {
+        if (!Array.isArray(p.etapas)) problemas.push('7 · las etapas no son una lista')
+        else {
+          const lista = ETAPAS_POR_CAMINO[camino]
+          const grupoDe = new Map<string, number>(lista.map((e) => [e.clave, e.grupo]))
+          const orden = [...new Set(lista.map((e) => e.grupo))].map((g) => lista.filter((e) => e.grupo === g).map((e) => e.clave).join(' + ')).join(' → ')
+          let anterior = 0
+          const vistas = new Set<string>()
+          p.etapas.forEach((e, i) => {
+            const g = grupoDe.get(String(e))
+            if (g === undefined) return void problemas.push(`7 · etapa ${i + 1}: «${String(e)}» no es una etapa de una pieza ${camino}`)
+            if (vistas.has(String(e))) problemas.push(`7 · etapa ${i + 1}: «${String(e)}» se repite`)
+            vistas.add(String(e))
+            if (g < anterior) problemas.push(`7 · etapa ${i + 1}: «${String(e)}» va fuera de orden (pieza ${camino}: ${orden})`)
+            anterior = Math.max(anterior, g)
+          })
+        }
+      }
+      if (p.revision_por_clip !== undefined) {
+        if (!Array.isArray(p.revision_por_clip)) problemas.push('7 · la revisión por clip no es una lista')
+        else {
+          const planos = new Set((objeto(s.lista_de_planos) && Array.isArray(s.lista_de_planos.filas) ? s.lista_de_planos.filas : []).map((f) => (objeto(f) ? f.plano : undefined)))
+          p.revision_por_clip.forEach((r, i) => {
+            const d = `7 · revisión del clip ${i + 1}`
+            if (!objeto(r)) return void problemas.push(`${d}: no es un objeto`)
+            if (!numero(r.plano) || !planos.has(r.plano)) problemas.push(`${d}: el plano ${String(r.plano)} no está en la lista de planos`)
+            if (!entre(DECISIONES_DEL_CLIP, r.decision)) problemas.push(`${d}: decisión «${String(r.decision)}» no es ${DECISIONES_DEL_CLIP.join(', ')}`)
+            if (!Array.isArray(r.fallas) || !r.fallas.every(texto)) problemas.push(`${d}: «fallas» no es una lista de textos`)
+            else if (r.decision === 'sin_fallas' && r.fallas.length > 0) problemas.push(`${d}: dice «sin_fallas» y anota fallas`)
+            else if (r.decision !== 'sin_fallas' && entre(DECISIONES_DEL_CLIP, r.decision) && r.fallas.length === 0) problemas.push(`${d}: decide «${r.decision}» sin decir qué falla`)
+            if (r.referencia_a_corregir !== undefined && !elementosPorId.has(String(r.referencia_a_corregir)))
+              problemas.push(`${d}: la referencia a corregir «${String(r.referencia_a_corregir)}» no está en la sección 3`)
+          })
+        }
+      }
+    }
+  }
+
   // 9 · costo (lo calcula CC2): no puede pasar su tope
   if (objeto(s.costo) && numero(s.costo.total_usd) && numero(s.costo.tope_usd) && s.costo.total_usd > s.costo.tope_usd + 1e-9)
     problemas.push(`9 · el costo total (US$ ${s.costo.total_usd.toFixed(2)}) pasa el tope (US$ ${s.costo.tope_usd.toFixed(2)})`)
@@ -170,6 +268,60 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
         if (!objeto(r) || !texto(r.que)) problemas.push(`10 · riesgo ${i + 1}: no dice qué`)
         else if (!entre(ORIGENES_DEL_RIESGO, r.origen)) problemas.push(`10 · riesgo ${i + 1}: origen «${String(r.origen)}» no válido`)
       })
+  }
+
+  // 11 · revisión de calidad (21-dic) · contra el tratamiento, las tres miradas una vez cada una · solo registra: no aprueba ni frena nada
+  if (s.revision_de_calidad !== undefined) {
+    const r = s.revision_de_calidad
+    if (!objeto(r) || !Array.isArray(r.miradas)) problemas.push('11 · la revisión de calidad no trae «miradas»')
+    else {
+      if (r.contra !== 'tratamiento') problemas.push('11 · la revisión de calidad se mide contra el tratamiento')
+      const claves = MIRADAS_DE_CALIDAD.map((m) => m.clave as string)
+      const vistas = new Set<string>()
+      r.miradas.forEach((m, i) => {
+        const d = `11 · mirada ${i + 1}`
+        if (!objeto(m)) return void problemas.push(`${d}: no es un objeto`)
+        if (!claves.includes(String(m.mirada))) return void problemas.push(`${d}: «${String(m.mirada)}» no es ${claves.join(', ')}`)
+        if (vistas.has(String(m.mirada))) problemas.push(`${d}: la mirada «${String(m.mirada)}» se repite`)
+        vistas.add(String(m.mirada))
+        if (!entre(RESULTADOS_DE_LA_MIRADA, m.resultado)) problemas.push(`${d}: resultado «${String(m.resultado)}» no válido`)
+        if (!Array.isArray(m.observaciones) || !m.observaciones.every(texto)) problemas.push(`${d}: «observaciones» no es una lista de textos`)
+        else if ((m.resultado === 'con_observaciones' || m.resultado === 'no_pasa') && m.observaciones.length === 0) problemas.push(`${d}: dice «${m.resultado}» sin anotar qué`)
+      })
+      for (const c of claves) if (!vistas.has(c)) problemas.push(`11 · falta la mirada «${c}»`)
+    }
+  }
+
+  // 12 · entrega (21-dic) · máster + derivados, cada uno con su especificación · lo que no se sabe de una red se AVISA (no se inventa)
+  if (s.entrega !== undefined) {
+    const e = s.entrega
+    if (!objeto(e)) problemas.push('12 · la entrega no es un objeto')
+    else {
+      const revisarEspec = (x: unknown, d: string) => {
+        if (!objeto(x)) return void problemas.push(`${d}: no es un objeto`)
+        for (const k of ['destino', 'formato', 'codec_video', 'codec_audio', 'relacion'] as const) if (!texto(x[k])) problemas.push(`${d}: no dice «${k}»`)
+        if (!texto(x.medida)) avisos.push(`${d}: falta la medida (ancho×alto) · completar`)
+        else if (!/^\d+x\d+$/.test(x.medida)) problemas.push(`${d}: la medida «${x.medida}» no es ancho×alto (p. ej. 1080x1920)`)
+        if (!numero(x.fps) || x.fps <= 0) problemas.push(`${d}: fps no válido`)
+        for (const k of ['duracion_s_max', 'peso_mb_max'] as const) if (x[k] !== undefined && (!numero(x[k]) || (x[k] as number) <= 0)) problemas.push(`${d}: «${k}» no válido`)
+        if (!entre(FORMAS_DE_SUBTITULO, x.subtitulos)) problemas.push(`${d}: subtítulos «${String(x.subtitulos)}» no válido`)
+        if (x.zona_segura !== undefined) {
+          const z = x.zona_segura
+          if (!objeto(z) || !numero(z.arriba_pct) || !numero(z.abajo_pct) || z.arriba_pct < 0 || z.abajo_pct < 0 || z.arriba_pct + z.abajo_pct >= 100)
+            problemas.push(`${d}: la zona segura no es válida`)
+        }
+      }
+      revisarEspec(e.master, '12 · máster')
+      if (!Array.isArray(e.derivados)) problemas.push('12 · los derivados no son una lista')
+      else {
+        if (e.derivados.length === 0) avisos.push('12 · la entrega no tiene derivados por red')
+        e.derivados.forEach((x, i) => revisarEspec(x, `12 · derivado ${i + 1}`))
+      }
+      if (!texto(e.donde_queda)) avisos.push('12 · no dice dónde queda la pieza final')
+      // pregunta abierta para Emilio: solo se revisa la forma; mientras esté vacía, se recuerda que falta su respuesta
+      if (e.se_declara_que_es_ia === null) avisos.push('12 · ¿se declara que es IA? · pregunta abierta para Emilio')
+      else if (typeof e.se_declara_que_es_ia !== 'boolean') problemas.push('12 · «se_declara_que_es_ia» no es sí/no ni vacío')
+    }
   }
   return fin()
 }

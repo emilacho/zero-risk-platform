@@ -46,11 +46,15 @@ const RESPUESTA = {
       { que: 'el plato y el local', origen: 'material_del_dueno', detalle: 'tomas del 10-dic' },
       { que: 'el tono de la marca', origen: 'manual', detalle: 'voz de marca' },
     ],
+    casting: [{ papel: 'el dueño', tipo: 'actor_real', referencia: 'duenio' }],
+    vestuario: 'la camisa de trabajo del local',
+    direccion_de_arte: { locacion: 'el local frente al mar', utileria: 'el plato y la vajilla de la casa', ambientacion: 'mediodía, mesas puestas' },
   },
   referencias: {
     elementos: [
       { id: 'plato', tipo: 'producto', nombre: 'Encebollado de la casa', origen: 'material_del_dueno', detalle: 'foto del dueño' },
       { id: 'local', tipo: 'lugar', nombre: 'El local frente al mar', origen: 'material_del_dueno' },
+      { id: 'duenio', tipo: 'personaje', nombre: 'El dueño', origen: 'material_del_dueno', persona_real: true },
     ],
   },
   lista_de_planos: {
@@ -81,8 +85,9 @@ const HERRAMIENTAS: HerramientaParaElDirector[] = [
 const conRespuesta = (cambio: (r: typeof RESPUESTA) => unknown = (r) => r) => leerRespuestaDelDirector(conGuion(), JSON.stringify(cambio(structuredClone(RESPUESTA))))
 
 describe('documento maestro · el contrato', () => {
-  it('11 secciones en orden 0–10; el director escribe la 1, 3, 5 y 10; Emilio ve 1–5, 8, 9 y 10', () => {
-    expect(SECCIONES_DEL_DOCUMENTO.map((s) => s.numero)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+  it('13 secciones en orden 0–12 (la 11 y la 12 del 21-dic al final); el director escribe la 1, 3, 5 y 10; Emilio ve 1–5, 8, 9 y 10', () => {
+    expect(SECCIONES_DEL_DOCUMENTO.map((s) => s.numero)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+    expect(SECCIONES_DEL_DOCUMENTO.slice(11).map((s) => s.clave)).toEqual(['revision_de_calidad', 'entrega'])
     expect(SECCIONES_DEL_DIRECTOR).toEqual(['tratamiento', 'referencias', 'lista_de_planos', 'riesgos'])
     expect(SECCIONES_QUE_VE_EMILIO).not.toContain('produccion')
     expect(SECCIONES_QUE_VE_EMILIO).not.toContain('posproduccion')
