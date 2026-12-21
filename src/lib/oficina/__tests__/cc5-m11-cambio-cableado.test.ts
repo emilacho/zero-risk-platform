@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { registrarPaso, siguientePaso } from '../motor'
 import { armarPedidoV, ejecutarCodigoV, procesarValorV } from '../orquestador-video'
 import { VIDEO_MESA_ENCENDIDA } from '../plantillas/video-mesa'
+import { VIDEO_GRABADO_BORRADOR } from '../plantillas/video-grabado'
 import type { Encargo, Puertos } from '../puertos'
 import { ARTEFACTO_REARMADO, estadoInicial, type Estado, type Plantilla } from '../tipos'
 import { ARTEFACTO_CAMBIO, conCambiosPorDentro, estadoParaElCambio, PASO_APLICAR_CAMBIO, PASO_INTERPRETAR_CAMBIO } from '../video/cambio'
@@ -89,6 +90,34 @@ describe('el cambio por dentro, por el motor', () => {
     const { out } = await hastaAplicar(sembrado(), { camino: 'encargo', que_hace: ['falta la toma del chef'], encargo: { que: 'el chef sirviendo', para_que: 'el plato primero' } })
     expect(out.fallido).toMatch(/un encargo: hace falta cotizar/)
     expect(out.res.costo_usd).toBe(0)
+  })
+  it('🔴 grabado: la lista nueva llega a `lista_de_cortes` (la que verifica y corta el grabado) y el motor sigue a `verificar_cortes`', async () => {
+    const PG = conCambiosPorDentro(VIDEO_GRABADO_BORRADOR)
+    const tr = (orden: number, desde: number, hasta: number) => ({ orden, video_id: 'toma', desde, hasta, para_que: 'x' })
+    const ant: Estado = {
+      ...estadoInicial(), ultimo: 12, pasos_ejecutados: 13,
+      artefactos: {
+        encargo: art({ brief: { texto: 'reel', red: 'tiktok', formato: 'reel' } }),
+        material_grabado: art({ clips: [{ video_id: 'toma', nombre: 'IMG_1.MOV', url: 'https://b.test/t.mov', duracion_s: 40, tiene_audio: true, huella_del_original: 'h' }], faltantes: [], rango: { min: 5, max: 60 } }),
+        lista_de_cortes: art({ linea: [tr(1, 0, 6), tr(2, 10, 16), tr(3, 20, 26)], encima: [], verificada: true }),
+      },
+    }
+    const r = estadoParaElCambio(PG, ant, { pedido: 'Quita lo de la cocina', desde_encargo: 'enc-1' })
+    if (!r.ok) throw new Error(r.error)
+    const s = siguientePaso(r.estado, PG)
+    if (s.accion !== 'ejecutar' || s.paso.clave !== PASO_INTERPRETAR_CAMBIO) throw new Error('esperaba interpretar')
+    expect(armarPedidoV(s.paso, r.estado, undefined, PG)?.task).toContain('## El material grabado (1 clips)')
+    const e1 = registrarPaso(r.estado, PG, s.indice, { ...procesarValorV(s.paso, { camino: 'montaje', que_hace: ['quito la cocina'], lista: { linea: [tr(1, 0, 6), tr(2, 10, 16)], encima: [] } }, r.estado, PG)!.res, costo_usd: 0.2 })
+    const s2 = siguientePaso(e1, PG)
+    if (s2.accion !== 'ejecutar') throw new Error('esperaba aplicar')
+    const out = await ejecutarCodigoV({} as Puertos, enc(e1), PG, s2.paso)
+    expect(out.fallido).toBeUndefined()
+    const e2 = registrarPaso(e1, PG, s2.indice, out.res)
+    expect((e2.artefactos.lista_de_cortes.datos as { linea: unknown[] }).linea).toHaveLength(2)
+    expect(r.estado.artefactos.lista_de_cortes).toBeUndefined() // la vieja no viaja (la produce verificar_cortes, después del cambio); queda solo en lista_vigente
+    expect(e2.artefactos[ARTEFACTO_CAMBIO].datos).toMatchObject({ aplicado: true, que_cambio: ['se quitó el tramo 3 (toma, 20–26 s)', 'duración: de 18 s a 12 s'] })
+    const s3 = siguientePaso(e2, PG)
+    expect(s3.accion === 'ejecutar' && s3.paso.clave).toBe('verificar_cortes')
   })
   it('🔴 en un encargo de siempre, `aplicar_cambio` sin pedido no inventa nada', async () => {
     const out = await ejecutarCodigoV({} as Puertos, enc({ ...estadoInicial(), artefactos: {} }), PL, PL.pasos[I + 1])
