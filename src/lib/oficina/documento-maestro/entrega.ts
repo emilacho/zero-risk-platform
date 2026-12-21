@@ -1,11 +1,14 @@
 /**
- * EL DOCUMENTO MAESTRO · secciones 11 (revisión de calidad) y 12 (entrega) · cómo nacen (21-dic · encargo de Lenovo · US$ 0 · apagado).
+ * EL DOCUMENTO MAESTRO · secciones 13 (revisión de calidad) y 14 (entrega) · cómo nacen (21-dic · encargo de Lenovo · US$ 0 · apagado).
  * Fuente: raw/refs/GUIA-LENOVO-primer-paso-de-produccion-para-documento-maestro-2026-12-16.md, AMPLIACIÓN 21-dic.
+ * v2 (21-dic · SPRINT IMPLEMENTAR): decisión de Emilio (paso 3, punto 12, 20:31Z), literal: «máster + derivados por red (9:16 Reels/TikTok, 4:5 o 1:1 feed),
+ * portada y zonas libres (~14 % arriba, ~20 % abajo en Reels). Las redes de cada pieza las elige Emilio en la propuesta, igual que la calidad.»
+ * Y (20:47Z): «¿Declarar IA?: ❌ NO».
  *
  * Puro: sin red, sin base, sin modelo. Agnóstico: no nombra clientes. Nada de la oficina lo llama mientras `documentoMaestroEncendido` sea falso.
- * Lo que la investigación no da (duración máxima y peso máximo por red) NO se inventa: queda sin llenar.
+ * Lo que la decisión no da (zonas de TikTok y del feed, duración máxima y peso máximo por red) NO se inventa: queda sin llenar.
  */
-import { MIRADAS_DE_CALIDAD, type EspecificacionDeEntrega, type Entrega, type FichaDelEncargo, type RevisionDeCalidad } from './contrato'
+import { MIRADAS_DE_CALIDAD, type EspecificacionDeEntrega, type Entrega, type FichaDelEncargo, type Pie, type RevisionDeCalidad } from './contrato'
 
 /** la revisión recién abierta: las tres miradas, pendientes, contra el tratamiento */
 export const revisionNueva = (): RevisionDeCalidad => ({
@@ -13,12 +16,20 @@ export const revisionNueva = (): RevisionDeCalidad => ({
   miradas: MIRADAS_DE_CALIDAD.map((m) => ({ mirada: m.clave, resultado: 'pendiente' as const, observaciones: [] })),
 })
 
+type EspecDeRed = Omit<EspecificacionDeEntrega, 'destino' | 'subtitulos'>
+const VIDEO = { formato: 'mp4', codec_video: 'H.264', codec_audio: 'AAC', fps: 30 } as const
+const VERTICAL: EspecDeRed = { ...VIDEO, medida: '1080x1920', relacion: '9:16' }
+
 /**
- * Lo que la investigación da por red (hoy solo Reels: 1080×1920, 9:16, MP4 H.264 + AAC, 30 fps, libre ~14 % arriba y ~20 % abajo).
- * Una red que no está aquí sale del máster con su nombre y se marca para completar: no se adivina.
+ * Lo que dan la investigación y la decisión de Emilio, por red. La medida sale de la relación a 1080 de ancho (9:16 → 1080x1920, 4:5 → 1080x1350, 1:1 → 1080x1080).
+ * Solo Reels trae zonas libres (las de la decisión). Una red que no está aquí sale del máster con su nombre y se marca para completar: no se adivina.
  */
-const POR_RED: Readonly<Record<string, Omit<EspecificacionDeEntrega, 'destino' | 'subtitulos'>>> = {
-  instagram: { formato: 'mp4', codec_video: 'H.264', codec_audio: 'AAC', medida: '1080x1920', relacion: '9:16', fps: 30, zona_segura: { arriba_pct: 14, abajo_pct: 20 } },
+const POR_RED: Readonly<Record<string, EspecDeRed>> = {
+  instagram: { ...VERTICAL, zona_segura: { arriba_pct: 14, abajo_pct: 20 } },
+  reels: { ...VERTICAL, zona_segura: { arriba_pct: 14, abajo_pct: 20 } },
+  tiktok: VERTICAL,
+  feed: { ...VIDEO, medida: '1080x1350', relacion: '4:5' },
+  feed_1_1: { ...VIDEO, medida: '1080x1080', relacion: '1:1' },
 }
 
 export const redConEspecificacion = (red: string): boolean => Object.prototype.hasOwnProperty.call(POR_RED, red.trim().toLowerCase())
@@ -28,22 +39,22 @@ function master(ficha: FichaDelEncargo): EspecificacionDeEntrega {
   const base = POR_RED[ficha.red.trim().toLowerCase()]
   return {
     destino: 'máster',
-    formato: base?.formato ?? 'mp4',
-    codec_video: base?.codec_video ?? 'H.264',
-    codec_audio: base?.codec_audio ?? 'AAC',
+    formato: base?.formato ?? VIDEO.formato,
+    codec_video: base?.codec_video ?? VIDEO.codec_video,
+    codec_audio: base?.codec_audio ?? VIDEO.codec_audio,
     medida: base?.medida ?? '',
     relacion: ficha.formato,
-    fps: base?.fps ?? 30,
+    fps: base?.fps ?? VIDEO.fps,
     ...(ficha.duracion_s ? { duracion_s_max: ficha.duracion_s } : {}),
     subtitulos: 'archivo_aparte',
   }
 }
 
 /**
- * La entrega recién abierta desde la ficha: el máster y un derivado por la red del encargo (o por cada red de `redes`).
- * `se_declara_que_es_ia` queda en null: es una pregunta abierta para Emilio y nadie la decide aquí.
+ * La entrega recién abierta: el máster y un derivado por cada red que eligió Emilio en la propuesta (`redes`; si todavía no eligió, la red del encargo).
+ * El pie de la mesa va adentro («pie y hashtags»). No se declara que es IA (decisión de Emilio).
  */
-export function entregaDesdeLaFicha(ficha: FichaDelEncargo, redes: readonly string[] = [ficha.red], donde_queda = ''): Entrega {
+export function entregaDesdeLaFicha(ficha: FichaDelEncargo, redes: readonly string[] = [ficha.red], donde_queda = '', pie?: Pie): Entrega {
   const m = master(ficha)
   const derivados = [...new Set(redes.map((r) => r.trim()).filter(Boolean))].map((red): EspecificacionDeEntrega => {
     const base = POR_RED[red.toLowerCase()]
@@ -51,5 +62,5 @@ export function entregaDesdeLaFicha(ficha: FichaDelEncargo, redes: readonly stri
       ? { destino: red, ...base, ...(ficha.duracion_s ? { duracion_s_max: ficha.duracion_s } : {}), subtitulos: 'quemados' }
       : { ...m, destino: red, subtitulos: 'quemados' }
   })
-  return { master: m, derivados, archivos_aparte: ['subtitulos', 'audio'], revisado_en_celular: false, donde_queda, se_declara_que_es_ia: null }
+  return { master: m, derivados, archivos_aparte: ['subtitulos', 'audio'], revisado_en_celular: false, donde_queda, ...(pie ? { pie } : {}), se_declara_que_es_ia: false }
 }

@@ -2,39 +2,59 @@
  * EL DOCUMENTO MAESTRO · el contrato (SPRINT 5 · noche del 16-dic · orden de Emilio 19:21Z «hacer el documento maestro y su funcionalidad, estructura, reparto»).
  * Diseño: raw/evidencia/2026-12-16-documento-maestro-estructura/ (CC1) · decisiones provisionales de Lenovo: raw/refs/DECISIONES-NOCHE-LENOVO-2026-12-16.md.
  *
- * UN documento por pieza, en el orden de las productoras: VISIÓN (tratamiento) → REFERENCIAS FIJADAS → PLANOS → POSPRODUCCIÓN → REVISIÓN → ENTREGA.
- * Trece secciones (0–12); cada una dice quién la escribe. La 11 y la 12 se sumaron el 21-dic según la investigación (encargo de Lenovo, «sí» de Emilio).
- * El director creativo escribe la 1, la 3, la 5 y la 10; la mesa la 2 y la 8; el código la 0, la 4, la 6, la 9 y la 12; la posproducción la 7; la revisión la 11.
- * Regla de continuidad: si un elemento sale distinto entre planos, se corrige SU REFERENCIA (sección 3), no el plano.
+ * v2 (21-dic · SPRINT IMPLEMENTAR · CC1 a): las 15 secciones ACORDADAS CON EMILIO, en su orden y con sus números
+ * (raw/refs/DOCUMENTO-MAESTRO-ESTRUCTURA-ACORDADA-2026-12-21-LENOVO.md, paso 1 de 3), literal:
+ *   «PREPRODUCCIÓN 0. Ficha del encargo … tipo de pieza: grabada / generada / mixta (esencial). 1. Inventario del material del cliente (esencial) …
+ *    2. Tratamiento 3. Guion 4. Referencias fijas 5. Storyboard 6. Voz y música (con licencia) 7. Animatic (en pieza grabada: primer montaje con los clips reales)
+ *    8. Lista de planos (tiempos del animatic) 9. Costo 10. Riesgos y faltantes → Emilio aprueba aquí. PRODUCCIÓN 11. Generar clips + revisión de cada clip.
+ *    POSPRODUCCIÓN 12. Armar, escalar, color, sonido final, gráficos y subtítulos. 13. Revisión de calidad (creativa, datos, marca). 14. Entrega (formatos,
+ *    versiones, portada, pie y hashtags).»
+ * Las CLAVES de las secciones de v1 no cambian (lo que ya las usa sigue igual); cambian los números y se suman inventario, voz y música y animatic.
+ * El director creativo escribe la 2, la 4, la 8 y la 10 (en dos turnos: la visión antes del animatic, los planos después); la mesa la 3; el código la 0, la 1,
+ * la 5, la 6, la 9, la 11 y la 14; la posproducción la 7 y la 12; la revisión la 13.
+ * Regla de continuidad: si un elemento sale distinto entre planos, se corrige SU REFERENCIA (sección 4), no el plano.
  *
  * Puro: sin red, sin base, sin modelo. Agnóstico: no sabe de rubros ni de clientes (sirve igual para un cliente con material y para un canal sin cliente).
  * APAGADO: nada de la oficina lo usa mientras la plantilla no diga `limites.documento_maestro: true` (`documentoMaestroEncendido`).
  */
 
-export const VERSION_DEL_DOCUMENTO_MAESTRO = 'documento_maestro.v1' as const
+export const VERSION_DEL_DOCUMENTO_MAESTRO = 'documento_maestro.v2' as const
 
-/** las secciones, en su orden · `escribe` = quién la llena (el director solo la 1, 3, 5 y 10) */
+/** las etapas de la estructura acordada: la aprobación de Emilio va entre la preproducción y la producción */
+export const ETAPAS_DEL_DOCUMENTO = ['preproduccion', 'produccion', 'posproduccion'] as const
+
+/** las secciones, en su orden · `escribe` = quién la llena · `etapa` = en qué parte de la estructura acordada va */
 export const SECCIONES_DEL_DOCUMENTO = [
-  { numero: 0, clave: 'ficha', titulo: 'Ficha del encargo', escribe: 'codigo' },
-  { numero: 1, clave: 'tratamiento', titulo: 'Tratamiento', escribe: 'director' },
-  { numero: 2, clave: 'guion', titulo: 'Guion', escribe: 'mesa' },
-  { numero: 3, clave: 'referencias', titulo: 'Referencias fijadas', escribe: 'director' },
-  { numero: 4, clave: 'storyboard', titulo: 'Storyboard', escribe: 'codigo' },
-  { numero: 5, clave: 'lista_de_planos', titulo: 'Lista de planos', escribe: 'director' },
-  { numero: 6, clave: 'produccion', titulo: 'Producción', escribe: 'codigo' },
-  { numero: 7, clave: 'posproduccion', titulo: 'Posproducción', escribe: 'posproduccion' },
-  { numero: 8, clave: 'pie', titulo: 'Pie de foto y hashtags', escribe: 'mesa' },
-  { numero: 9, clave: 'costo', titulo: 'Costo', escribe: 'codigo' },
-  { numero: 10, clave: 'riesgos', titulo: 'Riesgos y faltantes', escribe: 'director' },
-  // 21-dic · lo que faltaba según la investigación (raw/refs/GUIA-LENOVO-…-2026-12-16.md, AMPLIACIÓN): van al final para no cambiar los números de las demás
-  { numero: 11, clave: 'revision_de_calidad', titulo: 'Revisión de calidad', escribe: 'revision' },
-  { numero: 12, clave: 'entrega', titulo: 'Entrega', escribe: 'codigo' },
+  { numero: 0, clave: 'ficha', titulo: 'Ficha del encargo', escribe: 'codigo', etapa: 'preproduccion' },
+  { numero: 1, clave: 'inventario', titulo: 'Inventario del material del cliente', escribe: 'codigo', etapa: 'preproduccion' },
+  { numero: 2, clave: 'tratamiento', titulo: 'Tratamiento', escribe: 'director', etapa: 'preproduccion' },
+  { numero: 3, clave: 'guion', titulo: 'Guion', escribe: 'mesa', etapa: 'preproduccion' },
+  { numero: 4, clave: 'referencias', titulo: 'Referencias fijas', escribe: 'director', etapa: 'preproduccion' },
+  { numero: 5, clave: 'storyboard', titulo: 'Storyboard', escribe: 'codigo', etapa: 'preproduccion' },
+  { numero: 6, clave: 'voz_y_musica', titulo: 'Voz y música', escribe: 'codigo', etapa: 'preproduccion' },
+  // «lo arma `video-editor` con golpes de la música» (paso 3, punto 7)
+  { numero: 7, clave: 'animatic', titulo: 'Animatic', escribe: 'posproduccion', etapa: 'preproduccion' },
+  { numero: 8, clave: 'lista_de_planos', titulo: 'Lista de planos', escribe: 'director', etapa: 'preproduccion' },
+  { numero: 9, clave: 'costo', titulo: 'Costo', escribe: 'codigo', etapa: 'preproduccion' },
+  { numero: 10, clave: 'riesgos', titulo: 'Riesgos y faltantes', escribe: 'director', etapa: 'preproduccion' },
+  { numero: 11, clave: 'produccion', titulo: 'Generar clips y revisión de cada clip', escribe: 'codigo', etapa: 'produccion' },
+  { numero: 12, clave: 'posproduccion', titulo: 'Posproducción', escribe: 'posproduccion', etapa: 'posproduccion' },
+  { numero: 13, clave: 'revision_de_calidad', titulo: 'Revisión de calidad', escribe: 'revision', etapa: 'posproduccion' },
+  { numero: 14, clave: 'entrega', titulo: 'Entrega', escribe: 'codigo', etapa: 'posproduccion' },
 ] as const
 export type ClaveDeSeccion = (typeof SECCIONES_DEL_DOCUMENTO)[number]['clave']
 export const SECCIONES_DEL_DIRECTOR: readonly ClaveDeSeccion[] = SECCIONES_DEL_DOCUMENTO.filter((s) => s.escribe === 'director').map((s) => s.clave)
+/** el número de una sección (para los mensajes: «8 · la lista de planos…») */
+export const numeroDe = (clave: ClaveDeSeccion): number => SECCIONES_DEL_DOCUMENTO.find((s) => s.clave === clave)!.numero
 
-/** lo que Emilio ve al aprobar las propuestas (la única parada · F5): secciones 1–5, 8, 9 y 10 */
-export const SECCIONES_QUE_VE_EMILIO: readonly ClaveDeSeccion[] = ['tratamiento', 'guion', 'referencias', 'storyboard', 'lista_de_planos', 'pie', 'costo', 'riesgos']
+/** «→ Emilio aprueba aquí»: después de la 10, antes de generar · la única parada (paso 3, punto 7: «una sola parada») */
+export const APRUEBA_EMILIO_DESPUES_DE: ClaveDeSeccion = 'riesgos'
+
+/**
+ * Lo que Emilio ve al aprobar las propuestas: toda la preproducción (1–10), con el costo y los riesgos ANTES de aprobar.
+ * El animatic va DENTRO de las propuestas (Emilio 20:25Z: «el animatic se ve DENTRO de las propuestas (una sola parada)»).
+ */
+export const SECCIONES_QUE_VE_EMILIO: readonly ClaveDeSeccion[] = SECCIONES_DEL_DOCUMENTO.filter((s) => s.etapa === 'preproduccion' && s.clave !== 'ficha').map((s) => s.clave)
 
 /**
  * Los códigos de herramienta del Listado 1 (CC2 · raw/evidencia/2026-12-16-listado-herramientas/). Son el VOCABULARIO del contrato:
@@ -75,17 +95,52 @@ export interface Insumo {
   quien_crea?: QuienLoCrea
 }
 
+/**
+ * «tipo de pieza: grabada / generada / mixta (esencial)» (estructura acordada, sección 0).
+ * `grabada` = se hace con el material grabado del cliente · `generada` = se genera con IA · `mixta` = las dos cosas.
+ */
+export const GRABADA_GENERADA_O_MIXTA = ['grabada', 'generada', 'mixta'] as const
+export type GrabadaGeneradaOMixta = (typeof GRABADA_GENERADA_O_MIXTA)[number]
+
 /** 0 · lo escribe el código desde el encargo */
 export interface FichaDelEncargo {
+  /** el formato de la oficina (p. ej. «reel», «video_grabado») */
   tipo_de_pieza: string
+  /** (v2 · esencial) grabada, generada o mixta · si falta, la validación lo pide */
+  grabada_o_generada?: GrabadaGeneradaOMixta
   red: string
   formato: string
   duracion_s: number | null
   idioma: string
   tope_usd: number
+  /** las zonas libres de texto (lo que tapa la interfaz de la red), en % de la altura · si no se sabe, no se inventa */
+  zonas_libres_de_texto?: { arriba_pct: number; abajo_pct: number }
 }
 
-/** 1 · el ancla de la pieza · lo escribe el director en su primer turno */
+/**
+ * 1 · INVENTARIO DEL MATERIAL DEL CLIENTE (v2 · esencial) · lo llena el código: `cerebro` → el oído → describir clip (paso 2).
+ * Estructura acordada, literal: «Inventario del material del cliente (esencial): fotos, clips descritos y transcritos, logos, personajes, voces con permiso».
+ * Paso 2, «si no hay»: «pieza generada; no se inventa». Un inventario vacío es válido; lo que no está NO se inventa.
+ */
+export const TIPOS_DE_MATERIAL = ['foto', 'clip', 'logo', 'personaje', 'voz', 'musica', 'otro'] as const
+export interface MaterialDelCliente {
+  id: string
+  tipo: (typeof TIPOS_DE_MATERIAL)[number]
+  /** qué se ve o qué es (en un clip: lo que pasa en él) */
+  descripcion: string
+  /** de dónde sale: la ficha del `cerebro`, el archivo subido… */
+  fuente: string
+  /** lo que se dice en un clip con habla (los clips van «descritos y transcritos») */
+  transcripcion?: string
+  duracion_s?: number
+  /** una voz o una persona que sale: tiene permiso escrito vigente («voces con permiso») */
+  con_permiso?: boolean
+}
+export interface Inventario {
+  materiales: MaterialDelCliente[]
+}
+
+/** 2 · el ancla de la pieza · lo escribe el director en su primer turno */
 export interface Tratamiento {
   objetivo: string
   publico: string
@@ -113,7 +168,7 @@ export interface Casting {
   /** el papel (p. ej. «el dueño», «la clienta», «el narrador») */
   papel: string
   tipo: (typeof TIPOS_DE_CASTING)[number]
-  /** el id de la sección 3 que lo fija, si sale en cuadro (la voz sola no lo necesita) */
+  /** el id de la sección 4 que lo fija, si sale en cuadro (la voz sola no lo necesita) */
   referencia?: string
   detalle?: string
 }
@@ -123,7 +178,7 @@ export interface DireccionDeArte {
   ambientacion: string
 }
 
-/** 2 · lo escribe la mesa */
+/** 3 · lo escribe la mesa */
 export interface PlanoDelGuion {
   numero: number
   que_pasa: string
@@ -134,7 +189,7 @@ export interface Guion {
   planos: PlanoDelGuion[]
 }
 
-/** 3 · cada personaje, producto o lugar que se repite, y de dónde sale · lo escribe el director */
+/** 4 · cada personaje, producto o lugar que se repite, y de dónde sale · lo escribe el director */
 export const TIPOS_DE_ELEMENTO = ['personaje', 'producto', 'lugar'] as const
 export interface ElementoFijado {
   id: string
@@ -167,15 +222,59 @@ export interface ReferenciasFijadas {
   elementos: ElementoFijado[]
 }
 
-/** 4 · lo llena el código (imágenes clave · A2) */
+/** 5 · lo llena el código (imágenes clave · A2) */
 export interface Storyboard {
   cuadros: Array<{ plano: number; imagen?: string | null }>
-  /**
-   * (21-dic · CORRECCIÓN) en una pieza generada: el storyboard cronometrado con la voz (y la música si se corta al ritmo) = el corte bloqueado.
-   * La lista de planos toma de aquí sus duraciones. Se ve junto a las propuestas; si es un punto de aprobación aparte lo decide Emilio (pregunta abierta).
-   */
-  animatic?: Animatic
 }
+
+/**
+ * 6 · VOZ Y MÚSICA (v2 · «Voz y música (con licencia)») · lo llena el código: la voz con `voz-fija` (C4) o `voz`; la música del dueño con licencia.
+ * Decisiones de Emilio (paso 3, punto 5, 21-dic 20:14Z), literal:
+ *   «voz de marca fija por cliente, sugerida desde el manual de marca o desde el material del cliente … el caso sin cliente usa una voz fija del catálogo»;
+ *   «si no hay voz adecuada: sale con la más parecida + aviso en Riesgos»; «se mantienen los dos servicios (`voz` rápido, `voz-fija` natural)».
+ * Paso 2: «voz clonada solo con consentimiento escrito». Paso 3, punto 6 (Emilio 20:24Z): la música «es creación propia del sistema».
+ * Va ANTES del animatic: el animatic se cronometra con esta voz (paso 3, punto 7: «guion → storyboard → voz y música → animatic»).
+ */
+export const SERVICIOS_DE_VOZ = ['voz', 'voz_fija'] as const
+export interface Locucion {
+  /** la voz elegida, por su nombre en el catálogo de voces */
+  voz: string
+  servicio: (typeof SERVICIOS_DE_VOZ)[number]
+  /** es la voz de marca fija del cliente */
+  de_marca: boolean
+  /** no había una voz adecuada y sale la más parecida: va en Riesgos (10) */
+  la_mas_parecida?: boolean
+  /** es una voz clonada: exige consentimiento escrito */
+  clonada?: boolean
+  /** dónde está el consentimiento escrito de la persona (archivo o id) */
+  consentimiento_escrito?: string
+  /** todo lo que se dice, en orden */
+  texto: string
+  /** el audio grabado, cuando ya existe */
+  archivo?: string | null
+  duracion_s?: number
+}
+export interface MusicaDeLaPieza {
+  nombre: string
+  origen: OrigenDelInsumo
+  /** la licencia con que se usa («propia» si la crea el sistema) */
+  licencia: string
+  archivo?: string | null
+  /** se corta al ritmo de la música (el animatic toma sus golpes) */
+  al_ritmo: boolean
+}
+export interface VozYMusica {
+  /** null = la pieza no lleva voz */
+  locucion: Locucion | null
+  /** null = la pieza no lleva música */
+  musica: MusicaDeLaPieza | null
+}
+
+/**
+ * 7 · ANIMATIC (v2 · sección propia) · lo arma `video-editor`: storyboard + voz + música + golpes de la música (paso 3, punto 7).
+ * Estructura acordada: «Animatic (en pieza grabada: primer montaje con los clips reales)». Es el corte bloqueado: la lista de planos (8) toma de aquí sus tiempos.
+ * Va DENTRO de las propuestas (Emilio 20:25Z: «el animatic se ve DENTRO de las propuestas (una sola parada)»): no es otra aprobación.
+ */
 export interface Animatic {
   /** la duración de cada plano, medida sobre la voz fijada */
   duraciones: Array<{ plano: number; duracion_s: number }>
@@ -183,9 +282,15 @@ export interface Animatic {
   voz: string
   /** la música, si se corta al ritmo */
   musica?: string
+  /** los golpes de la música, en segundos desde el inicio (para cortar al ritmo) */
+  golpes_s?: number[]
+  /** los planos que en el animatic ya son el clip real del cliente (pieza grabada) */
+  clips_reales?: number[]
+  /** el video del animatic, cuando ya existe (archivo o id) */
+  video?: string | null
 }
 
-/** 5 · el corazón: una fila por plano · lo escribe el director; la sala la ejecuta tal cual (decisión de Lenovo n.º 2) */
+/** 8 · el corazón: una fila por plano · lo escribe el director; la sala la ejecuta tal cual (decisión de Lenovo n.º 2) */
 export interface FilaDePlano {
   plano: number
   encuadre: string
@@ -198,7 +303,7 @@ export interface FilaDePlano {
   /** código del Listado 1 (A1…F5) */
   herramienta: string
   insumos: Insumo[]
-  /** ids de la sección 3 que usa este plano */
+  /** ids de la sección 4 que usa este plano */
   referencias: string[]
   quien_ejecuta: string
   /** qué entrega, en qué formato y dónde queda */
@@ -224,7 +329,7 @@ export interface ListaDePlanos {
 
 /**
  * Las columnas de la lista de planos con su nombre a la vista (21-dic). La columna «referencias que usa este plano» ya existía como `referencias`
- * (ids de la sección 3, validados contra ella); aquí queda nombrada explícitamente, que es lo que pidió la investigación.
+ * (ids de la sección 4, validados contra ella); aquí queda nombrada explícitamente, que es lo que pidió la investigación.
  */
 export const COLUMNAS_DE_LA_LISTA_DE_PLANOS: ReadonlyArray<{ clave: keyof FilaDePlano; titulo: string }> = [
   { clave: 'plano', titulo: 'Plano' },
@@ -243,110 +348,114 @@ export const COLUMNAS_DE_LA_LISTA_DE_PLANOS: ReadonlyArray<{ clave: keyof FilaDe
   { clave: 'costo_usd_estimado', titulo: 'Costo estimado (US$)' },
 ]
 
-/** 6 · lo llena la sala (CC4) */
+/**
+ * 11 · GENERAR CLIPS + REVISIÓN DE CADA CLIP · lo llena la sala (CC4); la revisión de cada clip la hace la mirada del video (CC5).
+ * Decisión de Emilio (paso 3, punto 8, 20:26Z), literal: «la mirada del video (`marketing_video_optimization_specialist`) revisa cada clip apenas sale,
+ * contra su imagen del storyboard y sus referencias → pasa / se vuelve a generar (con tope de intentos) / revisión humana».
+ */
 export const ESTADOS_DE_LA_FILA = ['pendiente', 'pedida', 'hecha', 'fallida'] as const
 export interface Produccion {
   filas: Array<{ plano: number; estado: (typeof ESTADOS_DE_LA_FILA)[number]; costo_usd_real?: number; resultado?: string | null }>
+  /** la revisión de cada clip apenas sale · opcional */
+  revision_por_clip?: RevisionDelClip[]
 }
 
-/** 7 · posproducción (CC5) · el orden de los pasos según el tratamiento */
+/** 12 · POSPRODUCCIÓN (CC5): «Armar, escalar, color, sonido final, gráficos y subtítulos» · el orden de los pasos según el tratamiento */
 export interface Posproduccion {
   pasos: string[]
-  /** (21-dic) generada con IA o con material grabado: cambia el orden · si falta, sale de la ficha (`caminoDeLaPieza`) */
+  /** (21-dic) generada con IA o con material grabado: cambia cómo se arma · si falta, sale de la ficha (`caminoDeLaPieza`) */
   camino?: CaminoDeLaPieza
-  /** (21-dic) las etapas, en el orden de su camino: ver `ETAPAS_POR_CAMINO` · opcional */
+  /** (21-dic) las etapas, en su orden: ver `ETAPAS_POR_CAMINO` · opcional */
   etapas?: EtapaDeLaPosproduccion[]
-  /** (21-dic) la revisión de continuidad y defectos de cada clip generado · opcional */
-  revision_por_clip?: RevisionDelClip[]
+  /** la calidad a la que se escala: la que eligió Emilio en la propuesta (`aprobacion.calidad`) */
+  calidad?: string
 }
 
 /**
  * CORRECCIÓN de la guía (21-dic 18:05Z, Emilio: «revisa la lógica»): con IA el orden se INVIERTE, como en animación: se edita primero y se genera después.
- *  · `generada`: la voz primero (y la música si se corta al ritmo) → ANIMATIC (el storyboard cronometrado con esa voz y esa música = el corte bloqueado,
- *    en preproducción, cuando cambiar es barato) → generar solo lo que el animatic pide → revisión de cada clip → reemplazar cada cuadro del animatic
- *    por su clip → acabado (color, mezcla final, subtítulos sobre la voz final, gráficos) → revisión final.
- *  · `grabada` (material grabado del dueño): el orden de la filmación: la música antes si se corta al ritmo → montar → bloquear → acabado → revisión final.
- * `grupo` iguales = van en paralelo. Después de la 7 siguen la sección 11 (revisión de calidad) y la 12 (entrega).
+ * En la v2, la voz y la música (6), el animatic (7), generar (11) y la revisión de cada clip (11) son SECCIONES; la posproducción (12) empieza al armar:
+ *  · `generada`: reemplazar cada cuadro del animatic por su clip → escalar → acabado (color, mezcla final, subtítulos sobre la voz final, gráficos).
+ *  · `grabada` (material grabado del dueño): montar sobre el primer montaje del animatic → escalar → acabado.
+ * Escalar: «la calidad la elige Emilio en la propuesta» (paso 3, punto 9, 20:28Z). Color: «posproducción iguala el color entre clips (referencia común) y aplica
+ * el look del manual de marca; automático, US$ 0» (punto 10, 20:30Z). `grupo` iguales = van en paralelo. Después siguen la 13 (revisión de calidad) y la 14 (entrega).
  */
 export const CAMINOS_DE_LA_PIEZA = ['generada', 'grabada'] as const
 export type CaminoDeLaPieza = (typeof CAMINOS_DE_LA_PIEZA)[number]
-const ACABADO = (grupo: number) =>
-  [
-    { clave: 'color', titulo: 'Igualar el color', grupo },
-    { clave: 'mezcla_final', titulo: 'Mezcla final del sonido', grupo },
-    { clave: 'subtitulos', titulo: 'Subtítulos sobre la voz final', grupo },
-    { clave: 'graficos', titulo: 'Gráficos y títulos', grupo },
-  ] as const
+const ESCALAR_Y_ACABADO = [
+  { clave: 'escalar', titulo: 'Escalar a la calidad que eligió Emilio', grupo: 2 },
+  { clave: 'color', titulo: 'Igualar el color entre clips y aplicar el look del manual', grupo: 3 },
+  { clave: 'mezcla_final', titulo: 'Sonido final (mezcla de voz, música y efectos)', grupo: 3 },
+  { clave: 'subtitulos', titulo: 'Subtítulos sobre la voz final', grupo: 3 },
+  { clave: 'graficos', titulo: 'Gráficos y títulos', grupo: 3 },
+] as const
 export const ETAPAS_POR_CAMINO = {
-  generada: [
-    { clave: 'voz_y_musica', titulo: 'La voz primero (y la música si se corta al ritmo)', grupo: 1 },
-    { clave: 'animatic', titulo: 'Animatic: el storyboard cronometrado con la voz y la música (el corte bloqueado)', grupo: 2 },
-    { clave: 'generar', titulo: 'Generar solo lo que el animatic pide', grupo: 3 },
-    { clave: 'revision_por_clip', titulo: 'Revisión de continuidad y defectos de cada clip', grupo: 4 },
-    { clave: 'reemplazar_cuadros', titulo: 'Reemplazar cada cuadro del animatic por su clip', grupo: 5 },
-    ...ACABADO(6),
-    { clave: 'revision_final', titulo: 'Revisión final', grupo: 7 },
-  ],
-  grabada: [
-    { clave: 'musica_al_ritmo', titulo: 'La música elegida antes, si se corta al ritmo', grupo: 1 },
-    { clave: 'montar', titulo: 'Montar el material', grupo: 2 },
-    { clave: 'corte_bloqueado', titulo: 'Corte bloqueado', grupo: 3 },
-    ...ACABADO(4),
-    { clave: 'revision_final', titulo: 'Revisión final', grupo: 5 },
-  ],
+  generada: [{ clave: 'reemplazar_cuadros', titulo: 'Armar: reemplazar cada cuadro del animatic por su clip', grupo: 1 }, ...ESCALAR_Y_ACABADO],
+  grabada: [{ clave: 'montar', titulo: 'Armar: montar el material sobre el primer montaje del animatic', grupo: 1 }, ...ESCALAR_Y_ACABADO],
 } as const
 export type EtapaDeLaPosproduccion = (typeof ETAPAS_POR_CAMINO)[CaminoDeLaPieza][number]['clave']
 
-/** el camino de una pieza: `video_grabado` usa el material grabado; todo lo demás se genera */
-export const caminoDeLaPieza = (ficha: { tipo_de_pieza?: string } | undefined): CaminoDeLaPieza => (ficha?.tipo_de_pieza === 'video_grabado' ? 'grabada' : 'generada')
+/** el camino de una pieza: grabada si la ficha lo dice (o, en las fichas de antes, si es `video_grabado`); todo lo demás se genera */
+export const caminoDeLaPieza = (ficha: { tipo_de_pieza?: string; grabada_o_generada?: string } | undefined): CaminoDeLaPieza =>
+  ficha?.grabada_o_generada === 'grabada' || (ficha?.grabada_o_generada === undefined && ficha?.tipo_de_pieza === 'video_grabado') ? 'grabada' : 'generada'
 
 /**
- * En qué etapa cae cada paso que hoy arma la posproducción (CC5 · `posproduccion.ts`, sus 8 claves sin mover). Solo DESCRIBE: no cambia el orden en que trabaja la oficina.
- * Diferencia que queda anotada (no se resuelve aquí): hoy la voz y la música se piden DESPUÉS de generar los clips; la corrección las pone ANTES, en el animatic.
+ * Dónde cae cada paso que hoy arma la posproducción (CC5 · `posproduccion.ts`, sus 8 claves sin mover): en qué SECCIÓN y, si es la 12, en qué etapa.
+ * Solo DESCRIBE: no cambia el orden en que trabaja la oficina. Diferencia que queda anotada (no se resuelve aquí): hoy la voz y la música se piden
+ * DESPUÉS de generar los clips; la estructura acordada las pone ANTES, en la sección 6.
  */
-export const ETAPA_DE_CADA_PASO: Readonly<Record<CaminoDeLaPieza, Readonly<Record<string, EtapaDeLaPosproduccion>>>> = {
-  generada: {
-    voz: 'voz_y_musica',
-    musica: 'voz_y_musica',
-    efectos_sonoros: 'mezcla_final',
-    unir: 'reemplazar_cuadros',
-    composicion: 'graficos',
-    efectos_visuales: 'color',
-    subtitulos: 'subtitulos',
-    mirada: 'revision_final',
-  },
-  grabada: {
-    voz: 'mezcla_final',
-    musica: 'musica_al_ritmo',
-    efectos_sonoros: 'mezcla_final',
-    unir: 'montar',
-    composicion: 'graficos',
-    efectos_visuales: 'color',
-    subtitulos: 'subtitulos',
-    mirada: 'revision_final',
-  },
+export interface DondeCaeElPaso {
+  seccion: ClaveDeSeccion
+  etapa?: EtapaDeLaPosproduccion
+}
+const PASOS_EN_COMUN = {
+  voz: { seccion: 'voz_y_musica' },
+  musica: { seccion: 'voz_y_musica' },
+  efectos_sonoros: { seccion: 'posproduccion', etapa: 'mezcla_final' },
+  composicion: { seccion: 'posproduccion', etapa: 'graficos' },
+  efectos_visuales: { seccion: 'posproduccion', etapa: 'color' },
+  subtitulos: { seccion: 'posproduccion', etapa: 'subtitulos' },
+  mirada: { seccion: 'revision_de_calidad' },
+} as const satisfies Record<string, DondeCaeElPaso>
+export const DONDE_CAE_CADA_PASO: Readonly<Record<CaminoDeLaPieza, Readonly<Record<string, DondeCaeElPaso>>>> = {
+  generada: { ...PASOS_EN_COMUN, unir: { seccion: 'posproduccion', etapa: 'reemplazar_cuadros' } },
+  grabada: { ...PASOS_EN_COMUN, unir: { seccion: 'posproduccion', etapa: 'montar' } },
 }
 
 /**
- * Preguntas abiertas para Emilio que el documento deja anotadas y NO decide (21-dic).
+ * Lo que Emilio ya decidió y el documento aplica (paso 3 · 21-dic), con su cita literal. Ya no quedan preguntas abiertas de la estructura.
  */
-export const PREGUNTAS_ABIERTAS_PARA_EMILIO = [
-  { clave: 'se_declara_que_es_ia', pregunta: '¿Se declara que la pieza está hecha con IA?' },
-  { clave: 'animatic_aprobacion', pregunta: 'El animatic se ve junto a las propuestas: ¿es solo para verlo o es un punto de aprobación aparte?' },
+export const DECISIONES_DE_EMILIO = [
+  { clave: 'no_se_declara_ia', cita: '¿Declarar IA?: ❌ NO (Emilio 20:47Z)' },
+  { clave: 'animatic_dentro_de_las_propuestas', cita: 'el animatic se ve DENTRO de las propuestas (una sola parada) (Emilio 20:25Z)' },
+  { clave: 'calidad_en_la_propuesta', cita: 'la calidad la elige Emilio en la propuesta, en la misma instancia donde elige, descarta, pide cambios y pone o no subtítulos (Emilio 20:28Z)' },
+  { clave: 'redes_en_la_propuesta', cita: 'Las redes de cada pieza las elige Emilio en la propuesta, igual que la calidad (Emilio 20:31Z)' },
+  { clave: 'revision_de_cada_clip', cita: 'pasa / se vuelve a generar (con tope de intentos) / revisión humana (Emilio 20:26Z)' },
 ] as const
 
-/** por cada falla de un clip se decide una de estas · `sin_fallas` = pasa tal cual al armado */
-export const DECISIONES_DEL_CLIP = ['sin_fallas', 'reparar', 'volver_a_generar', 'revision_humana'] as const
+/**
+ * Lo que eligió Emilio en la propuesta (la única parada): la calidad, las redes y si lleva subtítulos.
+ * null = todavía no eligió. La posproducción escala a esa calidad y la entrega arma un derivado por cada red elegida.
+ */
+export interface AprobacionDeEmilio {
+  calidad: string | null
+  redes: string[]
+  subtitulos: boolean | null
+}
+
+/** por cada clip se decide una de estas (Emilio 20:26Z): pasa · se vuelve a generar (con tope de intentos) · revisión humana */
+export const DECISIONES_DEL_CLIP = ['pasa', 'volver_a_generar', 'revision_humana'] as const
 export interface RevisionDelClip {
   plano: number
+  /** qué intento es (1 = el primero) · el tope lo pone la plantilla, no el documento */
+  intento?: number
   /** lo que se vio: continuidad (un elemento sale distinto) o defectos (manos, texto deformado, cortes…) · vacío si no hay */
   fallas: string[]
   decision: (typeof DECISIONES_DEL_CLIP)[number]
-  /** si la falla es de continuidad, el id de la sección 3 cuya referencia se corrige (regla de continuidad: se corrige la referencia, no el plano) */
+  /** si la falla es de continuidad, el id de la sección 4 cuya referencia se corrige (regla de continuidad: se corrige la referencia, no el plano) */
   referencia_a_corregir?: string
 }
 
-/** 8 · la mesa */
+/** el pie de foto y los hashtags: los escribe la mesa (`copy_video`) y van dentro de la 14 · Entrega («formatos, versiones, portada, pie y hashtags») */
 export interface Pie {
   pie_de_foto: string
   hashtags: string[]
@@ -372,13 +481,13 @@ export interface Riesgos {
 }
 
 /**
- * 11 · REVISIÓN DE CALIDAD (21-dic) · se mide CONTRA EL TRATAMIENTO (el estándar escrito), con tres miradas.
+ * 13 · REVISIÓN DE CALIDAD (21-dic · «creativa, datos, marca») · se mide CONTRA EL TRATAMIENTO (el estándar escrito), con tres miradas.
  * Solo registra lo que vio cada mirada: NO agrega ningún punto de aprobación de Emilio ni decide qué pasa con la pieza.
  */
 export const MIRADAS_DE_CALIDAD = [
   { clave: 'creativa', titulo: 'Creativa', mira: 'la historia y la estética, contra la idea, el tono y el estilo del tratamiento' },
   { clave: 'datos', titulo: 'De datos', mira: 'que lo que la pieza afirma sea cierto y salga de una fuente' },
-  { clave: 'marca_legal', titulo: 'De marca y legal', mira: 'afirmaciones, marcas, permisos de las personas y si se declara que es IA' },
+  { clave: 'marca_legal', titulo: 'De marca y legal', mira: 'afirmaciones, marcas y permisos de las personas (no se declara que es IA: Emilio 20:47Z)' },
 ] as const
 export const RESULTADOS_DE_LA_MIRADA = ['pendiente', 'pasa', 'con_observaciones', 'no_pasa'] as const
 export interface MiradaDeCalidad {
@@ -389,12 +498,12 @@ export interface MiradaDeCalidad {
   quien?: string
 }
 export interface RevisionDeCalidad {
-  /** siempre el tratamiento (sección 1) */
+  /** siempre el tratamiento (sección 2) */
   contra: 'tratamiento'
   miradas: MiradaDeCalidad[]
 }
 
-/** 12 · ENTREGA (21-dic) · un máster y un derivado por cada red, cada uno con su especificación */
+/** 14 · ENTREGA · «máster + derivados por red (9:16 Reels/TikTok, 4:5 o 1:1 feed), portada y zonas libres» (Emilio 20:31Z) · cada uno con su especificación */
 export const FORMAS_DE_SUBTITULO = ['quemados', 'archivo_aparte', 'ambos', 'sin_subtitulos'] as const
 export interface EspecificacionDeEntrega {
   /** la red de destino (en el máster: «máster») */
@@ -425,24 +534,26 @@ export interface Entrega {
   revisado_en_celular?: boolean
   /** dónde queda la pieza final (ruta, carpeta o id) */
   donde_queda: string
-  /**
-   * PREGUNTA ABIERTA PARA EMILIO (21-dic): ¿se declara que la pieza está hecha con IA? Nadie la decide: queda vacía (null) hasta que Emilio responda.
-   */
-  se_declara_que_es_ia: boolean | null
+  /** el pie de foto y los hashtags de la mesa («pie y hashtags», sección 14) */
+  pie?: Pie
+  /** decidido por Emilio (20:47Z: «¿Declarar IA?: ❌ NO»): la pieza no lo declara · `true` no es válido */
+  se_declara_que_es_ia: false
 }
 
 export interface SeccionesDelDocumento {
   ficha?: FichaDelEncargo
+  inventario?: Inventario
   tratamiento?: Tratamiento
   guion?: Guion
   referencias?: ReferenciasFijadas
   storyboard?: Storyboard
+  voz_y_musica?: VozYMusica
+  animatic?: Animatic
   lista_de_planos?: ListaDePlanos
-  produccion?: Produccion
-  posproduccion?: Posproduccion
-  pie?: Pie
   costo?: Costo
   riesgos?: Riesgos
+  produccion?: Produccion
+  posproduccion?: Posproduccion
   revision_de_calidad?: RevisionDeCalidad
   entrega?: Entrega
 }
@@ -450,6 +561,8 @@ export interface SeccionesDelDocumento {
 export interface DocumentoMaestro {
   version: typeof VERSION_DEL_DOCUMENTO_MAESTRO
   secciones: SeccionesDelDocumento
+  /** lo que eligió Emilio en la propuesta (calidad, redes, subtítulos) · falta mientras no la ve */
+  aprobacion?: AprobacionDeEmilio
 }
 
 /** un documento vacío con su ficha (lo abre el código al empezar la pieza) */

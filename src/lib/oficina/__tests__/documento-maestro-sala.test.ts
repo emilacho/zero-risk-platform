@@ -16,7 +16,7 @@ import {
   pedidosListos,
 } from '../documento-maestro/sala'
 
-const FICHA = { tipo_de_pieza: 'reel', red: 'instagram', formato: '9:16', duracion_s: 12, idioma: 'es-EC', tope_usd: 6 }
+const FICHA = { tipo_de_pieza: 'reel', grabada_o_generada: 'generada' as const, red: 'instagram', formato: '9:16', duracion_s: 12, idioma: 'es-EC', tope_usd: 6 }
 const PLATO: ElementoFijado = { id: 'plato', tipo: 'producto', nombre: 'El plato de la casa', origen: 'material_del_dueno', estado: 'fijada', lamina: 'https://almacen.test/plato.png' }
 const LOCAL: ElementoFijado = { id: 'local', tipo: 'lugar', nombre: 'El local', origen: 'material_del_dueno', estado: 'fijada' }
 
