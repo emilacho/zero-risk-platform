@@ -38,7 +38,7 @@ import type { CuadroDelGuionSacado } from './video/cuadros'
 import { CONTRATOS_EN_TEXTO } from './pedidos'
 import { fotosDeReferencia, type FotoDeReferencia } from './foto-de-referencia'
 import { fotoPorId } from './id-de-foto'
-import { configDelKit,elementosConKit, kitDe, kitsDeLaHoja, promptDelKit, promptDelKitFinal, tipoDe, type KitDelElemento } from './video/kit'
+import { armarKitEnPiezas, configDelKit,elementosConKit, kitDe, kitsDeLaHoja, promptDelKit, promptDelKitFinal, tipoDe, type KitDelElemento } from './video/kit'
 import { avisoDeLaRevisionALaMesa, calidadDeLaFase, faseDeProduccion, imagenesClaveVigentes, leerRevisionDeImagenesClave, pedidosDeImagenClave, PASO_IMAGENES_CLAVE, PASO_REVISAR_IMAGENES_CLAVE, SEGUNDOS_PARA_DOS_CUADROS, tareaDeLaRevisionDeImagenesClave, type ImagenClaveDelPlano, type ImagenesClave, type PlanoDeLaHoja } from './video/imagen-clave'
 import { aprobacionDe, propuestasDe } from './video/aprobacion'
 import { ARTEFACTO_PEDIDO_BORRADOR, avisoDeBorradorIncompleto, borradorActivo, borradoresOmitidos, OMITIDO_APAGADO, FUNCION_BORRADOR_VIDEO, pedidosDeLosBorradores, RESOLUCION_DEL_BORRADOR_POR_OMISION, resolucionDelBorrador, type BorradorDeLaPropuesta, type BorradoresDeVideo } from './video/borradores'
@@ -635,14 +635,30 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
   const propiasRef = propias.map((f) => ({ id: f.id, url: f.url }))
   if (kitCfg.encendido) {
     for (const x of prep) {
-      for (const c of elementosConKit({ personajes: x.personajes, planos: x.planos, tieneFotoReal: (id) => !!fotoPorId(propiasRef, id), min_planos: kitCfg.min_planos })) {
+      for (const c of elementosConKit({ personajes: x.personajes, planos: x.planos, tieneFotoReal: (id) => !!fotoPorId(propiasRef, id), min_planos: kitCfg.min_planos, lugares_reales: kitCfg.cuatro_piezas })) {
+        // 21-dic · IMPLEMENTAR M2 · con `cuatro_piezas` (APAGADO por omisión): cara en gris → cuerpo vestido → hoja de 6 ángulos; placa del lugar real desde su foto.
+        //   En final con propuesta aprobada se sigue el camino de siempre (se redibuja la hoja que el dueño vio) y la cara aprobada viaja tal cual.
+        const previoP = fase === 'final' && aprobada ? kitDe(previa?.kits, c.id, aprobada) : undefined
+        if (kitCfg.cuatro_piezas && !previoP) {
+          const estiloP = c.creacion_nueva ? c.fotos_ids.map((id) => fotoPorId(propiasRef, id)).find((f): f is FotoDeReferencia => !!f) ?? null : null
+          const realP = c.fotos_ids.map((id) => fotoPorId(propiasRef, id)).find((f): f is FotoDeReferencia => !!f) ?? null
+          const a = await armarKitEnPiezas(c, { pedir: (pr, f, ot, sz) => pedir(pr, f, ot, sz), cabe, estilo: estiloP, fotoReal: realP, size: kitCfg.size, simulado: !!enc.dry_run })
+          if (!a.ok) {
+            const que = { cara: 'la cara', cuerpo: 'el cuerpo vestido', angulos: 'la hoja de 6 ángulos', placa: 'la placa del lugar' }[a.pieza]
+            const por = a.motivo === 'tope' ? `no cabía otra imagen en el tope del paso (US$ ${tope.toFixed(2)})` : a.motivo === 'sin_foto_real' ? `el generador no usó su foto real (${a.error}): una placa inventada no vale` : a.motivo === 'sin_referencia' ? `el generador no usó su referencia (${a.error}): saldría otra persona` : `el generador falló: ${a.error}`
+            fichas.push(fichaNueva(clave(x.h.id, `kit-${a.pieza}-${c.id}`), 'chequeo', 'imagen_clave', 'sugerencia', `«${c.nombre}»${deLa(x.h.id)} quedó sin kit en ${que}: ${por}`, a.motivo === 'tope' ? 'tope del paso' : 'generador de imágenes', a.motivo === 'sin_foto_real' ? 'el lugar sale de su foto real, como hoy' : 'se dibuja desde su descripción en cada plano'))
+            continue
+          }
+          kits.push({ id: c.id, nombre: c.nombre, tipo: tipoDe(c), url: a.url, propuesta: x.h.id, costo_usd: a.costo_usd, generation_id: a.generation_id, ...(a.piezas ? { piezas: a.piezas } : {}) })
+          continue
+        }
         if (!cabe()) { fichas.push(fichaNueva(clave(x.h.id, `tope-kit-${c.id}`), 'chequeo', 'imagen_clave', 'sugerencia', `«${c.nombre}»${deLa(x.h.id)} quedó sin lámina: no cabía otra imagen en el tope del paso (US$ ${tope.toFixed(2)})`, 'tope del paso', 'se dibuja desde su descripción en cada plano')); continue }
         const previo = fase === 'final' && aprobada ? kitDe(previa?.kits, c.id, aprobada) : undefined
         const estilo = !previo && c.creacion_nueva ? c.fotos_ids.map((id) => fotoPorId(propiasRef, id)).find((f): f is FotoDeReferencia => !!f) ?? null : null
         const foto: FotoDeReferencia | null = previo ? { id: `kit-${c.id}`, url: previo.url } : estilo
         const r = await pedir(previo ? promptDelKitFinal(c) : promptDelKit(c, { con_base_de_estilo: !!estilo }), foto, undefined, kitCfg.size)
         if (!r.ok) { fichas.push(fichaNueva(clave(x.h.id, `falla-kit-${c.id}`), 'chequeo', 'imagen_clave', 'sugerencia', `el generador no devolvió la lámina de «${c.nombre}»${deLa(x.h.id)}: ${r.error}`, 'generador de imágenes', 'se dibuja desde su descripción en cada plano')); continue }
-        kits.push({ id: c.id, nombre: c.nombre, tipo: tipoDe(c), url: r.url, propuesta: x.h.id, costo_usd: r.costo_usd, generation_id: r.generation_id })
+        kits.push({ id: c.id, nombre: c.nombre, tipo: tipoDe(c), url: r.url, propuesta: x.h.id, costo_usd: r.costo_usd, generation_id: r.generation_id, ...(previo?.piezas ? { piezas: previo.piezas } : {}) })
       }
     }
   }

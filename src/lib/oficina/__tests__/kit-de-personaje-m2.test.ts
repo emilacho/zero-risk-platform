@@ -27,9 +27,9 @@ const conKit = (kit: Record<string, unknown> = { encendido: true }): Plantilla =
 
 describe('M2 · la configuración: apagado salvo que la plantilla lo encienda', () => {
   it('🔴 sin dato, apagado (la pieza sale como hoy); `encendido: true` lo enciende; el mínimo de planos y el tamaño son dato con su valor por omisión', () => {
-    expect(configDelKit(VIDEO_MESA.limites as never)).toEqual({ encendido: false, min_planos: KIT_MIN_PLANOS, size: TAMANO_DEL_KIT })
+    expect(configDelKit(VIDEO_MESA.limites as never)).toEqual({ encendido: false, min_planos: KIT_MIN_PLANOS, size: TAMANO_DEL_KIT, cuatro_piezas: false })
     expect(configDelKit({ imagen_clave: { kit: { encendido: 'si' } } }).encendido).toBe(false)
-    expect(configDelKit({ imagen_clave: { kit: { encendido: true, min_planos: 3, size: '1024x1024' } } })).toEqual({ encendido: true, min_planos: 3, size: '1024x1024' })
+    expect(configDelKit({ imagen_clave: { kit: { encendido: true, min_planos: 3, size: '1024x1024' } } })).toEqual({ encendido: true, min_planos: 3, size: '1024x1024', cuatro_piezas: false })
     expect(configDelKit({ imagen_clave: { kit: { encendido: true, min_planos: 0 } } }).min_planos).toBe(KIT_MIN_PLANOS)
   })
 })

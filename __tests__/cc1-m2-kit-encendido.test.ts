@@ -68,7 +68,7 @@ describe('M2 · encender el kit: el código', () => {
     expect(configDelKit(lim(VIVA)).encendido).toBe(false)
   })
   it('🔴 encendida: `configDelKit` da encendido, con los valores por omisión (2 planos, lámina apaisada)', () => {
-    expect(configDelKit(lim(conKitEncendido(structuredClone(VIVA))))).toEqual({ encendido: true, min_planos: KIT_MIN_PLANOS, size: TAMANO_DEL_KIT })
+    expect(configDelKit(lim(conKitEncendido(structuredClone(VIVA))))).toEqual({ encendido: true, min_planos: KIT_MIN_PLANOS, size: TAMANO_DEL_KIT, cuatro_piezas: false })
   })
   it('🔴 solo agrega `imagen_clave.kit`: los pasos, las demás llaves de imagen_clave y los demás límites quedan iguales', () => {
     const c = conKitEncendido(structuredClone(VIVA))
