@@ -9,7 +9,7 @@
  * la nueva (`queCambioDeLaLinea` y `queCambioDeLaLista`; nunca sale del texto del agente). JUZGA EL AGENTE: el camino y la línea nueva. El código verifica lo
  * exacto aparte (`revisarLineaEditada` / `verificarLista`). Puro: sin red, sin base. Genérico. APAGADO por plantilla (`limites.video.cambios_por_dentro`).
  */
-import type { Plantilla } from '../tipos'
+import { estadoInicial, type Estado, type Paso, type Plantilla } from '../tipos'
 import { clipLegible, leerListaDeCortes, type CaminoDelCambio, type ListaDeCortes, type MaterialDelClip } from './montajista'
 import type { LineaDeLaPieza } from './motor-composicion'
 
@@ -171,4 +171,121 @@ export function tareaDelCambio(o: {
     ...(o.errorDeFormato ? [`## Corrige el formato\n${o.errorDeFormato}`] : []),
     `## Formato de tu respuesta\nSolo este JSON:\n${o.contrato}`,
   ].join('\n\n')
+}
+
+// ───────────────────────── parte 2 · los pasos y la siembra (camino MONTAJE; encargo/mesa esperan la respuesta de Lenovo, pregunta 2)
+export const PASO_INTERPRETAR_CAMBIO = 'interpretar_cambio'
+export const PASO_APLICAR_CAMBIO = 'aplicar_cambio'
+/** lo que siembra «Pedir cambios»: el pedido de Emilio, de qué versión sale y lo vigente (la línea compuesta o la lista de cortes) */
+export const ARTEFACTO_CAMBIO_PEDIDO = 'cambio_pedido'
+/** lo que respondió el editor (leído) y lo que hizo el código con eso */
+export const ARTEFACTO_CAMBIO = 'cambio'
+export const AGENTE_DEL_CAMBIO = 'video-editor'
+
+export interface CambioPedido {
+  hay: true
+  pedido: string
+  desde_encargo: string
+  tipo: 'generado' | 'grabado'
+  linea_vigente?: LineaDeLaPieza
+  lista_vigente?: ListaDeCortes
+}
+
+const hayCambio = { tipo: 'si_artefacto', artefacto: ARTEFACTO_CAMBIO_PEDIDO, campo: 'hay', igual: true } as const
+const sinAplicar = { tipo: 'si_artefacto', artefacto: ARTEFACTO_CAMBIO, campo: 'aplicado', igual: false } as const
+
+/** los 2 pasos. En un encargo de siempre no corren (no hay `cambio_pedido`) */
+export function pasosDelCambio(): Paso[] {
+  return [
+    { clave: PASO_INTERPRETAR_CAMBIO, tipo: 'agente', quien: AGENTE_DEL_CAMBIO, condicion: hayCambio, entrada: [ARTEFACTO_CAMBIO_PEDIDO], salida_artefacto: ARTEFACTO_CAMBIO, salida: { esquema: ESQUEMA_CAMBIO, reintento_formato: 1 }, tope_usd: TOPE_DE_INTERPRETAR_USD } as Paso,
+    // lo exacto: lo que no pasa vuelve UNA vez al editor con los errores (después, falla visible)
+    { clave: PASO_APLICAR_CAMBIO, tipo: 'codigo', quien: 'sala', funcion: PASO_APLICAR_CAMBIO, condicion: hayCambio, entrada: [ARTEFACTO_CAMBIO, ARTEFACTO_CAMBIO_PEDIDO], salida_artefacto: ARTEFACTO_CAMBIO, tope_usd: 0, vuelve_a: { paso: PASO_INTERPRETAR_CAMBIO, max: 1, si: sinAplicar } } as Paso,
+  ]
+}
+
+/** dónde entran: en el grabado, antes de `verificar_cortes`; en el generado, antes de `video` (lo que vuelve a componer con lo pagado) */
+export const pasoAntesDelCual = (pl: Pick<Plantilla, 'pasos'>): string | null =>
+  pl.pasos.some((p) => p.clave === 'verificar_cortes') ? 'verificar_cortes' : pl.pasos.some((p) => p.clave === 'video') ? 'video' : null
+
+/** ENCENDER (lo usa la migración, decisión de Emilio): los 2 pasos en su sitio y la llave. Margen +4 (los 2 y su vuelta), tope del encargo + interpretar y su vuelta */
+export function conCambiosPorDentro(pl: Plantilla): Plantilla {
+  if (cambiosPorDentroEncendidos(pl) || pl.pasos.some((p) => p.clave === PASO_INTERPRETAR_CAMBIO)) throw new Error(`la plantilla ${pl.familia} ya tiene los cambios por dentro`)
+  const antes = pasoAntesDelCual(pl)
+  if (!antes) throw new Error(`la plantilla ${pl.familia} no tiene video que rearmar`)
+  const l = structuredClone(pl.limites) as Record<string, unknown>
+  return {
+    ...structuredClone(pl),
+    pasos: pl.pasos.flatMap((p) => (p.clave === antes ? [...pasosDelCambio(), structuredClone(p)] : [structuredClone(p)])),
+    limites: {
+      ...l,
+      video: { ...(l.video as Record<string, unknown>), cambios_por_dentro: true },
+      margen: Number(l.margen ?? 0) + 4,
+      tope_encargo_usd: +(Number(l.tope_encargo_usd ?? 0) + 2 * TOPE_DE_INTERPRETAR_USD).toFixed(4),
+    } as unknown as Plantilla['limites'],
+  }
+}
+
+/** la línea que guardó la composición (como `lineaGuardada` de rearmar.ts; copiada para no importar el orquestador) */
+const lineaCompuesta = (e: Estado): LineaDeLaPieza | null => {
+  const c = e.artefactos?.video?.datos?.compuesto as { compuesto?: boolean; linea?: LineaDeLaPieza } | undefined
+  return c && c.compuesto === true && c.linea ? c.linea : null
+}
+
+/**
+ * Puro. El estado con el que arranca la versión del cambio: hereda lo de ANTES de los pasos del cambio (lo de después se vuelve a producir), siembra el pedido con
+ * lo vigente y arranca en `interpretar_cambio`. Sin línea guardada (generado) o sin lista (grabado) no hay cómo hacerlo por dentro: error con su razón.
+ */
+export function estadoParaElCambio(pl: Pick<Plantilla, 'pasos'>, anterior: Estado, o: { pedido: string; desde_encargo: string }): { ok: true; estado: Estado } | { ok: false; error: string } {
+  const i = pl.pasos.findIndex((p) => p.clave === PASO_INTERPRETAR_CAMBIO)
+  if (i < 0) return { ok: false, error: 'la familia no tiene los pasos del cambio por dentro' }
+  const grabado = pl.pasos.some((p) => p.clave === 'verificar_cortes')
+  const sembrado: CambioPedido = { hay: true, pedido: o.pedido.trim(), desde_encargo: o.desde_encargo, tipo: grabado ? 'grabado' : 'generado' }
+  if (grabado) {
+    const l = anterior.artefactos?.lista_de_cortes?.datos as Record<string, unknown> | undefined
+    if (!l || !Array.isArray(l.linea) || !l.linea.length) return { ok: false, error: 'la pieza no guardó su lista de cortes' }
+    sembrado.lista_vigente = leerListaDeCortes(l)
+  } else {
+    const linea = lineaCompuesta(anterior)
+    if (!linea) return { ok: false, error: 'la pieza no guardó su línea de tiempo' }
+    sembrado.linea_vigente = linea
+  }
+  const noSeHereda = new Set(pl.pasos.filter((_p, k) => k >= i).map((p) => p.salida_artefacto))
+  const artefactos: Estado['artefactos'] = {}
+  for (const [k, v] of Object.entries(anterior.artefactos ?? {})) if (!noSeHereda.has(k)) artefactos[k] = structuredClone(v)
+  // el envío viejo (con su composición) no viaja: el paso `video` registra el del rearmado (como rearmar.ts)
+  const pv = artefactos['pedido_video']
+  if (pv) {
+    const { envio: _viejo, ...sinEnvio } = pv.datos
+    void _viejo
+    artefactos['pedido_video'] = { ...pv, datos: sinEnvio }
+  }
+  artefactos[ARTEFACTO_CAMBIO_PEDIDO] = { version: 1, version_consumida: 0, datos: sembrado as unknown as Record<string, unknown> }
+  return { ok: true, estado: { ...estadoInicial(), ultimo: i - 1, pasos_ejecutados: i, artefactos } }
+}
+
+export type CambioAplicado =
+  | { aplicado: true; camino: 'montaje'; que_hace: string[]; que_cambio: string[]; rearmado: Record<string, unknown>; lista?: ListaDeCortes; avisos: string[] }
+  | { aplicado: false; errores: string[]; camino?: CaminoDelCambio }
+
+/**
+ * Puro. Lo exacto de la respuesta: en montaje, la línea nueva pasa `revisarLineaEditada` (generado) o `verificarLista` (grabado). Pasa → el artefacto `rearmado`
+ * (con él el motor salta agentes y jefatura y vuelve a componer con lo pagado, US$ 0) y «qué cambió» en código. No pasa → los errores (vuelven UNA vez al editor).
+ * `revisar` y `verificar` entran por parámetro: así este módulo no depende de quien compone.
+ */
+export function aplicarElCambio(c: CambioLeido, s: CambioPedido, h: {
+  revisar: (original: LineaDeLaPieza, editada: unknown) => { ok: true; linea: LineaDeLaPieza; avisos: string[] } | { ok: false; errores: string[] }
+  verificar: (l: ListaDeCortes) => { errores: string[]; avisos: string[] }
+}): CambioAplicado {
+  if (!c.ok) return { aplicado: false, errores: [c.error] }
+  if (c.camino !== 'montaje') return { aplicado: false, camino: c.camino, errores: [`el editor propone ${c.camino === 'encargo' ? 'un encargo' : 'una mesa'}: hace falta cotizar antes de gastar`] }
+  if (s.tipo === 'generado') {
+    if (!s.linea_vigente || !c.linea) return { aplicado: false, errores: ['falta la línea vigente o la nueva'] }
+    const r = h.revisar(s.linea_vigente, lineaParaRevisar(s.linea_vigente, c.linea))
+    if (!r.ok) return { aplicado: false, errores: r.errores }
+    return { aplicado: true, camino: 'montaje', que_hace: c.que_hace, que_cambio: queCambioDeLaLinea(s.linea_vigente, r.linea), rearmado: { linea: r.linea, desde_encargo: s.desde_encargo, cambio: true }, avisos: r.avisos }
+  }
+  if (!s.lista_vigente || !c.lista) return { aplicado: false, errores: ['falta la lista vigente o la nueva'] }
+  const v = h.verificar(c.lista)
+  if (v.errores.length) return { aplicado: false, errores: v.errores }
+  return { aplicado: true, camino: 'montaje', que_hace: c.que_hace, que_cambio: queCambioDeLaLista(s.lista_vigente, c.lista), rearmado: { desde_encargo: s.desde_encargo, cambio: true }, lista: c.lista, avisos: v.avisos }
 }
