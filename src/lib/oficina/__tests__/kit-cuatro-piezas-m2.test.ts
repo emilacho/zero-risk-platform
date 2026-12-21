@@ -153,6 +153,27 @@ describe('M2 en 4 piezas · la cara viaja junto a la hoja (las piezas «se reusa
     expect(r.texto).toContain('Image 1 is the reference sheet of the character «Ana»')
     expect(r.texto).toContain('Image 2 is the fixed face of «Ana»')
   })
+  it('🔴 CC7 #1390 (2) · imagen clave con UN solo lugar libre: entra la hoja, nunca la cara sola; con dos, las dos', () => {
+    const KIT = [{ id: 'ana', url: 'https://img.test/hoja.png', cara: 'https://img.test/cara.png' }]
+    const llenas = Array.from({ length: 16 }, (_, i) => ({ id: `f${i}`, url: `https://img.test/f${i}.png` }))
+    const extra = (k: number) => ({ ...planos[0], fotos_extra: llenas.slice(1, k).map((f) => f.id) })
+    const una = fotosDelPlano(extra(15), llenas[0], [ANA], llenas, [], KIT)
+    expect(una.otras.map((x) => x.id).slice(-1)).toEqual(['kit-ana'])
+    expect(una.otras.some((x) => x.id === 'kit-ana-cara')).toBe(false)
+    const dos = fotosDelPlano(extra(14), llenas[0], [ANA], llenas, [], KIT)
+    expect(dos.otras.map((x) => x.id).slice(-2)).toEqual(['kit-ana-cara', 'kit-ana'])
+  })
+  it('🔴 CC7 #1390 (1) · clip: el lugar REAL con placa viaja con su placa (como en la imagen clave), no con la foto suelta; sin placa, su foto como hoy', () => {
+    const PLAZA: PersonajeDeLaHoja = { ...MUELLE }
+    const buscarFoto = (id: string) => (id === FOTO.id ? FOTO.url : null)
+    const [con] = fichasDeLaPieza({ personajes: [PLAZA], planos, buscarFoto, kits: [{ id: 'muelle', url: 'https://img.test/placa.png' }] })
+    expect(con.origen).toBe('kit')
+    expect(con.imagenes).toEqual(['https://img.test/placa.png'])
+    expect(referenciasDelPlano({ n: 2, personajes: ['muelle'] }, [con], null).texto).toContain('reference sheet of the place «El muelle»')
+    const [sin] = fichasDeLaPieza({ personajes: [PLAZA], planos, buscarFoto })
+    expect(sin.origen).toBe('fotos_propias')
+    expect(sin.imagenes).toEqual([FOTO.url])
+  })
 })
 
 describe('M2 en 4 piezas · el paso imagenes_clave por el camino real', () => {

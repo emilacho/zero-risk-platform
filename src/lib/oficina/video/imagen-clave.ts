@@ -170,8 +170,9 @@ export function fotosDelPlano(p: Pick<PlanoDeLaHoja, 'fotos_extra' | 'personajes
     const como = c.descripcion ? ` (${c.descripcion})` : ''
     // 29-nov · M2 · con su lámina, el elemento creado se dibuja IGUAL en todos los planos: la lámina va de referencia y sus rasgos, palabra por palabra
     const kit = kits.find((k) => k.id === c.id && esTexto(k.url))
-    // 21-dic · M2 · con el kit en piezas, la cara fijada va ANTES que la hoja (reel 21: las piezas se reusan en cada plano); sin cara, igual que antes
-    if (kit && esTexto(kit.cara)) poner({ id: idDeLaCara(c.id), url: kit.cara }, queEsLaCara(c))
+    // 21-dic · M2 · con el kit en piezas, la cara fijada va ANTES que la hoja (reel 21: las piezas se reusan en cada plano); sin cara, igual que antes.
+    // Solo si caben las dos (CC7 #1390): con un solo lugar libre entra la hoja, nunca la cara sola (sería un kit a medias)
+    if (kit && esTexto(kit.cara) && items.length + 2 <= MAX_FOTOS_POR_IMAGEN) poner({ id: idDeLaCara(c.id), url: kit.cara }, queEsLaCara(c))
     if (kit && poner({ id: idDelKit(c.id), url: kit.url }, queEsElKit(c))) {
       if (c.descripcion) lineas.push(rasgosFijos(c))
       continue

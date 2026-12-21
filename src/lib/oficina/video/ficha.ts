@@ -59,7 +59,8 @@ export function fichasDeLaPieza(o: {
     // 29-nov · M2 · un «creación nueva» con lámina usa la lámina (sus fotos eran solo base de estilo); uno real con fotos sigue con sus fotos
     const kit = (o.kits ?? []).find((k) => k.id === p.id && esHttps(k.url))
     // 21-dic · M2 · con el kit en piezas viajan la hoja y DESPUÉS la cara fijada (si el cupo corta, queda la hoja); sin cara, solo la hoja: igual que antes
-    if (kit && (p.creacion_nueva || !imagenes.length)) return { ...base, imagenes: esHttps(kit.cara) ? [kit.url, kit.cara] : [kit.url], origen: 'kit' as const }
+    // 21-dic · M2 · un lugar REAL con placa (solo existe con el kit en piezas) viaja con su placa, que sale de su foto: igual que en la imagen clave (CC7 #1390)
+    if (kit && (p.creacion_nueva || !imagenes.length || p.tipo === 'lugar')) return { ...base, imagenes: esHttps(kit.cara) ? [kit.url, kit.cara] : [kit.url], origen: 'kit' as const }
     if (imagenes.length) return { ...base, imagenes, origen: 'fotos_propias' as const }
     const primero = planos.find((x) => (x.personajes ?? []).includes(p.id))
     const ic = primero ? (o.imagenesClave ?? []).find((x) => x.n === primero.n && esHttps(x.url)) : undefined
