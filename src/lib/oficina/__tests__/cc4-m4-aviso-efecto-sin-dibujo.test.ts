@@ -88,6 +88,8 @@ describe('M4 (2) · cuando la pieza no se compone, los efectos pedidos tampoco s
     expect(avisoDeEfectosQueNoSalen(entrada().planos, 'la pieza no se compone')).toBe(`los efectos pedidos no salen en el video (la pieza no se compone): ${LISTA}`)
     expect(avisoDeEfectosQueNoSalen([{ n: 1 }, { n: 2, efectos: [] }], 'x')).toBeNull()
     expect(avisoDeEfectosQueNoSalen([{ n: 4, efectos: [{ id: 'Confeti dorado' }] }], 'x')).toBe('los efectos pedidos no salen en el video (x): plano 4 «Confeti dorado»')
+    // p12 de CC6 · la lista es por plano: el mismo efecto en dos planos va dos veces (una por plano)
+    expect(avisoDeEfectosQueNoSalen([{ n: 1, efectos: [{ id: 'billete' }] }, { n: 2, efectos: [{ id: 'Banknote' }, { id: 'billete' }] }], 'x')).toBe('los efectos pedidos no salen en el video (x): plano 1 «Billete», plano 2 «Billete»')
   })
   it('🔴 (b) solo subtítulos: el pedido no cambia y el aviso lo dice; sin efectos pedidos, sin aviso', () => {
     const con = armarVideoCompuesto(entrada({ solo_subtitulos: true, subtitulos: subs }))
@@ -122,5 +124,60 @@ describe('M4 (2) · cuando la pieza no se compone, los efectos pedidos tampoco s
     if (!('fin' in r)) throw new Error('debía terminar sin componer')
     expect(r.fin.aviso).toContain(`los efectos pedidos no salen en el video (la pieza no se compone): ${LISTA}`)
     expect(r.fin.aviso).toContain('identidad visual')
+    // una sola vez, aunque lo traiga el armado y lo vuelva a mirar la salida del paso
+    expect(r.fin.aviso!.split('los efectos pedidos no salen').length - 1).toBe(1)
+  })
+
+  /** 🟡 de CC6/CC7 (21-dic 22:10Z/22:13Z) · el render que falla DESPUÉS de armar también es «nada en silencio» */
+  describe('el render falla después de armar: el unido sale con el aviso de los efectos', () => {
+    const UNIDO: VideoUnido = { ok: true, status: 'completed', video_url: 'https://almacen.test/u.mp4', url_proveedor: null, costo_usd: 0, expires_at: null, copia: 'bucket', aviso: 'aviso previo del sonido', planos: [1, 2, 3].map((n) => ({ n, request_id: `req-${n}`, costo_usd: 0, video_url: `https://almacen.test/${n}.mp4` })) }
+    const AHORA = new Date('2026-12-21T22:30:00Z')
+    const servicio = (rendir: PuertoDeComposicionDeVideo['rendir']): PuertoDeComposicionDeVideo => ({
+      async analizar() { return { ok: true, id: 'an' } },
+      async analisis() { return { ok: true, estado: 'en_fila', error: null, resultado: null } },
+      rendir,
+      async render() { return { ok: true, estado: 'en_fila', error: null, segundos_de_render: null } },
+      async bajar() { return { ok: true, mp4: Buffer.from('mp4') } },
+    })
+    const ctx = (planos = entrada().planos, marcaQueFalla = false): ContextoDeComposicion => ({
+      planos, relacion: '9:16', resolucion: '720p', subtitulos: null, idioma: 'es',
+      async marca() { if (marcaQueFalla) throw new Error('el manual no se pudo leer'); return { logo: null, firma: 'Taller Ruedas', diseno: marca('Taller Ruedas'), avisos: [] } },
+    })
+    const correr = async (S: PuertoDeComposicionDeVideo, c = ctx()) => {
+      const P = { componerVideo: S, async guardarArchivos() { return { ok: true as const, urls: {} } } }
+      return pasoDeComposicion(P, { id: 'enc', client_id: 'cli' }, empezarComposicion(UNIDO, [1, 2, 3].map((n) => ({ n, cortar_a_s: 3 })), false, AHORA), c, AHORA)
+    }
+    it('🔴 el servicio no acepta el pedido (no se arregla solo): aviso previo + render + efectos, en ese orden', async () => {
+      const r = await correr(servicio(async () => ({ ok: false, error: 'formato no válido', reintentar: false })))
+      if (!('fin' in r)) throw new Error('debía terminar')
+      expect(r.fin.aviso).toMatch(/^aviso previo del sonido · .*el servicio de render no aceptó el video \(formato no válido\) · los efectos pedidos no salen en el video \(la pieza no se compone\): /)
+      expect(r.fin.aviso).toContain(LISTA)
+      expect(r.fin.compuesto).toMatchObject({ compuesto: false, avisos: expect.arrayContaining([`los efectos pedidos no salen en el video (la pieza no se compone): ${LISTA}`]) })
+    })
+    it('🔴 un error inesperado al componer: también lo dice', async () => {
+      const r = await correr(servicio(async () => ({ ok: true, id: 'r', fonts_faltantes: [] })), ctx(entrada().planos, true))
+      if (!('fin' in r)) throw new Error('debía terminar')
+      expect(r.fin.aviso).toContain('error inesperado al componer')
+      expect(r.fin.aviso).toContain(`los efectos pedidos no salen en el video (la pieza no se compone): ${LISTA}`)
+    })
+    it('🔴 sin efectos pedidos, o si la vuelta sigue (render en fila), nada cambia', async () => {
+      const sinEf = await correr(servicio(async () => ({ ok: false, error: 'x', reintentar: false })), ctx([{ n: 1 }, { n: 2 }, { n: 3 }]))
+      if (!('fin' in sinEf)) throw new Error('debía terminar')
+      expect(sinEf.fin.aviso).not.toContain('los efectos pedidos')
+      const sigue = await correr(servicio(async () => ({ ok: true, id: 'r-1', fonts_faltantes: [] })))
+      expect('sigue' in sigue).toBe(true)
+    })
+    it('🔴 la pieza SÍ se compone: el aviso de «no salen» no va (los efectos ya se avisaron uno a uno al armar)', async () => {
+      const S: PuertoDeComposicionDeVideo = { ...servicio(async () => ({ ok: true, id: 'r-1', fonts_faltantes: [] })), async render() { return { ok: true, estado: 'listo', error: null, segundos_de_render: 3 } } }
+      const P = { componerVideo: S, async guardarArchivos(_c: string, xs: Array<{ nombre: string }>) { return { ok: true as const, urls: Object.fromEntries(xs.map((x) => [x.nombre, `https://almacen.test/${x.nombre}`])) } } }
+      const c0 = empezarComposicion(UNIDO, [1, 2, 3].map((n) => ({ n, cortar_a_s: 3 })), false, AHORA)
+      const r1 = await pasoDeComposicion(P, { id: 'enc', client_id: 'cli' }, c0, ctx(), AHORA)
+      if (!('sigue' in r1)) throw new Error('debía seguir')
+      const r2 = await pasoDeComposicion(P, { id: 'enc', client_id: 'cli' }, r1.sigue, ctx(), AHORA)
+      if (!('fin' in r2)) throw new Error('debía terminar')
+      expect(r2.fin.compuesto).toMatchObject({ compuesto: true })
+      expect(r2.fin.aviso).not.toContain('los efectos pedidos no salen')
+      expect(r2.fin.aviso).toContain('plano 1: «Billete» está en el catálogo pero todavía no tiene dibujo')
+    })
   })
 })

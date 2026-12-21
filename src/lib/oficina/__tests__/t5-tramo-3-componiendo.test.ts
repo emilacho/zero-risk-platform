@@ -16,6 +16,7 @@ import { TARGET_STEP_PRODUCIR } from '../sobre'
 import type { PuertoDeComposicionDeVideo, EstadoDelTrabajoDeRender } from '../puertos'
 import type { Plantilla } from '../tipos'
 import { ARTEFACTO_DEL_DIRECTOR } from '../video/director'
+import { AVISO_SIN_MUSICA } from '../video/mezcla'
 import { MINUTOS_PARA_RENDIR, NOMBRE_DEL_UNIDO, PEDIDOS_DE_RENDER_MAX, type InfoDelCompuesto, type LineaDeLaPieza } from '../video/motor-composicion'
 import type { PedidoDeVideoCompuesto } from '../../../../packages/carousel-engine/src/video-html'
 import { SEGUNDOS_DE_CIERRE } from '../../../../packages/carousel-engine/src/video-html'
@@ -169,6 +170,18 @@ describe('1b · 21-dic · M4 (2) · 🟡 de CC6/CC7 en #1388 · si la pieza no s
     x.enc().estado_del_motor.artefactos[ARTEFACTO_DEL_DIRECTOR] = { version: 1, datos: { efectos: { quedan: [], quitados: [{ plano: 1, id: 'corte_de_navaja', por: 'director', motivo: 'la línea cae sobre la cara' }] } } } as never
     await x.vuelta(1)
     expect(x.video()?.aviso).toBe(`${AVISO} (la pieza no se compone: no lleva texto animado ni subtítulos): plano 1 «Comentario que cae»`)
+  })
+  it('🔴 (p4 de CC6) el unido ya trae su aviso (música propia sin biblioteca): el de los efectos se SUMA, no lo reemplaza', async () => {
+    const pl: Plantilla = { ...PLANTILLA_B, limites: { ...PLANTILLA_B.limites, video: { ...(PLANTILLA_B.limites.video as Record<string, unknown>), musica_propia: true } } }
+    const x = await hastaElBrazo({ plantilla: pl, guion: conEfecto })
+    await x.vuelta(1)
+    expect(x.video()?.aviso).toBe(`${AVISO_SIN_MUSICA} · ${AVISO} (la pieza no se compone: no lleva texto animado ni subtítulos): plano 1 «Corte de navaja»`)
+  })
+  it('🔴 (p12 de CC6) el mismo efecto en dos planos: va una vez por plano (la lista no se junta por pieza)', async () => {
+    const dosPlanos = conEfecto.replace('Texto en pantalla: Reserva hoy', 'Texto en pantalla: Reserva hoy\nEfecto: Corte de navaja')
+    const x = await hastaElBrazo({ plantilla: PLANTILLA_B, guion: dosPlanos })
+    await x.vuelta(1)
+    expect(x.video()?.aviso).toBe(`${AVISO} (la pieza no se compone: no lleva texto animado ni subtítulos): plano 1 «Corte de navaja», plano 3 «Corte de navaja»`)
   })
   it('sin efectos pedidos, los dos caminos quedan igual que siempre', async () => {
     const x = await hastaElBrazo({ plantilla: PLANTILLA_B })

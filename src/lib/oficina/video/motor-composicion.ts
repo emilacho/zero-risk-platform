@@ -18,6 +18,7 @@ import type { CierreDelVideo, GrupoDeSubtitulo, PalabraConTiempo, TextoDelPlano 
 import type { PlanoParaComponer } from './composicion-del-video'
 import { agruparPalabras, leerPalabras, type EnergiaDeSubtitulos } from './subtitulos'
 import type { OidoDeLaPieza } from './subtitulado'
+import { avisoDeEfectosQueNoSalen } from './recetas-de-movimiento'
 
 export const MINUTOS_PARA_ANALIZAR = 10
 export const MINUTOS_PARA_RENDIR = 20
@@ -164,11 +165,26 @@ function sinComponer(c: ComposicionGuardada, motivo: string, alarma: boolean): P
 
 /** UNA vuelta de la composición: pide lo que falta, lee lo pedido, y sigue o termina. Nunca lanza */
 export async function pasoDeComposicion(P: PuertosDeComposicion, enc: { id: string; client_id: string }, c: ComposicionGuardada, ctx: ContextoDeComposicion, ahora: Date): Promise<PasoDeComposicion> {
+  return conLosEfectosQueNoSalen(await pasoQueNoLanza(P, enc, c, ctx, ahora), ctx.planos)
+}
+
+async function pasoQueNoLanza(P: PuertosDeComposicion, enc: { id: string; client_id: string }, c: ComposicionGuardada, ctx: ContextoDeComposicion, ahora: Date): Promise<PasoDeComposicion> {
   try {
     return await paso(P, enc, c, ctx, ahora)
   } catch (e) {
     return sinComponer(c, `error inesperado al componer (${e instanceof Error ? e.message : String(e)})`.slice(0, 300), true)
   }
+}
+
+/**
+ * 21-dic · M4 (2) · 🟡 de CC6/CC7 en #1388 · si la vuelta termina SIN componer (el render no aceptó, falló, no contestó, no terminó, no se bajó o no se
+ * guardó, error inesperado, sin subtítulos…), los efectos pedidos tampoco salen: se suma el aviso por pieza (nada en silencio), una sola vez.
+ */
+function conLosEfectosQueNoSalen(r: PasoDeComposicion, planos: ContextoDeComposicion['planos']): PasoDeComposicion {
+  if (!('fin' in r) || r.fin.compuesto?.compuesto !== false) return r
+  const a = avisoDeEfectosQueNoSalen(planos, 'la pieza no se compone')
+  if (!a || (r.fin.aviso ?? '').includes(a)) return r
+  return { ...r, fin: { ...r.fin, aviso: juntar(r.fin.aviso, a), compuesto: { ...r.fin.compuesto, avisos: sinRepetir([...r.fin.compuesto.avisos, a]) } } }
 }
 
 async function paso(P: PuertosDeComposicion, enc: { id: string; client_id: string }, c: ComposicionGuardada, ctx: ContextoDeComposicion, ahora: Date): Promise<PasoDeComposicion> {
