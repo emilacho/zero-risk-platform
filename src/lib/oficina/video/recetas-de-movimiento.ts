@@ -9,7 +9,7 @@
  *  · al terminar el plano, la cámara vuelve a su lugar (el plano siguiente empieza limpio);
  *  · «palabra gigante» mueve el texto del plano: sin texto en pantalla no va y se avisa;
  *  · ningún movimiento deja ver el borde del video (siempre hay acercamiento suficiente para lo que se desliza).
- * Los efectos del catálogo que todavía no se dibujan (los de los reels) se ignoran aquí: no son de esta parte.
+ * Los efectos del catálogo que todavía no se dibujan (los de los reels) no se mueven aquí, pero se AVISAN (21-dic · M4: nada en silencio).
  *
  * Parte 2b · las recetas de TEXTO (letra por letra, tipeo, resaltar la palabra, contador) mueven piezas del texto del plano
  * (`packages/carousel-engine/src/texto-en-piezas.ts`). Una por texto: dos recetas de texto sobre el mismo texto no se suman (va la primera y se avisa).
@@ -201,8 +201,33 @@ export function movimientosDeLaPieza(planos: readonly PlanoConMovimiento[], text
       animaciones.push(...x.anims)
       dibujados.push({ n: p.n, id: r.id })
     }
+    // 21-dic · M4 (2) · decisión de Emilio 21:24Z: «mientras un efecto no se dibuje, avisar (nada en silencio)». Lo que el plano pidió y no tiene
+    // dibujo (los de los reels, los que esperan a M12 o un nombre fuera del catálogo) se avisa una vez por plano, con su motivo.
+    avisos.push(...avisosDeLoQueNoSeDibuja(p, avisos))
   }
   return { animaciones, avisos, dibujados }
+}
+
+/**
+ * 21-dic · M4 (2) · los efectos que el plano pidió y no salen en el video por no tener dibujo. No repite un efecto ya avisado por su receta
+ * (la cámara ocupada, el texto ocupado, sin cifra…) ni el mismo efecto dos veces en el plano. Puro.
+ */
+export function avisosDeLoQueNoSeDibuja(p: Pick<PlanoConMovimiento, 'n' | 'efectos'>, yaAvisados: readonly string[] = []): string[] {
+  const out: string[] = []
+  const vistos = new Set<string>()
+  for (const e of p.efectos ?? []) {
+    const r = efectoPorNombre(e.id)
+    const clave = r?.id ?? e.id
+    if (vistos.has(clave)) continue
+    vistos.add(clave)
+    if (r && EFECTOS_QUE_SE_DIBUJAN.has(r.id)) continue
+    if (!r) { out.push(`plano ${p.n}: el efecto «${e.id}» no está en el catálogo: no sale en el video`); continue }
+    if (yaAvisados.some((a) => a.startsWith(`plano ${p.n}: «${r.nombre}»`))) continue
+    out.push(r.necesita === 'encima'
+      ? `plano ${p.n}: «${r.nombre}» está en el catálogo pero todavía no tiene dibujo: no sale en el video`
+      : `plano ${p.n}: «${r.nombre}» necesita ${r.necesita === 'separar_persona' ? 'separar a la persona del fondo' : 'ubicar la cara'} (M12): no sale en el video`)
+  }
+  return out
 }
 
 /**
