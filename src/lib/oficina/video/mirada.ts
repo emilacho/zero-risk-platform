@@ -9,6 +9,7 @@
 import { MAX_IMAGENES } from '../../imagenes-del-pedido'
 import type { Plano } from './guion'
 import { medidasLegibles, type MedidasDelVideo } from './medidas'
+import { bloquesLegibles, leerPorBloque, lineaDelBloque, seccionDeLosBloques, type BloqueRevisado } from './bloques'
 
 export const ESQUEMA_MIRADA_VIDEO = 'mirada_video.v1'
 /** el paso de la plantilla que mira (una sola clave: la conocen el orquestador y la jefatura) */
@@ -106,6 +107,8 @@ export interface MiradaDelVideo {
   faltantes: Array<{ plano: number | null; que_falta: string; campo?: string; limite?: string }>
   por_plano: Array<{ plano: number; se_ve: string }>
   para_la_mesa: string
+  /** 21-dic · M8 (CC5) · los bloques de la «## Estructura», cada uno en su tiempo; solo si se le pidió y el agente los devolvió (ver `bloques.ts`) */
+  por_bloque?: BloqueRevisado[]
 }
 
 const txt = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
@@ -120,7 +123,8 @@ export function leerMirada(v: Record<string, unknown>): MiradaDelVideo {
     .filter((x): x is Record<string, unknown> => !!x && typeof x === 'object')
     .map((x) => ({ plano: Number(x.plano), se_ve: txt(x.se_ve) }))
     .filter((x) => Number.isFinite(x.plano) && x.se_ve)
-  return { coincide: v.coincide === true, orden_respetado: typeof v.orden_respetado === 'boolean' ? v.orden_respetado : null, faltantes, por_plano, para_la_mesa: txt(v.para_la_mesa) }
+  const por_bloque = leerPorBloque(v.por_bloque)
+  return { coincide: v.coincide === true, orden_respetado: typeof v.orden_respetado === 'boolean' ? v.orden_respetado : null, faltantes, por_plano, para_la_mesa: txt(v.para_la_mesa), ...(por_bloque.length ? { por_bloque } : {}) }
 }
 
 /** la línea de señales de un plano, legible; nada si ffmpeg no midió nada raro (no se rellena con ceros) */
@@ -143,6 +147,8 @@ export function tareaDeLaMirada(o: {
   imagenes_clave?: Array<{ n: number; url: string }>; senales?: SenalesDelVideo | null; max?: number
   /** 19-nov · ADENDA 1 · P2b (CC5): el manual y el plan del cliente, ENTEROS, para que los ojos del video juzguen contra la marca y no solo contra el guion · ausentes = el pedido de siempre */
   manual_texto?: string; plan_texto?: string | null
+  /** 21-dic · M8 (CC5) · la «## Estructura» de la mesa, solo con `bloques_en_la_revision` encendido · ausente = el pedido de siempre */
+  estructura?: string | null
 }): { task: string; images: string[] } {
   const senalDe = new Map((o.senales?.por_plano ?? []).map((s) => [s.plano, s]))
   // Sprint 2 · S2-1 · el rol del plano en la historia y lo que tenía que decir van primero: el agente juzga si el plano CUMPLE su rol, no solo si se ve lo pedido
@@ -165,6 +171,7 @@ export function tareaDeLaMirada(o: {
     ...(o.manual_texto ? [`## El manual de marca del cliente\n<documento fuente="el manual de marca">\n${o.manual_texto}\n</documento>`] : []),
     ...(o.plan_texto ? [`## El plan de trabajo del cliente\n<documento fuente="el plan">\n${o.plan_texto}\n</documento>`] : []),
     `## Los planos del guion (lo que se pidió, en orden)\n${planos || '- (sin planos)'}`,
+    ...(o.estructura ? [seccionDeLosBloques(o.estructura)] : []),
     ...(o.senales ? ['## Lo que midió ffmpeg\nEn cada plano dice si hubo cambios de escena dentro del plano, segundos en negro o imagen congelada. Es un DATO, no un veredicto: un corte puede ser lo que el plano pedía y una imagen quieta puede ser intencional. Tú decides si importa para lo que el plano tenía que contar.'] : []),
     ...(medidasLegibles(o.senales?.medidas) ? [`## Lo que midió el código (cuadro 0, cuadro a cuadro y audio)\nTambién es DATO: un salto de brillo puede ser un destello buscado y un silencio, una pausa. Tú decides.\n${medidasLegibles(o.senales?.medidas)}`] : []),
     `## Las imágenes que te muestro (por plano: su imagen clave si la hubo, y sus cuadros de inicio, medio y final)${vistos && vistos < o.planos.length ? ` · son ${vistos} de ${o.planos.length} planos (los demás no se muestran: no juzgues lo que no ves)` : ''}\n${lineas.join('\n') || '- (ninguna)'}`,
@@ -226,6 +233,7 @@ export function avisoDeLaMiradaALaMesa(m: MiradaDelVideo): string {
     'Un agente miró el video terminado (inicio, medio y final de cada plano, contra su rol y su imagen clave) y NO cuenta lo que pide el guion. Rehagan el guion para que el video se filme con esto resuelto:',
     ...m.faltantes.map(lineaDeLaDevolucion),
     ...(m.orden_respetado === false ? ['- el orden de los planos no se respeta'] : []),
+    ...(m.por_bloque ?? []).filter((b) => !b.cumple).map(lineaDelBloque),
     ...(m.para_la_mesa ? [`Lo que pide el agente: ${m.para_la_mesa}`] : []),
   ].join('\n').slice(0, 3000)
 }
@@ -236,5 +244,6 @@ export function miradaLegible(m: MiradaDelVideo): string {
     `Veredicto del agente que miró el video: ${m.coincide ? 'coincide con el guion y la fila' : 'NO coincide'}${m.orden_respetado === false ? ' · el orden de los planos no se respeta' : ''}.`,
     ...(m.faltantes.length ? ['Lo que falta o está cambiado:', ...m.faltantes.map((f) => `- ${f.plano !== null ? `plano ${f.plano}: ` : ''}${f.que_falta}`)] : []),
     ...(m.por_plano.length ? ['Lo que se ve en cada cuadro:', ...m.por_plano.map((p) => `- plano ${p.plano}: ${p.se_ve}`)] : []),
+    ...(m.por_bloque?.length ? [bloquesLegibles(m.por_bloque)] : []),
   ].join('\n')
 }

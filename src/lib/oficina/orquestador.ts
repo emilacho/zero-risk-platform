@@ -28,6 +28,7 @@ import { previueloDeLaminas } from './identidad-visual'
 import { armarPedidoL, contextoDeRevisorL, decisionDeReImagenL, ejecutarCodigoL, familiaDeLaminas, procesarValorL, resumenDeCierreL, saltoL, sinLecturaDeMirarL } from './orquestador-laminas'
 import { armarPedidoV, cabeLaVuelta, contextoDeRevisorV, costoDeVolver, ejecutarCodigoV, quedaVueltaDelPaso, enviarVideo, familiaDeVideo, procesarValorV, resumenDeCierreV, sinLecturaDeMirarV, sinRespuestaDelSubtituladoV, sinLecturaDelDirectorV, sinLecturaDelSubtituladoV, sinLecturaDeRevisarImagenesClaveV, TOPE_POR_VIDEO } from './orquestador-video'
 import { PASO_DIRIGIR_PLANOS } from './video/director'
+import { PASO_REVISAR_CADA_CLIP, PASO_REVISAR_LOS_REPETIDOS } from './video/cada-clip'
 import { PASO_SUBTITULAR } from './video/subtitulado'
 import { FUNCION_BORRADOR_VIDEO } from './video/borradores'
 import { alLlegarAlPaso, decidir, FUNCION_APROBAR_PROPUESTAS, metadataDeAvisosDeConcepto, TURNO_DEL_DUENO, type DecisionDelDueno } from './video/aprobacion'
@@ -461,7 +462,7 @@ function armarPedido(enc: Encargo, pl: Plantilla, paso: Paso, e: Estado, errorDe
     return { agente: paso.quien, pedido: pedidoDe(enc, pl, paso, paso.quien, tm, e) }
   }
   // 11-nov · la sala de video: el agente que mira el video tiene su pedido propio (los cuadros y el guion)
-  const tv = familiaDeVideo(pl) && paso.tipo === 'agente' ? armarPedidoV(paso, e, errorDeFormato) : null
+  const tv = familiaDeVideo(pl) && paso.tipo === 'agente' ? armarPedidoV(paso, e, errorDeFormato, pl) : null
   if (tv) return { agente: paso.quien, pedido: pedidoDe(enc, pl, paso, paso.quien, tv, e) }
   const agente = paso.quien === 'dueno_del_donde' ? AGENTE_DEL_TEXTO : paso.quien
   const fichasPropias = paso.clave === 'corrige' || paso.clave === 'decide' || paso.clave === 'decide_imagen' ? fichasQueTocan(e, paso) : []
@@ -557,7 +558,9 @@ export function sinLecturaDeMirar(paso: Paso, e: Estado, errores: string[]): Res
 // 20-nov · punto 3 · la mirada del creativo sobre la imagen final también: ilegible, esa vuelta no edita nada y la mirada de otro proveedor juzga lo que hay
 // M14 · el director también: su respuesta ilegible tras el reintento NO tumba el encargo (los clips ya están pagados); se une como salió (`sinLecturaDelDirectorV`)
 // 10-dic · E2 · el agente que subtitula también: su respuesta ilegible tras el reintento NO tumba el encargo; se compone con las palabras del oído (`sinLecturaDelSubtituladoV`)
-const ES_MIRAR = (clave: string): boolean => clave === 'mirar' || clave === 'reimagen_mirar' || clave === PASO_MIRAR_VIDEO || clave === PASO_REVISAR_IMAGENES_CLAVE || clave === PASO_CORREGIR_IMAGEN || clave === PASO_DIRIGIR_PLANOS || clave === PASO_SUBTITULAR
+const ES_MIRAR = (clave: string): boolean => clave === 'mirar' || clave === 'reimagen_mirar' || clave === PASO_MIRAR_VIDEO || clave === PASO_REVISAR_IMAGENES_CLAVE || clave === PASO_CORREGIR_IMAGEN || clave === PASO_DIRIGIR_PLANOS || clave === PASO_SUBTITULAR || ES_REVISION_DE_CLIPS(clave)
+// 21-dic · CC5 · la revisión de cada clip también: ilegible tras su reintento, cada clip revisado queda para una persona (ficha que bloquea) y la pieza sigue
+const ES_REVISION_DE_CLIPS = (clave: string): boolean => clave === PASO_REVISAR_CADA_CLIP || clave === PASO_REVISAR_LOS_REPETIDOS
 
 // ───────────────────────── funciones de código
 type SalidaCodigo = { res: ResultadoDePaso; gastos?: Cambios['gastos']; usos?: Cambios['usos_de_fotos']; imagen_generada?: boolean; fallido?: string }
@@ -995,7 +998,7 @@ export async function recibirResultado(P: Puertos, encargoId: string, n: number,
   if (!p.ok && p.accion === 'reintentar') return pedirReintento(p.mensaje_de_error, 'formato: reintento')
   // 11-nov · «mirar» ilegible tras su reintento: la pieza sigue con la imagen SIN juzgar y una ficha que bloquea (una persona mira); nunca se cae el encargo por la forma de la respuesta
   if (!p.ok && ES_MIRAR(paso.clave)) {
-    const sl = paso.clave === PASO_CORREGIR_IMAGEN ? sinLecturaDeLaCorreccion(e, p.errores) : familiaDeLaminas(pl) ? sinLecturaDeMirarL(paso, e, p.errores) : paso.clave === PASO_MIRAR_VIDEO ? sinLecturaDeMirarV(e, p.errores) : paso.clave === PASO_DIRIGIR_PLANOS ? sinLecturaDelDirectorV(p.errores) : paso.clave === PASO_SUBTITULAR ? sinLecturaDelSubtituladoV(e, p.errores) : paso.clave === PASO_REVISAR_IMAGENES_CLAVE ? sinLecturaDeRevisarImagenesClaveV(e, p.errores) : sinLecturaDeMirar(paso, e, p.errores)
+    const sl = ES_REVISION_DE_CLIPS(paso.clave) ? procesarValorV(paso, {}, e, pl)!.res : paso.clave === PASO_CORREGIR_IMAGEN ? sinLecturaDeLaCorreccion(e, p.errores) : familiaDeLaminas(pl) ? sinLecturaDeMirarL(paso, e, p.errores) : paso.clave === PASO_MIRAR_VIDEO ? sinLecturaDeMirarV(e, p.errores) : paso.clave === PASO_DIRIGIR_PLANOS ? sinLecturaDelDirectorV(p.errores) : paso.clave === PASO_SUBTITULAR ? sinLecturaDelSubtituladoV(e, p.errores) : paso.clave === PASO_REVISAR_IMAGENES_CLAVE ? sinLecturaDeRevisarImagenesClaveV(e, p.errores) : sinLecturaDeMirar(paso, e, p.errores)
     const { [`fmt:${paso.clave}`]: _fm, ...vueltasSinFmt } = e.vueltas
     void _fm
     await aplicarResultado(P, { ...enc, estado_del_motor: { ...e, vueltas: vueltasSinFmt } }, pl, sig.indice, { ...sl, costo_usd: costo }, { vuelta: sig.vuelta, turno: { ...turnoBase, estado: 'hecho', error: `formato ilegible tras ${intentos + 1} intento(s): ${p.errores.slice(0, 2).join(' · ')} · sigue sin juzgar la imagen` }, gastos: gastoModelo, n })

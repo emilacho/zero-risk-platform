@@ -124,7 +124,7 @@ export function materialGrabadoEnTexto(e: Estado): string {
   const clips = materialParaElMontajista({ clips: Array.isArray(m.clips) ? m.clips : [], faltantes: [] }, datos(e, ARTEFACTO_TRANSCRIPCIONES)?.por_clip as Record<string, unknown> | undefined, datos(e, ARTEFACTO_DESCRIPCIONES)?.por_clip as Record<string, unknown> | undefined)
   const faltan = Array.isArray(m.faltantes) ? m.faltantes.filter((x): x is string => typeof x === 'string' && !!x) : []
   return [
-    clips.length ? clips.map(clipLegible).join('\n\n') : '(el encargo no trae tomas legibles: no hay material para montar)',
+    clips.length ? clips.map((m) => clipLegible(m)).join('\n\n') : '(el encargo no trae tomas legibles: no hay material para montar)',
     ...(faltan.length ? ['', 'Lo que no entró al material:', ...faltan.map((x) => `- ${x}`)] : []),
   ].join('\n')
 }

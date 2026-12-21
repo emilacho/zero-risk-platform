@@ -54,6 +54,8 @@ export const ESQUEMAS_REGISTRADOS = [
   'revision_imagenes_clave.v1',
   // 30-nov · M14 · el director plano por plano
   'director_planos.v1',
+  // 21-dic · CC5 · la revisión de cada clip apenas sale
+  'revision_clips.v1',
   // 20-nov · punto 3 · el creativo pide cambios sobre la imagen final
   'correccion_imagen.v1',
   // 10-dic · E2 · el agente corrige los subtítulos del oído

@@ -146,6 +146,15 @@ ESQUEMAS['mirada_video.v1'] = {
     faltantes: { t: 'arr', max: 20, de: { t: 'obj', req: ['que_falta'], props: { plano: { t: 'num', min: 0, max: 60 }, que_falta: str(1, 600), campo: str(0, 80), limite: str(0, 300) } } },
     por_plano: { t: 'arr', max: 40, de: { t: 'obj', req: ['plano', 'se_ve'], props: { plano: { t: 'num', min: 0, max: 60 }, se_ve: str(1, 600) } } },
     para_la_mesa: str(0, 2000),
+    // 21-dic · M8 (CC5) · los bloques de la «## Estructura» en su tiempo; opcional: solo se pide con `bloques_en_la_revision` encendido (ver `video/bloques.ts`)
+    por_bloque: { t: 'arr', max: 12, de: { t: 'obj', req: ['bloque', 'cumple'], props: { bloque: str(1, 80), desde: { t: 'num', min: 0, max: 600 }, hasta: { t: 'num', min: 0, max: 600 }, cumple: { t: 'bool' }, motivo: str(0, 600) } } },
+  },
+}
+// 21-dic · CC5 · la revisión de cada clip apenas sale (ver `video/cada-clip.ts`): JUZGA el agente; el código cuenta intentos y decide qué se repite
+ESQUEMAS['revision_clips.v1'] = {
+  t: 'obj', req: ['por_clip'],
+  props: {
+    por_clip: { t: 'arr', max: 40, de: { t: 'obj', req: ['clip', 'veredicto'], props: { clip: { t: 'num', min: 0, max: 60 }, veredicto: { t: 'enum', v: ['pasa', 'volver_a_generar', 'revision_humana'] }, motivo: str(0, 800) } } },
   },
 }
 // 30-nov · M14 · el director mira cada clip suelto antes de unir (ver `video/director.ts`): JUZGA él; el código lee el veredicto por plano
@@ -169,7 +178,7 @@ ESQUEMAS['lista_de_cortes.v1'] = {
   t: 'obj', req: ['linea'],
   props: {
     duracion_s: { t: 'num', min: 0, max: 600 },
-    linea: { t: 'arr', min: 1, max: 60, de: { t: 'obj', req: ['video_id', 'desde', 'hasta'], props: { orden: { t: 'num', min: 0, max: 200 }, video_id: str(1, 200), desde: { t: 'num', min: -1, max: 36000 }, hasta: { t: 'num', min: -1, max: 36000 }, para_que: str(0, 400), dice: str(0, 1200), sonido: str(0, 600), plano: { t: 'num', min: 1, max: 60 } } } },
+    linea: { t: 'arr', min: 1, max: 60, de: { t: 'obj', req: ['video_id', 'desde', 'hasta'], props: { orden: { t: 'num', min: 0, max: 200 }, video_id: str(1, 200), desde: { t: 'num', min: -1, max: 36000 }, hasta: { t: 'num', min: -1, max: 36000 }, para_que: str(0, 400), dice: str(0, 1200), sonido: str(0, 600), plano: { t: 'num', min: 1, max: 60 }, conserva: { t: 'arr', max: 20, de: { t: 'obj', req: ['en_s', 'motivo'], props: { en_s: { t: 'num', min: 0, max: 36000 }, motivo: str(1, 300) } } } } } },
     encima: { t: 'arr', max: 60, de: { t: 'obj', req: ['video_id', 'desde', 'hasta', 'en_s'], props: { video_id: str(1, 200), desde: { t: 'num', min: -1, max: 36000 }, hasta: { t: 'num', min: -1, max: 36000 }, en_s: { t: 'num', min: -1, max: 600 }, para_que: str(0, 400) } } },
     gancho: { t: 'obj', req: ['texto'], props: { en_s: { t: 'num', min: 0, max: 600 }, texto: str(1, 200) } },
     cierre: { t: 'obj', req: ['texto'], props: { texto: str(1, 200) } },
