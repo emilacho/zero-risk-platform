@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { escribirHoja } from '@/lib/cadena/hoja'
-import { BIBLIOTECA_DE_VOCES, type VozDeLaBiblioteca } from '../../voz/biblioteca'
+import { BIBLIOTECA_DE_VOCES, OPENAI_TTS_USD_POR_MINUTO, type VozDeLaBiblioteca } from '../../voz/biblioteca'
 import { bibliotecaDelEstudio, fichaDeVoz, fichasDeVoces, idDeLaFichaDeVoz, problemasDeLaBiblioteca, problemasDeLaFicha, seccionDeLaBibliotecaDelEstudio } from '../biblioteca-del-estudio'
 import { registrarHerramienta } from '../mesa/herramienta'
 import { abrirEncargo } from '../orquestador'
@@ -28,6 +28,9 @@ describe('cada voz es una ficha con la forma de la biblioteca', () => {
   it('🔴 el id: `voz_` + el de la voz, en minúsculas con guion bajo (la biblioteca no admite guiones)', () => {
     expect(idDeLaFichaDeVoz('em_alex')).toBe('voz_em_alex')
     expect(idDeLaFichaDeVoz('piper-sharvard-0')).toBe('voz_piper_sharvard_0')
+    // CC6 21:35Z · mayúsculas y bordes raros (hoy no hay, pero el id debe salir igual)
+    expect(idDeLaFichaDeVoz('Azure-EC-')).toBe('voz_azure_ec')
+    expect(idDeLaFichaDeVoz('__Em--Alex__')).toBe('voz_em_alex')
     expect(new Set(fichasDeVoces().map((x) => x.id)).size).toBe(BIBLIOTECA_DE_VOCES.length)
   })
   it('🔴 si cambia la voz en su catálogo, cambia su ficha (se lee, no se copia)', () => {
@@ -42,6 +45,55 @@ describe('cada voz es una ficha con la forma de la biblioteca', () => {
     const con = BIBLIOTECA_DE_VOCES.find((v) => v.motor)!
     expect(fichaDeVoz(sin).pide.duro.join(' ')).toContain('⛔')
     expect(fichaDeVoz(con).pide.duro).toEqual([])
+  })
+})
+
+// CC7 23:33Z / CC6 23:35Z · lo que DICE la ficha es lo que la mesa usa para elegir: si dijera «mujer» de una voz de hombre, se equivocaría sin aviso
+describe('🔴 la ficha entera de voces reales (lo que lee la mesa)', () => {
+  const voz = (id: string) => fichaDeVoz(BIBLIOTECA_DE_VOCES.find((v) => v.id === id)!)
+  const COMUN = { clase: 'voz', pide: { duro: [] as string[], ayuda: ['el texto de la locución, escrito para decirse en voz alta'] } }
+  const AJENO = 'una voz que no va con el manual del cliente lo hace sonar ajeno'
+  const SIN_SERVICIO = '⛔ todavía no está conectada a ningún servicio: se puede nombrar, no se puede usar'
+  it('gratis, hombre, madura, con claridad medida (Santa · Kokoro)', () => {
+    expect(voz('em_santa')).toEqual({
+      ...COMUN, id: 'voz_em_santa', nombre: 'Voz · Santa', que_es: 'Hombre, voz grave y cálida.', que_logra: ['suena locutor', 'suena cálida'],
+      como_se_ve: ['hombre, voz madura', 'acento: latino neutro', 'proveedor: Kokoro (gratis) · gratis (corre en nuestra máquina)'],
+      riesgos: ['claridad medida: 1 % de palabras mal oídas en el estudio (30-nov)', AJENO],
+      ejemplos: ['la locución de un reel en voz «Santa»'], fuente: 'biblioteca de voces (src/lib/voz/biblioteca.ts · `em_santa`)',
+    })
+  })
+  it('mujer, con acento propio, claridad medida y SIN servicio (Daniela · Piper): ⛔', () => {
+    expect(voz('piper-daniela')).toEqual({
+      ...COMUN, id: 'voz_piper_daniela', nombre: 'Voz · Daniela (Argentina)', que_es: 'Mujer, con acento rioplatense (dice «recibilo»).', que_logra: ['suena narración'],
+      como_se_ve: ['mujer, voz adulta', 'acento: Argentina', 'proveedor: Piper (gratis) · gratis (corre en nuestra máquina)'],
+      pide: { ...COMUN.pide, duro: [SIN_SERVICIO] },
+      riesgos: ['claridad medida: 17 % de palabras mal oídas en el estudio (30-nov)', AJENO],
+      ejemplos: ['la locución de un reel en voz «Daniela (Argentina)»'], fuente: 'biblioteca de voces (src/lib/voz/biblioteca.ts · `piper-daniela`)',
+    })
+  })
+  it('de pago por uso, sin claridad medida (Cedar · OpenAI)', () => {
+    expect(voz('oa_cedar')).toEqual({
+      ...COMUN, id: 'voz_oa_cedar', nombre: 'Voz · Cedar (OpenAI)', que_es: 'Hombre, voz natural de conversación.', que_logra: ['suena narración', 'suena cercana'],
+      como_se_ve: ['hombre, voz adulta', 'acento: neutro', `proveedor: OpenAI (de pago por uso) · de pago por uso: ≈ US$ ${OPENAI_TTS_USD_POR_MINUTO} por minuto de audio`],
+      riesgos: ['claridad sin medir todavía', AJENO],
+      ejemplos: ['la locución de un reel en voz «Cedar (OpenAI)»'], fuente: 'biblioteca de voces (src/lib/voz/biblioteca.ts · `oa_cedar`)',
+    })
+  })
+  it('con nota, de pago sin precio cargado (Azure): no se dice «gratis»', () => {
+    expect(voz('azure-ec')).toEqual({
+      ...COMUN, id: 'voz_azure_ec', nombre: 'Voz · Voces de Ecuador', que_es: 'Azure tiene voces con acento ecuatoriano (hombre y mujer).', que_logra: ['suena narración', 'suena locutor'],
+      como_se_ve: ['mujer, voz adulta', 'acento: Ecuador', 'proveedor: Azure (de pago) · de pago (precio sin cargar todavía)'],
+      pide: { ...COMUN.pide, duro: [SIN_SERVICIO] },
+      riesgos: ['claridad sin medir todavía', 'Sin probar: necesita cuenta y otro dale.', AJENO],
+      ejemplos: ['la locución de un reel en voz «Voces de Ecuador»'], fuente: 'biblioteca de voces (src/lib/voz/biblioteca.ts · `azure-ec`)',
+    })
+  })
+  it('una voz sin estilos dice «una locución»; ninguna voz de pago dice «gratis»', () => {
+    expect(fichaDeVoz({ ...BIBLIOTECA_DE_VOCES[0], estilos: [] }).que_logra).toEqual(['una locución'])
+    for (const v of BIBLIOTECA_DE_VOCES.filter((x) => x.grupo === 'de_pago')) expect(fichaDeVoz(v).como_se_ve.join(' '), v.id).not.toContain('gratis (corre')
+  })
+  it('🔴 las fichas salen en el orden de la biblioteca de voces', () => {
+    expect(fichasDeVoces().map((f) => f.id)).toEqual(BIBLIOTECA_DE_VOCES.map((v) => idDeLaFichaDeVoz(v.id)))
   })
 })
 
@@ -76,6 +128,20 @@ describe('🔴 por el camino entero (la mesa pide la clase «voz»)', () => {
     expect(t).toContain('`voz_em_alex`')
     expect(t).toContain('**FICHA · Voz · Alex**')
     expect(t).toContain('`voz_oa_marin`')
+  })
+  // CC7 23:33Z (3) · con voces y un estilo propio en la plantilla, el turno trae las dos clases (la mesa lee `est.video.estilos`, no el catálogo del estudio)
+  it('encendido y con un estilo propio en la plantilla: el turno muestra las voces Y el catálogo de estilos de la plantilla', async () => {
+    const estilos = [{ clave: 'neon', nombre: 'Neón', receta: 'neon night light' }]
+    const plantilla = { ...VIDEO_MESA, limites: { ...VIDEO_MESA.limites, video: { ...(VIDEO_MESA.limites.video as Record<string, unknown>), voces_en_la_biblioteca: true, estilos } } } as typeof VIDEO_MESA
+    const M = crearMemoria({ parte: escribirHoja(INSUMOS).texto_md, plantilla })
+    M.P.mesa = crearMesaEnMemoria(TRAS_2012)
+    const a = await abrirEncargo(M.P, { cuerpo: { parte_id: PARTE, brief_id: 'F1-S1-ig-r1', dry_run: true, familia: 'video_mesa' }, client_id: CLIENTE, target_step_id: TARGET_STEP_PRODUCIR })
+    const turno = String((a.cuerpo.turno as { pedido?: { task?: string } }).pedido?.task ?? '')
+    const conLaPlantilla = seccionDeLaBibliotecaDelEstudio(bibliotecaDelEstudio(fichasDeVoces(), parametrosDelVideo(plantilla).estilos))
+    expect(conLaPlantilla).not.toBe(seccionDeLaBibliotecaDelEstudio(bibliotecaDelEstudio(fichasDeVoces())))
+    expect(turno).toContain(conLaPlantilla)
+    expect(turno).toContain('- `voz` · ')
+    expect(turno).toContain('- `estilo` · ')
   })
   it('apagado: no hay voces en la biblioteca', async () => {
     const { fichas: t, turno } = await pedirVoces(false)

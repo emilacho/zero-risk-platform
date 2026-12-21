@@ -15,7 +15,8 @@ export const idDeLaFichaDeVoz = (idDeLaVoz: string): string => `voz_${idDeLaVoz.
 const EDAD: Record<VozDeLaBiblioteca['edad'], string> = { joven: 'joven', adulta: 'adulta', madura: 'madura' }
 
 export function fichaDeVoz(v: VozDeLaBiblioteca): FichaDelEstudio {
-  const precio = v.costo_por_minuto_usd > 0 ? `de pago por uso: ≈ US$ ${v.costo_por_minuto_usd} por minuto de audio` : 'gratis (corre en nuestra máquina)'
+  // un servicio de pago sin precio cargado (Azure, ElevenLabs) NO es gratis: se dice que el precio falta (lo vio CC2 al escribir la prueba de CC6/CC7)
+  const precio = v.costo_por_minuto_usd > 0 ? `de pago por uso: ≈ US$ ${v.costo_por_minuto_usd} por minuto de audio` : v.grupo === 'de_pago' ? 'de pago (precio sin cargar todavía)' : 'gratis (corre en nuestra máquina)'
   return {
     id: idDeLaFichaDeVoz(v.id),
     nombre: `Voz · ${v.nombre}`,
