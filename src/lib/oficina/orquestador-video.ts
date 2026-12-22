@@ -629,7 +629,7 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
   // 22-dic · S4-09 (a) · las referencias de estilo de cada hoja (apagado o sin referencias: ninguna) · sus avisos van como chequeo
   const refsEncendidas = referenciasDeEstiloEncendidas(pl.limites)
   const catalogoE = catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>)
-  const buscarRef = (id: string) => { const f = fotoPorId(propiasRef, idCompleto(id) ?? id); return f ? { id: f.id, url: f.url } : null }
+  const buscarRef = (id: string) => { const f = fotoPorId(propiasRef, id); return f ? { id: f.id, url: f.url } : null }
   const prep = hojas.map((h) => ({
     h,
     estiloRefs: referenciasDeLaPieza({ encendido: refsEncendidas, estilo: h.estilo, catalogo: catalogoE, buscar: buscarRef, deLa: deLa(h.id) }),
