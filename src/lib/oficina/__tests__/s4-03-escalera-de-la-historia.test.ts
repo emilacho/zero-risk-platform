@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import { VIDEO_MESA } from '../plantillas/video-mesa'
 import { guionLegible, traducirGuion } from '../video/guion'
-import { curvaDeTension, ESCALERA_DE_LA_PIEZA, escaleraEncendida, faltasDeLaEscalera, leerEscalera, leerNiveles, leerTension, LISTA_DE_REVISION_DEL_GUION, lineasDeLaEscalera, NIVELES_DE_LA_ESCALERA } from '../video/escalera'
+import { curvaDeTension, ESCALERA_DE_LA_PIEZA, escaleraDeclarada, escaleraEncendida, faltasDeLaEscalera, leerEscalera, leerNiveles, leerTension, LISTA_DE_REVISION_DEL_GUION, lineasDeLaEscalera, NIVELES_DE_LA_ESCALERA } from '../video/escalera'
 import { convencionDelGuion, VOZ_DEL_GANCHO, type ParametrosDelVideo } from '../mesa/pedidos'
 import { parametrosDelVideo, traducirPropuestas } from '../video/propuestas'
 import type { Plantilla } from '../tipos'
@@ -144,6 +144,15 @@ describe('S4-03 · AJUSTE 16:25Z · los niveles son guía: la mesa los declara y
     expect(l.includes('Pregunta:') || l.includes('Curva de tensión') || l.includes('Tensión:')).toBe(false)
     const sinTension = traducirGuion(HOJA({ estructura: ESTRUCTURA([CORTO, EN_JUEGO]), tensiones: [null, null, null, null] }), { escaleraDeLaHistoria: true })
     expect(sinTension.ok && sinTension.escalera?.niveles).toEqual(['hechos', 'gancho', 'en_juego', 'claridad', 'sello'])
+  })
+  it('🔴 la escalera guardada lleva solo lo declarado; una línea declarada mal escrita no se guarda (n16, n18)', () => {
+    expect(escaleraDeclarada(leerEscalera(['Niveles: hechos, claridad', EN_JUEGO, PREGUNTA]))).toEqual({ niveles: ['hechos', 'claridad', 'sello'] })
+    const g = traducirGuion(HOJA({ estructura: ESTRUCTURA(['Niveles: hechos, gancho, claridad', EN_JUEGO]) }), { escaleraDeLaHistoria: true })
+    expect(g.ok && g.escalera).toEqual({ niveles: ['hechos', 'gancho', 'claridad', 'sello'] })
+    expect(guionLegible(g)).not.toContain('En juego:')
+    expect(escaleraDeclarada(leerEscalera([NIVELES, 'En juego: mal escrito', PREGUNTA]))).toBeNull()
+    expect(escaleraDeclarada(leerEscalera([NIVELES, EN_JUEGO, 'Pregunta: mal']))).toBeNull()
+    expect(escaleraDeclarada(leerEscalera([EN_JUEGO, PREGUNTA]))).toBeNull()
   })
   it('🔴 sin «Niveles:» la hoja vuelve a la mesa pidiéndolos; sin preguntas, va sin escalera', () => {
     const g = traducirGuion(HOJA({ estructura: ESTRUCTURA([EN_JUEGO, PREGUNTA]) }), { escaleraDeLaHistoria: true })
