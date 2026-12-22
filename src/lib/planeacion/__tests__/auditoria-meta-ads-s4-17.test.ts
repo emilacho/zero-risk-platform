@@ -56,6 +56,13 @@ describe('la palanca · apagada por omisión', () => {
     expect(leerPalanca({ encendida: false, clientes: ['c1'], referencias }, 'c1', 'EC').referencias).toEqual({})
     expect(leerPalanca({ encendida: true, clientes: ['c2'], referencias }, 'c1', 'EC').referencias).toEqual({})
   })
+  it('un CTR de referencia de 1 justo (100 %) tampoco es fracción → se ignora', () => {
+    expect(leerPalanca({ encendida: true, clientes: ['c1'], referencias: { por_cliente: { c1: { ctr_minimo: 1 } } } }, 'c1').referencias.ctr_minimo).toBeUndefined()
+  })
+  it('el país y los clientes de la lista se leen sin los espacios de los bordes', () => {
+    const p = leerPalanca({ encendida: true, clientes: [' cliente-1 '], referencias: { por_pais: { EC: { cpa_objetivo: 9 } } } }, 'cliente-1', ' EC ')
+    expect(p).toMatchObject({ encendida: true, referencias: { cpa_objetivo: 9 } })
+  })
   it('el cliente sin CPA toma el CPA de su país', () => {
     const p = leerPalanca({ encendida: true, clientes: ['c1'], referencias: { por_cliente: { c1: { ctr_minimo: 0.02 } }, por_pais: { EC: { cpa_objetivo: 9 } } } }, 'c1', 'EC')
     expect(p.referencias).toEqual({ ctr_minimo: 0.02, cpa_objetivo: 9 })
@@ -92,6 +99,14 @@ describe('M-CR4 · fatiga (CTR −20 % en 14 días con frecuencia >3)', () => {
   })
   it('la cuenta toma el peor anuncio', () => {
     expect(chequearFatiga([...dosSemanas('a', 20, 20, 1), ...dosSemanas('b', 20, 10, 4)], HASTA).resultado).toBe('falla')
+  })
+  it('un anuncio que deja de salir en la semana 2 (0 impresiones) no se mide: pausado no es fatigado', () => {
+    const pausado = DIAS.map((d, i) => fila({ ad_id: 'p', snapshot_date: d, impressions: i < 7 ? 1000 : 0, clicks: i < 7 ? 20 : 0, frequency: 4 }))
+    expect(chequearFatiga(pausado, HASTA).resultado).toBe('desconocido')
+  })
+  it('la frecuencia que cuenta es la de la semana 2: alta solo en la semana 1 → aviso, no falla', () => {
+    const filas = DIAS.map((d, i) => fila({ ad_id: 'f', snapshot_date: d, clicks: i < 7 ? 20 : 10, frequency: i === 2 ? 6 : 1 }))
+    expect(chequearFatiga(filas, HASTA).resultado).toBe('aviso')
   })
   it('un anuncio en aviso y otro en falla → la cuenta falla (en los dos órdenes)', () => {
     const aviso = dosSemanas('a', 20, 18, 1)
@@ -137,6 +152,10 @@ describe('M-ST17 · presupuesto ≥ 5 × CPA objetivo', () => {
   it('4,9 × → aviso (no llega a 5 ×)', () => {
     expect(chequearPresupuesto([k(49)], { cpa_objetivo: 10 }).resultado).toBe('aviso')
   })
+  it('solo cuentan las ACTIVE: una ARCHIVED o DELETED con presupuesto no entra', () => {
+    expect(chequearPresupuesto([k(5, 'ARCHIVED'), k(5, 'DELETED')], { cpa_objetivo: 10 }).resultado).toBe('desconocido')
+    expect(chequearPresupuesto([k(5, 'ARCHIVED'), k(60)], { cpa_objetivo: 10 }).resultado).toBe('pasa')
+  })
   it('las campañas pausadas o sin presupuesto no cuentan; si no queda ninguna → desconocido', () => {
     expect(chequearPresupuesto([k(5, 'PAUSED'), k(null)], { cpa_objetivo: 10 }).resultado).toBe('desconocido')
     expect(chequearPresupuesto([k(5, 'PAUSED'), k(60)], { cpa_objetivo: 10 }).resultado).toBe('pasa')
@@ -170,6 +189,15 @@ describe('regla dura 5 · no tocar en fase de aprendizaje', () => {
     ]
     expect(conjuntosEnAprendizaje(filas, HASTA)).toEqual(['corto', 'mezcla'])
   })
+  it('borde de la semana: el día 7 hacia atrás suma, el día 8 no', () => {
+    // 2026-12-14 es el 7.º día de la ventana que termina el 20; el 13 queda fuera
+    const filas = [
+      fila({ adset_id: 'dia7', snapshot_date: '2026-12-14', leads: 50 }),
+      fila({ adset_id: 'dia8', snapshot_date: '2026-12-13', leads: 50 }),
+      fila({ adset_id: 'dia8', snapshot_date: HASTA, leads: 0 }),
+    ]
+    expect(conjuntosEnAprendizaje(filas, HASTA)).toEqual(['dia8'])
+  })
 })
 
 describe('el puntaje · SCORING.md', () => {
@@ -202,6 +230,10 @@ describe('el puntaje · SCORING.md', () => {
   })
   it('las notas por tramo: 90 A · 75 B · 60 C · 40 D · menos F', () => {
     expect([90, 89.9, 75, 74.9, 60, 59.9, 40, 39.9].map(notaDe)).toEqual(['A', 'B', 'B', 'C', 'C', 'D', 'D', 'F'])
+  })
+  it('por categoría: cuenta los decididos y redondea a 1 decimal (AU1 alta pasa + AU3 media aviso → 81,3)', () => {
+    const p = puntuar([{ id: 'M-AU1', resultado: 'pasa', evidencia: '' }, { id: 'M-AU3', resultado: 'aviso', evidencia: '' }])
+    expect(p.por_categoria.find((k) => k.categoria === 'audiencias')).toEqual({ categoria: 'audiencias', puntaje: 81.3, decididos: 2, aplicables: 6 })
   })
   it('cobertura exacta 60 % → hay nota; 59,9 % → provisional y sin nota', () => {
     // decididos = los primeros `k` (pasan), «no aplica» = los últimos `m`, el resto desconocido
