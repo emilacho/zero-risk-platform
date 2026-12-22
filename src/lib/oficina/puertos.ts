@@ -222,6 +222,11 @@ export interface PuertoDeVideo {
     /** 22-dic · CC3 · cuadro exacto (`limites.video.cuadro_exacto`, APAGADO): primero 30 cuadros y después el corte (ver `video/cuadro-exacto.ts`) */
     cuadro_exacto?: true
   }): Promise<{ ok: true; bytes: Buffer } | { ok: false; error: string }>
+  /**
+   * 22-dic · S4-14 (2) · CC3 · el unidor limpia la voz de UNA toma del cliente con DeepFilterNet (`POST /video/limpiar-voz`): la medida y las versiones
+   * suave y limpia (m4a). Mide y aplica; no decide. Nunca lanza · sin el método, las tomas quedan con su sonido original
+   */
+  limpiarVoz?(p: { url: string }): Promise<{ ok: true; version: string; huella: string; medida: import('./video/limpieza-de-voz').MedidaDeLaToma; salidas: { suave: Buffer; limpia: Buffer } } | { ok: false; error: string }>
   /** 10-dic · M6d · el kit sonoro del cliente (fabricado UNA vez por el servicio de voz y guardado en el almacén de la oficina) · nunca lanza · sin el método, la pieza sale sin efectos */
   kitSonoro?(client_id: string): Promise<({ ok: true } & import('../voz/kit').KitDelCliente) | { ok: false; error: string }>
   /**

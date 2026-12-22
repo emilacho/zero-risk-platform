@@ -55,6 +55,7 @@ import { cortarYComponer, FUNCION_CORTAR_Y_COMPONER } from './video/paso-grabado
 import { ensayoEncendido, ensayosParaElClip, FUNCION_ENSAYO_3D, FUNCION_ENSAYO_3D_PROPUESTAS, pasoDelEnsayo3d, pasoDelEnsayo3dDeLasPropuestas } from './video/ensayo-del-plano'
 import { FUNCION_DESCRIBIR_CLIPS, pasoDescribirClips } from './video/descripciones-del-material'
 import { FUNCION_LEER_TRANSCRIPCIONES, pasoLeerTranscripciones } from './video/transcripciones-del-material'
+import { FUNCION_LIMPIEZA_DE_VOZ, pasoDeLimpiezaDeVoz } from './video/limpieza-de-voz'
 import { musicaPropiaEncendida } from './video/audio-del-clip'
 import { cuadroExactoEncendido } from './video/cuadro-exacto'
 import { mezclaDeLaPieza, refuerzoDeLosEfectos, sonidoEncendido, type ClipEnOrden, type MezclaDelUnidor, type PlanoConSonido } from './video/mezcla'
@@ -224,6 +225,8 @@ export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, p
     case FUNCION_CORTAR_Y_COMPONER: return cortarYComponer(P, enc, pl)
     // 13-dic · Sprint 4 (CC3) · las transcripciones de los clips del material grabado (solo lee lo vigente; US$ 0)
     case FUNCION_LEER_TRANSCRIPCIONES: return pasoLeerTranscripciones(P, enc)
+    // 22-dic · S4-14 (2) (CC3) · la limpieza de voz de las tomas: la medida y las versiones suave y limpia (apagada; el agente elige)
+    case FUNCION_LIMPIEZA_DE_VOZ: return pasoDeLimpiezaDeVoz(P, enc, pl)
     default: return { res: { costo_usd: 0 }, fallido: `función de código «${paso.funcion}» sin implementar` }
   }
 }

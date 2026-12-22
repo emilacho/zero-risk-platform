@@ -513,7 +513,8 @@ async function informeDe(ruta: string, correr: typeof ejecutar = ejecutar): Prom
  */
 export const largoDeSoloSonido = (medido: number | null, pedido: number): number => (medido !== null && Number.isFinite(medido) && medido > 0 ? redondo3(medido) : pedido)
 
-async function enCarpeta<T>(trabajo: (dir: string) => Promise<T>): Promise<T> {
+/** una carpeta temporal que se borra al terminar (también la usa la limpieza de voz) */
+export async function enCarpeta<T>(trabajo: (dir: string) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'unir-'))
   try { return await trabajo(dir) } finally { await rm(dir, { recursive: true, force: true }) }
 }
