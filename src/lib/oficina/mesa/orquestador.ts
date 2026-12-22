@@ -35,6 +35,7 @@ import { ARTEFACTO_DESCRIPCIONES, ARTEFACTO_MATERIAL } from '../video/descripcio
 import { ARTEFACTO_TRANSCRIPCIONES } from '../video/transcripciones-del-material'
 import { parametrosDelVideo, traducirPropuestas, type PropuestasDelVideo } from '../video/propuestas'
 import { PIEZAS_DE_IMAGEN_CON_GUIA, catalogoDeEstilos, clavesDelCatalogo, conLaGuiaDeLaCampana, guiaDeLaCampana, guiaEnImagenEncendida, type GuiaDeLaCampana } from '../video/estilos'
+import { modeloDe3dDeLaPlantilla } from '../video/modelo-3d-del-plano'
 import { avisoDeLaParadaUnica, PREFIJO_AVISO_DE_CONCEPTO, propuestaAprobada, propuestaDeImagenAprobada, ROTULO_AVISO_DE_CONCEPTO, textosDeConcepto } from '../video/aprobacion'
 import { ARTEFACTO_PROPUESTAS_IMAGEN, avisoDeLaParadaUnicaDeImagen, esDeImagen, propuestasDeLaPlantilla, refDelIngeniero, traducirPropuestasDeImagen } from './propuestas-imagen'
 import { avisosDeRitmo, bibliotecaDelCliente, seccionDeLaBiblioteca, type RitmoDeVideo } from '../video/biblioteca'
@@ -505,7 +506,7 @@ async function cerrarLaMesa(P: Puertos, enc: Encargo, pl: Plantilla, indice: num
     // 10-dic · #12 · el EXTRA por segundo del clip con video de referencia, leído GRATIS al abrir (cotización): el aviso del ensayo dice cuánto más cuesta (import diferido: orquestador-video importa la mesa)
     const { extraDelEnsayoGuardado } = await import('../orquestador-video')
     const extraEnsayoUsdS = extraDelEnsayoGuardado(enc.estado_del_motor)
-    const tp = traducirPropuestas(textoPieza, { objetivo: est.video!.propuestas, extraEnsayoUsdS, ...(est.video!.pedido_como_el_video === true ? { pedidoComoElVideo: true } : {}), segundosMin: est.video!.segundos_min, segundosMax: est.video!.segundos_max, ronda: rondaAnterior + 1, estilos: clavesDelCatalogo(catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>)), ...(est.video?.guia?.estilo ? { estiloDeLaCampana: est.video.guia.estilo } : {}) })
+    const tp = traducirPropuestas(textoPieza, { objetivo: est.video!.propuestas, extraEnsayoUsdS, ...(est.video!.pedido_como_el_video === true ? { pedidoComoElVideo: true } : {}), segundosMin: est.video!.segundos_min, segundosMax: est.video!.segundos_max, ronda: rondaAnterior + 1, estilos: clavesDelCatalogo(catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>)), ...(est.video?.guia?.estilo ? { estiloDeLaCampana: est.video.guia.estilo } : {}), ...(est.video?.modelo_3d === true ? { modelo3d: modeloDe3dDeLaPlantilla(pl) } : {}) })
     if (!tp.ok) return aTextoParaLaJefatura(P, enc, est, textoPieza, tp.motivo)
     // 17-nov · los avisos de ritmo de la biblioteca, en el guion de CADA propuesta y, con su id (`P1 · …`), en los avisos de las propuestas: la tarjeta
     // «Propuestas» de Tu oficina lee solo esos (CC6 + CC5), y Emilio elige con ellos
