@@ -155,10 +155,10 @@ export function textoDeLoCobrado(cobrados: ClipCobrado[]): string {
  * 10-dic · M6d · con `mezcla` (los efectos del kit sonoro), el unidor la suma al sonido de los clips. Si la unión CON mezcla falla, se une otra vez SIN ella
  * (el sonido de hoy) y vuelve el aviso: la pieza nunca se pierde ni se queda sin su sonido por la mezcla.
  */
-export async function unirClips(P: Pick<Puertos, 'video' | 'guardarArchivos'>, enc: { id: string; client_id: string }, clips: Array<{ video_url: string; cortar_a_s: number }>, relacion: string, resolucion: string, ahoraMs: number, /** 17-nov · tramo 4 · el borrador de cada propuesta lleva su nombre */ nombreBase = 'video-unido', mezcla?: MezclaDelUnidor): Promise<{ ok: true; video_url: string; /** 10-dic · M6d · la mezcla falló y el video salió con el sonido de los clips */ aviso_de_sonido?: string } | { ok: false; error: string }> {
+export async function unirClips(P: Pick<Puertos, 'video' | 'guardarArchivos'>, enc: { id: string; client_id: string }, clips: Array<{ video_url: string; cortar_a_s: number }>, relacion: string, resolucion: string, ahoraMs: number, /** 17-nov · tramo 4 · el borrador de cada propuesta lleva su nombre */ nombreBase = 'video-unido', mezcla?: MezclaDelUnidor, /** 22-dic · `limites.video.cuadro_exacto` (APAGADO) */ cuadro_exacto = false): Promise<{ ok: true; video_url: string; /** 10-dic · M6d · la mezcla falló y el video salió con el sonido de los clips */ aviso_de_sonido?: string } | { ok: false; error: string }> {
   if (clips.every((c) => c.video_url.startsWith('https://dry.invalid/'))) return { ok: true, video_url: 'https://dry.invalid/video-unido.mp4' }
   if (!P.video?.unir) return { ok: false, error: 'el unidor de video no está conectado' }
-  const base = { clips: clips.map((c) => ({ url: c.video_url, segundos: c.cortar_a_s })), relacion, resolucion }
+  const base = { clips: clips.map((c) => ({ url: c.video_url, segundos: c.cortar_a_s })), relacion, resolucion, ...(cuadro_exacto ? { cuadro_exacto: true as const } : {}) }
   const conMezcla = !!mezcla && (mezcla.efectos.length > 0 || mezcla.voz.length > 0 || mezcla.musica !== null)
   let u = await P.video.unir(conMezcla ? { ...base, mezcla } : base)
   let aviso_de_sonido: string | undefined

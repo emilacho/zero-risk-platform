@@ -449,7 +449,7 @@ export function crearPuertos(db: Db, env: Entorno, f: Fetch = fetch, ahora: () =
         if (!base) return { ok: false, error: 'RAILWAY_AGENT_RUNNER_URL no configurado: no se pueden unir los clips' }
         const corto = { '480p': 480, '720p': 720, '1080p': 1080 }[p.resolucion.toLowerCase()] ?? 720
         try {
-          const r = await f(`${base}/video/unir`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-internal-auth': env.internalKey }, body: JSON.stringify({ clips: p.clips, relacion: p.relacion, corto, ...(p.mezcla && (p.mezcla.efectos.length || p.mezcla.voz.length || p.mezcla.musica) ? { mezcla: p.mezcla } : {}), ...(p.encima?.length ? { encima: p.encima } : {}), ...(p.cola_s ? { cola_s: p.cola_s } : {}) }), signal: AbortSignal.timeout(600000) })
+          const r = await f(`${base}/video/unir`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-internal-auth': env.internalKey }, body: JSON.stringify({ clips: p.clips, relacion: p.relacion, corto, ...(p.mezcla && (p.mezcla.efectos.length || p.mezcla.voz.length || p.mezcla.musica) ? { mezcla: p.mezcla } : {}), ...(p.encima?.length ? { encima: p.encima } : {}), ...(p.cola_s ? { cola_s: p.cola_s } : {}), ...(p.cuadro_exacto ? { cuadro_exacto: true } : {}) }), signal: AbortSignal.timeout(600000) })
           if (!r.ok || (r.headers.get('content-type') ?? '') !== 'video/mp4') { const j = (await r.json().catch(() => ({}))) as Fila; return { ok: false, error: String(j.detail ?? (Array.isArray(j.errores) ? (j.errores as unknown[]).join(' · ') : j.error) ?? `HTTP ${r.status}`) } }
           const bytes = Buffer.from(await r.arrayBuffer())
           return bytes.length ? { ok: true, bytes } : { ok: false, error: 'el unidor devolvió un video vacío' }

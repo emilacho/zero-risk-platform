@@ -23,6 +23,8 @@ export async function unirElGrabado(
   resolucion: string,
   ahoraMs: number,
   mezcla?: MezclaDelUnidor,
+  /** 22-dic · `limites.video.cuadro_exacto` (APAGADO) */
+  cuadro_exacto = false,
 ): Promise<{ ok: true; video_url: string; aviso_de_sonido?: string } | { ok: false; error: string }> {
   if (esMaterialDePractica(pedido)) return { ok: true, video_url: VIDEO_SIMULADO_DEL_GRABADO }
   if (!P.video?.unir) return { ok: false, error: 'el unidor de video no está conectado' }
@@ -32,6 +34,7 @@ export async function unirElGrabado(
     resolucion,
     ...(pedido.encima.length ? { encima: pedido.encima } : {}),
     ...(pedido.cola_s > 0 ? { cola_s: pedido.cola_s } : {}),
+    ...(cuadro_exacto ? { cuadro_exacto: true as const } : {}),
   }
   const conMezcla = !!mezcla && (mezcla.efectos.length > 0 || mezcla.voz.length > 0 || mezcla.musica !== null)
   let u = await P.video.unir(conMezcla ? { ...base, mezcla } : base)
