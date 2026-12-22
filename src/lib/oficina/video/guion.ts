@@ -406,7 +406,6 @@ export function leerPersonajes(ss: Array<{ titulo: string; lineas: string[] }>):
   return out
 }
 
-/** «Ana y Luis», «Ana, Luis», «ninguno» → los ids declarados (por id exacto o por el único que empieza así) y los nombres que no se hallaron */
 /**
  * 22-dic · M16 (A) · CC4 · decisión de Emilio 21-dic («figuras simples de color por personaje + lámina + prompt que enlaza figura→referencia»):
  * a qué personaje DEL PLANO corresponde una figura del ensayo, por lo que la mesa escribió en `es` · la misma clave que la línea «Personajes:»
@@ -420,6 +419,7 @@ export function personajeDeLaFigura(es: string, idsDelPlano: readonly string[]):
   return hallados.length === 1 ? hallados[0] : null
 }
 
+/** «Ana y Luis», «Ana, Luis», «ninguno» → los ids declarados (por id exacto o por el único que empieza así) y los nombres que no se hallaron */
 function personajesDelPlano(texto: string | undefined, declarados: PersonajeDeLaHoja[]): { ids: string[]; no_hallados: string[] } {
   const ids: string[] = [], no_hallados: string[] = []
   const t = limpiarTexto(String(texto ?? '').replace(/[*`]/g, ''))
