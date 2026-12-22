@@ -8,7 +8,7 @@ import { FUNCIONES_CON_GASTO, FUNCIONES_REGISTRADAS } from '../plantilla'
 import type { Encargo, Puertos } from '../puertos'
 import type { Paso, Plantilla } from '../tipos'
 import {
-  AVISO_LOCUCION_APAGADA, conElSonidoDelAnimatic, FUNCION_SONIDO_DEL_ANIMATIC, OMITIDO_APAGADO, OMITIDO_SIN_PROPUESTAS, PASO_SONIDO_DEL_ANIMATIC,
+  AVISO_LOCUCION_APAGADA, avisoDelAnimatic, conElSonidoDelAnimatic, FUNCION_SONIDO_DEL_ANIMATIC, OMITIDO_APAGADO, OMITIDO_SIN_PROPUESTAS, PASO_SONIDO_DEL_ANIMATIC,
   pasoDelSonidoDelAnimatic, tiemposDeLaPropuesta, type SonidoDelAnimaticDelEncargo,
 } from '../video/animatic-sonido'
 import { ARTEFACTO_ANIMATIC_SONIDO } from '../video/animatic'
@@ -130,9 +130,20 @@ describe('el paso `animatic_sonido`', () => {
   it('🔴 el kit que falla o no está conectado: los golpes no entran, la voz sí, y se dice', async () => {
     const r = await pasoDelSonidoDelAnimatic(montar({ kitFalla: true }).P, encargo(), PL())
     expect(de(r, 'P1').mezcla).toEqual({ voz: [{ url: V('p1-1'), en_s: 0 }, { url: V('p1-2'), en_s: 4 }], musica: null, efectos: [] })
-    expect(de(r, 'P1').avisos).toEqual(['el video sale con el sonido de los clips, sin los efectos: no hay biblioteca de efectos sonoros (el almacén no responde)'])
+    expect(de(r, 'P1').avisos).toEqual(['el animatic sale sin los golpes: no hay biblioteca de efectos sonoros (el almacén no responde)'])
     const s = await pasoDelSonidoDelAnimatic(montar({ sinKit: true }).P, encargo(), PL())
-    expect(de(s, 'P1').avisos).toEqual(['el video sale con el sonido de los clips, sin los efectos: la biblioteca de efectos sonoros no está conectada'])
+    expect(de(s, 'P1').avisos).toEqual(['el animatic sale sin los golpes: la biblioteca de efectos sonoros no está conectada'])
+  })
+  it('🔴 (d de CC6 y CC7) en el animatic no hay clips: el aviso lo dice con sus palabras, también el de «ningún golpe entró» y con la música avisada', async () => {
+    expect(avisoDelAnimatic('el video sale con el sonido de los clips: ningún efecto de la hoja entró en la mezcla')).toBe('el animatic sale sin los golpes: ningún efecto de la hoja entró en la mezcla')
+    expect(avisoDelAnimatic(`el video sale con el sonido de los clips, sin los efectos: la biblioteca de efectos sonoros no está conectada · ${AVISO_SIN_MUSICA}`))
+      .toBe(`el animatic sale sin los golpes: la biblioteca de efectos sonoros no está conectada · ${AVISO_SIN_MUSICA}`)
+    expect(avisoDelAnimatic(AVISO_SIN_MUSICA)).toBe(AVISO_SIN_MUSICA)
+    const m = await pasoDelSonidoDelAnimatic(montar({ kitFalla: true }).P, encargo(), PL({ animatic: true, locucion: true, sonido: true, musica_propia: true }))
+    expect(de(m, 'P1').avisos).toEqual([`el animatic sale sin los golpes: no hay biblioteca de efectos sonoros (el almacén no responde) · ${AVISO_SIN_MUSICA}`])
+    // sin la música propia (su aviso es del video final y no es de esta entrega), ningún aviso del animatic habla de clips
+    for (const r of [await pasoDelSonidoDelAnimatic(montar({ kitFalla: true }).P, encargo(), PL()), await pasoDelSonidoDelAnimatic(montar({ sinKit: true }).P, encargo(), PL())])
+      for (const p of art(r).propuestas) expect(JSON.stringify(p), p.id).not.toMatch(/clips/)
   })
   it('🔴 sonido (golpes) apagado: sin golpes ni kit; música propia encendida: se avisa (no hay biblioteca)', async () => {
     const M = montar()
@@ -152,6 +163,22 @@ describe('el paso `animatic_sonido`', () => {
     const otra = { propuestas: [{ ...PROPUESTAS.propuestas[1], guion: { segundos: 12, planos: [pl(1, 0, 5), pl(2, 5, 8)] } }] }
     const r = await pasoDelSonidoDelAnimatic(montar().P, encargo({ propuestas_video: { version: 2, datos: otra } }), PL())
     expect(de(r, 'P2').segundos).toBe(8)
+  })
+  it('🔴 (a · s6 de CC6 · t09 de CC7) con planos que no arrancan en 0 o dejan un hueco: los segundos son la SUMA de los planos, no el último `hasta`', () => {
+    expect(tiemposDeLaPropuesta({ guion: { segundos: 9, planos: [pl(1, 2, 5), pl(2, 7, 9)] } } as never)).toEqual({
+      ok: true, planos: [{ n: 1, desde: 2, hasta: 5 }, { n: 2, desde: 7, hasta: 9 }], clips: [{ n: 1, cortar_a_s: 3 }, { n: 2, cortar_a_s: 2 }], segundos: 5 })
+    expect(tiemposDeLaPropuesta({ guion: { segundos: 4, planos: [pl(1, 0, 3), pl(2, 2, 4)] } } as never)).toMatchObject({ ok: true, segundos: 5 })
+  })
+  it('🔴 (s4 de CC6 · t02, t03, t04 de CC7) un número de plano no entero, o un `desde`/`hasta` que no es número finito: no arma', () => {
+    expect(tiemposDeLaPropuesta({ guion: { segundos: 4, planos: [pl(1.5, 0, 4)] } } as never)).toEqual({ ok: false, error: 'el plano 1.5 no tiene tiempos válidos' })
+    expect(tiemposDeLaPropuesta({ guion: { segundos: 4, planos: [{ n: 1, desde: null, hasta: 4 }] } } as never)).toEqual({ ok: false, error: 'el plano 1 no tiene tiempos válidos' })
+    expect(tiemposDeLaPropuesta({ guion: { segundos: 4, planos: [pl(1, 0, Number.POSITIVE_INFINITY)] } } as never)).toEqual({ ok: false, error: 'el plano 1 no tiene tiempos válidos' })
+  })
+  it('🔴 (s06 de CC7) la voz de las propuestas sin el campo `hay_locucion`: no se lee la voz, se avisa «sin voz»', async () => {
+    const { hay_locucion: _, ...sinCampo } = LOCU
+    const r = await pasoDelSonidoDelAnimatic(montar().P, encargo({ locucion_propuestas: { version: 1, datos: sinCampo } }), PL())
+    expect(de(r, 'P1').avisos).toEqual(['el animatic sale sin voz: no hay locución'])
+    expect((de(r, 'P1').mezcla as { voz: unknown[] }).voz).toEqual([])
   })
   it('🔴 el nivel de los efectos elegido en la plantilla viaja a la mezcla del animatic (igual que en el video final)', async () => {
     const r = await pasoDelSonidoDelAnimatic(montar().P, encargo(), PL({ animatic: true, locucion: true, sonido: true, efectos_nivel: 'sin_bajar_mas6' }))
@@ -175,6 +202,8 @@ describe('🔴 por el despacho y la plantilla', () => {
     const r = await ejecutarCodigoV(M.P, encargo(), PL(), PASO_SONIDO_DEL_ANIMATIC)
     expect(r.res.artefacto).toEqual((await pasoDelSonidoDelAnimatic(montar().P, encargo(), PL())).res.artefacto)
     expect(PASO_SONIDO_DEL_ANIMATIC).toMatchObject({ funcion: FUNCION_SONIDO_DEL_ANIMATIC, salida_artefacto: ARTEFACTO_ANIMATIC_SONIDO, tope_usd: 0 })
+    // d02 de CC7 · el motor marca como consumida la versión de lo que el paso declara de entrada (motor.ts): sin ella, la voz de las propuestas no se consume
+    expect(PASO_SONIDO_DEL_ANIMATIC.entrada).toEqual(['locucion_propuestas'])
   })
   it('va justo antes del `animatic` de CC5 (una sola vez); sin ese paso, la plantilla queda igual', () => {
     const p = (clave: string, funcion = clave) => ({ clave, funcion, tipo: 'codigo', quien: 'sala', condicion: { tipo: 'siempre' }, entrada: [], salida_artefacto: clave, tope_usd: 0 }) as unknown as Paso

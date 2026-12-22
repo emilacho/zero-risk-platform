@@ -62,6 +62,12 @@ export function tiemposDeLaPropuesta(p: Pick<PropuestaDeVideo, 'guion'>): { ok: 
   return { ok: true, planos: planos.map((x) => ({ n: x.n, desde: x.desde, hasta: x.hasta })), clips, segundos: redondear(clips.reduce((s, c) => s + c.cortar_a_s, 0)) }
 }
 
+/**
+ * 22-dic · (d) de CC6 y CC7 a #1413 · en el animatic no hay clips: el aviso del video final («el video sale con el sonido de los clips…»)
+ * se le dice al dueño con lo que de verdad pasa (los golpes no entran). La causa y el aviso de la música, tal cual.
+ */
+export const avisoDelAnimatic = (a: string) => a.replace(/^el video sale con el sonido de los clips(?:, sin los efectos)?/, 'el animatic sale sin los golpes')
+
 export async function pasoDelSonidoDelAnimatic(
   P: Pick<Puertos, 'video'>,
   enc: Pick<Encargo, 'client_id' | 'dry_run' | 'estado_del_motor'>,
@@ -109,7 +115,7 @@ export async function pasoDelSonidoDelAnimatic(
       voz,
       ...(kitUnaVez ? { kit: kitUnaVez } : {}),
     })
-    if (m.aviso) avisos.push(m.aviso)
+    if (m.aviso) avisos.push(avisoDelAnimatic(m.aviso))
     avisos.push(...m.avisos)
     propuestas.push({ id: p.id, segundos: t.segundos, planos: t.planos, mezcla: m.mezcla ?? MEZCLA_VACIA(), avisos })
   }
