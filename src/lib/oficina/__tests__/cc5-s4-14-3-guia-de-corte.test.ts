@@ -3,7 +3,7 @@
  * Juzga el montajista (una sección más en su tarea); el código mide lo exacto: los silencios de cada clip por sus palabras con tiempo. Apagado por omisión.
  */
 import { describe, expect, it } from 'vitest'
-import { guiaDeCorteEncendida, MAX_SILENCIOS_POR_CLIP, PAUSA_QUE_SE_DEJA_S, seccionDeLaGuiaDeCorte, SILENCIO_QUE_SE_CORTA_S, silenciosDelClip } from '../video/guia-de-corte'
+import { guiaDeCorteEncendida, PAUSA_QUE_SE_DEJA_S, seccionDeLaGuiaDeCorte, SILENCIO_QUE_SE_CORTA_S, silenciosDelClip } from '../video/guia-de-corte'
 import { PASO_MONTAR, tareaDelMontajista, type MaterialDelClip } from '../video/montajista'
 import { armarPedidoV, rangoDelGrabado } from '../orquestador-video'
 import { VIDEO_GRABADO_BORRADOR } from '../plantillas/video-grabado'
@@ -24,19 +24,22 @@ describe('S4-14 (3) · el interruptor', () => {
 })
 
 describe('S4-14 (3) · lo exacto: los silencios de cada clip', () => {
-  it('🔴 las constantes: silencio desde 0.7 s, pausa de 0.3 s, 8 por clip', () => {
-    expect([SILENCIO_QUE_SE_CORTA_S, PAUSA_QUE_SE_DEJA_S, MAX_SILENCIOS_POR_CLIP]).toEqual([0.7, 0.3, 8])
+  it('🔴 las constantes: silencio de más de 0.8 s (el número de Emilio para M12), pausa de 0.3 s', () => {
+    expect([SILENCIO_QUE_SE_CORTA_S, PAUSA_QUE_SE_DEJA_S]).toEqual([0.8, 0.3])
   })
-  it('🔴 antes de la primera palabra, entre palabras y después de la última; justo 0.7 s cuenta, menos no', () => {
+  it('🔴 antes de la primera palabra, entre palabras y después de la última; justo 0.8 s no cuenta, más sí', () => {
     expect(silenciosDelClip(clip({ duracion_s: 10, palabras: [w('Hola', 1.2, 1.6), w('a', 1.9, 2.0), w('todos', 2.7, 3.1), w('hoy', 3.79, 4.2)] }))).toEqual([
-      { desde: 0, hasta: 1.2 }, { desde: 2, hasta: 2.7 }, { desde: 4.2, hasta: 10 },
+      { desde: 0, hasta: 1.2 }, { desde: 4.2, hasta: 10 },
     ])
-    // 0,7 s exactos (1 → 1.7 es 0.7 sin resto de coma flotante): cuenta
-    expect(silenciosDelClip(clip({ duracion_s: 2, palabras: [w('a', 0, 1), w('b', 1.7, 2)] }))).toEqual([{ desde: 1, hasta: 1.7 }])
+    // 0,8 s exactos (1 → 1.8 es 0.8 sin resto de coma flotante): NO cuenta («más de»); 0,81 sí
+    expect(silenciosDelClip(clip({ duracion_s: 2, palabras: [w('a', 0, 1), w('b', 1.8, 2)] }))).toEqual([])
+    expect(silenciosDelClip(clip({ duracion_s: 2, palabras: [w('a', 0, 1), w('b', 1.81, 2)] }))).toEqual([{ desde: 1, hasta: 1.8 }])
+    // el final también es «más de»: 1.2 → 2 es 0.8 exacto
+    expect(silenciosDelClip(clip({ duracion_s: 2, palabras: [w('a', 0.1, 1.2)] }))).toEqual([])
     expect(silenciosDelClip(clip({ duracion_s: 4.8, palabras: [w('Hola', 0.6, 1), w('ya', 1.69, 2), w('fin', 2.2, 4.11)] }))).toEqual([])
   })
   it('🔴 las palabras se ordenan y se solapan sin abrir silencios falsos; los redondeos van a una décima', () => {
-    expect(silenciosDelClip(clip({ duracion_s: 6, palabras: [w('dos', 3.04, 3.5), w('uno', 0, 3.2), w('tres', 4.26, 6)] }))).toEqual([{ desde: 3.5, hasta: 4.3 }])
+    expect(silenciosDelClip(clip({ duracion_s: 6, palabras: [w('dos', 3.04, 3.5), w('uno', 0, 3.2), w('tres', 4.36, 6)] }))).toEqual([{ desde: 3.5, hasta: 4.4 }])
     expect(silenciosDelClip(clip({ duracion_s: 5, palabras: [w('largo', 0, 4), w('corto', 1, 1.5), w('fin', 4.5, 5)] }))).toEqual([])
   })
   it('🔴 sin palabras con tiempo no se adivina; las palabras rotas se ignoran; sin duración no se mide el final', () => {
@@ -56,16 +59,16 @@ describe('S4-14 (3) · lo que lee el montajista', () => {
       '- Corta justo antes de la palabra: el tramo empieza en el `desde` de su primera palabra, sin aire delante.',
       '- Quita las respiraciones y los silencios largos, pero deja una pausa corta (unos 0.3 s) entre frases para que se entienda y respire.',
       '- Corte en J: cuando cambias de toma, deja que la voz siguiente empiece mientras todavía se ve la imagen anterior; aquí se hace con una toma de apoyo en «encima» que sigue unos instantes después de que entra el tramo siguiente.',
-      '- Silencios medidos en el material (de 0.7 s o más, en segundos del clip): son candidatos a cortar.',
+      '- Silencios medidos en el material (de más de 0.8 s, en segundos del clip): son candidatos a cortar.',
       '- v1 · «toma 1»: 0–1.2 s, 1.6–2.7 s, 3.1–10 s',
     ])
   })
-  it('🔴 sin silencios medidos lo dice; con más de 8 en un clip, lista 8 y cuenta el resto', () => {
+  it('🔴 sin silencios medidos lo dice; con muchos en un clip, los lista TODOS (nada se recorta de lo que lee el montajista)', () => {
     expect(seccionDeLaGuiaDeCorte([v2]).split('\n').at(-1)).toBe('- No hay silencios medidos en el material (no hay palabras con tiempo o no hay huecos largos).')
     expect(seccionDeLaGuiaDeCorte([]).split('\n').at(-1)).toBe('- No hay silencios medidos en el material (no hay palabras con tiempo o no hay huecos largos).')
     const muchos = clip({ duracion_s: 30, palabras: Array.from({ length: 10 }, (_, i) => w(`p${i}`, 1 + i * 2, 1.5 + i * 2)) })
     const l = seccionDeLaGuiaDeCorte([muchos]).split('\n').at(-1)!
-    expect(l).toBe('- v1 · «toma 1»: 0–1 s, 1.5–3 s, 3.5–5 s, 5.5–7 s, 7.5–9 s, 9.5–11 s, 11.5–13 s, 13.5–15 s (y 3 más)')
+    expect(l).toBe('- v1 · «toma 1»: 0–1 s, 1.5–3 s, 3.5–5 s, 5.5–7 s, 7.5–9 s, 9.5–11 s, 11.5–13 s, 13.5–15 s, 15.5–17 s, 17.5–19 s, 19.5–30 s')
   })
   it('🔴 la tarea la lleva después del material y antes de «Tu trabajo», solo con `guia_de_corte`; sin ella, la tarea es la de siempre', () => {
     const base = { brief_texto: 'brief', red: 'Instagram', formato: 'reel', segundos: { min: 15, max: 30 }, material: [v1], contrato: '{}' }
