@@ -5,6 +5,7 @@
  * cliente, cualquier cantidad de planos. Puro: sin base, sin red, sin modelo.
  */
 import { createHash } from 'node:crypto'
+import { lineaDeLaEtapa } from './serie'
 import { MODELO_APROBADO, RESOLUCION_APROBADA, armarPedidoDePlano, fichaPorOmision, type CatalogoDeModelos } from '../../video/parametros'
 import type { BriefLeido } from '../brief'
 import type { FotoEtiquetada } from '../fotos'
@@ -133,7 +134,7 @@ export function textoDelClip(o: { plano: string; ficha_tecnica: string; no_cambi
 }
 
 export function pedidosPorPlano(o: {
-  guion: Pick<TraduccionDeGuion, 'planos' | 'audio' | 'personajes' | 'no_cambia'>
+  guion: Pick<TraduccionDeGuion, 'planos' | 'audio' | 'personajes' | 'no_cambia' | 'serie'>
   brief: Pick<BriefLeido, 'formato' | 'red'>
   fotos: FotoEtiquetada[]
   clave: string
@@ -154,6 +155,8 @@ export function pedidosPorPlano(o: {
    * y qué se toma de él. El texto de `textoDelVideoDeReferencia` va delante del pedido; sin ensayos, todo como hoy.
    */
   ensayos?: Array<{ n: number; url: string; segundos: number; referencia: VideoDeReferencia }>
+  /** 22-dic · M10 (b) · `limites.video.serie_por_etapas`: cada etapa de la serie lleva su línea (qué cambia, y el encuadre y la luz palabra por palabra) · apagado = como hoy */
+  serie_por_etapas?: boolean
 }): { ok: true; pedidos: PedidoDePlano[]; /** Sprint 3 · T2 · las fichas de la pieza (vacío si la hoja no trae personajes) */ fichas: FichaDePersonaje[] } | { ok: false; errores: string[] } {
   const ficha = fichaPorOmision(o.catalogo)
   const planos = [...(o.guion.planos ?? [])].sort((a, b) => a.n - b.n || a.desde - b.desde)
@@ -175,7 +178,9 @@ export function pedidosPorPlano(o: {
     // 01-dic · M16 · el ensayo del plano: su texto (para qué sirve y qué no se dibuja de él) va delante, junto a la ficha de los personajes
     const ensayo = ensayoDelPlano(p.n, o.ensayos)
     if (ensayo && !ensayo.ok) { errores.push(...ensayo.errores.map((e) => `plano ${p.n}: ${e}`)); continue }
-    const delante = [ensayo?.texto ?? '', ref.texto].filter(Boolean).join('\n\n')
+    // 22-dic · M10 (b) · la etapa del plano: la MISMA línea que su imagen clave (el clip no ve las otras etapas: el encuadre y la luz se le repiten palabra por palabra)
+    const etapa = o.serie_por_etapas === true && p.etapa && o.guion.serie ? lineaDeLaEtapa(p.etapa, o.guion.serie) : ''
+    const delante = [ensayo?.texto ?? '', ref.texto, etapa].filter(Boolean).join('\n\n')
     // 29-nov · M1 · la ficha técnica y lo que no cambia van delante del texto del plano, sin desplazarlo (`textoDelClip`)
     const conLaPieza = textoDelClip({ plano: ic ? promptDelClip(p, o.guion.audio, undefined, o.musica_propia === true) : promptDelPlano(p, o.guion.audio, undefined, o.musica_propia === true), ficha_tecnica: fichaTecnicaDelClip(p, { total: planos.length, segundos: dura }), no_cambia: loQueNoCambiaDelClip(o.guion.no_cambia), personajes: delante })
     const delClip = conLaPieza.texto
