@@ -213,8 +213,8 @@ export function crearPuertos(db: Db, env: Entorno, f: Fetch = fetch, ahora: () =
     perfilDeVoz: async (clientId: string) => (await import('./video/perfil-de-voz')).leerPerfilDeVoz(db, clientId),
     // 01-dic · voz a pedido: el motor del perfil elige el servicio (Kokoro `services/voz`, Chatterbox `services/voz-fija`, OpenAI de pago por uso); un motor sin su servicio responde «no conectada», sin gastar
     ...(env.voz || env.vozFija || env.openaiKey ? {
-      hablar: async (p: { texto: string; voz: string; velocidad: number; motor: import('../voz/biblioteca').MotorDeVoz; limite_ms: number }) => (await import('../voz/enrutar')).hablarPorMotor({ kokoro: env.voz ?? null, chatterbox: env.vozFija ?? null, openaiKey: env.openaiKey ?? '' }, p, f),
-      adelantarVoz: async (p: { motor: import('../voz/biblioteca').MotorDeVoz; voz: string; textos: string[] }) => (await import('../voz/enrutar')).adelantarPorMotor({ kokoro: env.voz ?? null, chatterbox: env.vozFija ?? null, openaiKey: env.openaiKey ?? '' }, p, f),
+      hablar: async (p: { texto: string; voz: string; velocidad: number; motor: import('../voz/biblioteca').MotorDeVoz; limite_ms: number; controles?: import('../voz/controles').ControlesAplicados }) => (await import('../voz/enrutar')).hablarPorMotor({ kokoro: env.voz ?? null, chatterbox: env.vozFija ?? null, openaiKey: env.openaiKey ?? '' }, p, f),
+      adelantarVoz: async (p: { motor: import('../voz/biblioteca').MotorDeVoz; voz: string; textos: string[]; controles?: import('../voz/controles').ControlesAplicados }) => (await import('../voz/enrutar')).adelantarPorMotor({ kokoro: env.voz ?? null, chatterbox: env.vozFija ?? null, openaiKey: env.openaiKey ?? '' }, p, f),
     } : {}),
     mesa: puertoDeLaMesa(db, (clave) => almacenDeLaCadena().leerConfig(clave)),
     // GO 11-nov «la mesa confía en la familia»: la tabla de formatos la lee SOLO el almacén de la cadena (las tablas `cadena_*` no se nombran aquí)
