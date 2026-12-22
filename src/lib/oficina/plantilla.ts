@@ -41,6 +41,8 @@ export const FUNCIONES_REGISTRADAS = [
   'leer_transcripciones',
   // 21-dic · M5 parte 2 (CC3) · la voz antes del borrador y de las propuestas: fija el largo de cada plano (`video/locucion-de-las-propuestas.ts`; US$ 0: tope 0)
   'locucion_propuestas',
+  // 22-dic · c) animatic (CC5 con CC3) · las imágenes fijas de cada propuesta con la voz y la mezcla de CC3 (`video/paso-animatic.ts`; US$ 0: el unidor propio)
+  'animatic',
 ] as const
 /** funciones de código que SÍ gastan (un proveedor de imágenes o de video, no un modelo de texto): su tope puede ser mayor que 0 */
 /** 01-dic · `locucion` gasta cuando la voz del cliente es de pago por uso (OpenAI, DALE de Emilio 12:16Z): su tope también puede ser mayor que 0 */

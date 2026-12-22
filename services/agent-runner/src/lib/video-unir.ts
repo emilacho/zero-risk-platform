@@ -57,6 +57,8 @@ export interface ClipParaUnir {
   /** 13-dic · Sprint 4 (CC4) · material grabado: el segundo DEL CLIP en que empieza el corte. Con él, el clip se lee por rango desde el almacén
    *  (no se baja entero: los originales del cliente pesan cientos de MB). Sin él, lo de siempre: desde el principio. */
   desde?: number
+  /** 22-dic · c) ANIMATIC (CC5 con CC3) · el «clip» es una IMAGEN FIJA (el cuadro del storyboard): se sostiene `segundos` y no trae sonido propio (el sonido es la mezcla) */
+  imagen?: true
 }
 
 /**
@@ -186,10 +188,13 @@ export function validarUnir(b: { clips?: unknown; relacion?: unknown; corto?: un
     const s = Number(o.segundos)
     const conDesde = o.desde !== undefined
     const d = Number(o.desde)
-    const minimo = conDesde ? MIN_SEGUNDOS_DE_UN_CORTE : 1
+    const imagen = o.imagen === true
+    if (o.imagen !== undefined && !imagen) errores.push(`clip ${i + 1}: \`imagen\` solo puede ser true`)
+    if (imagen && conDesde) errores.push(`clip ${i + 1}: una imagen fija no lleva \`desde\``)
+    const minimo = conDesde || imagen ? MIN_SEGUNDOS_DE_UN_CORTE : 1
     if (!Number.isFinite(s) || s < minimo || s > MAX_SEGUNDOS_POR_CLIP) errores.push(`clip ${i + 1}: \`segundos\` de ${minimo} a ${MAX_SEGUNDOS_POR_CLIP}`)
     if (conDesde && (!Number.isFinite(d) || d < 0 || d > MAX_DESDE_S)) errores.push(`clip ${i + 1}: \`desde\` de 0 a ${MAX_DESDE_S}`)
-    if (!mal && Number.isFinite(s)) salida.push(conDesde ? { url: String(o.url), segundos: s, desde: d } : { url: String(o.url), segundos: s })
+    if (!mal && Number.isFinite(s)) salida.push(conDesde ? { url: String(o.url), segundos: s, desde: d } : imagen ? { url: String(o.url), segundos: s, imagen: true } : { url: String(o.url), segundos: s })
   }
   const linea = salida.reduce((s, c) => s + c.segundos, 0)
   const g = validarGrabado(b.encima, b.cola_s, linea, anfitrion)
@@ -242,6 +247,8 @@ export function argumentosDeUnir(entradas: string[], clips: ClipParaUnir[], conA
   for (const [i, e] of entradas.entries()) {
     const d = clips[i]?.desde
     if (d !== undefined) args.push('-ss', String(d), '-t', String(redondo3(i < n - 1 ? clips[i].segundos + D : clips[i].segundos)))
+    // animatic · la imagen fija se repite a FPS cuadros por segundo durante su plano (sin bucle, ffmpeg la lee como un video de UN cuadro)
+    else if (clips[i]?.imagen) args.push('-loop', '1', '-framerate', String(FPS), '-t', String(redondo3(i < n - 1 ? clips[i].segundos + D : clips[i].segundos)))
     args.push('-i', e)
   }
   const f: string[] = []
@@ -453,6 +460,7 @@ export async function unir(clips: ClipParaUnir[], ancho: number, alto: number, f
     for (const [i, c] of clips.entries()) {
       // un corte del material grabado no se baja: ffmpeg lee su rango del almacén (antes se confirma que la dirección no redirige a otro lado)
       if (c.desde !== undefined) { await comprobarLecturaPorRango(c.url, f); entradas.push(c.url); continue }
+      // animatic · una imagen fija se guarda con el mismo nombre: ffmpeg la reconoce por su contenido (medido con png y jpg en la unión real)
       const ruta = join(dir, `c${i}.mp4`); await writeFile(ruta, await bajar(c.url, f)); entradas.push(ruta)
     }
     for (const e of grabado.encima) await comprobarLecturaPorRango(e.url, f)
