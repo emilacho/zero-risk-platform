@@ -2,7 +2,7 @@
  * 22-dic · Sprint 4 · S4-06 (a) (CC5) · lo que se oye contra lo que se dibuja (textos y subtítulos), con su segundo. Código exacto, sin Gemini; fichas de sugerencia.
  */
 import { describe, expect, it } from 'vitest'
-import { desfasesDeLoDibujado, desfasesDeSubtitulos, desfasesDeTextos, MAX_FICHAS_DE_DESFASE, reloj, revisionDeDesfasesEncendida } from '../video/desfases'
+import { desfasesDeLoDibujado, desfasesDeSubtitulos, desfasesDeTextos, reloj, revisionDeDesfasesEncendida } from '../video/desfases'
 import { ejecutarCodigoV } from '../orquestador-video'
 import { VIDEO_MESA } from '../plantillas/video-mesa'
 import { estadoInicial } from '../tipos'
@@ -103,18 +103,12 @@ describe('S4-06 (a) · las dos juntas: en orden de segundo y con tope', () => {
     const q = desfasesDeLoDibujado({ oidas: OIDO, textos: [{ texto: 'Horneado a las seis', desde: 3.2, hasta: 5 }], subtitulos: [grupo([['Pan', 0.2]])] }).map((f) => f.que)
     expect(q).toEqual(['en 00:00.2 el subtítulo «Pan» aparece 0.8 s antes de que se oiga', 'en 00:03.2 el texto «Horneado a las seis» aparece 0.8 s después de que la voz lo diga (en 00:02.4)'])
   })
-  it('🔴 más de 5: las 4 primeras y una que cuenta el resto (con la primera que no entró)', () => {
+  it('🔴 TODAS, en orden de segundo, sin tope ni resumen (G9: nada se recorta de lo que se lee)', () => {
     const oidas = Array.from({ length: 8 }, (_, i) => ({ texto: `p${i}`, desde: i * 2 }))
     const subtitulos = [grupo(oidas.map((o, i) => [o.texto, o.desde + (i % 2 ? 1 : -1)] as [string, number]))]
     const f = desfasesDeLoDibujado({ oidas, subtitulos })
-    expect(MAX_FICHAS_DE_DESFASE).toBe(5)
-    expect(f).toHaveLength(5)
-    expect(f.slice(0, 4).map((x) => x.que.slice(0, 9))).toEqual(['en 00:00 ', 'en 00:03 ', 'en 00:03 ', 'en 00:07 '])
-    expect(f[4].que).toBe('4 desfases más entre lo que se oye y lo que se dibuja (el primero: en 00:07 el subtítulo «p4» aparece 1 s antes de que se oiga)')
-    expect(f[4].propuesta).toBe('revisar la composición completa contra la voz')
-    // exactamente 5: las 5, sin resumen (d28)
-    const cinco = desfasesDeLoDibujado({ oidas, subtitulos: [grupo(oidas.slice(0, 5).map((o, i) => [o.texto, o.desde + (i % 2 ? 1 : -1)] as [string, number]))] })
-    expect(cinco.map((x) => x.que.slice(0, 3))).toEqual(['en ', 'en ', 'en ', 'en ', 'en '])
+    expect(f.map((x) => x.que.slice(0, 9))).toEqual(['en 00:00 ', 'en 00:03 ', 'en 00:03 ', 'en 00:07 ', 'en 00:07 ', 'en 00:11 ', 'en 00:11 ', 'en 00:15 '])
+    expect(f.every((x) => !/desfases más/.test(x.que))).toBe(true)
     // el orden cuenta los minutos (d31): 01:00.5 va después de 00:59
     const largo = desfasesDeLoDibujado({ oidas: [{ texto: 'uno', desde: 58 }, { texto: 'dos', desde: 62 }], subtitulos: [grupo([['dos', 60.5]])], textos: [{ texto: 'uno', desde: 59.5, hasta: 61 }] }).map((x) => x.que.slice(0, 10))
     expect(largo).toEqual(['en 00:59.5', 'en 01:00.5'])

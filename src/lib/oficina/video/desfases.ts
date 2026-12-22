@@ -21,8 +21,6 @@ export const TEXTO_ANTES_MAX_S = 1
 export const TEXTO_DESPUES_MAX_S = 0.5
 /** cuántas palabras oídas hacia adelante se busca la pareja de una palabra dibujada (lo dibujado puede saltarse alguna) */
 export const VENTANA_DE_PAREJA = 5
-/** fichas de desfase como máximo; las demás se cuentan en la última */
-export const MAX_FICHAS_DE_DESFASE = 5
 
 export const revisionDeDesfasesEncendida = (pl: Pick<Plantilla, 'limites'>): boolean => ((pl.limites.video ?? {}) as { revision_de_desfases?: unknown }).revision_de_desfases === true
 
@@ -98,13 +96,12 @@ export function desfasesDeTextos(oidas: ReadonlyArray<{ texto: string; desde: nu
   return out
 }
 
-/** las dos medidas juntas, en orden de segundo y con tope: la última cuenta las que no entran */
+/** las dos medidas juntas, en orden de segundo · TODAS, sin tope (G9: nada se recorta de lo que se lee) */
 export function desfasesDeLoDibujado(o: { oidas: ReadonlyArray<{ texto: string; desde: number }> | null | undefined; textos?: ReadonlyArray<TextoDelPlano> | null; subtitulos?: ReadonlyArray<GrupoDeSubtitulo> | null }): FichaDeMedida[] {
   const oidas = Array.isArray(o.oidas) ? o.oidas : []
   if (!oidas.length) return []
   const segundo = (f: FichaDeMedida) => { const m = /^en (\d+):(\d+(?:\.\d)?)/.exec(f.que); return m ? Number(m[1]) * 60 + Number(m[2]) : 0 }
+  // todas, sin tope (G9)
   const todas = [...desfasesDeTextos(oidas, o.textos), ...desfasesDeSubtitulos(oidas, o.subtitulos)].sort((a, b) => segundo(a) - segundo(b))
-  if (todas.length <= MAX_FICHAS_DE_DESFASE) return todas
-  const resto = todas.length - (MAX_FICHAS_DE_DESFASE - 1)
-  return [...todas.slice(0, MAX_FICHAS_DE_DESFASE - 1), { que: `${resto} desfases más entre lo que se oye y lo que se dibuja (el primero: ${todas[MAX_FICHAS_DE_DESFASE - 1].que})`, contra: CONTRA, propuesta: 'revisar la composición completa contra la voz' }]
+  return todas
 }
