@@ -13,6 +13,7 @@ import { BRIEF_GUIA_NO_REGLA } from '../brief'
 import { TITULOS_DEL_BRIEF, TITULOS_OBLIGATORIOS_DEL_BRIEF } from '../../cadena/brief-creativo'
 import { fichaPorOmision } from '../../video/parametros'
 import { lineaDeSonidoDeLaHoja } from '../video/sonido'
+import { ESCALERA_DE_LA_PIEZA, LISTA_DE_REVISION_DEL_GUION } from '../video/escalera'
 import { tareaDelIngeniero, type ImagenARedactar } from './prompts'
 import { lineaDeLaCriticaAlDirigir, seccionDeLaCriticaParaLaDireccion, tareaDeLaCritica } from './critica'
 import { fotosALaVista, fotosDeLaLista, REGLA_DE_LOS_ELEMENTOS_REALES, rotuloDeLaFoto } from './fotos-a-la-vista'
@@ -199,6 +200,8 @@ export interface ParametrosDelVideo {
   /** 16-dic · DECISIÓN de Emilio 18:06Z · la pieza se MONTA con el material grabado del cliente (`limites.video.material_grabado: true`): la hoja no se filma ni se genera;
    *  cada plano dice con qué parte del material se arma y el editor de video lo monta según la hoja */
   material_grabado?: boolean
+  /** 22-dic · Sprint 4 · S4-03 (a–e) · la escalera de la historia en la hoja (`limites.video.escalera_de_la_historia: true`) */
+  escalera_de_la_historia?: boolean
 }
 export const VIDEO_POR_OMISION: ParametrosDelVideo = { segundos_min: fichaPorOmision().segundos_min, segundos_max: fichaPorOmision().segundos_max, propuestas: 1 }
 
@@ -349,13 +352,14 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
         ...PERSONAJES_DE_LA_PIEZA,
         ...LO_QUE_NO_CAMBIA,
         ...ESTRUCTURA_DE_LA_PIEZA,
+        ...(v.escalera_de_la_historia === true ? ESCALERA_DE_LA_PIEZA : []),
         ...estiloDeLaPieza(v.guia),
         PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true),
         '## Plano 2 · 3–8 s   (…una sección por plano)',
         ...cierreDeLaPieza(puedeComponerse(v)),
         ...cierreDeLasPropuestas(v.propuestas),
       ]
-    : [...PERSONAJES_DE_LA_PIEZA, ...LO_QUE_NO_CAMBIA, ...ESTRUCTURA_DE_LA_PIEZA, ...estiloDeLaPieza(v.guia), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
+    : [...PERSONAJES_DE_LA_PIEZA, ...LO_QUE_NO_CAMBIA, ...ESTRUCTURA_DE_LA_PIEZA, ...(v.escalera_de_la_historia === true ? ESCALERA_DE_LA_PIEZA : []), ...estiloDeLaPieza(v.guia), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
   return [
     variasPropuestas
       ? pedidoDePropuestas(v.propuestas, 'del video', 'concepto, duración, red, objetivo y su hoja de planos')
@@ -370,6 +374,8 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
     'Cada plano cumple UN rol en la historia y da información nueva; el producto entra pronto. Lo que escribes en cada campo es EXACTAMENTE lo que usa el equipo de video: una sola versión final, sin "Variante A/B", sin markdown.',
     ritmoYContinuidad(),
     RELEER_LA_HOJA,
+    // 22-dic · S4-03 (a) · la lista de revisión por capas (solo con `limites.video.escalera_de_la_historia`)
+    ...(v.escalera_de_la_historia === true ? [LISTA_DE_REVISION_DEL_GUION] : []),
     reglasDelEstilo(v.estilos ?? CATALOGO_DE_ESTILOS, variasPropuestas, v.guia),
     `El Plano 1 es el gancho y hay UNO solo${variasPropuestas ? ' por propuesta' : ''}: el que propuso ${VOZ_DEL_GANCHO} e integró ${QUIEN_INTEGRA_EL_GANCHO}. Si en el tablero hay dos ganchos, ${variasPropuestas ? 'cada propuesta lleva uno y los demás se citan' : `el guion lleva el de ${VOZ_DEL_GANCHO} y el otro se cita como descartado`}.`,
     'Las fotos propias del cliente son la referencia de lo que muestran (nómbrala en «Foto:»): en qué plano va cada una lo decides tú, también en los de ambiente (la fachada, el local, el equipo). No inventes textos, precios ni sellos en pantalla que no estén en el brief, el manual o el material del portero. Se pueden mostrar personas y rostros generados; nunca la cara de una persona real identificable sin permiso.',
