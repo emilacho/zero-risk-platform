@@ -13,6 +13,7 @@ import { datos, fichaNueva, opinionExterna, reglasParaPrompts, reglasVisuales } 
 import { parsearBrief, planDeOrigen, prohibePersonas, proporcionDelBrief, protagonistasDelBrief, fechaLimiteDelBrief, type BriefLeido } from './brief'
 import { briefEsDelEncargo, claseDeLaFamilia } from './familia-del-brief'
 import { chequeosDePost, type FuentesDelCliente } from './chequeos'
+import { frasesDeIAFueraDelVideo } from './frases-de-ia'
 import { corregirContactoDeLaPieza } from './contacto-ajeno'
 import { comoDataUri, disenoDeAnuncio, textoEnImagenDe, textoEnImagenParaChequear } from './composicion'
 import { encajarAProporcion } from './encaje'
@@ -688,6 +689,8 @@ async function ejecutarCodigo(P: Puertos, enc: Encargo, pl: Plantilla, paso: Pas
         limites: { pie_de_foto_max: Number(pl.limites.pie_de_foto_max ?? 2200) + (textoEnImagenParaChequear(pz) ? textoEnImagenParaChequear(pz).length + 1 : 0), hashtags_max: Number(pl.limites.hashtags_max ?? 30), limites_verificados: pl.limites.limites_verificados === true },
         prohibidas_del_brief: b.brief.prohibido,
         imagen: { generada: fin.origen === 'generada', declarada_en_bandeja: true },
+        // 22-dic · S4-05 (c) · frases y formas que suenan a IA en el copy del post: apagado salvo `limites.frases_de_ia.fuera_del_video: true`
+        frases_de_ia: ((l) => (l ? { lista: l, donde: 'el pie del post', corto: false } : null))(frasesDeIAFueraDelVideo(pl.limites as unknown as Record<string, unknown>)),
       })
       const prefijo = `chk${e.pasos_ejecutados}`
       return { res: { costo_usd: 0, artefacto: { fichas: fs.length, ...(auto.declarado.length ? { autocorregido: auto.declarado } : {}) }, fichas: fs.map((f, i) => ({ ...f, id: `${prefijo}-${i}` })), reemplazar_fichas: { origen: 'chequeo', donde: ['texto', 'hashtags'] }, ...(auto.declarado.length ? { otros_artefactos: { pieza_post: pz } } : {}) } }
