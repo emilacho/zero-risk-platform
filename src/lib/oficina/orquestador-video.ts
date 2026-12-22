@@ -48,6 +48,7 @@ import { FUNCION_LOCUCION, pasoDeLocucion } from './video/locucion'
 import { planosParaLosCuadros, ponerZonas, type CaraEnPantalla } from './video/cortes'
 import { cortarYComponer, FUNCION_CORTAR_Y_COMPONER } from './video/paso-grabado'
 import { ensayoEncendido, ensayosParaElClip, FUNCION_ENSAYO_3D, pasoDelEnsayo3d } from './video/ensayo-del-plano'
+import { FUNCION_MODELO_3D, pasoDelModelo3d } from './video/modelo-3d-del-plano'
 import { FUNCION_DESCRIBIR_CLIPS, pasoDescribirClips } from './video/descripciones-del-material'
 import { FUNCION_LEER_TRANSCRIPCIONES, pasoLeerTranscripciones } from './video/transcripciones-del-material'
 import { musicaPropiaEncendida } from './video/audio-del-clip'
@@ -169,6 +170,8 @@ export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, p
     // 01-dic · 🟡 (a) de CC6 a #1335 · la voz de pago no pasa del tope del paso ni de lo que queda del encargo (como los cuadros)
     case FUNCION_LOCUCION: return pasoDeLocucion(P, enc, Date.now, Math.max(0, Math.min(Number(paso.tope_usd) || 0, +((Number(pl.limites?.tope_encargo_usd) || 0) - (Number(enc.estado_del_motor.gasto_usd) || 0)).toFixed(4))))
     case FUNCION_ENSAYO_3D: return pasoDelEnsayo3d(P, enc)
+    // 22-dic · «3D desde foto» · como la locución: no pasa del tope del paso ni de lo que queda del encargo
+    case FUNCION_MODELO_3D: return pasoDelModelo3d(P, enc, pl, Math.max(0, Math.min(Number(paso.tope_usd) || 0, +((Number(pl.limites?.tope_encargo_usd) || 0) - (Number(enc.estado_del_motor.gasto_usd) || 0)).toFixed(4))))
     // 13-dic · S4 (CC1) · el material grabado y la verificación de lo exacto de la lista del montajista
     case 'leer_material_grabado': return leerMaterialDelEncargo(P, enc, pl)
     case 'verificar_cortes': return verificarCortes(enc)

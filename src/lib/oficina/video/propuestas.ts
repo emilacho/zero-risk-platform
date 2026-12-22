@@ -12,6 +12,8 @@ import { limpiarTexto, separarTitulosPegados, traeCamposDeLaPieza } from '../mes
 import { traducirGuion, type TraduccionDeGuion } from './guion'
 import { TECHO_DE_LA_PIEZA_S } from './techo-de-la-pieza'
 import { catalogoDeEstilos } from './estilos'
+import { modelo3dDeLaPropuesta, type Modelo3dDeLaPropuesta } from './modelo-3d-del-plano'
+import type { ModeloDe3D } from '../../estudio/catalogo'
 
 export interface PropuestaDeVideo {
   /** «P1», «P2»…: el orden en que la mesa las escribió (la tarjeta del dueño las nombra así) */
@@ -28,6 +30,8 @@ export interface PropuestaDeVideo {
   texto: string
   /** 01-dic · M16 C2 · los planos que la mesa propone ensayar en 3D y lo que cuesta llevarlos al clip (la tarjeta lo muestra junto a «Ensayo 3D») · sin planos ensayados, no está */
   ensayo?: EnsayoDeLaPropuesta
+  /** 22-dic · «3D desde foto» · los objetos que van en 3D desde la foto real y su costo de lista (la tarjeta lo muestra) · solo con `limites.video.modelo_3d` y si la hoja pide alguno */
+  modelo_3d?: Modelo3dDeLaPropuesta
 }
 
 /**
@@ -161,7 +165,7 @@ export const nombreDeLaPropuesta = (titulo: string, id: string): string => limpi
  * La integración de la mesa → las propuestas. `objetivo` = cuántas pidió la plantilla. Si la dirección no escribió títulos de propuesta, el texto entero es UNA
  * propuesta (con aviso si se pedían más). Una propuesta cuyo guion no se entiende se descarta con su motivo; si ninguna se entiende, `ok: false`.
  */
-export function traducirPropuestas(md: string, o: { objetivo: number; /** 10-dic · #12 · lo que cuesta DE MÁS por segundo el clip con video de referencia (para el aviso del ensayo) */ extraEnsayoUsdS?: number | null; segundosMin?: number; segundosMax?: number; ronda?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente (cada propuesta trae su «## Estilo») */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña */ estiloDeLaCampana?: string }): { ok: true; resultado: PropuestasDelVideo } | { ok: false; motivo: string; avisos: string[] } {
+export function traducirPropuestas(md: string, o: { objetivo: number; /** 10-dic · #12 · lo que cuesta DE MÁS por segundo el clip con video de referencia (para el aviso del ensayo) */ extraEnsayoUsdS?: number | null; segundosMin?: number; segundosMax?: number; ronda?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente (cada propuesta trae su «## Estilo») */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña */ estiloDeLaCampana?: string; /** 22-dic · «3D desde foto» · el modelo de imagen a 3D de la plantilla, solo con `limites.video.modelo_3d` (sin él, la propuesta no lleva costo del 3D) */ modelo3d?: ModeloDe3D }): { ok: true; resultado: PropuestasDelVideo } | { ok: false; motivo: string; avisos: string[] } {
   const { bloques, citas, avisos } = partirEnPropuestas(md, o.objetivo)
   const propuestas: PropuestaDeVideo[] = []
   const descartadas: string[] = []
@@ -174,7 +178,8 @@ export function traducirPropuestas(md: string, o: { objetivo: number; /** 10-dic
     const declarados = /(\d+)\s*s\b/i.exec(c.duracion)
     if (declarados && Number(declarados[1]) !== g.segundos) g.avisos.push(`la propuesta dice ${declarados[1]} s y su guion dura ${g.segundos} s: vale el guion`)
     const ensayo = ensayoDeLaPropuesta(g, o.extraEnsayoUsdS)
-    propuestas.push({ id, nombre, concepto: c.concepto, segundos: g.segundos, red: c.red, objetivo: c.objetivo, por_que: c.por_que, guion: g, texto: [`# ${b.titulo}`, ...b.lineas].join('\n').trim(), ...(ensayo ? { ensayo } : {}) })
+    const modelo_3d = o.modelo3d ? modelo3dDeLaPropuesta(g.planos ?? [], o.modelo3d) : null
+    propuestas.push({ id, nombre, concepto: c.concepto, segundos: g.segundos, red: c.red, objetivo: c.objetivo, por_que: c.por_que, guion: g, texto: [`# ${b.titulo}`, ...b.lineas].join('\n').trim(), ...(ensayo ? { ensayo } : {}), ...(modelo_3d ? { modelo_3d } : {}) })
   }
   if (!propuestas.length) return { ok: false, motivo: 'ninguna propuesta trae un guion que se entienda', avisos }
   avisos.push(...avisosDeCuantasQuedan(o.objetivo, bloques.length, propuestas.length, descartadas, 'por su guion'))
