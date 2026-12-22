@@ -63,6 +63,16 @@ describe('S4-02 · leer el recorrido y el punto', () => {
   it('🔴 la frase se compara sin tildes, comillas, signos ni mayúsculas', () => {
     expect(normalDeLaFrase('«¡Lo PAGAS dos veces!»')).toBe('lo pagas dos veces')
   })
+  // 22-dic · 🟡 de CC7 (d02): la frase escrita sin tilde se encuentra en la locución con tilde (y al revés); si no, la mesa recibiría una falta falsa
+  it('🔴 d02 · «el camion» y «el CAMIÓN» son la misma frase; la locución con tilde no pide corregir la frase sin tilde', () => {
+    expect(normalDeLaFrase('el CAMIÓN')).toBe('el camion')
+    expect(normalDeLaFrase('Ácido, pingüino, ñandú')).toBe(normalDeLaFrase('acido pinguino ñandu'))
+    const P = (frase: string, locucion: string) => ({ n: 1, punto: { k: 1, de: 2, lugar: 'l', metafora: 'm', frase }, locucion })
+    const f = (frase: string, locucion: string) => faltasDelRecorrido({ recorrido: { mundo: 'M', personaje: 'Loco' }, personajeId: 'loco', ilegibles: [], planos: [P(frase, locucion), { n: 2, punto: { k: 2, de: 2, lugar: 'l', metafora: 'm', frase: 'f' } }] })
+    expect(f('el camion', 'Ya llega el camión lleno')).toEqual([])
+    expect(f('el camión', 'Ya llega el camion lleno')).toEqual([])
+    expect(f('el tren', 'Ya llega el camión lleno')).toHaveLength(1)
+  })
 })
 
 describe('S4-02 · lo que le falta a un recorrido (se usa completo o no se usa)', () => {
