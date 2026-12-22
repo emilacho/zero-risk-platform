@@ -57,11 +57,9 @@ describe('S4-14 glosario · lo que va al oído', () => {
     expect(glosarioParaElOido({ F, ampliado: true })).toEqual(vocabularioDeLaMarca(F))
     expect(glosarioParaElOido({ F: null, ampliado: true, vocabulario_del_brief: null, locucion: null })).toEqual([])
   })
-  it('🔴 el tope de siempre: lo de hoy nunca se desplaza; lo nuevo entra hasta VOCABULARIO_MAX', () => {
+  it('🔴 aquí no se recorta (G9): todo en orden, lo de hoy primero (el oído pone su tope respetando el orden)', () => {
     const productos = Array.from({ length: VOCABULARIO_MAX - 3 }, (_, i) => `producto${i}`)
     const g = glosarioParaElOido({ F: { cliente_nombre: 'Casa', vocabulario_de_productos: productos }, ampliado: true, vocabulario_del_brief: ['uno', 'dos', 'tres', 'cuatro'] })
-    expect(g).toHaveLength(VOCABULARIO_MAX)
-    expect(g.slice(0, VOCABULARIO_MAX - 2)).toEqual(['Casa', ...productos])
-    expect(g.slice(-2)).toEqual(['uno', 'dos'])
+    expect(g).toEqual(['Casa', ...productos, 'uno', 'dos', 'tres', 'cuatro'])
   })
 })
