@@ -115,6 +115,8 @@ describe('S4-03 · AJUSTE 16:25Z · los niveles son guía: la mesa los declara y
     expect(leerNiveles('en juego · arco (con su pregunta); el sello del manual')).toEqual(['en_juego', 'arco', 'sello'])
     expect(leerNiveles('lo que está en juego; ganchos')).toEqual(['gancho', 'en_juego', 'sello'])
     expect(leerNiveles('sello')).toEqual(['sello'])
+    // CC7 e04 · cada nivel también con su artículo
+    expect(leerNiveles('los hechos, el arco, la claridad')).toEqual(['hechos', 'arco', 'claridad', 'sello'])
     for (const mal of ['', '()', 'hechos, tensión', 'hechos, ritmo', 'los 5']) expect(leerNiveles(mal), mal).toBe('ilegible')
     expect(leerEscalera(['- **Niveles:** hechos, claridad', 'Niveles: los 6']).niveles).toEqual(['hechos', 'claridad', 'sello'])
   })
