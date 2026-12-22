@@ -33,6 +33,7 @@ import { enviarPiezaASlack, leerNotasParaElProductor, piezaParaSlackDeLaBandeja,
 import { briefDeLaCampanaParaRevisar, carpetaParaRevisar } from '../jefatura/revision/carpeta-para-revisar'
 import { adjuntoDelCliente } from '../portero-alimenta/contexto-del-cliente'
 import { sacarCuadros } from './video/cuadros'
+import { CABECERA_DE_LA_MEDIDA, leerMedidaDelSonido } from './video/mezcla'
 import { pedirPng, type ServicioDeRender } from '../render-html/cliente'
 import { perfilDelAdjunto, type PerfilParaLectores } from '../perfil-del-publico/lectores'
 
@@ -452,7 +453,9 @@ export function crearPuertos(db: Db, env: Entorno, f: Fetch = fetch, ahora: () =
           const r = await f(`${base}/video/unir`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-internal-auth': env.internalKey }, body: JSON.stringify({ clips: p.clips, relacion: p.relacion, corto, ...(p.mezcla && (p.mezcla.efectos.length || p.mezcla.voz.length || p.mezcla.musica) ? { mezcla: p.mezcla } : {}), ...(p.encima?.length ? { encima: p.encima } : {}), ...(p.cola_s ? { cola_s: p.cola_s } : {}) }), signal: AbortSignal.timeout(600000) })
           if (!r.ok || (r.headers.get('content-type') ?? '') !== 'video/mp4') { const j = (await r.json().catch(() => ({}))) as Fila; return { ok: false, error: String(j.detail ?? (Array.isArray(j.errores) ? (j.errores as unknown[]).join(' · ') : j.error) ?? `HTTP ${r.status}`) } }
           const bytes = Buffer.from(await r.arrayBuffer())
-          return bytes.length ? { ok: true, bytes } : { ok: false, error: 'el unidor devolvió un video vacío' }
+          // 21-dic · M6 · la medida del sonido viaja en una cabecera (JSON codificado); si no se lee, el video sale igual, sin medida
+          const medida = leerMedidaDelSonido(r.headers.get(CABECERA_DE_LA_MEDIDA))
+          return bytes.length ? { ok: true, bytes, ...(medida ? { medida } : {}) } : { ok: false, error: 'el unidor devolvió un video vacío' }
         } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) } }
       },
       /** 10-dic · M6d · el kit sonoro del cliente: el guardado, o se fabrica UNA vez en el servicio de voz y se guarda en el almacén de la oficina */

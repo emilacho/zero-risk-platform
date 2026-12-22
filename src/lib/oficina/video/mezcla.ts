@@ -15,7 +15,7 @@ import type { LockDelKit } from '../../voz/kit'
 
 /** lo que espera el unidor (services/agent-runner/src/lib/video-unir.ts · `Mezcla`) */
 export interface EfectoParaMezclar { url: string; en_s: number; volumen_db: number }
-export interface MezclaDelUnidor { voz: Array<{ url: string; en_s: number }>; musica: { url: string; volumen_db: number } | null; efectos: EfectoParaMezclar[]; efectos_sin_bajar?: { refuerzo_db: number } }
+export interface MezclaDelUnidor { voz: Array<{ url: string; en_s: number }>; musica: { url: string; volumen_db: number } | null; efectos: EfectoParaMezclar[]; efectos_sin_bajar?: { refuerzo_db: number }; /** 21-dic · M6 · ver `efectosMedidosEncendido` */ efectos_medidos?: { abajo_db: number } }
 
 /** la base de los efectos: debajo del ambiente y de la voz (el volumen parejo del final sube todo junto) · la misma `EFECTO_DB` del unidor */
 export const BASE_DE_LOS_EFECTOS_DB = -6
@@ -47,6 +47,47 @@ export type NivelDeLosEfectos = keyof typeof NIVELES_DE_LOS_EFECTOS
 export function refuerzoDeLosEfectos(pl: Pick<Plantilla, 'limites'> | null | undefined): number | null {
   const v = pl ? ((pl.limites.video ?? {}) as { efectos_nivel?: unknown }).efectos_nivel : undefined
   return typeof v === 'string' && Object.prototype.hasOwnProperty.call(NIVELES_DE_LOS_EFECTOS, v) ? NIVELES_DE_LOS_EFECTOS[v as NivelDeLosEfectos] : null
+}
+
+/**
+ * 21-dic · M6 (CC3) · EL NIVEL DE LOS EFECTOS POR MEDIDA · interruptor APAGADO: `limites.video.efectos_medidos` (solo `true`).
+ * Emilio (21:27Z): «nivel de efectos fijado por medida estándar (unos dB bajo la voz, audibles) y medido en cada pieza — Emilio NO elige a oído».
+ * Lenovo (22:55Z): P2 ✅ 6 dB bajo la voz, aceptable 3–9, momentánea (400 ms) · P3 ✅ a Riesgos solo lo que queda fuera de rango; todo al artefacto.
+ * Encendido, el unidor mide cada toma y la voz, fija la ganancia y devuelve la medida (`MedidaDelSonido`). Reemplaza a `efectos_nivel` (de oído):
+ * si están los dos, gana la medida y se avisa.
+ */
+export const ABAJO_DE_LA_VOZ_DB = 6
+export const RANGO_ACEPTABLE_DB = { min: 3, max: 9 } as const
+export const efectosMedidosEncendido = (pl: Pick<Plantilla, 'limites'> | null | undefined): boolean =>
+  !!pl && ((pl.limites.video ?? {}) as { efectos_medidos?: unknown }).efectos_medidos === true
+export const AVISO_GANA_LA_MEDIDA = 'el nivel de los efectos va por medida (6 dB bajo la voz); el nivel elegido de oído (`efectos_nivel`) no se usa'
+/** lo que devuelve el unidor (services/agent-runner/src/lib/efectos-medidos.ts · `MedidaDelSonido`), tal cual */
+export interface EfectoMedido { i: number; en_s: number; toma_lufs: number | null; referencia: { lufs: number; de: 'voz' | 'video' } | null; ganancia_db: number; alcanza: boolean; causa?: string; medido: { efecto_lufs: number | null; referencia_lufs: number | null; debajo_db: number | null; en_rango: boolean } }
+export interface MedidaDelSonido { abajo_db: number; video_lufs: number | null; efectos: EfectoMedido[] }
+const fmt = (x: number) => String(Math.round(x * 10) / 10).replace('.', ',')
+/** la cabecera con que vuelve la medida (la misma `CABECERA_DE_LA_MEDIDA` del unidor) */
+export const CABECERA_DE_LA_MEDIDA = 'X-Medida-Del-Sonido'
+/** lee la cabecera (JSON codificado). Si falta o no se entiende, null: el video sale igual, sin medida. Nunca lanza */
+export function leerMedidaDelSonido(h: string | null | undefined): MedidaDelSonido | null {
+  if (!h) return null
+  try {
+    const m = JSON.parse(decodeURIComponent(h)) as MedidaDelSonido
+    return m && typeof m === 'object' && typeof m.abajo_db === 'number' && Array.isArray(m.efectos) ? m : null
+  } catch { return null }
+}
+/** P3 · a Riesgos SOLO lo que quedó fuera de rango (o no se pudo medir): una línea por efecto, con lo medido. Lo demás vive en el artefacto */
+export function avisosDeLaMedida(m: MedidaDelSonido | null | undefined): string[] {
+  if (!m || !Array.isArray(m.efectos)) return []
+  const r: string[] = []
+  for (const e of m.efectos) {
+    if (e?.medido?.en_rango === true) continue
+    const donde = `el efecto del segundo ${fmt(Number(e?.en_s))}`
+    const contra = e?.referencia?.de === 'video' ? 'el sonido del video' : 'la voz'
+    const d = e?.medido?.debajo_db
+    if (typeof d === 'number') r.push(`${donde} quedó ${fmt(d)} dB bajo ${contra} (lo aceptable es de ${RANGO_ACEPTABLE_DB.min} a ${RANGO_ACEPTABLE_DB.max})${d < RANGO_ACEPTABLE_DB.min ? ': puede tapar la voz' : ': puede no oírse'}`)
+    else r.push(`${donde} no se pudo medir${e?.causa ? ` (${e.causa})` : ''}`)
+  }
+  return r
 }
 
 export interface PlanoConSonido { n: number; sonido?: EfectoDelPlano[] }
@@ -105,6 +146,8 @@ export async function mezclaDeLaPieza(o: {
   musicaPropia: boolean
   /** 16-dic · `refuerzoDeLosEfectos(plantilla)`: null o ausente = como hoy */
   refuerzo?: number | null
+  /** 21-dic · M6 · `efectosMedidosEncendido(plantilla)`: gana sobre `refuerzo` */
+  medidos?: boolean
   planos: PlanoConSonido[]
   clips: ClipEnOrden[]
   kit?: () => Promise<{ ok: true; lock: LockDelKit; urls: Record<string, string> } | { ok: false; error: string }>
@@ -120,7 +163,9 @@ export async function mezclaDeLaPieza(o: {
   const urls = k.urls
   const r = mezclaDeLosEfectos(o.planos, o.clips, k.lock, (archivo) => urls[archivo])
   if (!r.mezcla.efectos.length) return { aviso: juntar('el video sale con el sonido de los clips: ningún efecto de la hoja entró en la mezcla'), avisos: r.avisos }
-  const a = juntar()
-  if (typeof o.refuerzo === 'number') r.mezcla.efectos_sin_bajar = { refuerzo_db: o.refuerzo }
+  const gana = o.medidos && typeof o.refuerzo === 'number' ? AVISO_GANA_LA_MEDIDA : undefined
+  const a = juntar(gana)
+  if (o.medidos) r.mezcla.efectos_medidos = { abajo_db: ABAJO_DE_LA_VOZ_DB }
+  else if (typeof o.refuerzo === 'number') r.mezcla.efectos_sin_bajar = { refuerzo_db: o.refuerzo }
   return { mezcla: r.mezcla, ...(a ? { aviso: a } : {}), avisos: r.avisos }
 }

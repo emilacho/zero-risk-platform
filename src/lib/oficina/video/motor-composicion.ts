@@ -29,6 +29,8 @@ export const NOMBRE_DEL_UNIDO = 'video-unido.mp4'
 export interface VideoUnido {
   ok: true; status: 'completed'; video_url: string; url_proveedor: string | null; costo_usd: number; expires_at: string | null
   copia: 'bucket' | 'solo_proveedor'; aviso: string | null; planos?: Array<{ n: number; request_id: string; costo_usd: number; video_url: string }>
+  /** 21-dic · M6 (CC3) · la medida del sonido que devolvió el unidor (solo con `limites.video.efectos_medidos`) */
+  medida_del_sonido?: import('./mezcla').MedidaDelSonido
 }
 
 /**

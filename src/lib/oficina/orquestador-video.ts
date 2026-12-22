@@ -51,7 +51,7 @@ import { ensayoEncendido, ensayosParaElClip, FUNCION_ENSAYO_3D, pasoDelEnsayo3d 
 import { FUNCION_DESCRIBIR_CLIPS, pasoDescribirClips } from './video/descripciones-del-material'
 import { FUNCION_LEER_TRANSCRIPCIONES, pasoLeerTranscripciones } from './video/transcripciones-del-material'
 import { musicaPropiaEncendida } from './video/audio-del-clip'
-import { mezclaDeLaPieza, refuerzoDeLosEfectos, sonidoEncendido } from './video/mezcla'
+import { avisosDeLaMedida, efectosMedidosEncendido, mezclaDeLaPieza, refuerzoDeLosEfectos, sonidoEncendido, type MedidaDelSonido } from './video/mezcla'
 import { cotizarYEnviar, encuadrarFotos, leerPlanos, separarPagados, textoDeLoCobrado, unirClips, type ClipCobrado, type PlanoEnviado } from './video/motor-planos'
 import { ARTEFACTO_REARMADO } from './video/linea-editada'
 import { ARTEFACTO_DEL_DIRECTOR, dictamenLegible, directorEncendido, efectosDeLosPlanos, efectosParaElDirector, efectosQueQuedan, ESQUEMA_DIRECTOR, instantesDelClip, leerDirector, PASO_CUADROS_DE_LOS_CLIPS, PASO_DIRIGIR_PLANOS, PASO_UNIR_DIRIGIDO, planosDirigidos, tareaDelDirector, type ClipParaElDirector, type DictamenDelDirector } from './video/director'
@@ -110,6 +110,8 @@ export interface VideoDelEncargo {
   planos?: Array<{ n: number; request_id: string; costo_usd: number; video_url: string }>
   /** 18-nov · T5 tramo 3 · si se compuso con la marca (y si no, por qué); solo con `limites.video.componer` */
   compuesto?: InfoDelCompuesto
+  /** 21-dic · M6 (CC3) · la medida del sonido de la pieza (`limites.video.efectos_medidos`): todo aquí; a Riesgos solo lo fuera de rango */
+  medida_del_sonido?: MedidaDelSonido
   /** M14 · con el director encendido, el paso `video` deja los clips SUELTOS (sin unir): los mira el director y los une `unir_dirigido` */
   por_unir?: true
   /** 10-dic · E2 · el subtitulado encendido: el paso que une dejó el borrador del oído; lo corrige `subtitular` y lo rinde `componer_subtitulos` */
@@ -456,6 +458,8 @@ function chequeos(e: Estado, pl: Plantilla, enc?: Pick<Encargo, 'sala_ref'>): Sa
     if (typeof lim.tope_por_video_usd === 'number' && v.costo_usd > lim.tope_por_video_usd + 1e-9) nueva('sugerencia', `el video cobró US$ ${v.costo_usd.toFixed(4)}, más que el tope por video (US$ ${lim.tope_por_video_usd})`, TOPE_POR_VIDEO, 'alarma de gasto al cierre: el dinero ya se gastó, la pieza sigue (Lenovo · revisión 2, pregunta 4: no bloquea)')
   }
   for (const a of arr(pv?.avisos_del_guion)) nueva('sugerencia', `el traductor del guion avisó: ${a}`, 'guion de la mesa', 'mirar el video con eso en mente')
+  // 21-dic · M6 (CC3) · P3 de Lenovo: a Riesgos SOLO lo que quedó fuera de rango (o no se pudo medir); lo demás vive en el artefacto del video
+  for (const a of avisosDeLaMedida(v?.medida_del_sonido)) nueva('sugerencia', a, 'medida del sonido (efectos 6 dB bajo la voz; aceptable de 3 a 9)', 'escuchar ese efecto en la pieza; si tapa la voz o no se oye, cambiar su toma o su segundo')
   // 19-nov · G5b · la duración, a la vista del dueño solo cuando hay algo que decir: la idea pidió más que el techo de la cadena, o el guion la subió.
   //   Firma de Emilio (GO Lenovo 15:05 Zúrich): la de por omisión ya no se avisa (es una guarda callada; la idea sin duración la ve la jefatura)
   //   (un encargo abierto antes con el aviso de omisión guardado tampoco lo muestra: `por_omision` manda)
@@ -1205,7 +1209,7 @@ export function gastosDelVideo(res: Extract<ResultadoDelBrazo, { ok: true }>, re
 
 /** lo que el brazo entregó (o no): lo trae el vigía tras sondear, o una prueba */
 export type ResultadoDelBrazo =
-  | { ok: true; status: 'completed'; video_url: string; url_proveedor: string | null; costo_usd: number; expires_at: string | null; copia: 'bucket' | 'solo_proveedor'; aviso: string | null; /** camino B · los clips unidos (cada uno es un gasto en el libro) */ planos?: Array<{ n: number; request_id: string; costo_usd: number; video_url: string }>; /** 18-nov · T5 tramo 3 */ compuesto?: InfoDelCompuesto; /** M14 · los clips sueltos, sin unir (el director los mira antes) */ por_unir?: true; /** 10-dic · E2 · el borrador del oído para el agente */ por_subtitular?: true; oido?: OidoDeLaPieza; subtitulado_pendiente?: ComposicionGuardada }
+  | { ok: true; status: 'completed'; video_url: string; url_proveedor: string | null; costo_usd: number; expires_at: string | null; copia: 'bucket' | 'solo_proveedor'; aviso: string | null; /** camino B · los clips unidos (cada uno es un gasto en el libro) */ planos?: Array<{ n: number; request_id: string; costo_usd: number; video_url: string }>; /** 18-nov · T5 tramo 3 */ compuesto?: InfoDelCompuesto; /** 21-dic · M6 */ medida_del_sonido?: MedidaDelSonido; /** M14 · los clips sueltos, sin unir (el director los mira antes) */ por_unir?: true; /** 10-dic · E2 · el borrador del oído para el agente */ por_subtitular?: true; oido?: OidoDeLaPieza; subtitulado_pendiente?: ComposicionGuardada }
   | { ok: false; status: string; error: string; /** 17-nov · §2 de CC7 · camino B: lo que el proveedor YA cobró aunque el video falle */ cobrado?: ClipCobrado[] }
 
 /** 17-nov · S2-4 tramo 4 · lo que vuelve del lote de borradores: uno por propuesta + los clips que se cobraron (un gasto por clip) */
@@ -1240,7 +1244,7 @@ export async function recibirVideo(P: Puertos, encargoId: string, n: number, res
     return fallar(P, { ...enc, estado_del_motor: e2, gasto_usd: e2.gasto_usd }, `el brazo de video no entregó (${res.status}): ${res.error}${textoDeLoCobrado(cobrado)}`)
   }
   const costo = Math.max(0, Number(res.costo_usd) || 0)
-  const v: VideoDelEncargo = { request_id, status: 'completed', simulado: false, video_url: res.por_unir ? null : res.video_url, url_proveedor: res.url_proveedor, copia: res.copia, costo_usd: costo, costo_estimado_usd: envio?.costo_estimado_usd ?? 0, expires_at: res.expires_at, enviado_en: envio?.enviado_en ?? ahora, terminado_en: ahora, aviso: res.aviso, ...(res.planos ? { planos: res.planos } : {}), ...(res.compuesto ? { compuesto: res.compuesto } : {}), ...(res.por_unir ? { por_unir: true as const } : {}), ...(res.por_subtitular ? { por_subtitular: true as const, oido: res.oido, subtitulado_pendiente: res.subtitulado_pendiente } : {}), ...(envio?.director ? { director: envio.director } : {}) }
+  const v: VideoDelEncargo = { request_id, status: 'completed', simulado: false, video_url: res.por_unir ? null : res.video_url, url_proveedor: res.url_proveedor, copia: res.copia, costo_usd: costo, costo_estimado_usd: envio?.costo_estimado_usd ?? 0, expires_at: res.expires_at, enviado_en: envio?.enviado_en ?? ahora, terminado_en: ahora, aviso: res.aviso, ...(res.planos ? { planos: res.planos } : {}), ...(res.compuesto ? { compuesto: res.compuesto } : {}), ...(res.medida_del_sonido ? { medida_del_sonido: res.medida_del_sonido } : {}), ...(res.por_unir ? { por_unir: true as const } : {}), ...(res.por_subtitular ? { por_subtitular: true as const, oido: res.oido, subtitulado_pendiente: res.subtitulado_pendiente } : {}), ...(envio?.director ? { director: envio.director } : {}) }
   const nuevo = registrarPaso(e, pl, sig.indice, { costo_usd: costo, artefacto: v as unknown as Record<string, unknown>, ...(sig.vuelta ? { vuelta: sig.vuelta } : {}) })
   const gastos = gastosDelVideo(res, request_id)
   await P.almacen.guardar({
@@ -1326,13 +1330,13 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   const pl = enSeco ? null : await plantillaDe(P, enc).catch(() => null)
   const g = datos(enc.estado_del_motor, 'guion') as unknown as GuionDeLaMesa | undefined
   const video = P.video
-  const son = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: !!pl && musicaPropiaEncendida(pl), refuerzo: refuerzoDeLosEfectos(pl), planos: g?.planos ?? [], clips: l.clips, ...(video?.kitSonoro ? { kit: () => video.kitSonoro!(enc.client_id) } : {}) })
+  const son = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: !!pl && musicaPropiaEncendida(pl), refuerzo: refuerzoDeLosEfectos(pl), medidos: efectosMedidosEncendido(pl), planos: g?.planos ?? [], clips: l.clips, ...(video?.kitSonoro ? { kit: () => video.kitSonoro!(enc.client_id) } : {}) })
   const u = await unirClips(P, enc, l.clips, rea?.relacion ?? ped?.relacion ?? '9:16', rea?.resolucion ?? ped?.resolucion ?? '720p', ahora.getTime(), 'video-unido', son.mezcla)
   if (!u.ok) return { ok: false, status: 'no_se_unio', error: u.error, cobrado: cobradosDe(l.clips) }
   const avisoDeSonido = avisoDelSonido(son, u.aviso_de_sonido)
   const costo = +l.clips.reduce((s, c) => s + c.costo_usd, 0).toFixed(4)
   const vence = l.clips.map((c) => c.expires_at).filter((x): x is string => !!x).sort()[0] ?? null
-  const unido: VideoUnido = { ok: true, status: 'completed', video_url: u.video_url, url_proveedor: null, costo_usd: costo, expires_at: vence, copia: 'bucket', aviso: avisoDeSonido, planos: l.clips.map((c) => ({ n: c.n, request_id: c.request_id, costo_usd: c.costo_usd, video_url: c.video_url })) }
+  const unido: VideoUnido = { ok: true, status: 'completed', video_url: u.video_url, url_proveedor: null, costo_usd: costo, expires_at: vence, copia: 'bucket', aviso: avisoDeSonido, planos: l.clips.map((c) => ({ n: c.n, request_id: c.request_id, costo_usd: c.costo_usd, video_url: c.video_url })), ...(u.medida_del_sonido ? { medida_del_sonido: u.medida_del_sonido } : {}) }
   // 18-nov · T5 tramo 3 · con `componer` encendido el unido pasa por el servicio de render (en seco, nunca: no hay video real)
   if (unido.video_url.startsWith(PREFIJO_DRY)) return unido
   // la plantilla ya se leyó al abrir; si ahora no se puede leer, el unido sale como hoy (nunca se pierde el video por esto)
