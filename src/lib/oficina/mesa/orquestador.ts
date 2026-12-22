@@ -495,7 +495,7 @@ async function cerrarLaMesa(P: Puertos, enc: Encargo, pl: Plantilla, indice: num
     // 10-dic · #12 · el EXTRA por segundo del clip con video de referencia, leído GRATIS al abrir (cotización): el aviso del ensayo dice cuánto más cuesta (import diferido: orquestador-video importa la mesa)
     const { extraDelEnsayoGuardado } = await import('../orquestador-video')
     const extraEnsayoUsdS = extraDelEnsayoGuardado(enc.estado_del_motor)
-    const tp = traducirPropuestas(textoPieza, { objetivo: est.video!.propuestas, extraEnsayoUsdS, segundosMin: est.video!.segundos_min, segundosMax: est.video!.segundos_max, ronda: rondaAnterior + 1, estilos: clavesDelCatalogo(catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>)), ...(est.video?.guia?.estilo ? { estiloDeLaCampana: est.video.guia.estilo } : {}) })
+    const tp = traducirPropuestas(textoPieza, { objetivo: est.video!.propuestas, extraEnsayoUsdS, segundosMin: est.video!.segundos_min, segundosMax: est.video!.segundos_max, ronda: rondaAnterior + 1, estilos: clavesDelCatalogo(catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>)), ...(est.video?.guia?.estilo ? { estiloDeLaCampana: est.video.guia.estilo } : {}), ...(est.video?.ultimo_cuadro_continua === true || est.video?.corrida_unica === true ? { ultimoCuadroContinua: true } : {}) })
     if (!tp.ok) return aTextoParaLaJefatura(P, enc, est, textoPieza, tp.motivo)
     // 17-nov · los avisos de ritmo de la biblioteca, en el guion de CADA propuesta y, con su id (`P1 · …`), en los avisos de las propuestas: la tarjeta
     // «Propuestas» de Tu oficina lee solo esos (CC6 + CC5), y Emilio elige con ellos
@@ -536,7 +536,7 @@ async function cerrarLaMesa(P: Puertos, enc: Encargo, pl: Plantilla, indice: num
   }
   // el VIDEO (parte 2 · 31-oct): la pieza es un GUION; el traductor de láminas no aplica (sin imágenes que generar: el brazo filma)
   const tr: Traduccion | TraduccionDeGuion = est.tipo === 'video'
-    ? traducirGuion(textoPieza, { ...opcionesDelTraductor, ...(est.video ? { segundosMin: est.video.segundos_min, segundosMax: est.video.segundos_max } : {}), estilos: clavesDelCatalogo(catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>)), ...(est.video?.guia?.estilo ? { estiloDeLaCampana: est.video.guia.estilo } : {}) })
+    ? traducirGuion(textoPieza, { ...opcionesDelTraductor, ...(est.video ? { segundosMin: est.video.segundos_min, segundosMax: est.video.segundos_max } : {}), estilos: clavesDelCatalogo(catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>)), ...(est.video?.guia?.estilo ? { estiloDeLaCampana: est.video.guia.estilo } : {}), ...(est.video?.ultimo_cuadro_continua === true || est.video?.corrida_unica === true ? { ultimoCuadroContinua: true } : {}) })
     : traducirPieza(textoPieza, est.tipo, opcionesDeImagen)
   if (!tr.ok && tr.pregunta) {
     await P.mesa!.aportar(aporteNuevo(enc, 'traductor', est.direccion, 'devuelve', tr.pregunta, { responde_a: null, profundidad: 0 }))

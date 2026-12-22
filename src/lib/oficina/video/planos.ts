@@ -12,6 +12,7 @@ import { buscarFotoPropia, formatoDeVideo, fotosPropiasConDireccion } from './pe
 import { fichasDeLaPieza, referenciasDelPlano, type FichaDePersonaje } from './ficha'
 import type { Plano, TraduccionDeGuion } from './guion'
 import { lineaDeAudio } from './audio-del-clip'
+import { avisoDeImagenDentroDeLaCorrida, corridasDeLaHoja, duracionDelPlano, textoDeLaCorrida } from './corrida'
 import { textoDelVideoDeReferencia, type VideoDeReferencia } from './video-de-referencia'
 
 export interface PedidoDePlano {
@@ -36,7 +37,7 @@ export interface PedidoDePlano {
   /** clave idempotente del plano: `<clave del guion>:p<n>` */
   clave: string
   /** 17-nov · S2-4 · de dónde sale el primer cuadro del clip: su imagen clave final (#1072/#1076), la foto propia del plano o solo el texto */
-  primer_cuadro: 'imagen_clave' | 'foto_propia' | 'texto'
+  primer_cuadro: 'imagen_clave' | 'foto_propia' | 'texto' | /** 22-dic · M10 (c) · el último cuadro real del clip del plano anterior */ 'ultimo_cuadro_del_anterior'
   /**
    * 17-nov · S2-4 tramo 3 · la HUELLA del contenido del clip: lo que decide qué genera el proveedor (el primer cuadro ORIGINAL —antes del encuadre—, el texto, el formato,
    * los segundos, la resolución, la proporción y el audio). Mismo contenido = misma huella, en este encargo o en otro del mismo cliente: un clip ya pagado se reutiliza.
@@ -52,6 +53,12 @@ export interface PedidoDePlano {
   videos?: Array<{ url: string; segundos: number }>
   /** 29-nov · M1 · el texto no entraba entero en el tope del modelo: se dejó fuera, ENTERO, lo de la pieza (lo que no cambia y, si hizo falta, la ficha técnica) para que el texto del plano llegue completo */
   fuera_del_texto?: Array<'lo_que_no_cambia' | 'ficha_tecnica'>
+  /** 22-dic · Sprint 3 · M10 (c) · la escena sigue del plano anterior (su número): el clip ESPERA a ese y arranca de su último cuadro real (`continuidad.ts`) · lo leen `enviarPlanos` y `sondearPlanos` */
+  continua_de?: number
+  /** 22-dic · Sprint 3 · M10 (a) · el clip es UNA corrida de varios planos seguidos (sus números, en orden; el primero es `n`): `cortar_a_s` es la suma · lo leen la unión (un clip) y la hoja del envío */
+  corrida?: number[]
+  /** 22-dic · M10 (c) · respaldo B: la imagen de cierre del plano anterior, si el último cuadro real no se puede sacar */
+  respaldo_de_cierre?: string
 }
 
 /** la huella del contenido de un clip (ver `PedidoDePlano.huella`) · el cliente no entra: la búsqueda en el libro ya filtra por cliente */
@@ -66,8 +73,8 @@ export function huellaDelClip(c: { fuente: string | null; prompt: string; format
 /** la imagen clave de un plano tal como la deja el paso `imagenes_clave` (solo hace falta su primer cuadro) */
 export interface PrimerCuadro { n: number; url: string }
 
-/** cuánto dura un plano en el guion (entero ≥ 1) */
-export const duracionDelPlano = (p: Pick<Plano, 'desde' | 'hasta'>): number => Math.max(1, Math.round(p.hasta - p.desde))
+/** cuánto dura un plano en el guion (entero ≥ 1) · vive en `corrida.ts` (una sola cuenta para la corrida y el pedido) */
+export { duracionDelPlano }
 
 /**
  * el texto de UN plano para el modelo: lo que se ve, la cámara y el audio del video entero (para que los clips suenen parecido).
@@ -154,7 +161,11 @@ export function pedidosPorPlano(o: {
    * y qué se toma de él. El texto de `textoDelVideoDeReferencia` va delante del pedido; sin ensayos, todo como hoy.
    */
   ensayos?: Array<{ n: number; url: string; segundos: number; referencia: VideoDeReferencia }>
-}): { ok: true; pedidos: PedidoDePlano[]; /** Sprint 3 · T2 · las fichas de la pieza (vacío si la hoja no trae personajes) */ fichas: FichaDePersonaje[] } | { ok: false; errores: string[] } {
+  /** 22-dic · M10 (c) · `limites.video.ultimo_cuadro_continua`: el plano que dice «Continúa» espera al anterior; `cierres` = la imagen de cierre de cada plano largo (respaldo B) */
+  continuidad?: { cierres: Array<{ n: number; url: string }> }
+  /** 22-dic · M10 (a) · `limites.video.corrida_unica`: los planos seguidos que dicen «Continúa» van en UN clip con un tramo por plano (`corrida.ts`) */
+  corridaUnica?: boolean
+}): { ok: true; pedidos: PedidoDePlano[]; /** Sprint 3 · T2 · las fichas de la pieza (vacío si la hoja no trae personajes) */ fichas: FichaDePersonaje[]; /** 22-dic · M10 (a) · lo que la corrida dejó sin usar (nunca en silencio) */ avisos?: string[] } | { ok: false; errores: string[] } {
   const ficha = fichaPorOmision(o.catalogo)
   const planos = [...(o.guion.planos ?? [])].sort((a, b) => a.n - b.n || a.desde - b.desde)
   if (!planos.length) return { ok: false, errores: ['el guion no tiene planos'] }
@@ -164,29 +175,42 @@ export function pedidosPorPlano(o: {
   const pedidos: PedidoDePlano[] = []
   // Sprint 3 · T2 · la ficha de cada personaje (fotos propias que la hoja le nombra o la imagen clave de su primer plano) · sin «## Personajes», ninguna
   const fichas = fichasDeLaPieza({ personajes: o.guion.personajes, planos, buscarFoto: buscar, imagenesClave: o.imagenesClave, ...(o.kits?.length ? { kits: o.kits } : {}) })
-  for (const p of planos) {
-    const dura = duracionDelPlano(p)
+  // 22-dic · M10 (a) · las corridas (grupos de 2 o más planos seguidos que continúan y caben en un clip); el ensayo 3D va siempre aparte
+  const corridas = o.corridaUnica ? corridasDeLaHoja(planos, ficha.segundos_max, new Set((o.ensayos ?? []).map((e) => e.n))) : []
+  const cabezaDe = new Map(corridas.flatMap((g) => g.map((n) => [n, g[0]] as const)))
+  const avisos: string[] = []
+  for (const [ip, p] of planos.entries()) {
+    // dentro de una corrida (no su primer plano): su tramo ya va en el clip de la corrida
+    if ((cabezaDe.get(p.n) ?? p.n) !== p.n) continue
+    const grupo = corridas.find((g) => g[0] === p.n)
+    const miembros = grupo ? grupo.map((n) => planos.find((x) => x.n === n)!) : null
+    const dura = miembros ? miembros.reduce((s, x) => s + duracionDelPlano(x), 0) : duracionDelPlano(p)
+    // 22-dic · M10 (c) · de qué plano continúa (el anterior de la lista) y su imagen de cierre (respaldo B)
+    const anterior0 = o.continuidad && p.continua && ip > 0 ? planos[ip - 1] : undefined
+    const anterior = anterior0 ? planos.find((x) => x.n === (cabezaDe.get(anterior0.n) ?? anterior0.n)) : undefined
+    const cierre = anterior0 ? o.continuidad?.cierres.find((x) => x.n === anterior0.n && typeof x.url === 'string' && x.url.trim() !== '')?.url : undefined
     if (dura > ficha.segundos_max) { errores.push(`el plano ${p.n} dura ${dura} s y el modelo admite hasta ${ficha.segundos_max} s por plano`); continue }
     const ic = (o.imagenesClave ?? []).find((x) => x.n === p.n && typeof x.url === 'string' && x.url.trim() !== '')
+    for (const m of miembros?.slice(1) ?? []) if (m.foto_id || (o.imagenesClave ?? []).some((x) => x.n === m.n && typeof x.url === 'string' && x.url.trim() !== '')) avisos.push(avisoDeImagenDentroDeLaCorrida(m.n, p.n))
     const url = ic ? ic.url : p.foto_id ? buscar(p.foto_id) : null
     const primer_cuadro: PedidoDePlano['primer_cuadro'] = ic ? 'imagen_clave' : url ? 'foto_propia' : 'texto'
     // Sprint 3 · T2 · cuántas imágenes admite el modelo que se va a usar: la ficha del catálogo del encargo (el mismo que valida la ruta · CC7 sobre #1108)
-    const ref = referenciasDelPlano(p, fichas, url, ficha.referencias_max)
+    const ref = referenciasDelPlano(miembros ? { n: p.n, personajes: [...new Set(miembros.flatMap((x) => x.personajes ?? []))] } : p, fichas, url, ficha.referencias_max)
     // 01-dic · M16 · el ensayo del plano: su texto (para qué sirve y qué no se dibuja de él) va delante, junto a la ficha de los personajes
     const ensayo = ensayoDelPlano(p.n, o.ensayos)
     if (ensayo && !ensayo.ok) { errores.push(...ensayo.errores.map((e) => `plano ${p.n}: ${e}`)); continue }
     const delante = [ensayo?.texto ?? '', ref.texto].filter(Boolean).join('\n\n')
     // 29-nov · M1 · la ficha técnica y lo que no cambia van delante del texto del plano, sin desplazarlo (`textoDelClip`)
-    const conLaPieza = textoDelClip({ plano: ic ? promptDelClip(p, o.guion.audio, undefined, o.musica_propia === true) : promptDelPlano(p, o.guion.audio, undefined, o.musica_propia === true), ficha_tecnica: fichaTecnicaDelClip(p, { total: planos.length, segundos: dura }), no_cambia: loQueNoCambiaDelClip(o.guion.no_cambia), personajes: delante })
+    const conLaPieza = textoDelClip({ plano: miembros ? textoDeLaCorrida(miembros, o.guion.audio, o.musica_propia === true) : ic ? promptDelClip(p, o.guion.audio, undefined, o.musica_propia === true) : promptDelPlano(p, o.guion.audio, undefined, o.musica_propia === true), ficha_tecnica: fichaTecnicaDelClip(p, { total: planos.length, segundos: dura }), no_cambia: loQueNoCambiaDelClip(o.guion.no_cambia), personajes: delante })
     const delClip = conLaPieza.texto
     const v = armarPedidoDePlano({ prompt: delante ? `${delante}\n\n${delClip}` : delClip, formato, segundos: Math.max(ficha.segundos_min, dura), resolucion: o.resolucion ?? RESOLUCION_APROBADA, ...(o.relacion ? { relacion: o.relacion } : {}), audio: true, fotos: url ? [url] : [], ...(ref.urls.length ? { referencias: ref.urls } : {}), ...(ensayo?.ok ? { videos: [ensayo.video] } : {}) }, o.catalogo)
     if (!v.ok) { errores.push(...v.errores.map((e) => `plano ${p.n}: ${e}`)); continue }
     const referencias = v.pedido.referencias ?? []
     const videos = v.pedido.videos ?? []
-    pedidos.push({ n: p.n, prompt: v.pedido.prompt, formato: v.pedido.formato, segundos: v.pedido.segundos, cortar_a_s: dura, resolucion: v.pedido.resolucion, relacion: v.pedido.relacion, audio: true, fotos: v.pedido.fotos, foto_no_hallada: p.foto_id && !url && !ic ? p.foto_id : null, plano: true, clave: `${o.clave}:p${p.n}`, primer_cuadro, huella: huellaDelClip({ fuente: url, prompt: v.pedido.prompt, formato: v.pedido.formato, segundos: v.pedido.segundos, resolucion: v.pedido.resolucion, relacion: v.pedido.relacion, audio: v.pedido.audio === true, referencias, modelo: v.pedido.modelo, videos }), modelo: v.pedido.modelo, ...(referencias.length ? { referencias } : {}), ...(videos.length ? { videos } : {}), ...(p.personajes?.length ? { personajes: p.personajes } : {}), ...(conLaPieza.fuera.length ? { fuera_del_texto: conLaPieza.fuera } : {}) })
+    pedidos.push({ n: p.n, prompt: v.pedido.prompt, formato: v.pedido.formato, segundos: v.pedido.segundos, cortar_a_s: dura, resolucion: v.pedido.resolucion, relacion: v.pedido.relacion, audio: true, fotos: v.pedido.fotos, foto_no_hallada: p.foto_id && !url && !ic ? p.foto_id : null, plano: true, clave: `${o.clave}:p${p.n}`, primer_cuadro, huella: huellaDelClip({ fuente: url, prompt: v.pedido.prompt, formato: v.pedido.formato, segundos: v.pedido.segundos, resolucion: v.pedido.resolucion, relacion: v.pedido.relacion, audio: v.pedido.audio === true, referencias, modelo: v.pedido.modelo, videos }), modelo: v.pedido.modelo, ...(referencias.length ? { referencias } : {}), ...(videos.length ? { videos } : {}), ...(p.personajes?.length ? { personajes: p.personajes } : {}), ...(conLaPieza.fuera.length ? { fuera_del_texto: conLaPieza.fuera } : {}), ...(anterior ? { continua_de: anterior.n, ...(cierre ? { respaldo_de_cierre: cierre } : {}) } : {}), ...(miembros ? { corrida: miembros.map((x) => x.n) } : {}) })
   }
   if (errores.length) return { ok: false, errores }
-  return { ok: true, pedidos, fichas }
+  return { ok: true, pedidos, fichas, ...(avisos.length ? { avisos } : {}) }
 }
 
 /**
@@ -202,6 +226,17 @@ export function ensayoDelPlano(n: number, ensayos: Array<{ n: number; url: strin
   const t = textoDelVideoDeReferencia({ ...e.referencia, indice: 1 })
   if (!t.ok) return { ok: false, errores: t.errores.map((x) => `ensayo 3D: ${x}`) }
   return { ok: true, texto: t.texto, video: { url: e.url, segundos: e.segundos } }
+}
+
+/**
+ * el pedido del plano con su nuevo primer cuadro (el último cuadro real del anterior o la imagen de cierre ya encuadrada): la huella se recalcula con esa
+ * fuente (es otro contenido; el libro no lo confunde con el clip de siempre). Puro.
+ */
+export function conPrimerCuadro(p: PedidoDePlano, url: string, fuente: 'ultimo_cuadro_del_anterior' | 'imagen_clave'): PedidoDePlano {
+  return {
+    ...p, fotos: [url], primer_cuadro: fuente, foto_no_hallada: null,
+    huella: huellaDelClip({ fuente: url, prompt: p.prompt, formato: p.formato, segundos: p.segundos, resolucion: p.resolucion, relacion: p.relacion, audio: true, referencias: p.referencias ?? [], modelo: p.modelo, videos: p.videos ?? [] }),
+  }
 }
 
 /** lo que se generará en total (segundos pedidos al proveedor) y lo que durará el video unido · para cotizar la suma contra el tope */
