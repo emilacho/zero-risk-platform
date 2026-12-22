@@ -28,6 +28,15 @@ describe('M16 (A) · qué personaje del plano es cada figura', () => {
     expect(personajeDeLaFigura('un vecino', ['mesero'])).toBeNull()
     expect(personajeDeLaFigura('', ['mesero'])).toBeNull()
   })
+  it('🔴 también con artículo indefinido (g1 de CC6): «una clienta» es la clienta', () => {
+    expect(personajeDeLaFigura('una clienta', ['clienta'])).toBe('clienta')
+    expect(personajeDeLaFigura('Un mesero', ['mesero', 'clienta'])).toBe('mesero')
+  })
+  it('🔴 solo la clave entera, nunca un pedazo (g2 de CC6): Luis no lleva la lámina de Luisa', () => {
+    expect(personajeDeLaFigura('luis', ['luisa'])).toBeNull()
+    expect(personajeDeLaFigura('ana', ['ana-maria'])).toBeNull()
+    expect(personajeDeLaFigura('ana-maria', ['ana'])).toBeNull()
+  })
   it('🔴 si dos personajes del plano calzan, no se adivina', () => {
     expect(personajeDeLaFigura('el mesero', ['el-mesero', 'mesero'])).toBeNull()
   })
