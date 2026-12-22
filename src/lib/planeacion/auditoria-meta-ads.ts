@@ -188,6 +188,7 @@ export function diasDeLaVentana(hasta: string, dias: number): string[] {
   const fin = Date.parse(`${hasta}T00:00:00Z`)
   if (Number.isNaN(fin)) return []
   const out: string[] = []
+  // corte: de la fecha ISO completa solo se queda AAAA-MM-DD, el formato de snapshot_date; no pierde nada · firma CC2 2026-12-22
   for (let i = dias - 1; i >= 0; i--) out.push(new Date(fin - i * 86_400_000).toISOString().substring(0, 10))
   return out
 }
