@@ -7,6 +7,8 @@
  */
 import { describe, expect, it } from 'vitest'
 import { animacionesValidas } from '../../../../packages/carousel-engine/src/linea-de-animacion'
+import type { FontEntry } from '../../../../packages/carousel-engine/src'
+import { htmlDeVideo } from '../../../../packages/carousel-engine/src/video-html'
 import { disenoDeAnuncio } from '../composicion'
 import { planosParaComponer } from '../orquestador-video'
 import { armarVideoCompuesto, type EntradaDelVideoCompuesto } from '../video/composicion-del-video'
@@ -15,35 +17,38 @@ import { animacionesDelSujeto, movimientosDeLaPieza, SEGUNDOS_DEL_REGRESO, VALOR
 
 const R = SEGUNDOS_DEL_REGRESO
 const r4 = (n: number) => Math.round(n * 10000) / 10000
-const { retrocede, llega } = VALORES_DE_LAS_RECETAS.sujeto
+const { base, retrocede, llega } = VALORES_DE_LAS_RECETAS.sujeto
 const SUJ = { que: 'la mano toma la taza', anticipa_s: 0.5, arranca_s: 1, frena_s: 2.5 }
 const plano = (n: number, desde: number, hasta: number, o: { sujeto?: PlanoConMovimiento['sujeto']; efectos?: string[] } = {}): PlanoConMovimiento =>
   ({ n, desde, hasta, efectos: (o.efectos ?? []).map((id) => ({ id })), ...(o.sujeto ? { sujeto: o.sujeto } : {}) })
 const resumen = (m: ReturnType<typeof movimientosDeLaPieza>) => m.animaciones.map((a) => `${a.capa}:${a.propiedad}:${a.desde}-${a.hasta}:${a.de}→${a.a}:${a.curva}`)
 
 describe('S4-01 · rediseño #1405 · el sujeto por código', () => {
-  it('🔴 los valores con nombre: retrocede un poco por debajo de 1 y llega un poco por encima', () => {
-    expect(VALORES_DE_LAS_RECETAS.sujeto).toEqual({ retrocede: 0.97, llega: 1.12 })
+  it('🔴 los valores con nombre: nunca bajan de 1 (el fondo es negro), retrocede por debajo de la base y llega por encima', () => {
+    expect(VALORES_DE_LAS_RECETAS.sujeto).toEqual({ base: 1.04, retrocede: 1.01, llega: 1.12 })
   })
-  it('🔴 un plano con sujeto da sus 3 tramos exactos en segundos de la pieza: retrocede (anticipa), llega (rebota) y vuelve al final', () => {
+  it('🔴 un plano con sujeto da sus tramos exactos en segundos de la pieza: sube a la base en el corte, retrocede (anticipa), llega (rebota) y vuelve al final', () => {
     const m = movimientosDeLaPieza([plano(1, 0, 3), plano(2, 3, 7, { sujeto: SUJ })], [])
     expect(resumen(m)).toEqual([
-      `camara:escala:3.5-4:1→${retrocede}:anticipa`,
+      `camara:escala:3-${r4(3 + R)}:1→${base}:lineal`,
+      `camara:escala:3.5-4:${base}→${retrocede}:anticipa`,
       `camara:escala:4-5.5:${retrocede}→${llega}:rebota`,
       `camara:escala:${r4(7 - R)}-7:${llega}→1:lineal`,
     ])
     expect(m.dibujados).toEqual([{ n: 2, id: 'sujeto' }])
     expect(m.avisos).toEqual([])
   })
-  it('🔴 la línea de animación conserva los 3 tramos tal cual (no se encima nada)', () => {
+  it('🔴 la línea de animación conserva todos los tramos tal cual (no se encima nada), también con «anticipa 0» y «frena» al final', () => {
     const m = movimientosDeLaPieza([plano(1, 0, 4, { sujeto: SUJ }), plano(2, 4, 8, { sujeto: { ...SUJ, anticipa_s: 0, arranca_s: 0.4, frena_s: 4 } })], [])
-    expect(m.animaciones).toHaveLength(6)
+    expect(m.animaciones).toHaveLength(8)
+    expect(m.animaciones[5]).toMatchObject({ desde: r4(4 + R), hasta: 4.4, curva: 'anticipa' })
     expect(animacionesValidas(m.animaciones, new Set(['camara']), 8)).toEqual(m.animaciones)
   })
   it('🔴 «frena» al final exacto del plano se adelanta un cuadro para que quepa el regreso (la cámara nunca queda corrida)', () => {
     const m = movimientosDeLaPieza([plano(1, 0, 4, { sujeto: { ...SUJ, frena_s: 4 } })], [])
     expect(resumen(m)).toEqual([
-      `camara:escala:0.5-1:1→${retrocede}:anticipa`,
+      `camara:escala:0-${r4(R)}:1→${base}:lineal`,
+      `camara:escala:0.5-1:${base}→${retrocede}:anticipa`,
       `camara:escala:1-${r4(4 - R)}:${retrocede}→${llega}:rebota`,
       `camara:escala:${r4(4 - R)}-4:${llega}→1:lineal`,
     ])
@@ -93,7 +98,8 @@ describe('S4-01 · rediseño #1405 · el camino real: del guion guardado a la co
     const a = armarVideoCompuesto(entrada(planosParaComponer(g)))
     if (!a.ok) throw new Error(a.motivo)
     expect(a.pedido.animaciones).toEqual([
-      { capa: 'camara', propiedad: 'escala', desde: 0.5, hasta: 1, de: 1, a: retrocede, curva: 'anticipa' },
+      { capa: 'camara', propiedad: 'escala', desde: 0, hasta: r4(R), de: 1, a: base, curva: 'lineal' },
+      { capa: 'camara', propiedad: 'escala', desde: 0.5, hasta: 1, de: base, a: retrocede, curva: 'anticipa' },
       { capa: 'camara', propiedad: 'escala', desde: 1, hasta: 2.5, de: retrocede, a: llega, curva: 'rebota' },
       { capa: 'camara', propiedad: 'escala', desde: r4(3.5 - R), hasta: 3.5, de: llega, a: 1, curva: 'lineal' },
       { capa: 'camara', propiedad: 'escala', desde: 3.5, hasta: r4(7.5 - R), de: 1, a: 1.045, curva: 'lineal' },
@@ -107,5 +113,35 @@ describe('S4-01 · rediseño #1405 · el camino real: del guion guardado a la co
     const a = armarVideoCompuesto(entrada(planosParaComponer(off)))
     const sinLineas = armarVideoCompuesto(entrada(planosParaComponer(traducirGuion(HOJA.split('\n').filter((l) => !/^(Sujeto|Punto de luz):/.test(l)).join('\n')))))
     expect(a).toEqual(sinLineas)
+  })
+})
+
+describe('S4-01 · rediseño #1405 · 🟡 de CC4 (20:32Z): sin franjas negras', () => {
+  const FUENTES: FontEntry[] = [{ name: 'Inter', data: new Uint8Array([1, 2, 3]).buffer, weight: 400, style: 'normal' }]
+  const diseno = disenoDeAnuncio({ colors: { primary: '#3D2466', secondary: '#2d1135', accent: '#51d4b4' }, fonts: { family: 'Inter', headline_family: 'Inter' }, brand_handle: 'marca' }, 'semilla')
+  /** corre la línea del documento en una página falsa (como `cc4-s1-linea-de-animacion`) y lee la escala de la cámara en el segundo t */
+  function escalaEn(planos: PlanoConMovimiento[], segundos: number) {
+    const m = movimientosDeLaPieza(planos, [])
+    const html = htmlDeVideo({ ancho: 720, alto: 1280, segundos, video: 'unido.mp4', logo: null, firma: null, diseno, textos: [], cierre: null, animaciones: m.animaciones }, FUENTES)
+    const js = /<script>([\s\S]*)<\/script>/.exec(html)
+    if (!js) throw new Error('sin línea')
+    const estilos: Record<string, Record<string, string>> = { camara: {} }
+    const window: { __timelines?: Record<string, { seek: (t?: number) => unknown }> } = {}
+    new Function('window', 'document', js[1])(window, { getElementById: (id: string) => (estilos[id] ? { style: estilos[id] } : null) })
+    return (t: number) => { window.__timelines!.main.seek(t); const x = /scale\(([-\d.e]+)\)/.exec(estilos.camara.transform ?? ''); if (!x) throw new Error(`sin escala en ${t}`); return Number(x[1]) }
+  }
+  it('🔴 la escala de la cámara nunca baja de 1 en ningún cuadro (60 fps), con «anticipa 0», «frena» al final y dos planos seguidos', () => {
+    for (const planos of [
+      [plano(1, 0, 4, { sujeto: SUJ })],
+      [plano(1, 0, 4, { sujeto: { ...SUJ, anticipa_s: 0, arranca_s: 0.4, frena_s: 4 } }), plano(2, 4, 8, { sujeto: SUJ })],
+    ]) {
+      const segundos = planos[planos.length - 1].hasta
+      const en = escalaEn(planos, segundos)
+      let min = Infinity, max = -Infinity
+      for (let f = 0; f <= segundos * 60; f++) { const v = en(f / 60); min = Math.min(min, v); max = Math.max(max, v) }
+      expect(min).toBeGreaterThanOrEqual(1)
+      expect(max).toBeGreaterThan(llega)
+      expect(en(segundos)).toBe(1)
+    }
   })
 })
