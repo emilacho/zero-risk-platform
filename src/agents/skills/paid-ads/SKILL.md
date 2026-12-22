@@ -2,7 +2,7 @@
 name: paid-ads
 description: "When the user wants help with paid advertising campaigns on Google Ads, Meta (Facebook/Instagram), LinkedIn, Twitter/X, or other ad platforms. Also use when the user mentions 'PPC,' 'paid media,' 'ROAS,' 'CPA,' 'ad campaign,' 'retargeting,' 'audience targeting,' 'Google Ads,' 'Facebook ads,' 'LinkedIn ads,' 'ad budget,' 'cost per click,' 'ad spend,' or 'should I run ads.' Use this for campaign strategy, audience targeting, bidding, and optimization. For bulk ad creative generation and iteration, see ad-creative. For landing page optimization, see page-cro."
 metadata:
-  version: 1.1.0
+  version: 1.2.0
 ---
 
 # Paid Ads
@@ -277,6 +277,100 @@ Before launching campaigns, ensure proper tracking and account setup.
 - Spreading too thin across campaigns
 - Making big budget changes (disrupts learning)
 - Stopping campaigns during learning phase
+
+---
+
+## Auditoría de Meta Ads (S4-17)
+
+Origen: `dgtldept/claude-marketing` (licencia MIT, © Rebecca Rae Barton), `skills/facebook-ads` (CHECKS, SCORING, reglas duras) y `skills/wasted-spend-finder`. Adaptado por Zero Risk el 22-dic-2026. Lo exacto (fatiga, CTR contra la referencia, presupuesto contra el CPA, gasto sin resultados, puntaje y cobertura) lo calcula el código en `src/lib/planeacion/auditoria-meta-ads.ts`. Tú juzgas los chequeos que el dato diario no decide y citas la evidencia.
+
+**Solo lees y recomiendas.** No pausas anuncios, no mueves presupuesto y no avisas a nadie: eso lo decide Emilio después.
+
+### Sin dato = desconocido
+- Un chequeo sin la evidencia para decidirlo queda **DESCONOCIDO**. Nunca lo das por fallado ni por aprobado, y nunca lo rellenas con un valor típico.
+- Junto al puntaje va la **cobertura**: el peso de lo decidido sobre el peso de lo aplicable. **Con cobertura menor a 60 % no hay nota.** Das el puntaje como provisional y, primero, la lista de lo que falta para decidir cada chequeo.
+- Una categoría sin chequeos decididos se muestra «sin evaluar», nunca como 0.
+- **Valores de referencia propios.** El CTR mínimo, el CPA objetivo y los montos mínimos salen del cliente o de su país (`cadena_config.auditoria_meta_ads.referencias`). Los valores del repo de origen son de EE. UU. y en dólares: **no se usan**. Sin referencia propia, el chequeo queda DESCONOCIDO.
+
+### Puntaje
+`puntaje = Σ(valor × gravedad × peso) / Σ(gravedad × peso)` sobre lo decidido. Valores: pasa = 1, aviso = 0,5, falla = 0. Gravedad: crítica 5 · alta 2,5 · media 1,5 · baja 0,5. Peso por categoría: píxel y CAPI 30 % · creativos y fatiga 30 % · estructura 20 % · audiencias 20 %. Notas: A ≥ 90 · B ≥ 75 · C ≥ 60 · D ≥ 40 · F menos.
+
+### Las 9 reglas con número
+1. Píxel **y** API de conversiones (CAPI), los dos.
+2. Eventos sin duplicar (mismo `event_id` en píxel y CAPI).
+3. Calidad de coincidencia (EMQ) del evento principal ≥ 8,0; menos de 6,0 es crítico.
+4. Presupuesto ≥ 5 × CPA objetivo por conjunto de anuncios.
+5. **No recomiendes cambios en fase de aprendizaje** (hasta ~50 resultados por semana). El código lista los conjuntos con menos de 50 resultados en 7 días como «no tocar».
+6. Fatiga: CTR que cae más de 20 % en 14 días con frecuencia mayor a 3 → cambiar el creativo.
+7. Menos de 30 % de conjuntos en «aprendizaje limitado»; por encima, consolidar.
+8. Excluir a compradores y convertidos de la prospección.
+9. Declarar la categoría especial (vivienda, empleo, crédito, productos financieros) antes de crear la campaña.
+
+### Auditoría en 10 pasos
+1. Píxel y CAPI · 2. Estructura · 3. Audiencias · 4. Creativos y fatiga · 5. Presupuesto y puja · 6. Embudo (prospección y remarketing, con exclusiones) · 7. Atribución · 8. Ubicaciones · 9. Catálogo (si hay) · 10. Recomendaciones en orden de gravedad e impacto.
+
+### Gasto sin resultados
+Un anuncio entra si gastó más de 2,5 × el CPA objetivo, tiene 0 resultados (clientes potenciales + compras) y juntó al menos 20 clics en el periodo. Antes de recomendar, revisa los falsos positivos: ventana de consideración y conversiones por vista o asistidas.
+
+### Los 46 chequeos
+Formato: id · gravedad · qué mira → pasa / aviso / falla. Donde el origen pone montos en dólares, usa la referencia del cliente o de su país.
+
+**Píxel y CAPI (30 %)**
+- M-PX1 · crítica · píxel en todas las páginas → todas / más de 90 % / no dispara
+- M-PX2 · crítica · CAPI activa → activa con eventos / planeada / no hay
+- M-PX3 · crítica · deduplicación → `event_id` y ≥ 90 % / `event_id` y menos de 90 % / sin `event_id`
+- M-PX4 · crítica · EMQ del evento principal → ≥ 8 / 6–7,9 / menos de 6
+- M-PX5 · alta · dominio verificado → sí / — / no
+- M-PX6 · alta · los 8 eventos de AEM → configurados y en orden / sin orden / no configurados
+- M-PX7 · alta · eventos estándar → estándar / mezcla / personalizados en lugar de estándar
+- M-PX8 · media · pasarela de CAPI → pasarela / CAPI directa / —
+- M-PX9 · alta · ventana de atribución → 7 días clic + 1 vista / solo 1 día clic / sin configurar
+- M-PX10 · media · retraso de eventos → menos de 1 h / menos de 4 h / más de 4 h o intermitente
+
+**Creativos y fatiga (30 %)**
+- M-CR1 · crítica · formatos activos → 3 o más / 2 / 1
+- M-CR2 · alta · creativos por conjunto → 5–8 / 3–4 / menos de 3
+- M-CR3 · alta · video vertical 9:16 → hay / solo 1:1 o 4:5 / sin video
+- M-CR4 · crítica · fatiga (lo decide el código) → sin caída > 20 % / caída 10–20 % / caída > 20 % y frecuencia > 3
+- M-CR5 · alta · salto en los primeros 3 s → menos de 50 % / 50–70 % / más de 70 %
+- M-CR6 · media · orgánicas como anuncio → las mejores / algunas / ninguna
+- M-CR7 · alta · UGC o nativo de redes → ≥ 30 % / 10–30 % / menos de 10 %
+- M-CR8 · media · Advantage+ Creative → probado contra control / — / no probado
+- M-CR9 · alta · último creativo nuevo → menos de 30 días / 30–60 / más de 60
+- M-CR10 · alta · frecuencia de prospección (7 días) → menos de 3 / 3–5 / más de 5
+- M-CR11 · media · frecuencia de remarketing (7 días) → menos de 8 / 8–12 / más de 12
+- M-CR12 · alta · CTR (lo decide el código contra la referencia propia) → desde la referencia / desde la mitad / menos
+
+**Estructura (20 %)**
+- M-ST1 · alta · campañas activas por segmento → hasta 5 / 6–8 / más de 8
+- M-ST2 · alta · CBO o ABO según el gasto diario de referencia → acorde / desajustado pero funciona / al revés
+- M-ST3 · crítica · conjuntos en aprendizaje limitado → menos de 30 % / 30–50 % / más de 50 %
+- M-ST4 · alta · cambios durante el aprendizaje → ninguno / 1–2 reinicios / frecuentes
+- M-ST5 · media · Advantage+ de ventas (si hay catálogo) → activa / probada y pausada / no probada
+- M-ST6 · alta · conjuntos que compiten → sin solape / menos de 20 % / más de 30 %
+- M-ST7 · alta · presupuesto mínimo por conjunto (monto de referencia propio) → todos lo cumplen / algunos debajo / debajo de la mitad
+- M-ST8 · alta · objetivo alineado a la meta → sí / — / no
+- M-ST9 · media · ubicaciones Advantage+ → activas / manuales con razón / manuales sin razón
+- M-ST10 · media · revisión de ubicaciones → mensual / trimestral / nunca
+- M-ST11 · alta · atribución pareja → 7 + 1 en todas / solo 1 día clic / distinta o sin configurar
+- M-ST12 · alta · estrategia de puja → acorde a la meta / — / tope de puja bajo el CPA histórico
+- M-ST13 · alta · frecuencia por campaña de prospección (7 días) → menos de 4 / 4–6 / más de 6
+- M-ST14 · media · desgloses (edad, género, ubicación) → mensual / trimestral / nunca
+- M-ST15 · media · UTM → en todos / en algunos / en ninguno
+- M-ST16 · media · prueba A/B → al menos 1 activa / planeada / ninguna
+- M-ST17 · alta · presupuesto contra CPA objetivo (lo decide el código, por campaña) → ≥ 5 × / 2–5 × / menos de 2 ×
+- M-ST18 · media · uso del presupuesto → más de 80 % / 60–80 % / menos de 60 %
+
+**Audiencias (20 %)**
+- M-AU1 · alta · solapamiento → menos de 20 % / 20–40 % / más de 40 %
+- M-AU2 · alta · públicos del sitio → menos de 180 días / 180–365 / más o no hay
+- M-AU3 · media · fuente de similares → ≥ 1.000 de alto valor / 500–1.000 / menos de 500 o fuente débil
+- M-AU4 · media · Advantage+ Audience → probado / — / no probado
+- M-AU5 · alta · compradores excluidos de la prospección → en todas / en algunas / en ninguna
+- M-AU6 · alta · lista de clientes → cargada y al día (90 días) / cargada sin actualizar / no hay
+
+### Cómo entregas
+Puntaje y nota (o «provisional» con su cobertura) · lo que se arregla rápido (crítico o alto, ≤ 15 min) · tabla por categoría · hallazgos con evidencia · **lo que no se evaluó y qué dato lo decidiría** · plan en orden (inmediato · esta semana · este mes), recordando qué conjuntos no se tocan por estar en aprendizaje.
 
 ---
 
