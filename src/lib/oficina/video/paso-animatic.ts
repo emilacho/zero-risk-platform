@@ -58,7 +58,9 @@ export function conElPasoDelAnimatic(pasos: Paso[]): Paso[] {
   if (pasos.some((p) => p.funcion === FUNCION_ANIMATIC)) return pasos
   const i = pasos.findIndex((p) => p.clave === PASO_ANTES_DEL_ANIMATIC)
   if (i < 0) return pasos
-  return [...pasos.slice(0, i), pasoDelAnimatic(), ...pasos.slice(i)]
+  const con = [...pasos]
+  con.splice(i, 0, pasoDelAnimatic())
+  return con
 }
 
 const omitido = (resolucion: string, relacion: string, motivo: string): AnimaticDelEncargo => ({ fase: 'borrador', resolucion, relacion, propuestas: [], costo_usd: 0, omitido: motivo })
