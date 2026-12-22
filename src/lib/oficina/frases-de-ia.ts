@@ -134,7 +134,9 @@ export const MULETILLAS_QUE_SE_QUITAN: readonly string[] = [
   'la verdad es que', 'dejame ser claro', 'vale la pena destacar que', 'cabe destacar que',
   'en conclusion', 'en definitiva', 'sin lugar a dudas',
 ]
-const ROTULOS_QUE_SE_CONTESTAN = ['el resultado', 'lo mejor', 'la clave', 'el secreto', 'el truco', 'la trampa', 'la diferencia', 'por que importa', 'por que es importante', 'y lo mejor']
+/** preguntas que se contestan solas y se quitan. Sin «la clave» ni «la diferencia» (gemelo de los dos puntos: «¿La clave? abc123 para el wifi»
+ * presenta un dato · obs. de CC7 en #1410); el aviso las sigue nombrando */
+const ROTULOS_QUE_SE_CONTESTAN = ['el resultado', 'lo mejor', 'el secreto', 'el truco', 'la trampa', 'por que importa', 'por que es importante', 'y lo mejor']
 /** rótulos de revelación con dos puntos que se quitan. Sin «la clave» ni «la diferencia»: pueden presentar un dato («La clave: abc123 para el
  * wifi», «La diferencia: 2 dólares menos») y eso es juicio (obs. de CC7 en #1410); el aviso los sigue nombrando */
 const ROTULOS_CON_DOS_PUNTOS = ['lo mejor', 'el secreto', 'la verdad', 'una palabra', 'el truco']
@@ -187,7 +189,8 @@ export function reescrituraPropuesta(texto: string): string | null {
     t = quitarSinTildes(t, new RegExp(`(?<![\\p{L}\\p{N}])${escapar(m)}(?![\\p{L}\\p{N}])[\\s,]*`, 'u'))
   }
   // 2 · pregunta que se contesta sola: «¿El resultado? X» → «X»
-  for (const rot of ROTULOS_QUE_SE_CONTESTAN) t = quitarSinTildes(t, new RegExp(`¿\\s*${escapar(rot)}\\s*\\?\\s*`, 'u'))
+  //     si la respuesta empieza con «porque», sin la pregunta queda una subordinada suelta («Porque abrimos…»): no se quita (obs. de CC7 en #1410)
+  for (const rot of ROTULOS_QUE_SE_CONTESTAN) t = quitarSinTildes(t, new RegExp(`¿\\s*${escapar(rot)}\\s*\\?(?!\\s*porque(?![\\p{L}\\p{N}]))\\s*`, 'u'))
   // 3 · revelación con dos puntos: «Lo mejor: X» → «X» (se conserva lo que había antes del rótulo)
   //     solo al INICIO de una frase (obs. de CC7 en #1410: «Este es el secreto: harina…» o «Mira lo mejor: el pan» no se tocan)
   for (const rot of ROTULOS_CON_DOS_PUNTOS) t = quitarSinTildes(t, new RegExp(`(^|[.!?]\\s+|\\n\\s*|¡\\s*)${escapar(rot)}\\s*:\\s*`, 'u'), true)

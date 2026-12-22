@@ -39,7 +39,12 @@ describe('la reescritura exacta (sin modelo)', () => {
     expect(reescrituraPropuesta('Sin lugar a dudas el mejor encebollado. En definitiva, ven.')).toBe('El mejor encebollado. Ven.')
   })
   it('🔴 con tildes y mayúsculas: «¿Por qué importa?» y «En conclusión»', () => {
-    expect(reescrituraPropuesta('¿Por qué importa? Porque abrimos a las 7.')).toBe('Porque abrimos a las 7.')
+    expect(reescrituraPropuesta('¿Por qué importa? Abrimos a las 7.')).toBe('Abrimos a las 7.')
+    // CC7 · si contesta con «porque», sin la pregunta queda una subordinada suelta: no se quita (tampoco con tilde o mayúsculas)
+    expect(reescrituraPropuesta('¿Por qué importa? Porque abrimos a las 7.')).toBeNull()
+    expect(reescrituraPropuesta('¿Por qué es importante? PORQUE abrimos.')).toBeNull()
+    // «porquería» no es «porque»: la pregunta sí se quita
+    expect(reescrituraPropuesta('¿El resultado? Porquería ninguna, pan de verdad.')).toBe('Porquería ninguna, pan de verdad.')
     expect(reescrituraPropuesta('En conclusión, lo que cuenta es el sabor.')).toBe('Lo que cuenta es el sabor.')
   })
 })
@@ -83,8 +88,14 @@ describe('la propuesta nunca cambia lo que dice la frase (obs. de CC6 y CC7 en #
   it('CC7 · «la clave» y «la diferencia» con dos puntos pueden presentar un dato: no se quitan', () => {
     expect(reescrituraPropuesta('La clave: abc123 para el wifi del local.')).toBeNull()
     expect(reescrituraPropuesta('La diferencia: 2 dólares menos que en el centro.')).toBeNull()
-    // como pregunta que se contesta sola sí se quitan
-    expect(reescrituraPropuesta('¿La clave? La masa madre.')).toBe('La masa madre.')
+    // el gemelo como pregunta que se contesta sola tampoco (obs. de CC7 en #1410)
+    expect(reescrituraPropuesta('¿La clave? abc123 para el wifi.')).toBeNull()
+    expect(reescrituraPropuesta('¿La diferencia? 2 dólares menos que en el centro.')).toBeNull()
+    // pero el aviso de la forma la sigue nombrando, sin propuesta exacta
+    const a = avisosDeFrasesDeIA('el pie', '¿La clave? abc123 para el wifi.', [], { corto: false })
+    expect(a).toHaveLength(1)
+    expect(a[0].que).toContain('se la contesta')
+    expect(a[0].propuesta).not.toContain('propuesta exacta')
   })
   it('CC7 · la mayúscula solo toca la letra que quedó al inicio por el corte', () => {
     expect(reescrituraPropuesta('Abierto de 8 a 17h, etc. y los domingos. En conclusión, ven.')).toBe('Abierto de 8 a 17h, etc. y los domingos. Ven.')
