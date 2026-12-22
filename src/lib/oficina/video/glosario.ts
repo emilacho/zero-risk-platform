@@ -3,7 +3,7 @@
  * Ya existía (E2 · 10-dic): el oído recibe el nombre del cliente, su cuenta y sus productos (`vocabularioDeLaMarca`).
  * Aquí se suman, encendido, las dos fuentes que no llegaban:
  *  · el «vocabulario de la marca» del brief (`vocabulario_obligatorio`): las palabras que la pieza TIENE que decir;
- *  · los nombres propios de la Locución (lo que la voz va a leer): p. ej. «Karol», «Olón», que el 16-dic se oyeron mal aun con vocabulario.
+ *  · los nombres propios de la Locución (lo que la voz va a leer): nombres de personas y lugares que el 16-dic se oyeron mal aun con vocabulario.
  * Lo de siempre va PRIMERO (nunca lo desplaza lo nuevo) y sin repetidos (sin mayúsculas). Aquí no se recorta nada (G9): el servicio del oído ya
  * limita lo que entra (`services/render-html/src/oido.ts`: 80 palabras, 600 caracteres) respetando el orden, así que lo de siempre entra primero.
  * Detrás de `limites.video.glosario_ampliado` (solo `true`); apagado, el oído recibe lo de hoy. Puro.
