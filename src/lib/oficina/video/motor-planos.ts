@@ -8,7 +8,7 @@
  *  5 · UNIR en el orden del guion (Railway · ffmpeg), cada clip cortado a su plano y con el sonido fundido; el mp4 unido se guarda y es «el video» del encargo.
  * Todo el contacto con el mundo entra por los puertos.
  */
-import type { MezclaDelUnidor } from './mezcla'
+import type { MedidaDelSonido, MezclaDelUnidor } from './mezcla'
 import type { EstadoDelBrazo, Puertos } from '../puertos'
 import type { PedidoDePlano } from './planos'
 import type { PedidoDeVideoDeLaOficina } from './pedido'
@@ -155,7 +155,7 @@ export function textoDeLoCobrado(cobrados: ClipCobrado[]): string {
  * 10-dic · M6d · con `mezcla` (los efectos del kit sonoro), el unidor la suma al sonido de los clips. Si la unión CON mezcla falla, se une otra vez SIN ella
  * (el sonido de hoy) y vuelve el aviso: la pieza nunca se pierde ni se queda sin su sonido por la mezcla.
  */
-export async function unirClips(P: Pick<Puertos, 'video' | 'guardarArchivos'>, enc: { id: string; client_id: string }, clips: Array<{ video_url: string; cortar_a_s: number }>, relacion: string, resolucion: string, ahoraMs: number, /** 17-nov · tramo 4 · el borrador de cada propuesta lleva su nombre */ nombreBase = 'video-unido', mezcla?: MezclaDelUnidor): Promise<{ ok: true; video_url: string; /** 10-dic · M6d · la mezcla falló y el video salió con el sonido de los clips */ aviso_de_sonido?: string } | { ok: false; error: string }> {
+export async function unirClips(P: Pick<Puertos, 'video' | 'guardarArchivos'>, enc: { id: string; client_id: string }, clips: Array<{ video_url: string; cortar_a_s: number }>, relacion: string, resolucion: string, ahoraMs: number, /** 17-nov · tramo 4 · el borrador de cada propuesta lleva su nombre */ nombreBase = 'video-unido', mezcla?: MezclaDelUnidor): Promise<{ ok: true; video_url: string; /** 10-dic · M6d · la mezcla falló y el video salió con el sonido de los clips */ aviso_de_sonido?: string; /** 21-dic · M6 */ medida_del_sonido?: MedidaDelSonido } | { ok: false; error: string }> {
   if (clips.every((c) => c.video_url.startsWith('https://dry.invalid/'))) return { ok: true, video_url: 'https://dry.invalid/video-unido.mp4' }
   if (!P.video?.unir) return { ok: false, error: 'el unidor de video no está conectado' }
   const base = { clips: clips.map((c) => ({ url: c.video_url, segundos: c.cortar_a_s })), relacion, resolucion }
@@ -170,5 +170,5 @@ export async function unirClips(P: Pick<Puertos, 'video' | 'guardarArchivos'>, e
   const nombre = `${nombreBase}-${ahoraMs}.mp4`
   const g = await P.guardarArchivos(`oficina/${enc.client_id}/${enc.id}`, [{ nombre, bytes: u.bytes, tipo: 'video/mp4' }])
   if (!g.ok) return { ok: false, error: `no se pudo guardar el video unido: ${g.error}` }
-  return { ok: true, video_url: g.urls[nombre], ...(aviso_de_sonido ? { aviso_de_sonido } : {}) }
+  return { ok: true, video_url: g.urls[nombre], ...(aviso_de_sonido ? { aviso_de_sonido } : {}), ...(u.medida ? { medida_del_sonido: u.medida } : {}) }
 }

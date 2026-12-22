@@ -216,7 +216,7 @@ export interface PuertoDeVideo {
     encima?: Array<{ url: string; desde: number; segundos: number; en_s: number }>
     /** 13-dic · Sprint 4 · segundos al final con el último cuadro quieto (la placa con la marca) */
     cola_s?: number
-  }): Promise<{ ok: true; bytes: Buffer } | { ok: false; error: string }>
+  }): Promise<{ ok: true; bytes: Buffer; /** 21-dic · M6 · solo con `mezcla.efectos_medidos` */ medida?: import('./video/mezcla').MedidaDelSonido } | { ok: false; error: string }>
   /** 10-dic · M6d · el kit sonoro del cliente (fabricado UNA vez por el servicio de voz y guardado en el almacén de la oficina) · nunca lanza · sin el método, la pieza sale sin efectos */
   kitSonoro?(client_id: string): Promise<({ ok: true } & import('../voz/kit').KitDelCliente) | { ok: false; error: string }>
   /**
