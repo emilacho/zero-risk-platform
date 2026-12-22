@@ -2,7 +2,7 @@
 name: paid-ads
 description: "When the user wants help with paid advertising campaigns on Google Ads, Meta (Facebook/Instagram), LinkedIn, Twitter/X, or other ad platforms. Also use when the user mentions 'PPC,' 'paid media,' 'ROAS,' 'CPA,' 'ad campaign,' 'retargeting,' 'audience targeting,' 'Google Ads,' 'Facebook ads,' 'LinkedIn ads,' 'ad budget,' 'cost per click,' 'ad spend,' or 'should I run ads.' Use this for campaign strategy, audience targeting, bidding, and optimization. For bulk ad creative generation and iteration, see ad-creative. For landing page optimization, see page-cro."
 metadata:
-  version: 1.2.0
+  version: 1.2.1
 ---
 
 # Paid Ads
@@ -301,7 +301,7 @@ Origen: `dgtldept/claude-marketing` (licencia MIT, © Rebecca Rae Barton), `skil
 3. Calidad de coincidencia (EMQ) del evento principal ≥ 8,0; menos de 6,0 es crítico.
 4. Presupuesto ≥ 5 × CPA objetivo por conjunto de anuncios.
 5. **No recomiendes cambios en fase de aprendizaje** (hasta ~50 resultados por semana). El código lista los conjuntos con menos de 50 resultados en 7 días como «no tocar».
-6. Fatiga: CTR que cae más de 20 % en 14 días con frecuencia mayor a 3 → cambiar el creativo.
+6. Fatiga: CTR que cae más de 20 % en 14 días con frecuencia de 7 días mayor a 3 → cambiar el creativo. Hoy esa frecuencia no se guarda (solo la de cada día, y el alcance no se suma): un anuncio que cae más de 20 % queda **desconocido**, no fallado. No uses la frecuencia de un día en su lugar.
 7. Menos de 30 % de conjuntos en «aprendizaje limitado»; por encima, consolidar.
 8. Excluir a compradores y convertidos de la prospección.
 9. Declarar la categoría especial (vivienda, empleo, crédito, productos financieros) antes de crear la campaña.
@@ -331,7 +331,7 @@ Formato: id · gravedad · qué mira → pasa / aviso / falla. Donde el origen p
 - M-CR1 · crítica · formatos activos → 3 o más / 2 / 1
 - M-CR2 · alta · creativos por conjunto → 5–8 / 3–4 / menos de 3
 - M-CR3 · alta · video vertical 9:16 → hay / solo 1:1 o 4:5 / sin video
-- M-CR4 · crítica · fatiga (lo decide el código) → sin caída > 20 % / caída 10–20 % / caída > 20 % y frecuencia > 3
+- M-CR4 · crítica · fatiga (lo decide el código) → caída menor a 10 % / caída 10–20 % / caída > 20 % y frecuencia de 7 días > 3 (sin esa frecuencia, la caída > 20 % queda desconocido y deja desconocida la cuenta)
 - M-CR5 · alta · salto en los primeros 3 s → menos de 50 % / 50–70 % / más de 70 %
 - M-CR6 · media · orgánicas como anuncio → las mejores / algunas / ninguna
 - M-CR7 · alta · UGC o nativo de redes → ≥ 30 % / 10–30 % / menos de 10 %

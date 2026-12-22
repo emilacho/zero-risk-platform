@@ -81,39 +81,48 @@ describe('la palanca · apagada por omisión', () => {
   })
 })
 
-describe('M-CR4 · fatiga (CTR −20 % en 14 días con frecuencia >3)', () => {
-  it('cae 25 % con frecuencia 3,5 → falla y nombra el anuncio', () => {
+describe('M-CR4 · fatiga (CTR −20 % en 14 días con frecuencia de 7 días >3; Lenovo 18:55Z opción b)', () => {
+  it('cae 25 % → DESCONOCIDO (no falla ni aviso): nombra el anuncio y dice que falta la frecuencia de 7 días', () => {
     const h = chequearFatiga(dosSemanas('adX', 20, 15, 3.5), HASTA)
-    expect(h.resultado).toBe('falla')
-    expect(h.evidencia).toContain('adX')
+    expect(h.resultado).toBe('desconocido')
+    expect(h.evidencia).toContain('adX (CTR −25 %)')
+    expect(h.evidencia).toContain('1 de 1 anuncios medidos caen más de 20 %')
+    expect(h.evidencia).toContain('falta la frecuencia de 7 días')
   })
-  it('cae 25 % con frecuencia 3 justa → aviso, no falla (la regla pide frecuencia MAYOR a 3)', () => {
-    expect(chequearFatiga(dosSemanas('ad', 20, 15, 3), HASTA).resultado).toBe('aviso')
+  it('la frecuencia diaria no se lee: con 1, 3 o 9 el resultado es el mismo (nada de «frecuencia diaria más alta»)', () => {
+    for (const fr of [1, 3, 9]) expect(chequearFatiga(dosSemanas('ad', 20, 15, fr), HASTA).resultado).toBe('desconocido')
+    for (const fr of [1, 9]) expect(chequearFatiga(dosSemanas('ad', 20, 18, fr), HASTA).resultado).toBe('aviso')
   })
-  it('cae exactamente 20 % con frecuencia alta → aviso (la regla pide caída MAYOR a 20 %)', () => {
+  it('cae exactamente 20 % → aviso (la falla pide caída MAYOR a 20 %, así que no hace falta la frecuencia)', () => {
     expect(chequearFatiga(dosSemanas('ad', 20, 16, 9), HASTA).resultado).toBe('aviso')
   })
   it('cae exactamente 10 % → aviso; cae 5 % → pasa', () => {
     expect(chequearFatiga(dosSemanas('ad', 20, 18, 9), HASTA).resultado).toBe('aviso')
     expect(chequearFatiga(dosSemanas('ad', 20, 19, 9), HASTA).resultado).toBe('pasa')
   })
-  it('la cuenta toma el peor anuncio', () => {
-    expect(chequearFatiga([...dosSemanas('a', 20, 20, 1), ...dosSemanas('b', 20, 10, 4)], HASTA).resultado).toBe('falla')
+  it('pasa y aviso: la evidencia cuenta los medidos y los de 10 a 20 %', () => {
+    const h = chequearFatiga([...dosSemanas('a', 20, 20, 1), ...dosSemanas('b', 20, 18, 1)], HASTA)
+    expect(h).toMatchObject({ resultado: 'aviso', evidencia: '2 anuncios medidos en 14 días; 1 con caída del CTR de 10 a 20 %' })
+  })
+  it('un anuncio que cae más de 20 % deja la cuenta DESCONOCIDA aunque otro pase (podría ser falla)', () => {
+    const h = chequearFatiga([...dosSemanas('a', 20, 20, 1), ...dosSemanas('b', 20, 10, 4)], HASTA)
+    expect(h.resultado).toBe('desconocido')
+    expect(h.evidencia).toContain('1 de 2 anuncios medidos')
+    expect(h.evidencia).toContain('b (CTR −50 %)')
+    expect(h.evidencia).not.toContain('a (CTR')
   })
   it('un anuncio que deja de salir en la semana 2 (0 impresiones) no se mide: pausado no es fatigado', () => {
     const pausado = DIAS.map((d, i) => fila({ ad_id: 'p', snapshot_date: d, impressions: i < 7 ? 1000 : 0, clicks: i < 7 ? 20 : 0, frequency: 4 }))
-    expect(chequearFatiga(pausado, HASTA).resultado).toBe('desconocido')
+    const h = chequearFatiga(pausado, HASTA)
+    expect(h.resultado).toBe('desconocido')
+    expect(h.evidencia).toContain('ningún anuncio tiene las 14 filas')
   })
-  it('la frecuencia que cuenta es la de la semana 2: alta solo en la semana 1 → aviso, no falla', () => {
-    const filas = DIAS.map((d, i) => fila({ ad_id: 'f', snapshot_date: d, clicks: i < 7 ? 20 : 10, frequency: i === 2 ? 6 : 1 }))
-    expect(chequearFatiga(filas, HASTA).resultado).toBe('aviso')
-  })
-  it('un anuncio en aviso y otro en falla → la cuenta falla (en los dos órdenes)', () => {
+  it('un anuncio en aviso y otro que cae más de 20 % → la cuenta DESCONOCIDA (en los dos órdenes)', () => {
     const aviso = dosSemanas('a', 20, 18, 1)
-    const falla = dosSemanas('b', 20, 10, 4)
+    const cae = dosSemanas('b', 20, 10, 4)
     expect(chequearFatiga(aviso, HASTA).resultado).toBe('aviso')
-    expect(chequearFatiga([...aviso, ...falla], HASTA).resultado).toBe('falla')
-    expect(chequearFatiga([...falla, ...aviso], HASTA).resultado).toBe('falla')
+    expect(chequearFatiga([...aviso, ...cae], HASTA).resultado).toBe('desconocido')
+    expect(chequearFatiga([...cae, ...aviso], HASTA).resultado).toBe('desconocido')
   })
   it('un anuncio con 13 días, o días fuera de la ventana, no se mide → desconocido', () => {
     expect(chequearFatiga(dosSemanas('ad', 20, 10, 9).filter((_, i) => i !== 3), HASTA).resultado).toBe('desconocido')
@@ -245,18 +254,18 @@ describe('el puntaje · SCORING.md', () => {
 
 describe('auditar · junta todo y solo recomienda', () => {
   it('sin referencias: lo que necesita CPA o CTR queda desconocido y el gasto sin resultados no se calcula', () => {
-    const a = auditar({ filas: dosSemanas('ad', 20, 15, 4), campanas: [], hasta: HASTA, referencias: {} })
+    const a = auditar({ filas: dosSemanas('ad', 20, 18, 4), campanas: [], hasta: HASTA, referencias: {} })
     expect(a.solo_recomienda).toBe(true)
-    expect(a.hallazgos.map((h) => [h.id, h.resultado])).toEqual([['M-CR4', 'falla'], ['M-CR12', 'desconocido'], ['M-ST17', 'desconocido']])
+    expect(a.hallazgos.map((h) => [h.id, h.resultado])).toEqual([['M-CR4', 'aviso'], ['M-CR12', 'desconocido'], ['M-ST17', 'desconocido']])
     expect(a.gasto_sin_resultados.lista).toBeNull()
-    expect(a.puntaje).toMatchObject({ puntaje: 0, nota: null, provisional: true })
+    expect(a.puntaje).toMatchObject({ puntaje: 50, nota: null, provisional: true })
     expect(a.no_tocar_en_aprendizaje).toEqual(['set1'])
   })
   it('lo que trae `otros` entra si el id existe y no pisa lo que decidió el código', () => {
     const a = auditar({
-      filas: dosSemanas('ad', 20, 15, 4), campanas: [], hasta: HASTA, referencias: {},
+      filas: dosSemanas('ad', 20, 18, 4), campanas: [], hasta: HASTA, referencias: {},
       otros: [{ id: 'M-PX1', resultado: 'pasa', evidencia: 'píxel visto' }, { id: 'M-CR4', resultado: 'pasa', evidencia: 'intento de pisar' }, { id: 'X-1', resultado: 'pasa', evidencia: 'no existe' }],
     })
-    expect(a.hallazgos.map((h) => [h.id, h.resultado])).toEqual([['M-CR4', 'falla'], ['M-CR12', 'desconocido'], ['M-ST17', 'desconocido'], ['M-PX1', 'pasa']])
+    expect(a.hallazgos.map((h) => [h.id, h.resultado])).toEqual([['M-CR4', 'aviso'], ['M-CR12', 'desconocido'], ['M-ST17', 'desconocido'], ['M-PX1', 'pasa']])
   })
 })

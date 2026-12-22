@@ -60,7 +60,7 @@ export const CHEQUEOS: ReadonlyArray<Chequeo> = [
   c('M-CR1', 'creativos', 'critica', 'Variedad de formatos', 'los formatos activos de cada anuncio (imagen, video, carrusel)'),
   c('M-CR2', 'creativos', 'alta', 'Creativos por conjunto de anuncios', 'cuántos creativos activos tiene cada conjunto'),
   c('M-CR3', 'creativos', 'alta', 'Video vertical 9:16', 'las proporciones de los videos activos'),
-  c('M-CR4', 'creativos', 'critica', 'Fatiga de creativos', '14 días seguidos de filas diarias por anuncio (impresiones, clics y frecuencia)'),
+  c('M-CR4', 'creativos', 'critica', 'Fatiga de creativos', '14 días seguidos de filas diarias por anuncio (impresiones y clics) y, para la falla, la frecuencia de 7 días por anuncio'),
   c('M-CR5', 'creativos', 'alta', 'Gancho del video (primeros 3 s)', 'la tasa de salto en los primeros 3 segundos de cada video'),
   c('M-CR6', 'creativos', 'media', 'Publicaciones orgánicas usadas como anuncio', 'qué anuncios salen de publicaciones orgánicas'),
   c('M-CR7', 'creativos', 'alta', 'Contenido nativo de redes (UGC)', 'qué parte de los creativos es UGC o nativo de redes'),
@@ -100,6 +100,7 @@ export const CHEQUEOS: ReadonlyArray<Chequeo> = [
 export const DIAS_DE_FATIGA = 14
 export const CAIDA_DE_CTR_FATIGA = 0.2
 export const CAIDA_DE_CTR_AVISO = 0.1
+/** el umbral de la regla para la frecuencia de 7 días. Hoy no lo lee ningún chequeo: ese dato no existe (ver M-CR4); traerlo se decide con M13 */
 export const FRECUENCIA_DE_FATIGA = 3
 /** regla dura 4 y M-ST17: presupuesto ≥ 5 × CPA objetivo; entre 2 y 5 es aviso */
 export const VECES_CPA_PASA = 5
@@ -199,8 +200,11 @@ const peorDe = (rs: ReadonlyArray<Resultado>): Resultado => PEOR.find((r) => rs.
 // ─────────────────────────────────────────────────────────── lo que las filas deciden
 /**
  * M-CR4 · fatiga. Por anuncio, con las 14 filas diarias de la ventana: CTR de los días 1–7 contra el de los días 8–14.
- * Falla si cae más de 20 % y la frecuencia más alta de los días 8–14 pasa de 3; aviso si cae 10 % o más (o más de 20 % sin la
- * frecuencia). Un anuncio sin las 14 filas, o sin impresiones en la primera semana, no entra. Sin ningún anuncio medible: DESCONOCIDO.
+ * Pasa si cae menos de 10 %; aviso si cae de 10 a 20 % (ninguno de los dos necesita la frecuencia). La FALLA pide además la frecuencia de
+ * 7 días mayor a 3, y ese dato no existe: `meta_ads_insights_daily` guarda la frecuencia de UN día y no se puede sacar la de 7 sumando
+ * días (el alcance no se suma). Por eso un anuncio que cae más de 20 % queda DESCONOCIDO, y con uno solo así la cuenta entera queda
+ * DESCONOCIDO, porque podría ser falla («sin dato = desconocido» · Lenovo 22-dic 18:55Z, opción b; nada de «frecuencia diaria más alta»).
+ * Un anuncio sin las 14 filas, o sin impresiones en alguna semana, no entra. Sin ningún anuncio medible: DESCONOCIDO.
  */
 export function chequearFatiga(filas: ReadonlyArray<FilaDiaria>, hasta: string): Hallazgo {
   const dias = diasDeLaVentana(hasta, DIAS_DE_FATIGA)
@@ -212,7 +216,7 @@ export function chequearFatiga(filas: ReadonlyArray<FilaDiaria>, hasta: string):
     porAnuncio.set(ad, [...(porAnuncio.get(ad) ?? []), f])
   }
   const resultados: Resultado[] = []
-  const fatigados: string[] = []
+  const sinFrecuencia: string[] = []
   for (const [ad, fs] of porAnuncio) {
     if (new Set(fs.map((f) => f.snapshot_date)).size < DIAS_DE_FATIGA) continue
     const a = fs.filter((f) => primera.has(f.snapshot_date))
@@ -226,17 +230,19 @@ export function chequearFatiga(filas: ReadonlyArray<FilaDiaria>, hasta: string):
     // clicsA · impB) para que el borde exacto (20 %, 10 %) no dependa del redondeo de dividir
     const cae = (umbral: number): number => (100 - Math.round(umbral * 100)) * clicsA * impB - 100 * clicsB * impA
     const caida = 1 - (clicsB / impB) / (clicsA / impA)
-    const frecuencia = Math.max(...b.map((f) => num(f.frequency)))
-    if (cae(CAIDA_DE_CTR_FATIGA) > 0 && frecuencia > FRECUENCIA_DE_FATIGA) { resultados.push('falla'); fatigados.push(`${ad} (CTR −${pct(caida)}, frecuencia ${frecuencia})`) }
+    if (cae(CAIDA_DE_CTR_FATIGA) > 0) { resultados.push('desconocido'); sinFrecuencia.push(`${ad} (CTR −${pct(caida)})`) }
     else if (cae(CAIDA_DE_CTR_AVISO) >= 0) resultados.push('aviso')
     else resultados.push('pasa')
   }
   if (!resultados.length) return { id: 'M-CR4', resultado: 'desconocido', evidencia: `ningún anuncio tiene las ${DIAS_DE_FATIGA} filas diarias con impresiones hasta ${hasta}` }
+  if (sinFrecuencia.length) {
+    return {
+      id: 'M-CR4', resultado: 'desconocido',
+      evidencia: `${sinFrecuencia.length} de ${resultados.length} anuncios medidos caen más de 20 %: ${sinFrecuencia.join('; ')}; falta la frecuencia de 7 días por anuncio para decir si es fatiga (las filas la traen por día y el alcance no se suma)`,
+    }
+  }
   const r = peorDe(resultados)
-  const evidencia = r === 'falla'
-    ? `fatiga confirmada en ${fatigados.length} de ${resultados.length} anuncios medidos: ${fatigados.join('; ')} → cambiar el creativo`
-    : `${resultados.length} anuncios medidos en ${DIAS_DE_FATIGA} días; ${resultados.filter((x) => x === 'aviso').length} con caída del CTR de 10 % o más`
-  return { id: 'M-CR4', resultado: r, evidencia }
+  return { id: 'M-CR4', resultado: r, evidencia: `${resultados.length} anuncios medidos en ${DIAS_DE_FATIGA} días; ${resultados.filter((x) => x === 'aviso').length} con caída del CTR de 10 a 20 %` }
 }
 
 /** M-CR12 · CTR del periodo (clics / impresiones) contra el mínimo de referencia: pasa desde el mínimo, aviso desde la mitad. */
