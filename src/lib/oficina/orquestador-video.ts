@@ -60,6 +60,7 @@ import { ARTEFACTO_SUBTITULADO, ESQUEMA_SUBTITULADO, locucionDeLaPieza, palabras
 import type { PlanoParaComponer } from './video/composicion-del-video'
 import { devolucionDeLaRevision, ESQUEMA_MONTAJE, leerListaDeCortes, leerMaterialGrabado, materialParaElMontajista, PASO_MONTAR, tareaDelMontajista, verificarLista, type ListaDeCortes, type MaterialGrabado } from './video/montajista'
 import { comoDataUri, disenoDeAnuncio } from './composicion'
+import { glosarioAmpliadoEncendido, glosarioParaElOido } from './video/glosario'
 
 /** 17-nov · DECISIÓN de Emilio: el rótulo de la entrega dice que el video y su audio son GENERADOS; ya no afirma «sin voces» (la voz la decide la mesa) */
 /** revisión 2 · pregunta 4 · el rótulo de la ficha del gasto sobre el tope por video: no bloquea; el cierre lo convierte en UNA alarma de gasto */
@@ -1346,7 +1347,7 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   const c = rea ? empezarRearmado(unido, rea, conSub, ahora) : empezarComposicion(unido, l.clips, conSub, ahora)
   const c1 = conTexto ? c : { ...c, solo_subtitulos: true as const }
   // 10-dic · E2 · subtitulado encendido: el borrador del oído va al agente (`subtitular`) y se rinde en `componer_subtitulos`. El rearmado no (sigue sin agentes: decisión de Emilio 29-nov)
-  return seguirComponiendo(P, enc, !rea && c1.fase === 'analizando' && subtituladoEncendido(pl) ? { ...c1, para_el_agente: true } : c1, ahora)
+  return seguirComponiendo(P, enc, !rea && c1.fase === 'analizando' && subtituladoEncendido(pl) ? { ...c1, para_el_agente: true } : c1, ahora, pl)
 }
 
 /**
@@ -1370,7 +1371,9 @@ export function quitadosPorElDirector(director: unknown): Set<string> {
 }
 
 /** 18-nov · T5 tramo 3 · UNA vuelta de la composición: si sigue, se guarda en el envío (el turno del brazo sigue `corriendo`) y null; si terminó, el video (compuesto o el unido con su aviso) */
-async function seguirComponiendo(P: Puertos, enc: Encargo, c: ComposicionGuardada, ahora: Date): Promise<ResultadoDelBrazo | null> {
+async function seguirComponiendo(P: Puertos, enc: Encargo, c: ComposicionGuardada, ahora: Date, plDada?: Plantilla | null): Promise<ResultadoDelBrazo | null> {
+  // 22-dic · S4-14 glosario ampliado · la plantilla solo hace falta si en esta vuelta se pide el análisis (al retomar, se lee; si no se puede, va lo de hoy)
+  const plG = plDada !== undefined ? plDada : c.fase === 'analizando' && !c.analisis_id ? await plantillaDe(P, enc).catch(() => null) : null
   const e = enc.estado_del_motor
   const g = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
   const ped = datos(e, 'pedido_video')?.pedido as PedidoDeVideoDeLaOficina | undefined
@@ -1385,7 +1388,8 @@ async function seguirComponiendo(P: Puertos, enc: Encargo, c: ComposicionGuardad
     idioma: g?.subtitulos?.idioma ?? 'es',
     // (el aviso solo se usa si se transcribe: también cuando el dueño pidió subtítulos y el guion no trae «## Subtítulos»)
     // 10-dic · E2 · las palabras de la marca van al oído como `--prompt`
-    vocabulario: vocabularioDeLaMarca(b?.F),
+    // 22-dic · S4-14 · encendido, también el vocabulario del brief y los nombres propios de la Locución (lo de siempre va primero)
+    vocabulario: glosarioParaElOido({ F: b?.F, ampliado: glosarioAmpliadoEncendido(plG), vocabulario_del_brief: b?.brief?.vocabulario_obligatorio, locucion: locucionDelVideo(vid, g) }),
     ...(!g?.subtitulos?.idioma ? { aviso_idioma: 'el guion no dijo el idioma de la voz: la transcripción se hizo en español' } : {}),
     async marca() {
       const marca = b?.F?.marca ?? null
