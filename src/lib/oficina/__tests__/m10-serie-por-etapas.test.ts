@@ -232,6 +232,22 @@ describe('M10 (b) · sabotajes vivos de la 1.ª tanda (m26 m34 m36–m40 m42 m20
   it('🔴 la sección también se llama solo «## Serie» (m40)', () => {
     expect(traducirGuion(HOJA({ seccion: ['## Serie', ...SECCION.slice(1)] }), { seriePorEtapas: true }).serie).toEqual(SERIE)
   })
+  it('🔴 un plano con la etapa mal escrita vuelve a la mesa con la pregunta que lo nombra (g3 de CC6)', () => {
+    const g = traducirGuion(HOJA({ etapas: ['1 de 3 · a', 'dos de tres · b', '3 de 3 · c'] }), { seriePorEtapas: true })
+    expect(g.ok).toBe(false)
+    expect(g.pregunta).toContain('el plano 2 no dice su etapa como «Etapa: k de N · lo que cambia»')
+  })
+  it('🔴 una sección que solo nombra la serie en medio del título NO es la serie (s2 de CC6 y CC7)', () => {
+    for (const t of ['## Notas de la serie', '## Estilo de la serie']) {
+      const g = traducirGuion(HOJA({ seccion: [t, 'Encuadre: otro'], etapas: ['', '', ''] }), { seriePorEtapas: true })
+      expect(g.ok, t).toBe(true)
+      expect(g.serie, t).toBeUndefined()
+      expect(g.avisos.some((a) => a.startsWith('serie por etapas')), t).toBe(false)
+    }
+  })
+  it('🔴 «Iluminación:» se lee como la luz de la serie (s4 de CC7)', () => {
+    expect(leerSerie(['Iluminación: cálida de tarde']).luz).toBe('cálida de tarde')
+  })
   it('🔴 el pedido de la imagen guía dice el encuadre y la luz de toda la serie (m38)', () => {
     expect(promptDeLaGuia(SERIE)).toBe('the finished wooden table, drawn as a pencil outline. This is the guide image of a series of stages of the same subject: the finished result. Framing: cámara fija a la altura de la mesa, de frente. Light: luz de ventana de la mañana, desde la izquierda. No text, no letters.')
   })
