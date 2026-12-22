@@ -1,0 +1,259 @@
+/**
+ * 22-dic · Sprint 3 · M10 (c) (CC1) · «último cuadro de un plano = inicio del siguiente cuando la escena sigue» (Emilio 21-dic 21:30Z) · respuesta de Lenovo
+ * (ORDEN 22-dic 07:22Z): «A, el último cuadro REAL del clip anterior (literal de Emilio), con B como respaldo si el anterior falla».
+ * Interruptor `limites.video.ultimo_cuadro_continua` (solo `true` exacto). US$ 0: todo con puertos falsos.
+ */
+import { describe, expect, it } from 'vitest'
+import { escribirHoja } from '@/lib/cadena/hoja'
+import { VOZ_DEL_GANCHO, convencionDelGuion } from '../mesa/pedidos'
+import { abrirEncargo } from '../orquestador'
+import { conAvisosDeContinuidad, sondearVideos } from '../orquestador-video'
+import { TARGET_STEP_PRODUCIR } from '../sobre'
+import type { Plantilla } from '../tipos'
+import { traducirGuion } from '../video/guion'
+import { cotizarYEnviar } from '../video/motor-planos'
+import { conPrimerCuadro, pedidosPorPlano, type PedidoDePlano } from '../video/planos'
+import { parametrosDelVideo } from '../video/propuestas'
+import { clipAnteriorDe, eslabonesDeLaCadena, esperaEnLaCadena, LINEA_DE_CONTINUIDAD_DE_LA_HOJA, plazoDeLaCadena, queHacerConElEslabon, respaldoDelEslabon, ultimoCuadroContinuaEncendido } from '../video/continuidad'
+import { argumentosDelUltimoCuadro, sacarUltimoCuadro } from '../video/ultimo-cuadro'
+import { CLIENTE, PARTE, crearMemoria } from './memoria'
+import { jugar, type Turno } from './mesa-arnes'
+import { crearMesaEnMemoria } from './mesa-memoria'
+import { INSUMOS, TRAS_2012 } from './mesa-de-video-t8.test'
+import { brazo, enCurso, fallo, hecho, PLANTILLA_B } from './s2-4-arnes'
+
+const SALTO = String.fromCharCode(10)
+const PLANO = (n: number, t: string, se_ve: string, continua?: string) => [`## Plano ${n} · ${t}`, `Se ve: ${se_ve}`, 'Producto: sí', 'Movimiento: cámara fija', 'Foto: ninguna', `Termina en: ${se_ve}, quieto`, ...(continua ? [`Continúa: ${continua}`] : [])]
+const HOJA = (c: [string?, string?, string?] = [undefined, 'sí', 'sí']) => [
+  ...PLANO(1, '0–4 s', 'el pan sale del horno', c[0]), ...PLANO(2, '4–8 s', 'una mano parte el pan', c[1]), ...PLANO(3, '8–12 s', 'la mesa puesta', c[2]),
+  '## Audio', 'ambiente de cocina, sin voz', '## Pie', 'Hay mesa desde las siete.', '## Etiquetas', '#pan',
+  '## Citas', 'A2 usé: lo tomé', 'A3 usé: lo tomé', 'A4 usé: lo tomé', 'A5 usé: lo tomé', 'A6 usé: lo tomé',
+].join(SALTO)
+const BRIEF = { formato: 'reel', red: 'Instagram' } as never
+
+describe('M10 (c) · el interruptor y la hoja', () => {
+  it('🔴 solo `limites.video.ultimo_cuadro_continua: true` exacto', () => {
+    expect(ultimoCuadroContinuaEncendido({ video: { ultimo_cuadro_continua: true } })).toBe(true)
+    for (const x of [undefined, null, {}, { video: {} }, { video: { ultimo_cuadro_continua: 'true' } }, { video: { ultimo_cuadro_continua: 1 } }, { ultimo_cuadro_continua: true }]) expect(ultimoCuadroContinuaEncendido(x), JSON.stringify(x)).toBe(false)
+    expect(parametrosDelVideo({ limites: { video: { ultimo_cuadro_continua: true } } } as never).ultimo_cuadro_continua).toBe(true)
+    expect('ultimo_cuadro_continua' in parametrosDelVideo({ limites: { video: { ultimo_cuadro_continua: 'true' } } } as never)).toBe(false)
+  })
+  it('🔴 la mesa recibe la línea «Continúa» en la hoja solo con el interruptor', () => {
+    const base = parametrosDelVideo({ limites: { video: {} } } as never)
+    expect(convencionDelGuion({ ...base, ultimo_cuadro_continua: true })).toContain(LINEA_DE_CONTINUIDAD_DE_LA_HOJA)
+    expect(convencionDelGuion(base)).not.toContain(LINEA_DE_CONTINUIDAD_DE_LA_HOJA)
+  })
+  it('🔴 la hoja: «Continúa: sí» marca el plano; apagado, se ignora', () => {
+    const on = traducirGuion(HOJA(), { ultimoCuadroContinua: true })
+    expect(on.ok).toBe(true)
+    expect(on.planos.map((p) => p.continua ?? false)).toEqual([false, true, true])
+    const off = traducirGuion(HOJA(), {})
+    expect(off.planos.some((p) => 'continua' in p)).toBe(false)
+  })
+  it('🔴 el plano 1 no continúa de nadie; un valor que no es sí/no se avisa y no continúa; «no» no continúa', () => {
+    const g = traducirGuion(HOJA(['sí', 'quizás', 'no']), { ultimoCuadroContinua: true })
+    expect(g.planos.map((p) => p.continua ?? false)).toEqual([false, false, false])
+    expect(g.avisos).toContain('el plano 1 no puede continuar de otro plano: arranca de su propio cuadro')
+    expect(g.avisos).toContain('plano 2: «Continúa» va como sí o no; el plano arranca de su propio cuadro')
+  })
+})
+
+describe('M10 (c) · el pedido por plano', () => {
+  const g = traducirGuion(HOJA(), { ultimoCuadroContinua: true })
+  it('🔴 con continuidad: cada plano que continúa nombra al anterior y lleva su imagen de cierre (respaldo B) si la hay', () => {
+    const r = pedidosPorPlano({ guion: g, brief: BRIEF, fotos: [], clave: 'k', continuidad: { cierres: [{ n: 1, url: 'https://x/cierre-1.png' }, { n: 2, url: '  ' }] } })
+    if (!r.ok) throw new Error('sin pedido')
+    expect(r.pedidos.map((p) => p.continua_de)).toEqual([undefined, 1, 2])
+    expect(r.pedidos.map((p) => p.respaldo_de_cierre)).toEqual([undefined, 'https://x/cierre-1.png', undefined])
+  })
+  it('🔴 sin la opción `continuidad` (interruptor apagado en el motor), nadie espera', () => {
+    const r = pedidosPorPlano({ guion: g, brief: BRIEF, fotos: [], clave: 'k' })
+    if (!r.ok) throw new Error('sin pedido')
+    expect(r.pedidos.some((p) => 'continua_de' in p)).toBe(false)
+  })
+  it('🔴 conPrimerCuadro: el cuadro nuevo abre el clip, cambia la huella (no se reutiliza un clip pagado con otro arranque)', () => {
+    const r = pedidosPorPlano({ guion: g, brief: BRIEF, fotos: [], clave: 'k', continuidad: { cierres: [] } })
+    if (!r.ok) throw new Error('sin pedido')
+    const p = r.pedidos[1]
+    const q = conPrimerCuadro(p, 'https://x/ultimo.jpg', 'ultimo_cuadro_del_anterior')
+    expect(q).toMatchObject({ fotos: ['https://x/ultimo.jpg'], primer_cuadro: 'ultimo_cuadro_del_anterior', foto_no_hallada: null, continua_de: 1 })
+    expect(q.huella).not.toBe(p.huella)
+    expect(conPrimerCuadro(p, 'https://x/otro.jpg', 'ultimo_cuadro_del_anterior').huella).not.toBe(q.huella)
+  })
+})
+
+describe('M10 (c) · las reglas de la cadena (puras)', () => {
+  const x = { segundos: 5, cortar_a_s: 4 }
+  it('🔴 clipAnteriorDe: listo solo con copia en el almacén; cortado por la unión → el segundo del corte', () => {
+    expect(clipAnteriorDe(x, hecho(1), false)).toEqual({ estado: 'listo', video_url: expect.stringMatching(/req-1\.mp4$/), hasta_s: 4 })
+    expect(clipAnteriorDe({ segundos: 4, cortar_a_s: 4 }, hecho(1), false)).toMatchObject({ hasta_s: null })
+    expect(clipAnteriorDe(x, enCurso, false)).toEqual({ estado: 'en_curso' })
+    expect(clipAnteriorDe(x, hecho(1, { simulado: true }), false)).toEqual({ estado: 'en_curso' })
+    expect(clipAnteriorDe(x, fallo, false)).toEqual({ estado: 'fallo' })
+    expect(clipAnteriorDe(x, hecho(1, { copia: 'solo_proveedor' }), false)).toEqual({ estado: 'fallo' })
+    expect(clipAnteriorDe({ ...x, reutilizado: { video_url: 'https://x/pagado.mp4' } } as never, undefined, false)).toEqual({ estado: 'listo', video_url: 'https://x/pagado.mp4', hasta_s: 4 })
+    expect(clipAnteriorDe(undefined, undefined, true)).toEqual({ estado: 'en_curso' })
+    expect(clipAnteriorDe(undefined, undefined, false)).toBeUndefined()
+  })
+  it('🔴 queHacerConElEslabon', () => {
+    expect(queHacerConElEslabon({ estado: 'listo', video_url: 'u', hasta_s: null })).toBe('abrir')
+    expect(queHacerConElEslabon({ estado: 'en_curso' })).toBe('esperar')
+    expect(queHacerConElEslabon({ estado: 'fallo' })).toBe('abandonar')
+    expect(queHacerConElEslabon(undefined)).toBe('abandonar')
+  })
+  it('🔴 esperaEnLaCadena: no espera el plano sin primer cuadro que lleva fichas de personajes', () => {
+    expect(esperaEnLaCadena({ continua_de: 1, fotos: [], referencias: [] })).toBe(true)
+    expect(esperaEnLaCadena({ continua_de: 1, fotos: ['f'], referencias: ['r'] })).toBe(true)
+    expect(esperaEnLaCadena({ continua_de: 1, fotos: [], referencias: ['r'] })).toBe(false)
+    expect(esperaEnLaCadena({ fotos: [], referencias: [] })).toBe(false)
+  })
+  it('🔴 respaldo B: la imagen de cierre del anterior; sin ella, el de siempre; siempre con aviso', () => {
+    expect(respaldoDelEslabon(2, 1, 'sin ffmpeg', 'https://x/c.png')).toEqual({ fuente: 'cierre_del_anterior', url: 'https://x/c.png', aviso: 'plano 2: no se pudo usar el último cuadro real del plano 1 (sin ffmpeg); arrancó de la imagen de cierre del plano 1' })
+    expect(respaldoDelEslabon(2, 1, 'sin ffmpeg', undefined)).toMatchObject({ fuente: 'el_de_siempre', aviso: expect.stringContaining('no tiene imagen de cierre') })
+  })
+  it('🔴 el plazo crece una tanda por eslabón de la cadena más larga', () => {
+    expect(eslabonesDeLaCadena([{ n: 1 }, { n: 2, continua_de: 1 }, { n: 3, continua_de: 2 }, { n: 4 }, { n: 5, continua_de: 4 }])).toBe(2)
+    expect(eslabonesDeLaCadena([{ n: 1 }, { n: 2 }])).toBe(0)
+    expect(plazoDeLaCadena(45, 2)).toBe(135)
+    expect(plazoDeLaCadena(45, 0)).toBe(45)
+    expect(plazoDeLaCadena(45, 1.5)).toBe(45)
+    expect(plazoDeLaCadena(45, -1)).toBe(45)
+  })
+  it('🔴 los avisos de la cadena se suman al del video', () => {
+    expect(conAvisosDeContinuidad(null, undefined)).toBeNull()
+    expect(conAvisosDeContinuidad('sonido', ['plano 2: x'])).toBe('sonido · plano 2: x')
+    expect(conAvisosDeContinuidad(null, ['a', 'b'])).toBe('a · b')
+  })
+})
+
+describe('M10 (c) · el último cuadro (ffmpeg inyectado)', () => {
+  it('🔴 los argumentos: el segundo del corte si la unión corta el clip; si no, el final del archivo', () => {
+    expect(argumentosDelUltimoCuadro('in.mp4', 'out.jpg', 4)).toEqual(['-v', 'error', '-ss', '3.920', '-i', 'in.mp4', '-frames:v', '1', '-q:v', '2', '-y', 'out.jpg'])
+    expect(argumentosDelUltimoCuadro('in.mp4', 'out.jpg', null)).toEqual(['-v', 'error', '-sseof', '-0.08', '-i', 'in.mp4', '-frames:v', '1', '-q:v', '2', '-y', 'out.jpg'])
+    expect(argumentosDelUltimoCuadro('in.mp4', 'out.jpg', 0.05)).toContain('-sseof')
+  })
+  it('🔴 nunca lanza: ffmpeg que falla o que no deja un JPEG vuelve como causa', async () => {
+    const falla = await sacarUltimoCuadro({ bytes: Buffer.from('mp4'), hasta_s: null, ffmpeg: 'ffmpeg', ejecutar: async () => { throw new Error('no existe') } })
+    expect(falla.ok).toBe(false)
+    const vacio = await sacarUltimoCuadro({ bytes: Buffer.from('mp4'), hasta_s: null, ffmpeg: 'ffmpeg', ejecutar: async () => ({ code: 0, stdout: '', stderr: '' }) as never })
+    expect(vacio.ok).toBe(false)
+  })
+})
+
+describe('M10 (c) · cotizarYEnviar aparta lo que espera', () => {
+  it('🔴 cotiza los 3 contra el tope, envía solo el que no espera y le reserva al resto su parte', async () => {
+    const b = brazo({ estados: () => enCurso })
+    const planos = [1, 2, 3].map((n) => ({ n, fotos: [], referencias: [], segundos: 4, cortar_a_s: 4, clave: `k${n}`, prompt: 'p', formato: 'reel', resolucion: '720p', relacion: '9:16', ...(n > 1 ? { continua_de: n - 1 } : {}) })) as unknown as PedidoDePlano[]
+    const r = await cotizarYEnviar({ video: b.v }, { id: 'e', client_id: 'c', dry_run: false }, planos, 10, 1, esperaEnLaCadena)
+    if (!r.ok) throw new Error(JSON.stringify(r))
+    expect(b.reg.cotizados).toEqual(['k1', 'k2', 'k3'])
+    expect(b.reg.enviados).toEqual(['k1'])
+    expect(r.retenidos?.map((x) => x.pedido.n)).toEqual([2, 3])
+    expect(r.costo_estimado_usd).toBeCloseTo(3 * 1.06, 6)
+    // el tope con que sale el plano 1 ya descuenta lo reservado para el 2 y el 3
+    expect(b.reg.tope.at(-1)).toBeCloseTo(10 - 2 * 1.06, 4)
+    const sin = await cotizarYEnviar({ video: brazo({ estados: () => enCurso }).v }, { id: 'e', client_id: 'c', dry_run: false }, planos, 10, 1)
+    expect(sin.ok && 'retenidos' in sin).toBe(false)
+  })
+})
+
+// ───────────────────────── el camino ENTERO: la mesa → el pedido → solo el plano 1 sale → el vigía suelta el 2 con el último cuadro del 1 → el 3 con el del 2 → une
+const PLANTILLA_M10 = (on = true): Plantilla => ({ ...PLANTILLA_B, limites: { ...PLANTILLA_B.limites, video: { ...(PLANTILLA_B.limites.video as Record<string, unknown>), ...(on ? { ultimo_cuadro_continua: true } : {}) } } })
+async function hastaElBrazoM10(b: ReturnType<typeof brazo>, o: { on?: boolean; ultimoCuadro?: 'ok' | 'falla' | 'sin' } = {}) {
+  const M = crearMemoria({ parte: escribirHoja(INSUMOS).texto_md, plantilla: PLANTILLA_M10(o.on !== false) })
+  M.P.mesa = crearMesaEnMemoria(TRAS_2012)
+  const pedidos: Array<{ clave: string; fotos: string[] }> = []
+  const enviar = b.v.enviar.bind(b.v)
+  M.P.video = { ...b.v, async enviar(p) { pedidos.push({ clave: p.pedido.clave, fotos: [...(p.pedido.fotos ?? [])] }); return enviar(p) } }
+  const cuadros: Array<number | null> = []
+  if (o.ultimoCuadro !== 'sin') M.P.ultimoCuadro = async (_bytes, hasta_s) => { cuadros.push(hasta_s); return o.ultimoCuadro === 'falla' ? { ok: false as const, causa: 'ffmpeg no está' } : { ok: true as const, bytes: Buffer.from('jpg') } }
+  else delete M.P.ultimoCuadro
+  const a = await abrirEncargo(M.P, { cuerpo: { parte_id: PARTE, brief_id: 'F1-S1-ig-r1', dry_run: false, familia: 'video_mesa' }, client_id: CLIENTE, target_step_id: TARGET_STEP_PRODUCIR })
+  const id = String(a.cuerpo.encargo_id)
+  const { ultima } = await jugar(M, id, a, (t: Turno) => {
+    if (t.tipo === 'dirigir') return { texto: 'Idea rectora: el pan sale del horno.' }
+    if (t.tipo === 'aportar') return { texto: t.agente === VOZ_DEL_GANCHO ? 'Gancho: el vapor.' : `Aporte de ${t.agente}.` }
+    if (t.tipo === 'integrar' || t.tipo === 'devolver_citas') return { texto: HOJA() }
+    return { texto: `Respuesta de ${t.agente}.` }
+  }, 120)
+  const n = Number((ultima.cuerpo.turno as { n: number }).n)
+  const sondear = (min: number) => sondearVideos(M.P, [{ encargo_id: id, n, paso: 'video', inicio: '2026-11-17T02:50:00Z' }], new Date(Date.parse('2026-11-17T02:50:00Z') + min * 60_000))
+  const envio = () => (M.encargos.get(id)!.estado_del_motor as unknown as { artefactos: { pedido_video: { datos: { envio: Record<string, unknown> } } } }).artefactos.pedido_video.datos.envio
+  return { M, id, ultima, pedidos, cuadros, sondear, envio }
+}
+
+describe('M10 (c) · por el motor entero (puertos falsos, US$ 0)', () => {
+  it('🔴 encendido: sale solo el plano 1; cada vuelta del vigía suelta el siguiente con el último cuadro REAL del anterior; al final une los 3', async () => {
+    const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
+    const { M, id, ultima, pedidos, cuadros, sondear, envio } = await hastaElBrazoM10(b)
+    expect(ultima.cuerpo).toMatchObject({ accion: 'esperar_brazo', video: { esperan_al_anterior: [2, 3], plazo_min: 135 } })
+    expect(b.reg.cotizados).toHaveLength(3)
+    expect(pedidos).toHaveLength(1)
+    expect((envio().en_cadena as unknown[]).length).toBe(2)
+    await sondear(5)
+    expect(pedidos).toHaveLength(2)
+    expect(pedidos[1].fotos).toEqual([expect.stringMatching(new RegExp(`/oficina/${CLIENTE}/${id}/continuidad/p2-desde-p1-\\d+\\.jpg$`))])
+    expect(M.encargos.get(id)!.estado).not.toBe('fallido')
+    await sondear(10)
+    expect(pedidos).toHaveLength(3)
+    expect(pedidos[2].fotos[0]).toMatch(/continuidad\/p3-desde-p2-/)
+    expect(cuadros).toHaveLength(2)
+    expect('en_cadena' in envio()).toBe(false)
+    expect(b.reg.uniones).toBe(0)
+    await sondear(15)
+    expect(b.reg.uniones).toBe(1)
+    expect(b.reg.unidos[0]).toHaveLength(3)
+    expect(M.encargos.get(id)!.estado).not.toBe('fallido')
+    expect(JSON.stringify(M.encargos.get(id)!.estado_del_motor)).not.toMatch(/no se pudo usar el último cuadro/)
+  })
+  it('🔴 apagado: los 3 salen juntos, como hoy', async () => {
+    const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
+    const { ultima, pedidos, envio } = await hastaElBrazoM10(b, { on: false })
+    expect(pedidos).toHaveLength(3)
+    expect(ultima.cuerpo).toMatchObject({ video: { plazo_min: 45 } })
+    expect('en_cadena' in envio()).toBe(false)
+  })
+  it('🔴 respaldo: sin sacador del último cuadro (o si falla), el plano sale igual con su cuadro de siempre y el aviso queda en el video', async () => {
+    for (const modo of ['sin', 'falla'] as const) {
+      const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
+      const { M, id, pedidos, sondear, envio } = await hastaElBrazoM10(b, { ultimoCuadro: modo })
+      await sondear(5)
+      await sondear(10)
+      expect(pedidos.map((p) => p.fotos.some((f) => f.includes('/continuidad/'))), modo).toEqual([false, false, false])
+      expect(envio().avisos_de_continuidad, modo).toEqual([expect.stringMatching(/^plano 2: no se pudo usar el último cuadro real del plano 1 \(/), expect.stringMatching(/^plano 3: no se pudo usar el último cuadro real del plano 2 \(/)])
+      await sondear(15)
+      expect(b.reg.uniones, modo).toBe(1)
+      expect(JSON.stringify(M.encargos.get(id)!.estado_del_motor), modo).toMatch(/plano 2: no se pudo usar el último cuadro real del plano 1/)
+    }
+  })
+  it('🔴 si el plano anterior falla, los que continúan NO se envían (nada se cobra por ellos) y el encargo falla con lo cobrado', async () => {
+    const b = brazo({ estados: () => fallo })
+    const { M, id, pedidos, sondear } = await hastaElBrazoM10(b)
+    await sondear(5)
+    expect(pedidos).toHaveLength(1)
+    await sondear(10)
+    expect(pedidos).toHaveLength(1)
+    expect(M.encargos.get(id)!.estado).toBe('fallido')
+    expect(b.reg.uniones).toBe(0)
+  })
+  it('🔴 mientras el anterior sigue en curso, nada sale; vencido el plazo de la cadena, falla diciendo qué planos no salieron', async () => {
+    const b = brazo({ estados: () => enCurso })
+    const { M, id, pedidos, sondear } = await hastaElBrazoM10(b)
+    await sondear(60)
+    expect(pedidos).toHaveLength(1)
+    expect(M.encargos.get(id)!.estado).not.toBe('fallido')
+    await sondear(136)
+    expect(M.encargos.get(id)!.estado).toBe('fallido')
+    expect(JSON.stringify(M.encargos.get(id)!.estado_del_motor)).toMatch(/los planos 2, 3 esperaban a su plano anterior y no salieron en 135 min/)
+  })
+  it('🔴 el brazo rechaza el plano que continúa: lote incompleto (no se une) y espera a lo enviado para anotar lo cobrado', async () => {
+    const b = brazo({ estados: (id) => hecho(Number(id.slice(4))), falla_envio_en: 2 })
+    const { M, id, pedidos, sondear, envio } = await hastaElBrazoM10(b)
+    await sondear(5)
+    expect(pedidos).toHaveLength(2)
+    expect(String(envio().lote_incompleto)).toMatch(/no aceptó el plano 2 \(continuaba del plano 1\)/)
+    await sondear(10)
+    expect(M.encargos.get(id)!.estado).toBe('fallido')
+    expect(b.reg.uniones).toBe(0)
+  })
+})

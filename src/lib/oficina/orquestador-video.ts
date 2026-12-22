@@ -42,7 +42,8 @@ import { configDelKit,elementosConKit, kitDe, kitsDeLaHoja, promptDelKit, prompt
 import { avisoDeLaRevisionALaMesa, calidadDeLaFase, faseDeProduccion, imagenesClaveVigentes, leerRevisionDeImagenesClave, pedidosDeImagenClave, PASO_IMAGENES_CLAVE, PASO_REVISAR_IMAGENES_CLAVE, SEGUNDOS_PARA_DOS_CUADROS, tareaDeLaRevisionDeImagenesClave, type ImagenClaveDelPlano, type ImagenesClave, type PlanoDeLaHoja } from './video/imagen-clave'
 import { aprobacionDe, propuestasDe } from './video/aprobacion'
 import { ARTEFACTO_PEDIDO_BORRADOR, avisoDeBorradorIncompleto, borradorActivo, borradoresOmitidos, OMITIDO_APAGADO, FUNCION_BORRADOR_VIDEO, pedidosDeLosBorradores, RESOLUCION_DEL_BORRADOR_POR_OMISION, resolucionDelBorrador, type BorradorDeLaPropuesta, type BorradoresDeVideo } from './video/borradores'
-import { pedidosPorPlano, type PedidoDePlano } from './video/planos'
+import { conPrimerCuadro, pedidosPorPlano, type PedidoDePlano } from './video/planos'
+import { avisoDeNoEspera, clipAnteriorDe, eslabonesDeLaCadena, esperaEnLaCadena, plazoDeLaCadena, queHacerConElEslabon, respaldoDelEslabon, ultimoCuadroContinuaEncendido, type PrimerCuadroDeLaCadena } from './video/continuidad'
 import { cotizarElFinal, type CotizacionFinal } from './video/cotizacion-final'
 import { FUNCION_LOCUCION, pasoDeLocucion } from './video/locucion'
 import { planosParaLosCuadros, ponerZonas, type CaraEnPantalla } from './video/cortes'
@@ -52,7 +53,7 @@ import { FUNCION_DESCRIBIR_CLIPS, pasoDescribirClips } from './video/descripcion
 import { FUNCION_LEER_TRANSCRIPCIONES, pasoLeerTranscripciones } from './video/transcripciones-del-material'
 import { musicaPropiaEncendida } from './video/audio-del-clip'
 import { mezclaDeLaPieza, refuerzoDeLosEfectos, sonidoEncendido } from './video/mezcla'
-import { cotizarYEnviar, encuadrarFotos, leerPlanos, separarPagados, textoDeLoCobrado, unirClips, type ClipCobrado, type PlanoEnviado } from './video/motor-planos'
+import { comoPedidoDelBrazo, cotizarYEnviar, encuadrarFotos, leerPlanos, separarPagados, textoDeLoCobrado, unirClips, type ClipCobrado, type PlanoEnviado } from './video/motor-planos'
 import { ARTEFACTO_REARMADO } from './video/linea-editada'
 import { ARTEFACTO_DEL_DIRECTOR, dictamenLegible, directorEncendido, efectosDeLosPlanos, efectosParaElDirector, efectosQueQuedan, ESQUEMA_DIRECTOR, instantesDelClip, leerDirector, PASO_CUADROS_DE_LOS_CLIPS, PASO_DIRIGIR_PLANOS, PASO_UNIR_DIRIGIDO, planosDirigidos, tareaDelDirector, type ClipParaElDirector, type DictamenDelDirector } from './video/director'
 import { componerConPalabras, empezarComposicion, empezarRearmado, pasoDeComposicion, type LineaDeLaPieza, type ComposicionGuardada, type ContextoDeComposicion, type InfoDelCompuesto, type VideoUnido } from './video/motor-composicion'
@@ -126,7 +127,7 @@ export interface VideoDelEncargo {
 }
 /** M14 · lo que `unir_dirigido` hizo con el dictamen (va al artefacto `video` y a la ficha) */
 export interface LoQueHizoElDirector { rehechos: number[]; sin_rehacer: Array<{ n: number; porque: string }>; legible: string }
-interface EnvioGuardado { request_id: string; status: string; costo_estimado_usd: number; costo_lista_usd?: number; descuento_pct?: number; enviado_en: string; n: number; /** 11-nov · camino B · un envío por plano */ planos?: PlanoEnviado[]; /** 17-nov · §2 de CC7 · el envío falló a mitad: el motivo; se espera a los enviados para anotar lo cobrado y el lote no se une */ lote_incompleto?: string; /** 18-nov · T5 tramo 3 · el video unido se está componiendo (las fases se retoman entre vueltas) */ composicion?: ComposicionGuardada; /** M14 · el director está encendido: este envío NO se une, deja los clips sueltos */ solo_clips?: true; /** M14 · lo que `unir_dirigido` hizo con el dictamen */ director?: LoQueHizoElDirector }
+interface EnvioGuardado { request_id: string; status: string; costo_estimado_usd: number; costo_lista_usd?: number; descuento_pct?: number; enviado_en: string; n: number; /** 11-nov · camino B · un envío por plano */ planos?: PlanoEnviado[]; /** 17-nov · §2 de CC7 · el envío falló a mitad: el motivo; se espera a los enviados para anotar lo cobrado y el lote no se une */ lote_incompleto?: string; /** 18-nov · T5 tramo 3 · el video unido se está componiendo (las fases se retoman entre vueltas) */ composicion?: ComposicionGuardada; /** M14 · el director está encendido: este envío NO se une, deja los clips sueltos */ solo_clips?: true; /** M14 · lo que `unir_dirigido` hizo con el dictamen */ director?: LoQueHizoElDirector; /** 22-dic · M10 (c) · los planos cotizados que esperan a su plano anterior (salen en las vueltas del vigía) */ en_cadena?: Array<{ pedido: PedidoDePlano; costo_estimado_usd: number }>; /** 22-dic · M10 (c) · el tope del video (cada eslabón sale con lo que le queda) */ tope_usd?: number; /** 22-dic · M10 (c) · la cadena más larga: el plazo de la espera crece una tanda por eslabón */ eslabones?: number; /** 22-dic · M10 (c) · los respaldos y los planos que no salieron: van al aviso del video */ avisos_de_continuidad?: string[] }
 
 /** 18-nov · T5 tramo 3 · se enciende por la plantilla (`limites.video.componer: true`); apagado => el video unido sale como hoy */
 export const componerEncendido = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { componer?: unknown }).componer === true
@@ -401,7 +402,7 @@ async function pedido(P: Puertos, enc: Encargo, pl: Plantilla, e: Estado): Promi
     const ic = imagenesClaveVigentes(e)
     // 01-dic · M16 C2 · los ensayos dibujados viajan solo si el dueño eligió «ensayo 3D» al aprobar
     const ensayos = ensayosParaElClip(e)
-    const pp = pedidosPorPlano({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...(ensayos ? { ensayos } : {}), ...(lim.resolucion ? { resolucion: lim.resolucion } : {}), ...(ic?.planos?.length ? { imagenesClave: ic.planos.map((x) => ({ n: x.n, url: x.url })) } : {}), ...kitsDeLaHoja(ic?.kits, null), ...mp })
+    const pp = pedidosPorPlano({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...(ensayos ? { ensayos } : {}), ...(lim.resolucion ? { resolucion: lim.resolucion } : {}), ...(ic?.planos?.length ? { imagenesClave: ic.planos.map((x) => ({ n: x.n, url: x.url })) } : {}), ...kitsDeLaHoja(ic?.kits, null), ...mp, ...(ultimoCuadroContinuaEncendido(pl.limites) ? { continuidad: { cierres: (ic?.planos ?? []).flatMap((x) => (x.imagenes && x.imagenes.length > 1 && x.imagenes[1] ? [{ n: x.n, url: x.imagenes[1] }] : [])) } } : {}) })
     if (!pp.ok) return { res: { costo_usd: 0 }, fallido: `los pedidos por plano no son válidos: ${pp.errores.join(' · ')}` }
     planos = pp.pedidos
   }
@@ -1151,7 +1152,15 @@ async function cuadrosDeLosClips(P: Puertos, enc: Encargo): Promise<SalidaCodigo
 async function enviarPlanos(P: Puertos, enc: Encargo, paso: Paso, e: Estado, planos: PedidoDePlano[], tope: number, n: number, art = 'pedido_video', /** M14 */ o: { soloClips?: boolean; yaHechos?: PlanoEnviado[]; director?: LoQueHizoElDirector } = {}): Promise<{ fallido?: string; esperar?: Record<string, unknown>; res?: ResultadoDePaso }> {
   const ahora = P.ahora()
   // 17-nov · S2-4 tramo 3 · lo pagado se reutiliza: solo lo que falta se encuadra, se cotiza (la SUMA de lo que falta contra el tope) y se envía
-  const { reutilizados, faltan } = await separarPagados(P, enc, planos)
+  // 22-dic · M10 (c) · el plano que continúa NO se busca entre los pagados: su clip sale del último cuadro real del anterior, que todavía no existe
+  const siguen = planos.filter((p) => p.continua_de !== undefined)
+  const sp = await separarPagados(P, enc, siguen.length ? planos.filter((p) => p.continua_de === undefined) : planos)
+  const reutilizados = sp.reutilizados
+  const faltan = siguen.length ? [...sp.faltan, ...siguen].sort((a, b) => a.n - b.n) : sp.faltan
+  // en seco no hay cadena (nada real que esperar): todo sale junto, como hoy
+  const retener = siguen.length && !enc.dry_run ? esperaEnLaCadena : undefined
+  const avisosDeLaCadena = retener ? siguen.filter((p) => !esperaEnLaCadena(p)).map(avisoDeNoEspera) : []
+  let conEncuadre: PedidoDePlano[] = []
   // M14 · los clips que el director aprobó entran como ya hechos (su dirección, US$ 0): no dependen de hallarlos por su huella
   const juntos = (xs: PlanoEnviado[]) => [...(o.yaHechos ?? []), ...reutilizados, ...xs].sort((a, b) => a.n - b.n)
   const marcas = { ...(o.soloClips ? { solo_clips: true as const } : {}), ...(o.director ? { director: o.director } : {}) }
@@ -1160,7 +1169,8 @@ async function enviarPlanos(P: Puertos, enc: Encargo, paso: Paso, e: Estado, pla
   else {
     const en = await encuadrarFotos(P, enc, faltan, ahora.getTime())
     if (!en.ok) return { fallido: en.motivo }
-    env = await cotizarYEnviar(P, enc, en.planos, tope, n)
+    conEncuadre = en.planos
+    env = await cotizarYEnviar(P, enc, en.planos, tope, n, retener)
   }
   if (!env.ok && !env.enviados?.length) return { fallido: env.motivo }
   const iso = ahora.toISOString()
@@ -1186,14 +1196,16 @@ async function enviarPlanos(P: Puertos, enc: Encargo, paso: Paso, e: Estado, pla
     return { res: { costo_usd: 0, artefacto: v as unknown as Record<string, unknown> } }
   }
   const todos = juntos(env.enviados)
-  const e2 = conEnvio(e, { request_id: todos[0].request_id, status: 'queued', costo_estimado_usd: env.costo_estimado_usd, enviado_en: iso, n, planos: todos, ...marcas }, art)
+  // 22-dic · M10 (c) · lo que espera en la cadena queda en el envío con su cotización, el tope y cuántos eslabones tiene la cadena más larga
+  const cadena = env.retenidos?.length ? { en_cadena: env.retenidos, tope_usd: tope, eslabones: eslabonesDeLaCadena(conEncuadre.filter((p) => env.retenidos!.some((x) => x.pedido.n === p.n))) } : {}
+  const e2 = conEnvio(e, { request_id: todos[0].request_id, status: 'queued', costo_estimado_usd: env.costo_estimado_usd, enviado_en: iso, n, planos: todos, ...marcas, ...cadena, ...(avisosDeLaCadena.length ? { avisos_de_continuidad: avisosDeLaCadena } : {}) }, art)
   const dispatch_key = `${enc.id}:${n}`
   await P.almacen.guardar({
     encargo_id: enc.id, estado_del_motor: e2, gasto_usd: e2.gasto_usd, estado: 'en_paso',
     turno: { n, paso: paso.clave, tipo: 'brazo', agente: null, estado: 'corriendo', dispatch_key, cost_usd: 0 },
     artefacto: { tipo: art, version: e2.artefactos[art].version, contenido: e2.artefactos[art].datos, sha256: sha(e2.artefactos[art].datos), autor: 'sala' },
   })
-  return { esperar: { accion: 'esperar_brazo', turno: { n, paso: paso.clave, tipo: 'brazo', dispatch_key, request_id: todos[0].request_id }, video: { costo_estimado_usd: env.costo_estimado_usd, planos: todos.length, ...(reutilizados.length ? { reutilizados: reutilizados.map((x) => x.n) } : {}), plazo_min: MINUTOS_PARA_ESPERAR_AL_BRAZO } } }
+  return { esperar: { accion: 'esperar_brazo', turno: { n, paso: paso.clave, tipo: 'brazo', dispatch_key, request_id: todos[0].request_id }, video: { costo_estimado_usd: env.costo_estimado_usd, planos: todos.length, ...(reutilizados.length ? { reutilizados: reutilizados.map((x) => x.n) } : {}), ...(env.retenidos?.length ? { esperan_al_anterior: env.retenidos.map((x) => x.pedido.n) } : {}), plazo_min: plazoDeLaCadena(MINUTOS_PARA_ESPERAR_AL_BRAZO, 'eslabones' in cadena ? (cadena.eslabones ?? 0) : 0) } } }
 }
 
 /** lo que el video gasta en el libro de la oficina · camino B: un gasto por clip (cada uno tiene su fila en el libro central); camino A: uno solo. Puro */
@@ -1295,6 +1307,82 @@ export function avisoDelSonido(son: { aviso?: string; avisos: string[] }, falloA
   return t || null
 }
 
+/**
+ * 22-dic · Sprint 3 · M10 (c) · UNA vuelta de la cadena: cada plano que espera mira el clip de su plano anterior. Si ya volvió, se le saca su último cuadro real,
+ * se guarda y abre el clip del plano (o el respaldo, con su aviso) y el clip SE ENVÍA con la parte del tope que tenía reservada. Si el anterior falló, el plano
+ * no se envía (nada se cobra por él) y se avisa. Lo que cambió se guarda en el envío; `cambio` = esta vuelta envió o soltó algo (el sondeo vuelve en la próxima).
+ */
+async function seguirLaCadena(P: Puertos, enc: Encargo, envio: EnvioGuardado, enviados: PlanoEnviado[], estados: EstadoDelBrazo[], ahora: Date): Promise<{ cambio: boolean; quedan: number[] }> {
+  const v = P.video!
+  const nuevos: PlanoEnviado[] = [...enviados]
+  let cadena = [...(envio.en_cadena ?? [])].sort((a, b) => a.pedido.n - b.pedido.n)
+  const avisos = [...(envio.avisos_de_continuidad ?? [])]
+  const abandonados: number[] = []
+  let lote_incompleto: string | undefined
+  let cambio = false
+  for (const it of [...cadena]) {
+    const de = it.pedido.continua_de!
+    const i = nuevos.findIndex((x) => x.n === de)
+    const anterior = clipAnteriorDe(i >= 0 ? nuevos[i] : undefined, i >= 0 && i < estados.length ? estados[i] : undefined, cadena.some((x) => x.pedido.n === de))
+    const que = queHacerConElEslabon(anterior)
+    if (que === 'esperar') continue
+    cadena = cadena.filter((x) => x !== it)
+    cambio = true
+    if (que === 'abandonar' || anterior?.estado !== 'listo') { abandonados.push(it.pedido.n); continue }
+    const primero = await primerCuadroDelEslabon(P, enc, it.pedido, anterior.video_url, anterior.hasta_s, ahora)
+    if ('aviso' in primero) avisos.push(primero.aviso)
+    const pedido = primero.fuente === 'el_de_siempre' ? it.pedido : conPrimerCuadro(it.pedido, primero.url, primero.fuente === 'ultimo_cuadro_real' ? 'ultimo_cuadro_del_anterior' : 'imagen_clave')
+    // su parte del tope: lo que queda sin lo ya enviado ni lo que sigue reservado para los demás eslabones
+    const queda = +((envio.tope_usd ?? 0) - nuevos.reduce((s, x) => s + x.costo_estimado_usd, 0) - cadena.reduce((s, x) => s + x.costo_estimado_usd, 0)).toFixed(4)
+    const e = await v.enviar({ pedido: comoPedidoDelBrazo(pedido), client_id: enc.client_id, encargo_id: enc.id, dry_run: false, tope_usd: queda, workflow_id: 'oficina:video_mesa', workflow_execution_id: `${enc.id}:${envio.n}` })
+    if (!e.ok) {
+      // como el envío cortado a mitad (§3 de CC7): lo enviado se cobra si termina, el lote no se une, y lo que esperaba ya no sale
+      lote_incompleto = `el brazo de video no aceptó el plano ${pedido.n} (continuaba del plano ${de}): ${e.error} · ya se habían enviado los planos ${nuevos.filter((x) => !x.reutilizado).map((x) => x.n).join(', ')}: se cobran si terminan, el encargo espera a que terminen para anotar lo cobrado y el lote incompleto no se une`
+      abandonados.push(...cadena.map((x) => x.pedido.n))
+      cadena = []
+      break
+    }
+    nuevos.push({ n: pedido.n, request_id: e.request_id, costo_estimado_usd: e.costo_estimado_usd || it.costo_estimado_usd, segundos: pedido.segundos, cortar_a_s: pedido.cortar_a_s })
+  }
+  if (!cambio) return { cambio: false, quedan: cadena.map((x) => x.pedido.n) }
+  if (abandonados.length && !lote_incompleto) avisos.push(`${abandonados.length === 1 ? 'el plano' : 'los planos'} ${abandonados.join(', ')} no se ${abandonados.length === 1 ? 'envió' : 'enviaron'}: continuaba${abandonados.length === 1 ? '' : 'n'} de un plano que no se generó (no se cobró nada por ${abandonados.length === 1 ? 'él' : 'ellos'})`)
+  const { en_cadena: _sinCadena, ...resto } = envio
+  void _sinCadena
+  const e2 = conEnvio(enc.estado_del_motor, { ...resto, planos: nuevos.sort((a, b) => a.n - b.n), ...(cadena.length ? { en_cadena: cadena } : {}), ...(avisos.length ? { avisos_de_continuidad: avisos } : {}), ...(lote_incompleto ? { lote_incompleto } : {}) })
+  await P.almacen.guardar({ encargo_id: enc.id, estado_del_motor: e2, gasto_usd: e2.gasto_usd })
+  return { cambio: true, quedan: cadena.map((x) => x.pedido.n) }
+}
+
+/** 22-dic · M10 (c) · el primer cuadro del plano que continúa: el último cuadro REAL del clip anterior (A) o el respaldo (B: la imagen de cierre del anterior, encuadrada; si no, el de siempre) */
+async function primerCuadroDelEslabon(P: Puertos, enc: Encargo, p: PedidoDePlano, url: string, hasta_s: number | null, ahora: Date): Promise<PrimerCuadroDeLaCadena> {
+  const de = p.continua_de!
+  let causa: string
+  if (!P.ultimoCuadro) causa = 'el sacador del último cuadro no está conectado en este entorno'
+  else {
+    const bytes = await P.descargar(url).catch(() => null)
+    if (!bytes) causa = 'no se pudo descargar el clip del plano anterior'
+    else {
+      const u = await P.ultimoCuadro(bytes, hasta_s)
+      if (!u.ok) causa = u.causa
+      else {
+        const nombre = `p${p.n}-desde-p${de}-${ahora.getTime()}.jpg`
+        const g = await P.guardarArchivos(`oficina/${enc.client_id}/${enc.id}/continuidad`, [{ nombre, bytes: u.bytes, tipo: 'image/jpeg' }])
+        if (g.ok && g.urls[nombre]) return { fuente: 'ultimo_cuadro_real', url: g.urls[nombre] }
+        causa = g.ok ? 'el almacén no devolvió la dirección del cuadro' : `no se pudo guardar el cuadro: ${g.error}`
+      }
+    }
+  }
+  const r = respaldoDelEslabon(p.n, de, causa, p.respaldo_de_cierre)
+  if (r.fuente !== 'cierre_del_anterior') return r
+  // la imagen de cierre se encuadra como cualquier primer cuadro (imagen a video no admite proporción); si no se puede, el de siempre
+  const en = await encuadrarFotos(P, enc, [{ ...p, fotos: [r.url] }], ahora.getTime())
+  if (en.ok && en.planos[0]?.fotos[0]) return { ...r, url: en.planos[0].fotos[0] }
+  return { fuente: 'el_de_siempre', aviso: `${r.aviso}, pero no se pudo encuadrar (${en.ok ? 'sin dirección' : en.motivo}); arrancó de su primer cuadro de siempre` }
+}
+
+/** 22-dic · M10 (c) · los avisos de la cadena se suman al aviso del video (nunca en silencio) */
+export const conAvisosDeContinuidad = (aviso: string | null, avisos: string[] | undefined): string | null => [aviso, ...(avisos ?? [])].filter(Boolean).join(' · ') || null
+
 /** 11-nov · camino B · lee el estado de cada plano; cuando volvieron TODOS, los une (Railway) y devuelve el video unido; null = todavía no */
 export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnviado[], inicio: string, ahora: Date): Promise<ResultadoDelBrazo | ResultadoDeLosBorradores | null> {
   if (enviados.some((p) => p.propuesta)) return sondearBorradores(P, enc, enviados, inicio, ahora)
@@ -1304,8 +1392,19 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   const estados: EstadoDelBrazo[] = []
   // el reutilizado no se pregunta al proveedor (ya está en nuestro almacén y ya se pagó en su día)
   for (const p of enviados) estados.push(p.reutilizado ? ({ ok: true, terminal: true, status: 'reutilizado' } as EstadoDelBrazo) : await P.video!.estado(p.request_id))
-  const vencido = new Date(inicio).getTime() < ahora.getTime() - MINUTOS_PARA_ESPERAR_AL_BRAZO * 60_000
-  const l = leerPlanos(enviados, estados, vencido, MINUTOS_PARA_ESPERAR_AL_BRAZO)
+  // 22-dic · M10 (c) · con cadena, el plazo crece una tanda por eslabón (el plano que continúa solo sale cuando volvió el anterior); sin cadena, el de siempre
+  const envio0 = envioDe(enc.estado_del_motor)
+  const plazo = plazoDeLaCadena(MINUTOS_PARA_ESPERAR_AL_BRAZO, envio0?.eslabones ?? 0)
+  const vencido = new Date(inicio).getTime() < ahora.getTime() - plazo * 60_000
+  if (envio0?.en_cadena?.length && !envio0.lote_incompleto) {
+    const c = await seguirLaCadena(P, enc, envio0, enviados, estados, ahora)
+    if (c.cambio || !vencido) return null
+    // venció con planos que nunca salieron: falla visible, con lo que ya se cobró
+    const l0 = leerPlanos(enviados, estados, true, plazo)
+    const cobrado = l0.listo ? (l0.ok ? l0.clips.filter((x) => x.costo_usd > 0).map((x) => ({ n: x.n, request_id: x.request_id, costo_usd: x.costo_usd })) : l0.cobrados) : []
+    return { ok: false, status: 'sin_vuelta', error: `${c.quedan.length === 1 ? 'el plano' : 'los planos'} ${c.quedan.join(', ')} esperaba${c.quedan.length === 1 ? '' : 'n'} a su plano anterior y no ${c.quedan.length === 1 ? 'salió' : 'salieron'} en ${plazo} min`, cobrado }
+  }
+  const l = leerPlanos(enviados, estados, vencido, plazo)
   if (!l.listo) return null
   const cobradosDe = (cs: Array<{ n: number; request_id: string; costo_usd: number }>): ClipCobrado[] => cs.filter((c) => c.costo_usd > 0).map((c) => ({ n: c.n, request_id: c.request_id, costo_usd: c.costo_usd }))
   // 17-nov · §2 de CC7 · el envío se cortó a mitad: lote completo o nada · nunca se une, y se anota lo que los enviados cobraron
@@ -1319,7 +1418,7 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   // M14 · con el director encendido, el primer envío NO se une: los clips sueltos (ya cobrados) van al director; los une `unir_dirigido`
   if (envioDe(enc.estado_del_motor)?.solo_clips) {
     const vence0 = l.clips.map((c) => c.expires_at).filter((x): x is string => !!x).sort()[0] ?? null
-    return { ok: true, status: 'completed', video_url: '', url_proveedor: null, costo_usd: +l.clips.reduce((s, c) => s + c.costo_usd, 0).toFixed(4), expires_at: vence0, copia: 'bucket', aviso: null, planos: l.clips.map((c) => ({ n: c.n, request_id: c.request_id, costo_usd: c.costo_usd, video_url: c.video_url })), por_unir: true }
+    return { ok: true, status: 'completed', video_url: '', url_proveedor: null, costo_usd: +l.clips.reduce((s, c) => s + c.costo_usd, 0).toFixed(4), expires_at: vence0, copia: 'bucket', aviso: conAvisosDeContinuidad(null, envioDe(enc.estado_del_motor)?.avisos_de_continuidad), planos: l.clips.map((c) => ({ n: c.n, request_id: c.request_id, costo_usd: c.costo_usd, video_url: c.video_url })), por_unir: true }
   }
   // 10-dic · M6d · la plantilla se lee ANTES de unir: los efectos del kit sonoro van en la unión (si no se puede leer, se une como hoy y el unido sale igual)
   const enSeco = l.clips.every((c) => c.video_url.startsWith(PREFIJO_DRY))
@@ -1332,7 +1431,7 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   const avisoDeSonido = avisoDelSonido(son, u.aviso_de_sonido)
   const costo = +l.clips.reduce((s, c) => s + c.costo_usd, 0).toFixed(4)
   const vence = l.clips.map((c) => c.expires_at).filter((x): x is string => !!x).sort()[0] ?? null
-  const unido: VideoUnido = { ok: true, status: 'completed', video_url: u.video_url, url_proveedor: null, costo_usd: costo, expires_at: vence, copia: 'bucket', aviso: avisoDeSonido, planos: l.clips.map((c) => ({ n: c.n, request_id: c.request_id, costo_usd: c.costo_usd, video_url: c.video_url })) }
+  const unido: VideoUnido = { ok: true, status: 'completed', video_url: u.video_url, url_proveedor: null, costo_usd: costo, expires_at: vence, copia: 'bucket', aviso: conAvisosDeContinuidad(avisoDeSonido, envioDe(enc.estado_del_motor)?.avisos_de_continuidad), planos: l.clips.map((c) => ({ n: c.n, request_id: c.request_id, costo_usd: c.costo_usd, video_url: c.video_url })) }
   // 18-nov · T5 tramo 3 · con `componer` encendido el unido pasa por el servicio de render (en seco, nunca: no hay video real)
   if (unido.video_url.startsWith(PREFIJO_DRY)) return unido
   // la plantilla ya se leyó al abrir; si ahora no se puede leer, el unido sale como hoy (nunca se pierde el video por esto)
