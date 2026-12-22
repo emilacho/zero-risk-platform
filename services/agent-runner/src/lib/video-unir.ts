@@ -418,7 +418,8 @@ async function tieneAudio(ruta: string): Promise<boolean> {
   return leerInforme(r.err).audio
 }
 
-async function enCarpeta<T>(trabajo: (dir: string) => Promise<T>): Promise<T> {
+/** una carpeta temporal que se borra al terminar (también la usa la limpieza de voz) */
+export async function enCarpeta<T>(trabajo: (dir: string) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'unir-'))
   try { return await trabajo(dir) } finally { await rm(dir, { recursive: true, force: true }) }
 }

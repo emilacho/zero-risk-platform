@@ -31,4 +31,4 @@ export function ecoDeLimites(valor: LimitesDeMirarAfuera | null | undefined): { 
 
 /** Lo que el corredor DICE que sabe hacer (GET /health) · permite a un flujo comprobar, ANTES de gastar, que este corredor trae el cambio */
 /** 11-nov · `video_unir`: el unidor de video plano por plano (`/video/encuadrar` · `/video/unir`, ffmpeg del contenedor) */
-export const CAPACIDADES_DEL_CORREDOR = { mirar_afuera_limites: 1, video_unir: 1 } as const
+export const CAPACIDADES_DEL_CORREDOR = { mirar_afuera_limites: 1, video_unir: 1, /** 22-dic · S4-14 (2) · POST /video/limpiar-voz */ video_limpiar_voz: 1 } as const
