@@ -16,7 +16,7 @@ const dib = (...ns: number[]) => ns.map((n) => ({ n, id: DIBUJO_DEL_SUJETO }))
 describe('momentosDeLaLinea', () => {
   it('🔴 los nombres que acordamos con CC1 y CC3', () => {
     expect(TIPOS_DE_MOMENTO).toEqual(['anticipa', 'arranca', 'frena'])
-    expect(DIBUJO_DEL_SUJETO).toBe('movimiento_del_sujeto')
+    expect(DIBUJO_DEL_SUJETO).toBe('sujeto')
   })
   it('🔴 un momento de cada tipo por plano dibujado, con en_s DENTRO del plano, ordenados por plano y segundo', () => {
     expect(momentosDeLaLinea(PLANOS, dib(2, 1))).toEqual([

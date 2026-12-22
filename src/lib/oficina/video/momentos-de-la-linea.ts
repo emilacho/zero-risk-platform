@@ -14,7 +14,7 @@ export const TIPOS_DE_MOMENTO = ['anticipa', 'arranca', 'frena'] as const
 export type TipoDeMomento = (typeof TIPOS_DE_MOMENTO)[number]
 export interface MomentoDeLaLinea { plano: number; en_s: number; tipo: TipoDeMomento }
 /** el id con que `movimientosDeLaPieza` anota en `dibujados` el plano donde dibujó al sujeto (lo usa CC1 al sumar `animacionesDelSujeto`) */
-export const DIBUJO_DEL_SUJETO = 'movimiento_del_sujeto'
+export const DIBUJO_DEL_SUJETO = 'sujeto'
 
 /** lo que hace falta de cada plano: su n, sus segundos reales en la pieza y los 3 momentos del sujeto (la forma de `MovimientoDelSujeto` de #1405) */
 export interface PlanoConMomentos {
