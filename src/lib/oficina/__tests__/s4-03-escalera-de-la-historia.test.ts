@@ -51,6 +51,8 @@ describe('S4-03 · leer la escalera', () => {
   it('🔴 mal escritas: ilegible; con dos, vale la primera', () => {
     for (const mal of ['En juego: quien cocina · tiempo', 'En juego: para quien cocina', 'En juego: para a · b · c']) expect(leerEscalera([mal]).en_juego, mal).toBe('ilegible')
     for (const mal of ['Pregunta: ¿y? · abre en plano 1', 'Pregunta: ¿y? · cierra en plano 3 · abre en plano 1', 'Pregunta: · abre en plano 1 · cierra en plano 2', 'Pregunta: ¿y? · abre en plano uno · cierra en plano 2']) expect(leerEscalera([mal]).pregunta, mal).toBe('ilegible')
+    expect(leerEscalera(['Pregunta: ¿y? · abre en plano 1 · cierra en plano 2 · y algo más']).pregunta).toBe('ilegible')
+    expect(leerEscalera(['Pregunta: «» · abre en plano 1 · cierra en plano 2']).pregunta).toBe('ilegible')
     expect(leerEscalera([EN_JUEGO, 'En juego: para otro · otra cosa']).en_juego).toEqual({ para: 'quien cocina de noche y llega cansado', gana_o_pierde: 'se ahorra media hora' })
     expect(leerEscalera([PREGUNTA, 'Pregunta: ¿otra? · abre en plano 2 · cierra en plano 3']).pregunta).toEqual({ texto: '¿se puede cenar bien en 10 minutos?', abre: 1, cierra: 4 })
   })
@@ -83,12 +85,16 @@ describe('S4-03 · lo que le falta a la escalera', () => {
     expect(faltasDeLaEscalera({ escalera: ESC, planos: P(undefined, ['giro', 'situar', 'informar', 'conclusion']), tensionesIlegibles: [] })).toContain(giro)
     expect(faltasDeLaEscalera({ escalera: ESC, planos: P(undefined, ['captar', 'situar', 'informar', 'giro']), tensionesIlegibles: [] })).toContain(giro)
     expect(faltasDeLaEscalera({ escalera: ESC, planos: P(undefined, ['captar', 'giro', 'informar', 'conclusion']), tensionesIlegibles: [] })).not.toContain(giro)
+    const tres = faltasDeLaEscalera({ escalera: { en_juego: ESC.en_juego, pregunta: { texto: 'q', abre: 1, cierra: 3 } }, planos: P(['sube', 'se_mantiene', 'se_suelta'], ['captar', 'informar', 'conclusion']), tensionesIlegibles: [] })
+    expect(tres).toEqual([giro])
     const dos = faltasDeLaEscalera({ escalera: { en_juego: ESC.en_juego, pregunta: { texto: 'q', abre: 1, cierra: 2 } }, planos: P(['sube', 'se_suelta'], ['captar', 'conclusion']), tensionesIlegibles: [] })
     expect(dos).toEqual([])
   })
   it('🔴 la tensión: en cada plano, legible, y sube en uno y se suelta en uno posterior', () => {
     expect(faltasDeLaEscalera({ escalera: ESC, planos: P(['sube', undefined, undefined, 'se_suelta']), tensionesIlegibles: [] })).toEqual(['los planos 2, 3 no dicen «Tensión:» (sube | se mantiene | se suelta)'])
     expect(faltasDeLaEscalera({ escalera: ESC, planos: P(['sube', undefined, 'sube', 'se_suelta']), tensionesIlegibles: [2] })).toEqual(['el plano 2 no escribe «Tensión:» como sube, se mantiene o se suelta'])
+    expect(faltasDeLaEscalera({ escalera: ESC, planos: P(['sube', undefined, 'se_mantiene', undefined]), tensionesIlegibles: [] })).toEqual(['los planos 2, 4 no dicen «Tensión:» (sube | se mantiene | se suelta)'])
+    expect(faltasDeLaEscalera({ escalera: ESC, planos: P(['sube', 'sube', 'se_mantiene', 'se_mantiene']), tensionesIlegibles: [4] })).toEqual(['el plano 4 no escribe «Tensión:» como sube, se mantiene o se suelta'])
     const arco = 'la tensión tiene que subir en algún plano y soltarse en uno posterior (el arco)'
     expect(faltasDeLaEscalera({ escalera: ESC, planos: P(['se_suelta', 'sube', 'se_mantiene', 'se_mantiene']), tensionesIlegibles: [] })).toEqual([arco])
     expect(faltasDeLaEscalera({ escalera: ESC, planos: P(['se_mantiene', 'se_mantiene', 'se_mantiene', 'se_suelta']), tensionesIlegibles: [] })).toEqual([arco])
@@ -204,5 +210,30 @@ describe('S4-03 · por la puerta y la mesa reales', () => {
     expect((await correr(false, incompleta)).vistos.some((t) => t.includes(falta))).toBe(false)
     const { g } = await correr(true, HOJA())
     expect(g && guionLegible(g)).toContain('Curva de tensión: 1 ↑ · 2 → · 3 ↑ · 4 ↓')
+  })
+  it('🔴 la mesa de VARIAS propuestas: encendida, cada propuesta guarda su escalera; apagada, ninguna', async () => {
+    const correr = async (on: boolean) => {
+      const pl: Plantilla = { ...VIDEO_MESA, limites: { ...VIDEO_MESA.limites, video: { ...(VIDEO_MESA.limites.video as Record<string, unknown>), segundos_min: 6, segundos_max: 15, propuestas: 2, ...(on ? { escalera_de_la_historia: true } : {}) } } }
+      const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
+      const M = crearMemoria({ parte: escribirHoja(INSUMOS).texto_md, plantilla: pl })
+      M.P.mesa = crearMesaEnMemoria(TRAS_2012)
+      M.P.video = b.v
+      const a = await abrirEncargo(M.P, { cuerpo: { parte_id: PARTE, brief_id: 'F1-S1-ig-r1', dry_run: false, familia: 'video_mesa' }, client_id: CLIENTE, target_step_id: TARGET_STEP_PRODUCIR })
+      const id = String(a.cuerpo.encargo_id)
+      const PROPUESTA = (n: number, nombre: string) => [`# Propuesta ${n} · ${nombre}`, `Concepto: ${nombre}`, 'Duración: 12 s · Red: instagram · Objetivo: que cocinen', 'Por qué: la cena', HOJA(), '## Pie', `Pie de ${nombre}.`, '## Etiquetas', '#cena'].join(SALTO)
+      const texto = [PROPUESTA(1, 'La cena'), PROPUESTA(2, 'La cocina'), '# Citas', 'A2 usé: lo tomé', 'A3 usé: lo tomé', 'A4 usé: lo tomé', 'A5 usé: lo tomé'].join(SALTO)
+      await jugar(M, id, a, (t: Turno) => {
+        if (t.tipo === 'dirigir') return { texto: 'Idea rectora: la cena.' }
+        if (t.tipo === 'aportar') return { texto: t.agente === VOZ_DEL_GANCHO ? 'Gancho: la cocina vacía.' : `Aporte de ${t.agente}.` }
+        if (t.tipo === 'integrar' || t.tipo === 'devolver_citas') return { texto }
+        return { texto: `Respuesta de ${t.agente}.` }
+      }, 120)
+      return JSON.stringify(M.encargos.get(id)!.estado_del_motor.artefactos)
+    }
+    const on = await correr(true)
+    expect(on.split('"escalera":{"en_juego"').length - 1).toBeGreaterThanOrEqual(2)
+    expect(on).toContain('"tension":"se_mantiene"')
+    const off = await correr(false)
+    expect(off.includes('"escalera":') || off.includes('"tension":')).toBe(false)
   })
 })
