@@ -33,6 +33,7 @@ import { enviarPiezaASlack, leerNotasParaElProductor, piezaParaSlackDeLaBandeja,
 import { briefDeLaCampanaParaRevisar, carpetaParaRevisar } from '../jefatura/revision/carpeta-para-revisar'
 import { adjuntoDelCliente } from '../portero-alimenta/contexto-del-cliente'
 import { sacarCuadros } from './video/cuadros'
+import { existePorHead, guardarComprobando } from './guardado-comprobado'
 import { pedirPng, type ServicioDeRender } from '../render-html/cliente'
 import { perfilDelAdjunto, type PerfilParaLectores } from '../perfil-del-publico/lectores'
 
@@ -40,7 +41,7 @@ export const SIN_RECEPCION_DE_LA_CADENA = 'la cadena aún no conecta la recepci�
 
 type Fila = Record<string, unknown>
 type Fetch = typeof fetch
-export interface Entorno { /** 18-nov · la mesa lee el ÍNDICE del cerebro y pide por número (`OFICINA_MESA_INDICE=1`); apagado por omisión: la mesa abre con el pedido de siempre */ mesaIndice?: boolean; /** T3 de CC1: la recepción de la cadena para el brief y el concepto (mientras no exista, la entrega dice «no recibida») */ puertoDeLaCadena?: import('./puertos').PuertoDeLaCadena; /** la mesa lee las notas del dueño (encendida por omisión; `APRENDIZAJE_DEL_DUENO=0` la apaga): cada agente consulta al cerebro al abrirse su turno */ aprendizajeDelDueno?: boolean;/** el segundo cerebro del productor: con esto, el productor lee las notas del dueño y se auto-revisa; sin esto (por omisión) la oficina funciona exactamente como antes */ notasDelDueno?: boolean; baseUrl: string; internalKey: string; /** 11-nov · camino B · el servicio de Railway que encuadra fotos y une clips (`RAILWAY_AGENT_RUNNER_URL`); sin él, el video plano por plano falla visible sin gastar */ runnerUrl?: string; openaiKey?: string; revisorModelo?: string; revisorPrecioEntrada?: number; revisorPrecioSalida?: number; slackToken?: string; slackCanalHilo?: string; slackCanalAlertas?: string; bucket?: string; /** esperas entre reintentos del revisor (ms); por omisión 5 s, 20 s, 60 s */ esperasRevisorMs?: number[]; /** dormir (inyectable en pruebas) */ esperar?: (ms: number) => Promise<void>; /** J8a · para despertar el flujo `jefatura · turno` (la llave de despacho y la base de los webhooks de n8n; sin ellas la revisión se abre igual y la despierta el vigía de la jefatura) */ dispatchKey?: string; n8nWebhookBase?: string; /** la llave de los webhooks del portero (x-portero-key): sale de Doppler, nunca se escribe en un flujo ni en el código */ porteroWebhookKey?: string;/** S2-5 · el servicio de render HTML de Railway (RENDER_HTML_URL + RENDER_HTML_KEY); sin él, el anuncio fijo se dibuja como siempre */ renderHtml?: import('../render-html/cliente').ServicioDeRender | null; /** 29-nov · M5 · el servicio de voz de Railway (VOZ_URL + VOZ_KEY); sin él, la pieza sale sin locución */ voz?: import('../voz/cliente').ServicioDeVoz | null; /** 01-dic · voz a pedido · el servicio `voz-fija` de Railway (VOZ_FIJA_URL + VOZ_FIJA_KEY): las 4 voces fijas de la biblioteca; sin él, esas voces no están conectadas */ vozFija?: import('../voz/voz-fija').ServicioDeVozFija | null; }
+export interface Entorno { /** 18-nov · la mesa lee el ÍNDICE del cerebro y pide por número (`OFICINA_MESA_INDICE=1`); apagado por omisión: la mesa abre con el pedido de siempre */ mesaIndice?: boolean; /** T3 de CC1: la recepción de la cadena para el brief y el concepto (mientras no exista, la entrega dice «no recibida») */ puertoDeLaCadena?: import('./puertos').PuertoDeLaCadena; /** la mesa lee las notas del dueño (encendida por omisión; `APRENDIZAJE_DEL_DUENO=0` la apaga): cada agente consulta al cerebro al abrirse su turno */ aprendizajeDelDueno?: boolean;/** el segundo cerebro del productor: con esto, el productor lee las notas del dueño y se auto-revisa; sin esto (por omisión) la oficina funciona exactamente como antes */ notasDelDueno?: boolean; baseUrl: string; internalKey: string; /** 11-nov · camino B · el servicio de Railway que encuadra fotos y une clips (`RAILWAY_AGENT_RUNNER_URL`); sin él, el video plano por plano falla visible sin gastar */ runnerUrl?: string; openaiKey?: string; revisorModelo?: string; revisorPrecioEntrada?: number; revisorPrecioSalida?: number; slackToken?: string; slackCanalHilo?: string; slackCanalAlertas?: string; bucket?: string; /** esperas entre reintentos del revisor (ms); por omisión 5 s, 20 s, 60 s */ esperasRevisorMs?: number[]; /** dormir (inyectable en pruebas) */ esperar?: (ms: number) => Promise<void>; /** J8a · para despertar el flujo `jefatura · turno` (la llave de despacho y la base de los webhooks de n8n; sin ellas la revisión se abre igual y la despierta el vigía de la jefatura) */ dispatchKey?: string; n8nWebhookBase?: string; /** la llave de los webhooks del portero (x-portero-key): sale de Doppler, nunca se escribe en un flujo ni en el código */ porteroWebhookKey?: string;/** S2-5 · el servicio de render HTML de Railway (RENDER_HTML_URL + RENDER_HTML_KEY); sin él, el anuncio fijo se dibuja como siempre */ renderHtml?: import('../render-html/cliente').ServicioDeRender | null; /** 29-nov · M5 · el servicio de voz de Railway (VOZ_URL + VOZ_KEY); sin él, la pieza sale sin locución */ voz?: import('../voz/cliente').ServicioDeVoz | null; /** 01-dic · voz a pedido · el servicio `voz-fija` de Railway (VOZ_FIJA_URL + VOZ_FIJA_KEY): las 4 voces fijas de la biblioteca; sin él, esas voces no están conectadas */ vozFija?: import('../voz/voz-fija').ServicioDeVozFija | null; /** 22-dic · S4-10 (a) · comprobar con HEAD cada archivo guardado y reintentar una vez (`OFICINA_COMPROBAR_ARCHIVOS=1`); apagado por omisión */ comprobarArchivos?: boolean; }
 
 /** reintentos del revisor GPT (firma de Emilio, 10-oct): espera creciente antes de cada uno */
 export { ESPERAS_DEL_REVISOR_MS }
@@ -527,15 +528,13 @@ export function crearPuertos(db: Db, env: Entorno, f: Fetch = fetch, ahora: () =
       // frontera: el bucket `client-websites` es de la WEB del cliente (dueño: CC#4). La oficina escribe SOLO en el suyo; sin `OFICINA_BUCKET` no escribe (falla visible)
       const bucket = (env.bucket ?? '').trim()
       if (!bucket) return { ok: false, error: 'OFICINA_BUCKET no configurado: la oficina no escribe en el bucket de la web del cliente' }
-      const urls: Record<string, string> = {}
       const storage = (db as unknown as { storage: { from(b: string): { upload(p: string, b: Buffer, o: Record<string, unknown>): Promise<{ error: { message: string } | null }>; getPublicUrl(p: string): { data: { publicUrl: string } } } } }).storage
-      for (const a of archivos) {
-        const path = `${ruta}/${a.nombre}`
-        const r = await storage.from(bucket).upload(path, a.bytes, { contentType: a.tipo, upsert: false })
-        if (r.error) return { ok: false, error: `${a.nombre}: ${r.error.message}` }
-        urls[a.nombre] = storage.from(bucket).getPublicUrl(path).data.publicUrl
-      }
-      return { ok: true, urls }
+      // 22-dic · S4-10 (a) · con `OFICINA_COMPROBAR_ARCHIVOS=1`, cada archivo se pregunta por HEAD y se sube una vez más si no responde (apagado: como antes)
+      return guardarComprobando({
+        subir: async (path, bytes, tipo, reemplazar) => (await storage.from(bucket).upload(path, bytes, { contentType: tipo, upsert: reemplazar })).error?.message ?? null,
+        urlPublica: (path) => storage.from(bucket).getPublicUrl(path).data.publicUrl,
+        existe: existePorHead(f),
+      }, ruta, archivos, env.comprobarArchivos === true)
     },
     async salida(p) {
       const md = [`# ${p.titulo}`, '', String((p.contenido as { pie_de_foto?: string }).pie_de_foto ?? ''), '', ((p.contenido as { hashtags?: string[] }).hashtags ?? []).join(' '), '', '```json', JSON.stringify(p.contenido, null, 2), '```'].join('\n')
