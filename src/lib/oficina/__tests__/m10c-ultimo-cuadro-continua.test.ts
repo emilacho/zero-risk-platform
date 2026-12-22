@@ -21,6 +21,8 @@ import { conPrimerCuadro, pedidosPorPlano, type PedidoDePlano } from '../video/p
 import { parametrosDelVideo, traducirPropuestas } from '../video/propuestas'
 import { clipAnteriorDe, eslabonesDeLaCadena, esperaEnLaCadena, LINEA_DE_CONTINUIDAD_DE_LA_HOJA, plazoDeLaCadena, queHacerConElEslabon, respaldoDelEslabon, ultimoCuadroContinuaEncendido } from '../video/continuidad'
 import { argumentosDelUltimoCuadro, esJpeg, sacarUltimoCuadro } from '../video/ultimo-cuadro'
+import { crearPuertos } from '../adaptadores'
+import { DbFalsa } from './dbfalsa'
 import { CLIENTE, PARTE, crearMemoria } from './memoria'
 import { jugar, type Turno } from './mesa-arnes'
 import { crearMesaEnMemoria } from './mesa-memoria'
@@ -43,10 +45,12 @@ describe('M10 (c) · el interruptor y la hoja', () => {
     expect(parametrosDelVideo({ limites: { video: { ultimo_cuadro_continua: true } } } as never).ultimo_cuadro_continua).toBe(true)
     expect('ultimo_cuadro_continua' in parametrosDelVideo({ limites: { video: { ultimo_cuadro_continua: 'true' } } } as never)).toBe(false)
   })
-  it('🔴 la mesa recibe la línea «Continúa» en la hoja solo con el interruptor', () => {
-    const base = parametrosDelVideo({ limites: { video: {} } } as never)
-    expect(convencionDelGuion({ ...base, ultimo_cuadro_continua: true })).toContain(LINEA_DE_CONTINUIDAD_DE_LA_HOJA)
-    expect(convencionDelGuion(base)).not.toContain(LINEA_DE_CONTINUIDAD_DE_LA_HOJA)
+  it('🔴 la mesa recibe la línea «Continúa» en la hoja solo con el interruptor (una pieza y varias propuestas)', () => {
+    for (const propuestas of [1, 2]) {
+      const base = { ...parametrosDelVideo({ limites: { video: {} } } as never), propuestas }
+      expect(convencionDelGuion({ ...base, ultimo_cuadro_continua: true }), String(propuestas)).toContain(LINEA_DE_CONTINUIDAD_DE_LA_HOJA)
+      expect(convencionDelGuion(base), String(propuestas)).not.toContain(LINEA_DE_CONTINUIDAD_DE_LA_HOJA)
+    }
   })
   it('🔴 la hoja: «Continúa: sí» marca el plano; apagado, se ignora', () => {
     const on = traducirGuion(HOJA(), { ultimoCuadroContinua: true })
@@ -203,6 +207,18 @@ describe('M10 (c) · el primer cuadro del eslabón (A, o el respaldo B con su av
       expect(f.reg.encuadrados, causa).toEqual(['https://x/cierre-1.png'])
     }
   })
+  it('🔴 el almacén dice «ok» pero no devuelve la dirección: no se usa una dirección vacía, va al respaldo', async () => {
+    const f = P()
+    const sinUrl = { ...(f.P as Record<string, unknown>), guardarArchivos: async (ruta: string, a: Array<{ nombre: string }>) => (ruta.endsWith('/continuidad') ? { ok: true as const, urls: {} } : { ok: true as const, urls: { [a[0].nombre]: `https://bucket/${ruta}/${a[0].nombre}` } }) }
+    const r = await primerCuadroDelEslabon(sinUrl as never, enc, p, 'u', null, ahora)
+    expect(r).toMatchObject({ fuente: 'cierre_del_anterior', aviso: expect.stringContaining('(el almacén no devolvió la dirección del cuadro)') })
+  })
+  it('🔴 el adaptador real conecta el sacador del último cuadro (con bytes que no son video, vuelve la causa; nunca lanza)', async () => {
+    const P = crearPuertos(new DbFalsa(), { baseUrl: 'https://app.test', internalKey: 'k', openaiKey: 'sk', revisorModelo: 'm', revisorPrecioEntrada: 1, revisorPrecioSalida: 1, slackToken: 'x', bucket: 'b' }, (async () => new Response('')) as never)
+    expect(typeof P.ultimoCuadro).toBe('function')
+    const r = await P.ultimoCuadro!(Buffer.from('no es un video'), null)
+    expect(r.ok).toBe(false)
+  }, 60_000)
   it('🔴 B sin imagen de cierre, o que no se puede encuadrar: el cuadro de siempre, con aviso', async () => {
     const sinCierre = await primerCuadroDelEslabon(P({ ultimo: 'falla' }).P, enc, { ...p, respaldo_de_cierre: undefined } as PedidoDePlano, 'u', null, ahora)
     expect(sinCierre).toMatchObject({ fuente: 'el_de_siempre', aviso: expect.stringContaining('no tiene imagen de cierre') })
@@ -245,8 +261,9 @@ describe('M10 (c) · cotizarYEnviar aparta lo que espera', () => {
 
 // ───────────────────────── el camino ENTERO: la mesa → el pedido → solo el plano 1 sale → el vigía suelta el 2 con el último cuadro del 1 → el 3 con el del 2 → une
 const PLANTILLA_M10 = (on = true): Plantilla => ({ ...PLANTILLA_B, limites: { ...PLANTILLA_B.limites, video: { ...(PLANTILLA_B.limites.video as Record<string, unknown>), ...(on ? { ultimo_cuadro_continua: true } : {}) } } })
-async function hastaElBrazoM10(b: ReturnType<typeof brazo>, o: { on?: boolean; ultimoCuadro?: 'ok' | 'falla' | 'sin' } = {}) {
-  const M = crearMemoria({ parte: escribirHoja(INSUMOS).texto_md, plantilla: PLANTILLA_M10(o.on !== false) })
+async function hastaElBrazoM10(b: ReturnType<typeof brazo>, o: { on?: boolean; ultimoCuadro?: 'ok' | 'falla' | 'sin'; hoja?: string; video?: Record<string, unknown> } = {}) {
+  const pl = PLANTILLA_M10(o.on !== false)
+  const M = crearMemoria({ parte: escribirHoja(INSUMOS).texto_md, plantilla: o.video ? { ...pl, limites: { ...pl.limites, video: { ...(pl.limites.video as Record<string, unknown>), ...o.video } } } : pl })
   M.P.mesa = crearMesaEnMemoria(TRAS_2012)
   const pedidos: Array<{ clave: string; fotos: string[]; tope_usd: number }> = []
   const enviar = b.v.enviar.bind(b.v)
@@ -259,10 +276,10 @@ async function hastaElBrazoM10(b: ReturnType<typeof brazo>, o: { on?: boolean; u
   const { ultima } = await jugar(M, id, a, (t: Turno) => {
     if (t.tipo === 'dirigir') return { texto: 'Idea rectora: el pan sale del horno.' }
     if (t.tipo === 'aportar') return { texto: t.agente === VOZ_DEL_GANCHO ? 'Gancho: el vapor.' : `Aporte de ${t.agente}.` }
-    if (t.tipo === 'integrar' || t.tipo === 'devolver_citas') return { texto: HOJA() }
+    if (t.tipo === 'integrar' || t.tipo === 'devolver_citas') return { texto: o.hoja ?? HOJA() }
     return { texto: `Respuesta de ${t.agente}.` }
   }, 120)
-  const n = Number((ultima.cuerpo.turno as { n: number }).n)
+  const n = Number((ultima.cuerpo.turno as { n?: number } | undefined)?.n)
   const sondear = (min: number) => sondearVideos(M.P, [{ encargo_id: id, n, paso: 'video', inicio: '2026-11-17T02:50:00Z' }], new Date(Date.parse('2026-11-17T02:50:00Z') + min * 60_000))
   const envio = () => (M.encargos.get(id)!.estado_del_motor as unknown as { artefactos: { pedido_video: { datos: { envio: Record<string, unknown> } } } }).artefactos.pedido_video.datos.envio
   return { M, id, ultima, pedidos, cuadros, sondear, envio }
@@ -357,5 +374,37 @@ describe('M10 (c) · por el motor entero (puertos falsos, US$ 0)', () => {
     await sondear(10)
     expect(M.encargos.get(id)!.estado).toBe('fallido')
     expect(b.reg.uniones).toBe(0)
+  })
+})
+
+describe('M10 (c) · lo que dejaron vivo los sabotajes (m46, m10)', () => {
+  it('🔴 m46 · el brazo rechaza un eslabón: las OTRAS cadenas tampoco salen (el lote ya no se une; no se gasta más)', async () => {
+    // planos 1 y 3 salen; el 2 continúa del 1 y el 4 del 3 · el brazo rechaza el 3.er envío (el plano 2)
+    const hoja = [
+      ...PLANO(1, '0–3 s', 'el pan sale del horno'), ...PLANO(2, '3–6 s', 'una mano parte el pan', 'sí'), ...PLANO(3, '6–9 s', 'la puerta abierta'), ...PLANO(4, '9–12 s', 'la mesa puesta', 'sí'),
+      '## Audio', 'ambiente de cocina, sin voz', '## Pie', 'Hay mesa desde las siete.', '## Etiquetas', '#pan',
+      '## Citas', 'A2 usé: lo tomé', 'A3 usé: lo tomé', 'A4 usé: lo tomé', 'A5 usé: lo tomé', 'A6 usé: lo tomé',
+    ].join(SALTO)
+    const b = brazo({ estados: (id) => hecho(Number(id.slice(4))), falla_envio_en: 3 })
+    const { M, id, pedidos, sondear, envio } = await hastaElBrazoM10(b, { hoja })
+    expect(pedidos).toHaveLength(2)
+    await sondear(5)
+    expect(pedidos).toHaveLength(3)
+    expect(String(envio().lote_incompleto)).toMatch(/no aceptó el plano 2/)
+    expect('en_cadena' in envio()).toBe(false)
+    await sondear(10)
+    expect(pedidos).toHaveLength(3)
+    expect(M.encargos.get(id)!.estado).toBe('fallido')
+  })
+  it('🔴 m10 · la mesa de VARIAS propuestas lee «Continúa» con el interruptor; apagada, no', async () => {
+    const PROPUESTA = (k: number, nombre: string) => [`# Propuesta ${k} · ${nombre}`, `Concepto: ${nombre}`, 'Duración: 12 s · Red: instagram · Objetivo: que vengan', 'Por qué: el pan', HOJA()].join(SALTO)
+    const texto = [PROPUESTA(1, 'El horno'), PROPUESTA(2, 'La mesa')].join(SALTO)
+    for (const on of [true, false]) {
+      const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
+      const { M, id } = await hastaElBrazoM10(b, { on, hoja: texto, video: { propuestas: 2, segundos_min: 6, segundos_max: 15 } })
+      const pv = M.encargos.get(id)!.estado_del_motor.artefactos.propuestas_video?.datos as { propuestas: Array<{ guion: { planos: Array<{ continua?: true }> } }> } | undefined
+      expect(pv?.propuestas.length, String(on)).toBe(2)
+      expect(pv!.propuestas.map((x) => x.guion.planos.map((q) => q.continua ?? false)), String(on)).toEqual(on ? [[false, true, true], [false, true, true]] : [[false, false, false], [false, false, false]])
+    }
   })
 })
