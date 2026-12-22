@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { VIDEO_MESA } from '../plantillas/video-mesa'
 import { traducirGuion, type Plano } from '../video/guion'
 import { pedidosPorPlano, promptDelClip, promptDelPlano, type PedidoDePlano } from '../video/planos'
+import { lineaDeAudio } from '../video/audio-del-clip'
 import { pedidosDeImagenClave, promptDeImagenClave, PASO_IMAGENES_CLAVE, PASO_REVISAR_IMAGENES_CLAVE, type PlanoDeLaHoja } from '../video/imagen-clave'
 import { columnasDelClip, faltasDeLasPistas, leerPuntoDeLuz, leerSujeto, LINEAS_DE_PISTAS_DE_LA_HOJA, lineaDelPuntoDeLuz, lineaDelSujeto, pistasDelPlanoEncendidas, sujetoValido } from '../video/pistas'
 import { convencionDelGuion, VOZ_DEL_GANCHO, type ParametrosDelVideo } from '../mesa/pedidos'
@@ -265,6 +266,37 @@ describe('S4-01 · por la puerta y la mesa reales', () => {
       const off = await borrador(x)
       expect(off.clips.some((q) => q.prompt.includes('Subject motion'))).toBe(false)
       expect(off.ic.some((q) => q.prompt.includes('Single light source'))).toBe(false)
+    }
+  })
+})
+
+// 22-dic · 🟡 de CC7 a #1405 (`mutantes-cc7-s401.py`): c08, c14, c11, c12 y c15 vivían
+describe('S4-01 · lo que pidió CC7 (c08, c14, c11, c12, c15)', () => {
+  const S = { que: 'la mano toma la taza', anticipa_s: 0.5, arranca_s: 1, frena_s: 2.5 }
+  const P: Plano = { n: 1, desde: 0, hasta: 3, se_ve: 'una taza', movimiento: 'acercamiento lento', prompt_video: '[0–3 s] slow push-in', sujeto: S }
+  it('🔴 c08 · con pistas, «Prompt de video» y música propia, el clip sigue saliendo de las columnas (lo libre va como «Detail»), con el audio de la música propia', () => {
+    const clip = promptDelClip(P, 'cucharita', undefined, true)
+    expect(clip).toBe([columnasDelClip(P), lineaDeAudio('cucharita', true)].join(SALTO))
+    expect(clip.startsWith('Subject motion: la mano toma la taza')).toBe(true)
+    expect(clip).toContain('Detail: [0–3 s] slow push-in')
+    expect(clip).not.toContain('Audio: cucharita')
+  })
+  it('🔴 c14 · arrancar y frenar en el mismo segundo no es un movimiento: desordenado', () => {
+    expect(sujetoValido({ desde: 0, hasta: 3, sujeto: { que: 'gira', anticipa_s: 0.5, arranca_s: 2, frena_s: 2 } })).toBe('desordenado')
+    expect(sujetoValido({ desde: 0, hasta: 3, sujeto: { que: 'gira', anticipa_s: 0.5, arranca_s: 2, frena_s: 2.5 } })).toBe('ok')
+  })
+  it('🔴 c11 · una parte vacía del punto de luz no cuenta: «la ventana ·  · la cara» es ilegible', () => {
+    expect(leerPuntoDeLuz('la ventana ·  · la cara')).toBe('ilegible')
+    expect(leerPuntoDeLuz('la ventana · · la cara')).toBe('ilegible')
+  })
+  it('🔴 c12 · los momentos se leen con mayúscula o sin ella', () => {
+    expect(leerSujeto('gira · Anticipa 0,5 · ARRANCA 1 · Frena en 2 s')).toEqual({ que: 'gira', anticipa_s: 0.5, arranca_s: 1, frena_s: 2 })
+  })
+  it('🔴 c15 · el sujeto que la mesa escribe con negrita o entre comillas de código se lee limpio en la hoja (la misma limpieza que los otros campos)', () => {
+    for (const sujeto of ['**la mano toma la taza** · anticipa 0,5 · arranca 1 · frena 2,5', '`la mano toma la taza` · anticipa 0,5 · arranca 1 · frena 2,5', '__la mano toma la taza__ · anticipa 0,5 · arranca 1 · frena 2,5']) {
+      const g = traducirGuion(HOJA({ 1: { sujeto } }), { pistasDelPlano: true })
+      expect(g.ok, sujeto).toBe(true)
+      expect(g.planos[0].sujeto, sujeto).toEqual(leerSujeto(SUJETOS[0]))
     }
   })
 })
