@@ -220,6 +220,8 @@ describe('S4-03 · la convención de la hoja', () => {
       const on = convencionDelGuion(v({ propuestas, escalera_de_la_historia: true }))
       for (const l of ESCALERA_DE_LA_PIEZA) expect(on, String(propuestas)).toContain(l)
       expect(on).toContain(LISTA_DE_REVISION_DEL_GUION)
+      // CC6 e31 · lo que la mesa tiene que leer, escrito a mano (no desde la constante): dónde va el giro, y cómo van en juego, la pregunta y la tensión
+      for (const literal of ['(si declaras «los 6»: en el cuerpo, ni el primero ni el último, al menos UN plano con «Rol: giro»', '(si declaras «en juego») En juego: para <quién mira', '(si declaras «arco») Pregunta: «<la pregunta que la pieza abre>» · abre en plano <N> · cierra en plano <M>', '(si declaras «arco», en cada plano: «Tensión: sube | se mantiene | se suelta»', 'Niveles: <los que aplica esta pieza']) expect(on, `${propuestas} ${literal}`).toContain(literal)
       // dentro de la sección «## Estructura»: después de su título y antes del título siguiente
       const lineas = on.split(SALTO)
       const iE = lineas.findIndex((l) => l.startsWith('## Estructura')), iJ = lineas.indexOf(ESCALERA_DE_LA_PIEZA[0]), iSig = lineas.findIndex((l, i) => i > iE && l.startsWith('## '))
