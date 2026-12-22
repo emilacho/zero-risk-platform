@@ -196,6 +196,23 @@ describe('S4-02 · la imagen clave y el clip de cada punto', () => {
   })
 })
 
+describe('S4-02 · sabotajes vivos de la 1.ª tanda (r03 r24 r35)', () => {
+  it('🔴 con dos «Mundo:», vale el primero (r03)', () => {
+    expect(leerRecorrido(['Mundo: el primero', 'Mundo: el segundo', 'Personaje: Loco', 'Personaje: Otro'])).toEqual({ mundo: 'el primero', personaje: 'Loco' })
+  })
+  it('🔴 la línea del punto dice el lugar, la metáfora y la frase, palabra por palabra (r24)', () => {
+    expect(lineaDelPunto({ k: 2, de: 3, lugar: 'el túnel', metafora: 'un peaje', frase: 'lo pagas dos veces' }))
+      .toBe('Point 2 of 3 of the journey: the place in the world is el túnel; the physical metaphor in frame is un peaje, told by the voice line «lo pagas dos veces».')
+    expect(lineaDelMundo({ mundo: 'M', personaje: 'Loco' })).toBe('One world for the whole piece: M. Every shot is a place in this same world (never a new scene); the camera travels from one place to the next without leaving it. The same guide character, «Loco», appears in every shot.')
+  })
+  it('🔴 un plano que ya nombra al personaje no lo recibe dos veces (r35)', () => {
+    const hoja = HOJA().replace('Se ve: la locomotora en el sitio 2' + SALTO + 'Personajes: ninguno', 'Se ve: la locomotora en el sitio 2' + SALTO + 'Personajes: Loco')
+    const g = traducirGuion(hoja, { piezaRecorrido: true })
+    expect(g.planos[1].personajes).toEqual([g.personajes![0].id])
+    expect(g.planos.every((p) => p.personajes?.length === 1)).toBe(true)
+  })
+})
+
 describe('S4-02 · por la puerta y la mesa reales', () => {
   const conRecorrido = (on: unknown, extra: Record<string, unknown> = {}): Record<string, unknown> => ({ ...(VIDEO_MESA.limites.video as Record<string, unknown>), ...extra, ...(on !== undefined ? { pieza_recorrido: on } : {}) })
   const abrir = async (pl: Plantilla) => {
