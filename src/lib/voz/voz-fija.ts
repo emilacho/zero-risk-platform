@@ -32,9 +32,9 @@ export function servicioDeVozFija(env: { VOZ_FIJA_URL?: string; VOZ_FIJA_KEY?: s
 
 /** la clave del pedido: sale del contenido, así es la misma en cada turno que pida esa locución */
 export const claveDeLocucion = (voz: string, texto: string, c: ControlesAplicados = {}): string =>
-  `loc-${createHash('sha256').update(JSON.stringify(c.idioma || c.expresion ? [voz, texto, c.idioma ?? IDIOMA_DE_SIEMPRE, c.expresion ?? EXPRESION_DE_SIEMPRE] : [voz, texto])).digest('hex')}`
+  `loc-${createHash('sha256').update(JSON.stringify(c.idioma || c.expresion || c.ritmo !== undefined ? [voz, texto, c.idioma ?? IDIOMA_DE_SIEMPRE, c.expresion ?? EXPRESION_DE_SIEMPRE, ...(c.ritmo !== undefined ? [c.ritmo] : [])] : [voz, texto])).digest('hex')}`
 /** el cuerpo del pedido: los controles solo si cambian algo */
-const cuerpoDelPedido = (p: PedidoDeVozFija) => JSON.stringify({ clave: claveDeLocucion(p.voz, p.texto, p.controles), texto: p.texto, voz: p.voz, ...(p.controles?.idioma ? { idioma: p.controles.idioma } : {}), ...(p.controles?.expresion ? { expresion: p.controles.expresion } : {}) })
+const cuerpoDelPedido = (p: PedidoDeVozFija) => JSON.stringify({ clave: claveDeLocucion(p.voz, p.texto, p.controles), texto: p.texto, voz: p.voz, ...(p.controles?.idioma ? { idioma: p.controles.idioma } : {}), ...(p.controles?.expresion ? { expresion: p.controles.expresion } : {}), ...(p.controles?.ritmo !== undefined ? { ritmo: p.controles.ritmo } : {}) })
 export interface PedidoDeVozFija { texto: string; voz: string; /** 22-dic · S4-16 (b) */ controles?: ControlesAplicados }
 
 /** cada cuánto se pregunta y cuánto espera cada llamada */
@@ -42,7 +42,7 @@ export const SONDEO_DE_LA_VOZ_FIJA = { intervaloMs: 10_000, llamadaMs: 30_000 } 
 /** 16-dic · lo que responde el frente de Railway mientras el servicio despierta (no el servicio): se espera, no se corta */
 export const DESPERTANDO = new Set([502, 503, 504])
 
-type Estado = { estado?: string; error?: string; idioma?: string; expresion?: string }
+type Estado = { estado?: string; error?: string; idioma?: string; expresion?: string; ritmo?: number }
 type Opciones = { limiteMs: number; esperar?: (ms: number) => Promise<void>; ahora?: () => number }
 
 const dormir = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
@@ -95,8 +95,8 @@ export async function hablarConVozFija(s: ServicioDeVozFija, p: PedidoDeVozFija,
     if (r.cuerpo.estado === 'listo') {
       // 22-dic · S4-16 (b) · con controles, el servicio tiene que devolverlos tal cual: uno viejo los ignora y leería con la voz de siempre
       const pidio = p.controles ?? {}
-      if ((pidio.idioma || pidio.expresion) && ((r.cuerpo.idioma ?? '') !== (pidio.idioma ?? IDIOMA_DE_SIEMPRE) || (r.cuerpo.expresion ?? '') !== (pidio.expresion ?? EXPRESION_DE_SIEMPRE))) {
-        return { ok: false, error: 'el servicio de voz fija no aplicó la expresión o el idioma del perfil (¿versión vieja?)', reintentar: false }
+      if ((pidio.idioma || pidio.expresion || pidio.ritmo !== undefined) && ((r.cuerpo.idioma ?? '') !== (pidio.idioma ?? IDIOMA_DE_SIEMPRE) || (r.cuerpo.expresion ?? '') !== (pidio.expresion ?? EXPRESION_DE_SIEMPRE) || (pidio.ritmo !== undefined && r.cuerpo.ritmo !== pidio.ritmo))) {
+        return { ok: false, error: 'el servicio de voz fija no aplicó la expresión, el idioma o el ritmo del perfil (¿versión vieja?)', reintentar: false }
       }
       break
     }

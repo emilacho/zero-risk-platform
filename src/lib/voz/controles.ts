@@ -6,6 +6,9 @@
  *  · Sin el campo = la locución de hoy, idéntica (expresión «media» = exaggeration 0,5 de Chatterbox; idioma «es»).
  *  · Cada motor recibe SOLO lo que admite. Lo que no admite no se adivina: la locución sale igual y queda un aviso con el nombre del control.
  * Diseño: zr-vault `raw/evidencia/2026-12-22-cc3-s4-16-perfil-de-voz/DISENO.md`.
+ *  · 22-dic · el RITMO (Lenovo 18:55Z, «opción (b) ampliada»): `ritmo` del perfil (×, 1 = el de hoy). OpenAI lo recibe como instrucción («más pausado /
+ *    más ágil»); Chatterbox lo aplica DESPUÉS de generar, cambiando la velocidad sin cambiar el tono (`atempo` en `services/voz-fija`), solo entre
+ *    0,9 y 1,1; fuera de ese rango, o en Kokoro (que usa su `velocidad`), aviso, nunca en silencio.
  */
 import type { MotorDeVoz } from './biblioteca'
 
@@ -29,10 +32,18 @@ export const nombreDelIdioma = (i: string): string => NOMBRE_DEL_IDIOMA[i] ?? i
 /** un código de idioma de dos letras (ISO 639-1) */
 export const esIdioma = (x: unknown): x is string => typeof x === 'string' && /^[a-z]{2}$/.test(x)
 
-/** lo que el perfil pide al leer (los dos opcionales) */
-export interface ControlesDeLaVoz { expresion?: ExpresionDeLaVoz; idioma?: string }
+/** lo que el perfil pide al leer (todos opcionales) */
+export interface ControlesDeLaVoz { expresion?: ExpresionDeLaVoz; idioma?: string; /** × la velocidad de hoy (1 = igual) */ ritmo?: number }
 /** lo que se le manda a cada motor: solo lo que admite, y solo si cambia algo respecto de hoy */
-export interface ControlesAplicados { expresion?: ExpresionDeLaVoz; idioma?: string }
+export interface ControlesAplicados { expresion?: ExpresionDeLaVoz; idioma?: string; ritmo?: number }
+
+/** el ritmo que el perfil puede pedir (la base lo admite igual: 202612221800) */
+export const RITMO_DEL_PERFIL = { min: 0.7, max: 1.3 } as const
+/** lo que la voz fija aplica sin deformar la voz (Lenovo 18:55Z: «0,9–1,1»); el servicio rechaza lo de afuera (`logica.py` · RITMO_MIN/RITMO_MAX) */
+export const RITMO_DE_CHATTERBOX = { min: 0.9, max: 1.1 } as const
+/** un ritmo que vale para el perfil */
+export const esRitmo = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x >= RITMO_DEL_PERFIL.min && x <= RITMO_DEL_PERFIL.max
+const coma = (n: number) => String(n).replace('.', ',')
 
 /** la instrucción de lectura para OpenAI (`gpt-4o-mini-tts` admite `instructions`); vacía = como hoy */
 export function instruccionParaOpenAI(c: ControlesAplicados): string {
@@ -40,6 +51,8 @@ export function instruccionParaOpenAI(c: ControlesAplicados): string {
   if (c.idioma) partes.push(`Lee en ${nombreDelIdioma(c.idioma)}.`)
   if (c.expresion === 'sobria') partes.push('Lee con tono sobrio, sereno y contenido.')
   if (c.expresion === 'viva') partes.push('Lee con energía, animado y expresivo.')
+  if (c.ritmo !== undefined && c.ritmo < 1) partes.push('Lee más pausado.')
+  if (c.ritmo !== undefined && c.ritmo > 1) partes.push('Lee más ágil.')
   return partes.join(' ')
 }
 
@@ -62,6 +75,12 @@ export function controlesParaElMotor(motor: MotorDeVoz, c: ControlesDeLaVoz): { 
     if (motor === 'kokoro') avisos.push(`idioma: la voz de kokoro solo lee en español; se leyó en español, no en ${nombreDelIdioma(idioma)}`)
     else if (motor === 'chatterbox' && !IDIOMAS_DE_CHATTERBOX.includes(idioma)) avisos.push(`idioma: la voz de chatterbox no lee en «${idioma}»; se leyó en español`)
     else aplicados.idioma = idioma
+  }
+  const ritmo = c.ritmo !== undefined && c.ritmo !== 1 ? c.ritmo : undefined
+  if (ritmo !== undefined) {
+    if (motor === 'kokoro') avisos.push(`ritmo: la voz de kokoro usa la velocidad del perfil; el ritmo ${coma(ritmo)} no se aplicó`)
+    else if (motor === 'chatterbox' && (ritmo < RITMO_DE_CHATTERBOX.min || ritmo > RITMO_DE_CHATTERBOX.max)) avisos.push(`ritmo: la voz de chatterbox cambia el ritmo solo entre ${coma(RITMO_DE_CHATTERBOX.min)} y ${coma(RITMO_DE_CHATTERBOX.max)}; se leyó al de siempre, no a ${coma(ritmo)}`)
+    else aplicados.ritmo = ritmo
   }
   return { aplicados, avisos }
 }

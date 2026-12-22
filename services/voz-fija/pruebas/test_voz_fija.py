@@ -1,4 +1,7 @@
 """Pruebas de `voz-fija` SIN el motor real (biblioteca estándar: corren sin torch con `python -m unittest`)."""
+import math
+import os
+import shutil
 import socket
 import io
 import json
@@ -12,7 +15,8 @@ import urllib.request
 from pathlib import Path
 
 from voz_fija.cola import Cola
-from voz_fija.logica import CLAVE, EXPRESIONES, FRECUENCIA, IDIOMAS, LIMITES, VOCES, a_wav, autorizado, duracion_s, leer_json, validar_pedido
+from voz_fija.logica import CLAVE, EXPRESIONES, FRECUENCIA, IDIOMAS, LIMITES, RITMO_MAX, RITMO_MIN, VOCES, a_pcm, a_wav, autorizado, duracion_s, leer_json, validar_pedido, wav_de_pcm
+from voz_fija.ritmo import argumentos_de_atempo, estirar
 from voz_fija.servidor import crear_servidor
 
 AQUI = Path(__file__).resolve().parent.parent
@@ -169,6 +173,95 @@ class ControlesDeLaVoz(unittest.TestCase):
         self.assertEqual(c.pedir(validar_pedido({**base, 'idioma': 'es', 'expresion': 'media'})[0])[0], 202)
 
 
+class Ritmo(unittest.TestCase):
+    """22-dic · S4-16 (b) · Lenovo 18:55Z · el ritmo, DESPUÉS de generar, con `atempo` (velocidad sin tono), solo 0,9–1,1"""
+
+    def cola(self, salida=None, falla=False):
+        self.vistos = []
+
+        def estirar_falso(pcm, ritmo):
+            self.vistos.append((pcm, ritmo))
+            if falla:
+                raise RuntimeError('ffmpeg roto')
+            return pcm[: len(pcm) // 2] if salida is None else salida
+        return Cola(MotorFalso(), estirar=estirar_falso)
+
+    def pide(self, c, **extra):
+        p, e = validar_pedido({'clave': 'k', 'texto': 'Hola', 'voz': 'cb_mujer_calma', **extra})
+        self.assertIsNone(e, extra)
+        c.pedir(p)
+        c.atender_uno(esperar=False)
+        return c.estado('k')
+
+    def test_sin_ritmo_no_se_toca_el_audio(self):
+        c = self.cola()
+        v = self.pide(c)
+        self.assertEqual(self.vistos, [])
+        self.assertEqual((v['estado'], v['ritmo'], v['duracion_s']), ('listo', 1.0, 0.5))
+        self.assertEqual(c.audio('k'), (a_wav([0.1] * (FRECUENCIA // 2)), 0.5))
+
+    def test_con_ritmo_se_estira_lo_generado_y_sale_eso(self):
+        c = self.cola()
+        v = self.pide(c, ritmo=1.1)
+        pcm = a_pcm([0.1] * (FRECUENCIA // 2))
+        self.assertEqual(self.vistos, [(pcm, 1.1)])
+        self.assertEqual((v['estado'], v['ritmo'], v['duracion_s']), ('listo', 1.1, 0.25))
+        self.assertEqual(c.audio('k'), (wav_de_pcm(pcm[: len(pcm) // 2]), 0.25))
+
+    def test_si_el_ritmo_falla_la_locucion_falla(self):
+        for salida, falla, motivo in ((None, True, 'no se pudo aplicar el ritmo (RuntimeError)'), (b'', False, 'el ritmo dejó el audio vacío')):
+            v = self.pide(self.cola(salida=salida, falla=falla), ritmo=0.9)
+            self.assertEqual((v['estado'], v['error']), ('fallo', motivo))
+
+    def test_solo_de_0_9_a_1_1_y_solo_numeros(self):
+        self.assertEqual((RITMO_MIN, RITMO_MAX), (0.9, 1.1))
+        for r in (0.9, 1, 1.1):
+            self.assertIsNone(validar_pedido({'clave': 'k', 'texto': 'Hola', 'voz': 'cb_mujer_calma', 'ritmo': r})[1], r)
+        for r in (0.89, 1.11, 1.3, True, '1.0', None):
+            p, e = validar_pedido({'clave': 'k', 'texto': 'Hola', 'voz': 'cb_mujer_calma', 'ritmo': r})
+            self.assertIsNone(p, r)
+            self.assertIn('el ritmo va de 0.9 a 1.1', e, r)
+
+    def test_misma_clave_otro_ritmo_es_conflicto(self):
+        c = Cola(MotorFalso(), estirar=lambda pcm, r: pcm)
+        base = {'clave': 'k', 'texto': 'Hola', 'voz': 'cb_mujer_calma'}
+        c.pedir(validar_pedido(base)[0])
+        self.assertEqual(c.pedir(validar_pedido({**base, 'ritmo': 1.1})[0])[0], 409)
+        self.assertEqual(c.pedir(validar_pedido({**base, 'ritmo': 1})[0])[0], 202)
+
+    def test_los_argumentos_de_ffmpeg(self):
+        a = argumentos_de_atempo(1.1)
+        self.assertEqual(a[a.index('-af') + 1], 'atempo=1.1000')
+        self.assertEqual(a.count('s16le'), 2)
+        self.assertEqual(a.count(str(FRECUENCIA)), 2)
+        self.assertEqual((a[a.index('-i') + 1], a[-1]), ('pipe:0', 'pipe:1'))
+        for r in (0.89, 1.11):
+            with self.assertRaises(ValueError):
+                argumentos_de_atempo(r)
+
+    def test_la_imagen_trae_ffmpeg_con_atempo_y_no_lo_purga(self):
+        """sin ffmpeg en la imagen, todo pedido con ritmo fallaría en Railway"""
+        d = (AQUI / 'Dockerfile').read_text(encoding='utf-8')
+        final = d[d.rindex('FROM '):]
+        self.assertRegex(final, r'apt-get install -y --no-install-recommends [^;]* ffmpeg')
+        self.assertRegex(final, r'apt-mark manual [^;]* ffmpeg')
+        self.assertLess(final.index('apt-mark manual'), final.index('apt-get purge'))
+        self.assertIn('ffmpeg -hide_banner -filters | grep -q atempo', final)
+
+    @unittest.skipUnless(os.environ.get('VOZ_FIJA_FFMPEG') or shutil.which('ffmpeg'), 'sin ffmpeg (en la imagen sí está)')
+    def test_medido_con_ffmpeg_real_cambia_la_duracion_y_no_el_tono(self):
+        """un tono de 220 Hz de 2 s: a 1,1 dura 2/1,1 s y sigue en 220 Hz (cruces por cero); a 0,9, 2/0,9 s"""
+        seg = 2
+        tono = [0.5 * math.sin(2 * math.pi * 220 * i / FRECUENCIA) for i in range(seg * FRECUENCIA)]
+        for r in (0.9, 1.1):
+            fuera = estirar(a_pcm(tono), r, os.environ.get('VOZ_FIJA_FFMPEG'))
+            m = struct.unpack(f'<{len(fuera) // 2}h', fuera)
+            self.assertAlmostEqual(len(m) / FRECUENCIA, seg / r, delta=0.03, msg=r)
+            medio = m[len(m) // 4: 3 * len(m) // 4]
+            cruces = sum(1 for a, b in zip(medio, medio[1:]) if (a < 0) != (b < 0))
+            self.assertAlmostEqual(cruces / 2 / (len(medio) / FRECUENCIA), 220, delta=4, msg=r)
+
+
 class ColaDeLocuciones(unittest.TestCase):
     def test_pedir_generar_recoger(self):
         m = MotorFalso()
@@ -240,7 +333,7 @@ class ColaDeLocuciones(unittest.TestCase):
                     break
                 time.sleep(0.01)
             nombre = type(excepcion).__name__
-            self.assertEqual(c.estado('a'), {'clave': 'a', 'estado': 'fallo', 'voz': 'cb_locutor_grave', 'idioma': 'es', 'expresion': 'media', 'ms': c.estado('a')['ms'], 'error': f'el motor no pudo hablar ({nombre})'}, nombre)
+            self.assertEqual(c.estado('a'), {'clave': 'a', 'estado': 'fallo', 'voz': 'cb_locutor_grave', 'idioma': 'es', 'expresion': 'media', 'ritmo': 1.0, 'ms': c.estado('a')['ms'], 'error': f'el motor no pudo hablar ({nombre})'}, nombre)
             self.assertEqual(c.estado('b')['estado'], 'listo', nombre)
             self.assertEqual(leidos, ['rompe', 'sigue'], nombre)
 

@@ -31,6 +31,11 @@ IDIOMAS = ('ar', 'da', 'de', 'el', 'en', 'es', 'fi', 'fr', 'he', 'hi', 'it', 'ja
 #: la expresión → `exaggeration` de Chatterbox; «media» es la de siempre (el estudio del 30-nov)
 EXPRESIONES: dict[str, float] = {'sobria': 0.3, 'media': 0.5, 'viva': 0.7}
 EXPRESION = 'media'
+#: 22-dic · el ritmo (Lenovo 18:55Z): × la velocidad de lo generado, aplicado DESPUÉS con ffmpeg `atempo` (cambia la velocidad, no el tono).
+#: Solo en este rango acotado; 1,0 = sin tocar (lo de siempre). Fuera de rango, el pedido se rechaza.
+RITMO = 1.0
+RITMO_MIN = 0.9
+RITMO_MAX = 1.1
 LIMITES = {
     # una locución de plano: ~600 caracteres son ~40 s de voz (en CPU, ~10 min de trabajo); lo más largo se pide por plano
     'texto_max_caracteres': 600,
@@ -52,6 +57,7 @@ class PedidoDeVoz:
     voz: str
     idioma: str = IDIOMA
     expresion: str = EXPRESION
+    ritmo: float = RITMO
 
 
 def autorizado(recibida: str | None, esperada: str | None) -> bool:
@@ -83,7 +89,10 @@ def validar_pedido(cuerpo: Any) -> tuple[PedidoDeVoz | None, str | None]:
     expresion = cuerpo.get('expresion', EXPRESION)
     if expresion not in EXPRESIONES:
         return None, f"expresión desconocida: usa una de {', '.join(EXPRESIONES)}"
-    return PedidoDeVoz(clave=clave, texto=texto, voz=voz, idioma=idioma, expresion=expresion), None
+    ritmo = cuerpo.get('ritmo', RITMO)
+    if isinstance(ritmo, bool) or not isinstance(ritmo, (int, float)) or not (RITMO_MIN <= ritmo <= RITMO_MAX):
+        return None, f'el ritmo va de {RITMO_MIN} a {RITMO_MAX}'
+    return PedidoDeVoz(clave=clave, texto=texto, voz=voz, idioma=idioma, expresion=expresion, ritmo=float(ritmo)), None
 
 
 def leer_json(bruto: bytes) -> tuple[Any, str | None]:
@@ -95,13 +104,22 @@ def leer_json(bruto: bytes) -> tuple[Any, str | None]:
         return None, 'el cuerpo no es JSON'
 
 
-def a_wav(muestras: list[float], frecuencia: int = FRECUENCIA) -> bytes:
-    """muestras en [-1, 1] → wav PCM 16 bits mono (lo que se pase de rango queda en el borde)"""
+def a_pcm(muestras: list[float]) -> bytes:
+    """muestras en [-1, 1] → PCM 16 bits (lo que se pase de rango queda en el borde)"""
     datos = io.BytesIO()
     for m in muestras:
         v = max(-1.0, min(1.0, float(m)))
         datos.write(struct.pack('<h', int(round(v * 32767))))
-    pcm = datos.getvalue()
+    return datos.getvalue()
+
+
+def a_wav(muestras: list[float], frecuencia: int = FRECUENCIA) -> bytes:
+    """muestras en [-1, 1] → wav PCM 16 bits mono"""
+    return wav_de_pcm(a_pcm(muestras), frecuencia)
+
+
+def wav_de_pcm(pcm: bytes, frecuencia: int = FRECUENCIA) -> bytes:
+    """PCM 16 bits mono → wav, con la cabecera de su tamaño"""
     cab = b'RIFF' + struct.pack('<I', 36 + len(pcm)) + b'WAVE'
     cab += b'fmt ' + struct.pack('<IHHIIHH', 16, 1, 1, frecuencia, frecuencia * 2, 2, 16)
     cab += b'data' + struct.pack('<I', len(pcm))

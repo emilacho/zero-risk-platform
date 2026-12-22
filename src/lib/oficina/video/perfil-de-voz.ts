@@ -9,7 +9,7 @@
 import type { Db } from '../almacen-supabase'
 import type { PerfilDeVoz } from './locucion'
 import { MOTORES_DE_VOZ, vozDelMotor, type MotorDeVoz } from '../../voz/biblioteca'
-import { EXPRESIONES_DE_LA_VOZ, esIdioma, type ExpresionDeLaVoz } from '../../voz/controles'
+import { EXPRESIONES_DE_LA_VOZ, RITMO_DEL_PERFIL, esIdioma, esRitmo, type ExpresionDeLaVoz } from '../../voz/controles'
 
 type Fila = Record<string, unknown>
 /** los mismos topes que el servicio de voz (`services/voz/voz/logica.py` · LIMITES) */
@@ -31,9 +31,12 @@ export function aPerfilDeVoz(f: Fila): PerfilDeVoz | { error: string } {
   const vacio = (x: unknown) => x === null || x === undefined || x === ''
   if (!vacio(f.expresion) && !EXPRESIONES_DE_LA_VOZ.includes(f.expresion as ExpresionDeLaVoz)) return { error: `la expresión del perfil es una de ${EXPRESIONES_DE_LA_VOZ.join(', ')}` }
   if (!vacio(f.idioma) && !esIdioma(f.idioma)) return { error: 'el idioma del perfil es un código de dos letras (es, en, pt…)' }
+  // 22-dic · el ritmo (Lenovo 18:55Z): la base guarda `numeric`, que puede llegar como texto
+  const ritmo = vacio(f.ritmo) ? undefined : Number(f.ritmo)
+  if (ritmo !== undefined && !esRitmo(ritmo)) return { error: `el ritmo del perfil va de ${RITMO_DEL_PERFIL.min} a ${RITMO_DEL_PERFIL.max}` }
   return {
     motor, voz: f.voz, velocidad: v, aprobado_por: f.aprobado_por.trim(), aprobado_en: String(f.aprobado_en),
-    ...(vacio(f.expresion) ? {} : { expresion: f.expresion as ExpresionDeLaVoz }), ...(vacio(f.idioma) ? {} : { idioma: f.idioma as string }),
+    ...(vacio(f.expresion) ? {} : { expresion: f.expresion as ExpresionDeLaVoz }), ...(vacio(f.idioma) ? {} : { idioma: f.idioma as string }), ...(ritmo === undefined ? {} : { ritmo }),
   }
 }
 

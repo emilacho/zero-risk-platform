@@ -7,7 +7,7 @@
  */
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { controlesParaElMotor, IDIOMAS_DE_CHATTERBOX, instruccionParaOpenAI } from '../../voz/controles'
+import { controlesParaElMotor, esRitmo, IDIOMAS_DE_CHATTERBOX, instruccionParaOpenAI, RITMO_DE_CHATTERBOX, RITMO_DEL_PERFIL } from '../../voz/controles'
 import { claveDeLocucion, hablarConVozFija } from '../../voz/voz-fija'
 import { hablarConOpenAI } from '../../voz/openai'
 import { adelantarPorMotor, hablarPorMotor } from '../../voz/enrutar'
@@ -51,6 +51,34 @@ describe('qué control admite cada motor', () => {
     expect(instruccionParaOpenAI({ idioma: 'en', expresion: 'viva' })).toBe('Lee en inglés. Lee con energía, animado y expresivo.')
     expect(instruccionParaOpenAI({ expresion: 'sobria' })).toBe('Lee con tono sobrio, sereno y contenido.')
   })
+  it('🔴 RITMO (Lenovo 18:55Z) · 1 o sin él: nada que mandar ni aviso, en los tres motores', () => {
+    for (const m of ['kokoro', 'chatterbox', 'openai'] as const) expect(controlesParaElMotor(m, { ritmo: 1 })).toEqual({ aplicados: {}, avisos: [] })
+  })
+  it('🔴 RITMO · Kokoro: no se aplica (usa su velocidad) y avisa con el nombre del control', () => {
+    expect(controlesParaElMotor('kokoro', { ritmo: 1.1 })).toEqual({ aplicados: {}, avisos: [expect.stringMatching(/^ritmo: .*velocidad.*1,1 no se aplicó/)] })
+  })
+  it('🔴 RITMO · Chatterbox: solo entre 0,9 y 1,1 (bordes incluidos); fuera → aviso y lee al de siempre', () => {
+    expect(RITMO_DE_CHATTERBOX).toEqual({ min: 0.9, max: 1.1 })
+    for (const r of [0.9, 0.95, 1.05, 1.1]) expect(controlesParaElMotor('chatterbox', { ritmo: r }), String(r)).toEqual({ aplicados: { ritmo: r }, avisos: [] })
+    for (const r of [0.89, 0.7, 1.11, 1.3]) {
+      const x = controlesParaElMotor('chatterbox', { ritmo: r })
+      expect(x.aplicados, String(r)).toEqual({})
+      expect(x.avisos, String(r)).toEqual([expect.stringMatching(new RegExp(`^ritmo: .*entre 0,9 y 1,1.*no a ${String(r).replace('.', ',')}$`))])
+    }
+    expect(controlesParaElMotor('chatterbox', { expresion: 'viva', ritmo: 1.2 }).aplicados).toEqual({ expresion: 'viva' })
+  })
+  it('🔴 RITMO · OpenAI: como instrucción («más pausado / más ágil»), con lo demás', () => {
+    expect(controlesParaElMotor('openai', { ritmo: 0.8 })).toEqual({ aplicados: { ritmo: 0.8 }, avisos: [] })
+    expect(instruccionParaOpenAI({ ritmo: 0.8 })).toBe('Lee más pausado.')
+    expect(instruccionParaOpenAI({ ritmo: 1.2 })).toBe('Lee más ágil.')
+    expect(instruccionParaOpenAI({ ritmo: 1 })).toBe('')
+    expect(instruccionParaOpenAI({ idioma: 'en', expresion: 'sobria', ritmo: 0.9 })).toBe('Lee en inglés. Lee con tono sobrio, sereno y contenido. Lee más pausado.')
+  })
+  it('🔴 RITMO · el perfil admite de 0,7 a 1,3 y nada que no sea un número', () => {
+    expect(RITMO_DEL_PERFIL).toEqual({ min: 0.7, max: 1.3 })
+    for (const x of [0.7, 1, 1.3]) expect(esRitmo(x), String(x)).toBe(true)
+    for (const x of [0.69, 1.31, Number.NaN, Number.POSITIVE_INFINITY, '1', null, true]) expect(esRitmo(x), String(x)).toBe(false)
+  })
 })
 
 describe('el perfil del cliente', () => {
@@ -65,6 +93,12 @@ describe('el perfil del cliente', () => {
     expect(aPerfilDeVoz({ ...FILA, expresion: 'alegre' })).toEqual({ error: expect.stringMatching(/expresión/) })
     expect(aPerfilDeVoz({ ...FILA, idioma: 'inglés' })).toEqual({ error: expect.stringMatching(/idioma/) })
     expect(aPerfilDeVoz({ ...FILA, idioma: 'EN' })).toEqual({ error: expect.stringMatching(/idioma/) })
+  })
+  it('🔴 RITMO del perfil: la base lo da como número o texto (numeric); vacío = sin él; fuera de 0,7–1,3 o no numérico = error', () => {
+    expect(aPerfilDeVoz({ ...FILA, ritmo: 1.1 })).toMatchObject({ ritmo: 1.1 })
+    expect(aPerfilDeVoz({ ...FILA, ritmo: '0.9' })).toMatchObject({ ritmo: 0.9 })
+    for (const v of [null, undefined, '']) expect('ritmo' in (aPerfilDeVoz({ ...FILA, ritmo: v }) as object), String(v)).toBe(false)
+    for (const v of [1.5, 0.5, 'rápido', '1,1']) expect(aPerfilDeVoz({ ...FILA, ritmo: v }), String(v)).toEqual({ error: expect.stringMatching(/ritmo/) })
   })
   it('🔴 la lectura pide la fila entera (con o sin las columnas nuevas) y las devuelve', async () => {
     let cols = ''
@@ -138,7 +172,24 @@ describe('la voz fija con controles', () => {
     const c = { expresion: 'sobria' as const }
     for (const eco of [() => ({}), () => ({ idioma: 'es', expresion: 'media' }), () => ({ idioma: 'en', expresion: 'sobria' })]) {
       const r = await hablarConVozFija(S, { texto: 'Hola', voz: 'cb_mujer_calma', controles: c }, servicio(eco).f, { limiteMs: 60_000, esperar: async () => {} })
-      expect(r, JSON.stringify(eco())).toEqual({ ok: false, error: expect.stringMatching(/no aplicó la expresión o el idioma/), reintentar: false })
+      expect(r, JSON.stringify(eco())).toEqual({ ok: false, error: expect.stringMatching(/no aplicó la expresión, el idioma o el ritmo/), reintentar: false })
+    }
+  })
+  it('🔴 RITMO · otra clave (sin él, la de 14d91f9 no cambia), va en el pedido, y el servicio que lo devuelve igual se acepta', async () => {
+    const k = (c: Record<string, unknown>) => claveDeLocucion('cb_mujer_calma', 'Hola', c)
+    const h = (x: unknown[]) => `loc-${createHash('sha256').update(JSON.stringify(x)).digest('hex')}`
+    expect(k({ expresion: 'viva' })).toBe(h(['cb_mujer_calma', 'Hola', 'es', 'viva']))
+    expect(k({ ritmo: 1.1 })).toBe(h(['cb_mujer_calma', 'Hola', 'es', 'media', 1.1]))
+    expect(k({ ritmo: 1.1 })).not.toBe(k({ ritmo: 0.9 }))
+    expect(k({ expresion: 'viva', ritmo: 1.1 })).not.toBe(k({ expresion: 'viva' }))
+    const s = servicio((b) => ({ idioma: b.idioma ?? 'es', expresion: b.expresion ?? 'media', ritmo: b.ritmo ?? 1 }))
+    expect(await hablarConVozFija(S, { texto: 'Hola', voz: 'cb_mujer_calma', controles: { ritmo: 1.1 } }, s.f, { limiteMs: 60_000, esperar: async () => {} })).toMatchObject({ ok: true })
+    expect(s.cuerpos).toEqual([{ clave: k({ ritmo: 1.1 }), texto: 'Hola', voz: 'cb_mujer_calma', ritmo: 1.1 }])
+  })
+  it('🔴 RITMO · un servicio que no lo devuelve, o devuelve otro: su audio NO se acepta (no sale al ritmo de siempre callado)', async () => {
+    for (const eco of [() => ({ idioma: 'es', expresion: 'media' }), () => ({ idioma: 'es', expresion: 'media', ritmo: 1 }), () => ({ idioma: 'es', expresion: 'media', ritmo: 0.9 })]) {
+      const r = await hablarConVozFija(S, { texto: 'Hola', voz: 'cb_mujer_calma', controles: { ritmo: 1.1 } }, servicio(eco).f, { limiteMs: 60_000, esperar: async () => {} })
+      expect(r, JSON.stringify(eco())).toEqual({ ok: false, error: expect.stringMatching(/ritmo/), reintentar: false })
     }
   })
 })
@@ -162,6 +213,11 @@ describe('OpenAI y el enrutador', () => {
     const o = openai()
     await hablarPorMotor({ kokoro: null, chatterbox: null, openaiKey: 'llave' }, { texto: 'Hello', voz: 'oa_coral', velocidad: 1, motor: 'openai', limite_ms: 60_000, controles: { idioma: 'en', expresion: 'viva' } }, o.f)
     expect(o.cuerpos[0].instructions).toBe('Lee en inglés. Lee con energía, animado y expresivo.')
+  })
+  it('🔴 RITMO · el enrutador: OpenAI lo recibe como instrucción', async () => {
+    const o = openai()
+    await hablarPorMotor({ kokoro: null, chatterbox: null, openaiKey: 'llave' }, { texto: 'Hola', voz: 'oa_coral', velocidad: 1, motor: 'openai', limite_ms: 60_000, controles: { ritmo: 0.9 } }, o.f)
+    expect(o.cuerpos[0].instructions).toBe('Lee más pausado.')
   })
   it('🔴 el enrutador: la voz fija recibe los controles en su pedido', async () => {
     const cuerpos: Array<Record<string, unknown>> = []
@@ -216,5 +272,21 @@ describe('el paso de locución con los controles del perfil', () => {
     expect(s.res.artefacto).toMatchObject({ hay_locucion: true })
     expect(art(s).voz.controles).toBeUndefined()
     expect(art(s).avisos).toEqual([expect.stringMatching(/^expresión: /)])
+  })
+  it('🔴 RITMO · Chatterbox con ritmo 1,1: llega al pedido, al adelanto y al artefacto', async () => {
+    const x = puertos({ ...base, ritmo: 1.1 })
+    const s = await pasoDeLocucion(x.P, enc)
+    expect(x.pedidos[0].controles).toEqual({ ritmo: 1.1 })
+    expect(x.adelantos[0].controles).toEqual({ ritmo: 1.1 })
+    expect(art(s).voz.controles).toEqual({ ritmo: 1.1 })
+    expect(art(s).avisos).toEqual([])
+  })
+  it('🔴 RITMO · Chatterbox con 1,2 (fuera de 0,9–1,1) o Kokoro con ritmo: sale al de siempre y el aviso lo dice', async () => {
+    for (const perfil of [{ ...base, ritmo: 1.2 }, { ...base, motor: 'kokoro', voz: 'ef_dora', ritmo: 1.1 }] as PerfilDeVoz[]) {
+      const x = puertos(perfil)
+      const s = await pasoDeLocucion(x.P, enc)
+      expect('controles' in x.pedidos[0], perfil.motor).toBe(false)
+      expect(art(s).avisos, perfil.motor).toEqual([expect.stringMatching(/^ritmo: /)])
+    }
   })
 })

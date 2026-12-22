@@ -44,7 +44,7 @@ export function costoEstimadoDeLaLocucion(voz: string, textos: string[]): number
 }
 
 /** la voz aprobada del cliente (una fila activa de `oficina_perfiles_de_voz`) */
-export interface PerfilDeVoz { motor: import('../../voz/biblioteca').MotorDeVoz; voz: string; velocidad: number; aprobado_por: string; aprobado_en: string; /** 22-dic · S4-16 (b) · sin él, la de hoy */ expresion?: ExpresionDeLaVoz; /** 22-dic · S4-16 (b) · sin él, español */ idioma?: string }
+export interface PerfilDeVoz { motor: import('../../voz/biblioteca').MotorDeVoz; voz: string; velocidad: number; aprobado_por: string; aprobado_en: string; /** 22-dic · S4-16 (b) · sin él, la de hoy */ expresion?: ExpresionDeLaVoz; /** 22-dic · S4-16 (b) · sin él, español */ idioma?: string; /** 22-dic · S4-16 (b) · Lenovo 18:55Z · × la velocidad de hoy; sin él, la de siempre */ ritmo?: number }
 export interface TramoDeLocucion { plano: number; desde: number; hasta: number; texto: string }
 export interface TramoGrabado extends TramoDeLocucion { url: string; duracion_s: number; cabe: boolean }
 export interface Locucion {
@@ -102,8 +102,8 @@ export async function pasoDeLocucion(P: Puertos, enc: Encargo, reloj: () => numb
   if (estimado > 0 && estimado > tope) return sinVoz(`la voz ${perfil.voz} es de pago: costaría hasta US$ ${estimado.toFixed(4)} y el tope del paso es US$ ${tope.toFixed(4)}`)
   const hasta = reloj() + PRESUPUESTO_DE_LA_LOCUCION_MS
   // 22-dic · S4-16 (b) · cada motor recibe solo lo que admite; el resto, aviso con el nombre del control
-  const { aplicados, avisos: avisosDeLosControles } = controlesParaElMotor(perfil.motor, { expresion: perfil.expresion, idioma: perfil.idioma })
-  const conControles = aplicados.expresion || aplicados.idioma ? { controles: aplicados } : {}
+  const { aplicados, avisos: avisosDeLosControles } = controlesParaElMotor(perfil.motor, { expresion: perfil.expresion, idioma: perfil.idioma, ritmo: perfil.ritmo })
+  const conControles = aplicados.expresion || aplicados.idioma || aplicados.ritmo !== undefined ? { controles: aplicados } : {}
   if (P.adelantarVoz) {
     try { await P.adelantarVoz({ motor: perfil.motor, voz: perfil.voz, textos: tramos.map((t) => t.texto), ...conControles }) } catch { /* sin respuesta: cada tramo se pide igual al recogerlo */ }
   }
