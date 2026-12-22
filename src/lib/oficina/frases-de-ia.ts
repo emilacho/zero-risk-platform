@@ -164,11 +164,28 @@ function quitarSinTildes(texto: string, re: RegExp, conservarGrupo1 = false): st
     const ini = mapa[desde]
     const fin = mapa[hasta - 1] + 1
     // corte: no recorta por largo; saca del texto propuesto solo la muletilla o el rótulo hallado (la pieza no cambia: va en la ficha) · firma CC2 2026-12-22
-    const antes = t.slice(0, ini), despues = t.slice(fin)
+    const [a, d] = coser(t.slice(0, ini), t.slice(fin))
     // 22-dic · obs. de CC7 en #1410: la mayúscula va SOLO en la letra que quedó al inicio de frase por este corte; el resto del texto no se toca
-    t = antes + (INICIO_DE_FRASE.test(antes) ? despues.replace(/^[a-záéíóúñ]/, (c) => c.toUpperCase()) : despues)
+    t = a + (INICIO_DE_FRASE.test(a) ? d.replace(/^[a-záéíóúñ]/, (c) => c.toUpperCase()) : d)
   }
   return t
+}
+
+/**
+ * cose los dos lados de UN corte, mirando solo la juntura (22-dic · obs. de CC6 en #1410: limpiar sobre todo el texto borraba comas y espacios
+ * del AUTOR, lejos de la frase quitada, y proponía cambios en textos limpios). En la juntura: sin espacio antes de un signo, sin coma colgando
+ * antes del cierre de la frase o del salto de línea, sin dos comas seguidas, sin dos espacios, y sin coma ni espacio al comienzo del texto.
+ */
+function coser(antes: string, despues: string): [string, string] {
+  let a = antes, d = despues
+  if (!a.trim()) return ['', d.replace(/^[\s,]+/, '')]
+  if (/^[ \t]*(?:[,.;:!?\n]|$)/.test(d)) a = a.replace(/[ \t]+$/, '')
+  if (/,[ \t]*$/.test(a)) {
+    if (/^[ \t]*(?:[.;:!?\n]|$)/.test(d)) a = a.replace(/,[ \t]*$/, '')
+    else if (/^[ \t]*,/.test(d)) d = d.replace(/^[ \t]*,/, '')
+  }
+  if (/[ \t]$/.test(a)) d = d.replace(/^[ \t]+/, '')
+  return [a, d]
 }
 /** lo que queda antes del corte termina donde empieza una frase: el inicio, tras punto, signo de cierre o salto de línea, o tras «¡» o «¿» */
 const INICIO_DE_FRASE = /(^|[.!?]\s+|\n\s*|[¡¿])$/
@@ -195,8 +212,8 @@ export function reescrituraPropuesta(texto: string): string | null {
   // 3 · revelación con dos puntos: «Lo mejor: X» → «X» (se conserva lo que había antes del rótulo)
   //     solo al INICIO de una frase (obs. de CC7 en #1410: «Este es el secreto: harina…» o «Mira lo mejor: el pan» no se tocan)
   for (const rot of ROTULOS_CON_DOS_PUNTOS) t = quitarSinTildes(t, new RegExp(`(^|[.!?]\\s+|\\n\\s*|¡\\s*)${escapar(rot)}\\s*:\\s*`, 'u'), true)
-  // la coma que queda colgando antes del cierre de la frase se va: «Abrimos temprano, sin lugar a dudas.» → «Abrimos temprano.» (obs. de CC6 en #1410)
-  t = t.replace(/[ \t]{2,}/g, ' ').replace(/\s+([,.;:!?])/g, '$1').replace(/,\s*,/g, ',').replace(/,\s*([.;:!?]|$)/gm, '$1').replace(/^[\s,]+/, '').trim()
+  // la limpieza de comas y espacios la hace `coser` en cada juntura; aquí ya no se toca nada del resto del texto
+  t = t.trim()
   return t && t !== texto.trim() ? t : null
 }
 

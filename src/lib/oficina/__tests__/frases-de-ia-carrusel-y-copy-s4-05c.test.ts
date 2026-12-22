@@ -122,6 +122,18 @@ describe('la propuesta nunca cambia lo que dice la frase (obs. de CC6 y CC7 en #
     const a = avisosDeFrasesDeIA('el pie', 'En definitiva, ¿el resultado? Pan.', ['en definitiva'], { corto: false })
     expect(a.map((x) => x.contra_que)).toEqual(['lista de frases que suenan a IA', 'formas de frase que suenan a IA'])
   })
+  it('CC6 · la limpieza solo toca la juntura del corte: las comas y espacios del AUTOR se quedan', () => {
+    expect(reescrituraPropuesta('Tenemos pan,\nleche y café. En conclusión, ven.')).toBe('Tenemos pan,\nleche y café. Ven.')
+    expect(reescrituraPropuesta('Lunes a viernes,\nde 8 a 5. Sin lugar a dudas el mejor pan.')).toBe('Lunes a viernes,\nde 8 a 5. El mejor pan.')
+    expect(reescrituraPropuesta('Pan , leche  y café,, todo. En definitiva, ven.')).toBe('Pan , leche  y café,, todo. Ven.')
+    // en la juntura sí: no quedan dos espacios, ni espacio o salto al comienzo (y la mayúscula llega igual)
+    expect(reescrituraPropuesta('Pan , en definitiva, barato.')).toBe('Pan barato.')
+    expect(reescrituraPropuesta('  En definitiva, ven.')).toBe('Ven.')
+    expect(reescrituraPropuesta('\nEn definitiva, ven.')).toBe('Ven.')
+    // sin frase de IA no hay propuesta, aunque el texto traiga comas o espacios raros
+    expect(reescrituraPropuesta('Tenemos pan,\nleche y café.')).toBeNull()
+    expect(reescrituraPropuesta('Pan , leche  y café,, todo.')).toBeNull()
+  })
   it('CC6 · no queda espacio antes del signo, y la misma muletilla dos veces se quita las dos', () => {
     expect(reescrituraPropuesta('Cerramos a las 5 en conclusión.')).toBe('Cerramos a las 5.')
     expect(reescrituraPropuesta('En conclusión, abrimos. En conclusión, cerramos.')).toBe('Abrimos. Cerramos.')
