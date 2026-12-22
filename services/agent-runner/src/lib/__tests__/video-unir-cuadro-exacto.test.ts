@@ -55,9 +55,11 @@ describe('cuadro exacto · lo puro', () => {
   it('🔴 validar: solo un booleano; true lo enciende, false o sin él es como hoy', () => {
     const b = { clips: CLIPS, relacion: '9:16' }
     const v = (x: unknown) => validarUnir({ ...b, ...(x === 'sin' ? {} : { cuadro_exacto: x }) }, ALM)
-    expect(v(true)).toMatchObject({ ok: true, opciones: { cuadro_exacto: true } })
-    expect(v(false)).toMatchObject({ ok: true, opciones: {} })
-    expect(v('sin')).toMatchObject({ ok: true, opciones: {} })
+    // u8 de CC7 (22-dic 00:16Z) · `toMatchObject` con `{}` acepta cualquier cosa: se compara la opción ENTERA (un `false` NO enciende el arreglo)
+    const opciones = (x: unknown) => { const r = v(x); return r.ok ? r.opciones : r }
+    expect(opciones(true)).toEqual({ cuadro_exacto: true })
+    expect(opciones(false)).toEqual({})
+    expect(opciones('sin')).toEqual({})
     for (const x of ['true', 1, null, {}]) expect(v(x), String(x)).toEqual({ ok: false, errores: ['`cuadro_exacto` es true o false'] })
   })
   it('🔴 la ruta pasa la opción al unidor', async () => {

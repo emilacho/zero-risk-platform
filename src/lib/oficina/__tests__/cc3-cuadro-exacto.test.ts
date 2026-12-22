@@ -141,7 +141,7 @@ describe('🔴 por el camino ENTERO de los borradores (3 propuestas, una unión 
       limites: { ...VIDEO_MESA.limites, tope_encargo_usd: 70, video: { ...(VIDEO_MESA.limites.video as Record<string, unknown>), segundos_min: 6, segundos_max: 15, propuestas: 3, ...(cx === undefined ? {} : { cuadro_exacto: cx }) } },
     }
   }
-  async function borradoresPorElCamino(cx: boolean | undefined) {
+  async function borradoresPorElCamino(cx: boolean | undefined, plantillaFalla = false) {
     const b = brazo({ estados: (id) => hecho(Number(id.split('-')[1])) })
     const pedidos: Array<Record<string, unknown>> = []
     const unir = b.v.unir!.bind(b.v)
@@ -160,12 +160,22 @@ describe('🔴 por el camino ENTERO de los borradores (3 propuestas, una unión 
     }, 120)
     expect(ultima.cuerpo).toMatchObject({ accion: 'esperar_brazo' })
     const n = Number((ultima.cuerpo.turno as { n: number }).n)
+    // o5 de CC7 · la base falla justo al leer la plantilla en el vigía: el borrador no se rompe, sale como hoy
+    //   (solo la PRIMERA lectura: la del interruptor; después responde, para que recibir el video, que ya la leía antes de este arreglo, siga igual)
+    if (plantillaFalla) { const leer = M.P.almacen.leerPlantilla.bind(M.P.almacen); let veces = 0; M.P.almacen.leerPlantilla = async (...a: Parameters<typeof leer>) => { if (veces++ === 0) throw new Error('la base no responde'); return leer(...a) } }
     await sondearVideos(M.P, [{ encargo_id: id, n, paso: PASO_BORRADOR.clave, inicio: '2026-12-22T00:00:00Z' }], new Date('2026-12-22T00:10:00Z'))
-    return pedidos
+    return plantillaFalla ? Object.assign(pedidos, { borrador: M.encargos.get(id)!.estado_del_motor.artefactos[PASO_BORRADOR.salida_artefacto]?.datos }) : pedidos
   }
   it('encendido: los 3 borradores se piden con `cuadro_exacto: true`', async () => {
     const p = await borradoresPorElCamino(true)
     expect(p.map((x) => x.cuadro_exacto)).toEqual([true, true, true])
+  })
+  it('o5 · encendido pero la plantilla no se puede leer en el vigía: los 3 borradores se unen como hoy (sin la llave) y no se rompen', async () => {
+    const p = await borradoresPorElCamino(true, true)
+    expect(p).toHaveLength(3)
+    for (const x of p) expect(x).not.toHaveProperty('cuadro_exacto')
+    const b = (p as unknown as { borrador?: { propuestas?: Array<{ url?: string | null; error?: string }> } }).borrador
+    expect(b?.propuestas?.map((x) => [typeof x.url, x.error ?? null])).toEqual([['string', null], ['string', null], ['string', null]])
   })
   it('apagado o sin la llave: ninguno la trae (como hoy)', async () => {
     for (const cx of [false, undefined]) {
