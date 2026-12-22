@@ -193,3 +193,70 @@ describe('S4-09 (a) · el paso de imágenes clave', () => {
     expect(M.llamadas.imagenFotos).toEqual([F1.id, F0.id, F3.id, F0.id, F0.id, F0.id])
   })
 })
+
+// ───────────────────────── 22-dic 16:27Z · lo que midió CC7 (c14, c15, c22, c23, c25, c26, c28)
+describe('S4-09 (a) · lo que CC7 vio sin prueba', () => {
+  const paso = VIDEO_MESA.pasos.find((p) => p.clave === PASO_IMAGENES_CLAVE)!
+  const LARGO_SIN_FOTO: PlanoDeLaHoja[] = [{ n: 1, desde: 0, hasta: 3, se_ve: 'la panadería' }, { n: 2, desde: 3, hasta: 8, se_ve: 'la masa sube', estado_final: 'la masa ya crecida' }]
+  const PL = (ic: Record<string, unknown>, video?: Record<string, unknown>): Plantilla => ({
+    ...VIDEO_MESA,
+    limites: { ...VIDEO_MESA.limites, imagen_clave: { ...CALIDAD_DE_IMAGEN_CLAVE, ...ic }, ...(video ? { video: { ...(VIDEO_MESA.limites.video as Record<string, unknown>), ...video } } : {}) } as never,
+  })
+  const conPropuestas = (props: Array<{ id: string; planos: PlanoDeLaHoja[]; estilo: EstiloDeLaHoja }>) => ({
+    id: 'enc-1', client_id: 'cli-1', familia: 'video_mesa', dry_run: false,
+    estado_del_motor: {
+      ultimo: 1, pasos_ejecutados: 4, gasto_usd: 3, vueltas: {}, fichas: [],
+      artefactos: {
+        encargo: { version: 1, version_consumida: 1, datos: { brief: { texto: 'FILA', red: 'instagram' }, proporcion: '9:16', F: { fotos: FOTOS } } },
+        guion: { version: 1, version_consumida: 0, datos: { planos: props[0].planos, personajes: [] } },
+        propuestas_video: { version: 1, version_consumida: 1, datos: { ronda: 1, propuestas: props.map((p) => ({ id: p.id, guion: { planos: p.planos, personajes: [], estilo: p.estilo } })) } },
+      },
+    } as unknown as Estado,
+  })
+  const fichasDeEstilo = (s: Awaited<ReturnType<typeof ejecutarCodigoV>>) => ((s.res.fichas ?? []) as Array<{ id: string; que: string; contra_que: string }>).filter((f) => f.contra_que === 'referencias de estilo de la hoja (S4-09)')
+
+  it('🔴 c14 · con dos líneas de referencias vale la primera (como la clave, el recurso y los planos)', () => {
+    expect(leerEstilo(['Estilo: acuarela', 'Referencias de estilo: foto-a, foto-b', 'Referencias de estilo: foto-c, foto-d'])).toEqual({ clave: 'acuarela', referencias: ['foto-a', 'foto-b'] })
+  })
+  it('🔴 c15 · una coma de más no deja un id vacío', () => {
+    expect(leerEstilo(['Estilo: acuarela · Referencias de estilo: foto-a, foto-b,'])).toEqual({ clave: 'acuarela', referencias: ['foto-a', 'foto-b'] })
+    expect(leerEstilo(['Estilo: acuarela', 'Referencias de estilo: , foto-a;; foto-b'])).toEqual({ clave: 'acuarela', referencias: ['foto-a', 'foto-b'] })
+  })
+  it('🔴 c22 + c23 · el cuadro de cierre de un plano largo SIN foto propia: abre con la 1.ª referencia, lleva las demás detrás y su prompt lo dice', async () => {
+    const M = crearMemoria({})
+    await ejecutarCodigoV(M.P, conPropuestas([{ id: 'P1', planos: LARGO_SIN_FOTO, estilo: ACUARELA([F1.id, F2.id, F3.id]) }]) as never, PL({ referencias_de_estilo: true }), paso)
+    // arranques de los planos 1 y 2, y el cierre del plano 2
+    expect(M.llamadas.imagen).toBe(3)
+    expect(M.llamadas.imagenFotos).toEqual([F1.id, F1.id, F1.id])
+    expect(M.llamadas.imagenOtras).toEqual([[F2.id, F3.id], [F2.id, F3.id], [F2.id, F3.id]])
+    const cierre = M.llamadas.imagenCalidades[2].prompt
+    expect(cierre).toContain('la masa ya crecida')
+    expect(cierre).toContain('Images 1 to 3 are only STYLE references of this piece')
+  })
+  it('🔴 c28 · el paso usa el catálogo de la PLANTILLA: si apaga `ilustrado` de un estilo, sus referencias no se usan', async () => {
+    const apaga = { estilos: [{ clave: 'acuarela', nombre: 'Acuarela', receta: 'r', ilustrado: false }] }
+    const M = crearMemoria({})
+    const s = await ejecutarCodigoV(M.P, conPropuestas([{ id: 'P1', planos: LARGO_SIN_FOTO, estilo: ACUARELA([F1.id, F2.id]) }]) as never, PL({ referencias_de_estilo: true }, apaga), paso)
+    expect(M.llamadas.imagenFotos).toEqual([null, null, null])
+    expect(M.llamadas.imagenCalidades.some((c) => c.prompt.includes('STYLE references'))).toBe(false)
+    expect(fichasDeEstilo(s).map((f) => f.que)).toEqual([expect.stringContaining('«acuarela» no es ilustrado ni animado')])
+    // y al revés: un estilo de foto que la plantilla marca ilustrado sí las usa
+    const M2 = crearMemoria({})
+    await ejecutarCodigoV(M2.P, conPropuestas([{ id: 'P1', planos: LARGO_SIN_FOTO, estilo: { clave: 'cine', referencias: [F1.id, F2.id] } }]) as never, PL({ referencias_de_estilo: true }, { estilos: [{ clave: 'cine', nombre: 'Cine animado', receta: 'r', ilustrado: true }] }), paso)
+    expect(M2.llamadas.imagenFotos[0]).toBe(F1.id)
+  })
+  it('🔴 c25 + c26 · en borrador cada aviso dice de qué propuesta es, y dos avisos de la misma hoja tienen id distinto (resolver uno no resuelve el otro)', async () => {
+    const M = crearMemoria({})
+    const s = await ejecutarCodigoV(M.P, conPropuestas([
+      { id: 'P1', planos: LARGO_SIN_FOTO, estilo: ACUARELA([F1.id, 'de-otra-cuenta']) },
+      { id: 'P2', planos: LARGO_SIN_FOTO, estilo: ACUARELA([F3.id, F4.id]) },
+    ]) as never, PL({ referencias_de_estilo: true }), paso)
+    const f = fichasDeEstilo(s)
+    expect(f.map((x) => x.que)).toEqual([
+      'referencias de estilo de la propuesta P1 que no son fotos propias del cliente y no se usan: de-otra-cuenta',
+      'la hoja de la propuesta P1 tiene 1 referencia de estilo válida y hacen falta de 2 a 5: las láminas e imágenes clave salen sin ellas',
+    ])
+    expect(new Set(f.map((x) => x.id)).size).toBe(2)
+    expect(f.every((x) => x.id.includes('-P1-'))).toBe(true)
+  })
+})
