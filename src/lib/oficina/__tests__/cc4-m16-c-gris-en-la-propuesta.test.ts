@@ -106,6 +106,22 @@ describe('el paso dibuja el gris de cada propuesta antes de aprobar', () => {
   })
 })
 
+describe('la ficha «sin el gris» de una ronda no queda pegada en la siguiente (e11)', () => {
+  // 22-dic · pedido de CC6 (#1408 🟡): cada salida del paso reemplaza SUS fichas de chequeo; si no, en la ronda 2 la ficha de la ronda 1 seguiría aunque todo se dibuje
+  const REEMPLAZA = { origen: 'chequeo', donde: 'ensayo_3d_propuestas' }
+  it('🔴 con todo dibujado, con un plano fallido, apagado, ya aprobada, sin gris y en seco', async () => {
+    const casos: Array<[string, () => Promise<Awaited<ReturnType<typeof pasoDelEnsayo3dDeLasPropuestas>>>]> = [
+      ['todo dibujado', () => pasoDelEnsayo3dDeLasPropuestas(montar().P, encargo(), ENCENDIDO, relojFalso())],
+      ['un plano fallido', () => pasoDelEnsayo3dDeLasPropuestas(montar({ fallaConSegundos: [6] }).P, encargo(), ENCENDIDO, relojFalso())],
+      ['apagado', () => pasoDelEnsayo3dDeLasPropuestas(montar().P, encargo(), null, relojFalso())],
+      ['ya aprobada', () => pasoDelEnsayo3dDeLasPropuestas(montar().P, encargo({ aprobada: true }), ENCENDIDO, relojFalso())],
+      ['sin gris', () => pasoDelEnsayo3dDeLasPropuestas(montar().P, encargo({ propuestas: [PROPUESTAS[2]] }), ENCENDIDO, relojFalso())],
+      ['en seco', () => pasoDelEnsayo3dDeLasPropuestas(montar().P, encargo({ dry_run: true }), ENCENDIDO, relojFalso())],
+    ]
+    for (const [nombre, correr] of casos) expect((await correr()).res.reemplazar_fichas, nombre).toEqual(REEMPLAZA)
+  })
+})
+
 describe('pasa de largo sin llamar a nada', () => {
   for (const [nombre, limites] of [['sin la clave', { video: { ensayo_3d: true } }], ['con la clave en false', { video: { ensayo_3d: true, ensayo_en_la_propuesta: false } }], ['con la clave en «sí»', { video: { ensayo_en_la_propuesta: 'sí' } }], ['sin limites', null]] as const) {
     it(`🔴 apagado (${nombre})`, async () => {

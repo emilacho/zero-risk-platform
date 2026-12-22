@@ -76,6 +76,33 @@ describe('M16 (C) · la migración y su reversa', () => {
     expect(`${sql}\n${rev}`).not.toMatch(/RAISE (NOTICE|WARNING|INFO|LOG|DEBUG)/)
     for (const s of [sql, rev]) expect((s.match(/^DO \$\$$/gm) ?? []).length).toBe((s.match(/^END \$\$;$/gm) ?? []).length)
   })
+  // 22-dic · pedido de CC6 (#1408 🟡): cada guarda se nombra con su condición pegada a SU freno, no basta con que exista el RAISE
+  const guarda = (s: string, condicion: string, mensaje: string) => {
+    const e = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')
+    expect(s, mensaje).toMatch(new RegExp(`${e(condicion)} THEN\\s+RAISE EXCEPTION '${e(mensaje)}`))
+  }
+  it('🔴 la ida frena si el ensayo 3D no está encendido: pide la llave Y el paso `ensayo_3d` (s8)', () => {
+    guarda(sql,
+      `IF (SELECT limites->'video'->'ensayo_3d' FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa') IS DISTINCT FROM 'true'::jsonb
+     OR NOT EXISTS (SELECT 1 FROM public.oficina_tipos_de_grupo g, jsonb_array_elements(g.pasos) p WHERE g.familia = 'video_mesa' AND p->>'funcion' = 'ensayo_3d')`,
+      '202612220100: el ensayo 3D no está encendido')
+  })
+  it('🔴 la ida frena si el paso o la llave del gris ya existen (s7)', () => {
+    guarda(sql,
+      `IF EXISTS (SELECT 1 FROM public.oficina_tipos_de_grupo g, jsonb_array_elements(g.pasos) p WHERE g.familia = 'video_mesa' AND (p->>'funcion' = 'ensayo_3d_propuestas' OR p->>'clave' = 'ensayo_3d_propuestas'))`,
+      '202612220100: el paso ensayo_3d_propuestas ya existe')
+    guarda(sql,
+      `IF (SELECT coalesce(limites->'video' ? 'ensayo_en_la_propuesta', false) FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa')`,
+      '202612220100: limites.video.ensayo_en_la_propuesta ya existe')
+  })
+  it('🔴 la reversa QUITA el paso del gris y lo comprueba después (r8 + r5): si no, apagaría la llave y dejaría el paso puesto', () => {
+    expect(rev).toMatch(/ord AS \(\s+SELECT z\.p, z\.o FROM g, jsonb_array_elements\(g\.pasos\) WITH ORDINALITY z\(p, o\) WHERE z\.p->>'funcion' IS DISTINCT FROM 'ensayo_3d_propuestas'\s+\)/)
+    expect(rev).toMatch(/nuevos AS \(\s+SELECT jsonb_agg\(ord\.p ORDER BY ord\.o\) AS pasos FROM ord\s+\)/)
+    expect(rev).toMatch(/SET pasos = nuevos\.pasos,/)
+    guarda(rev,
+      `IF EXISTS (SELECT 1 FROM public.oficina_tipos_de_grupo g, jsonb_array_elements(g.pasos) p WHERE g.familia = 'video_mesa' AND p->>'funcion' = 'ensayo_3d_propuestas')`,
+      '202612220100 REVERSA: el paso del gris no se quitó')
+  })
   it('🔴 el número de la migración es único en la carpeta', () => {
     expect(fs.readdirSync(path.join(RAIZ, 'supabase/migrations')).filter((f) => f.startsWith('202612220100'))).toEqual([`${NOMBRE}.sql`])
   })
