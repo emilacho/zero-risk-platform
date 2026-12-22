@@ -29,7 +29,7 @@ import { CATALOGO_POR_OMISION, RELACIONES_PERMITIDAS, RELACION_POR_FORMATO, RESO
 import { sessionIdDeVideo } from '../video/libro'
 import { guionLegible, type PersonajeDeLaHoja, type Plano, type TraduccionDeGuion } from './video/guion'
 import { LISTA_DE_FOTOS } from './mesa/pedidos'
-import { aplicarTopesPorDuracion, costoDeVolver } from './topes-por-duracion'
+import { aplicarTopesPorDuracion, conResolucion, costoDeVolver } from './topes-por-duracion'
 import { CLAVE_DE_LA_DURACION, duracionAbierta } from './video/duracion-de-la-pieza'
 import { armarPedidoDeLaOficina, buscarFotoPropia, formatoDeEntrega, formatoDeVideo, fotosPropiasConDireccion, pedidosParaCotizar, type PedidoDeVideoDeLaOficina } from './video/pedido'
 import { avisoDeLaMiradaALaMesa, leerMirada, lineaDeLaDevolucion, miradaLegible, nombreDelCuadro, PASO_MIRAR_VIDEO, tareaDeLaMirada, type CuadroDelVideo, type MiradaDelVideo, type SenalesDelVideo } from './video/mirada'
@@ -41,6 +41,7 @@ import { fotoPorId } from './id-de-foto'
 import { configDelKit,elementosConKit, kitDe, kitsDeLaHoja, promptDelKit, promptDelKitFinal, tipoDe, type KitDelElemento } from './video/kit'
 import { avisoDeLaRevisionALaMesa, calidadDeLaFase, faseDeProduccion, imagenesClaveVigentes, leerRevisionDeImagenesClave, pedidosDeImagenClave, PASO_IMAGENES_CLAVE, PASO_REVISAR_IMAGENES_CLAVE, SEGUNDOS_PARA_DOS_CUADROS, tareaDeLaRevisionDeImagenesClave, type ImagenClaveDelPlano, type ImagenesClave, type PlanoDeLaHoja } from './video/imagen-clave'
 import { aprobacionDe, propuestasDe } from './video/aprobacion'
+import { esCalidadDelVideo, sonFormatosDeLaPieza } from './video/propuestas'
 import { ARTEFACTO_PEDIDO_BORRADOR, avisoDeBorradorIncompleto, borradorActivo, borradoresOmitidos, OMITIDO_APAGADO, FUNCION_BORRADOR_VIDEO, pedidosDeLosBorradores, RESOLUCION_DEL_BORRADOR_POR_OMISION, resolucionDelBorrador, type BorradorDeLaPropuesta, type BorradoresDeVideo } from './video/borradores'
 import { pedidosPorPlano, type PedidoDePlano } from './video/planos'
 import { cotizarElFinal, type CotizacionFinal } from './video/cotizacion-final'
@@ -149,6 +150,26 @@ export function subtitulosDeLaPieza(e: Pick<Estado, 'artefactos'>, g: Pick<Guion
   const a = aprobacionDe(e)
   if (a?.estado === 'aprobada' && typeof a.subtitulos === 'boolean') return a.subtitulos
   return componer && !!g?.subtitulos
+}
+
+/**
+ * 21-dic · (c) calidad y redes en la propuesta (boceto aprobado por Emilio 20:52Z) · APAGADO salvo `limites.video.calidad_en_la_propuesta: true`.
+ * Apagado, la pieza se filma como hoy (la resolución de la plantilla) y en la proporción del encargo, elija lo que elija el dueño.
+ * Los topes de cada paso siguen a la calidad elegida (Lenovo 00:12Z/00:32Z): al abrir, lo de hoy; al aprobar, la elegida (`plantillaDe`); si no alcanza, 409 (`calidadesQueNoAlcanzan`).
+ */
+export const calidadEnLaPropuestaEncendida = (pl: Pick<Plantilla, 'limites'>): boolean => ((pl.limites.video ?? {}) as { calidad_en_la_propuesta?: unknown }).calidad_en_la_propuesta === true
+/** la resolución con que se filma ESTA pieza: la que eligió el dueño (con el interruptor), si no la de la plantilla; sin ninguna, undefined (la de siempre del brazo) */
+export function calidadDeLaPieza(pl: Pick<Plantilla, 'limites'>, e: Pick<Estado, 'artefactos'>): string | undefined {
+  const a = aprobacionDe(e)
+  if (calidadEnLaPropuestaEncendida(pl) && a?.estado === 'aprobada' && esCalidadDelVideo(a.calidad)) return a.calidad
+  const r = ((pl.limites.video ?? {}) as { resolucion?: unknown }).resolucion
+  return typeof r === 'string' && r ? r : undefined
+}
+/** las redes de ESTA pieza (las lee el recorte de CC4, S4-14 e): las que eligió el dueño (con el interruptor); si no, solo la proporción del encargo */
+export function formatosDeLaPieza(pl: Pick<Plantilla, 'limites'>, e: Pick<Estado, 'artefactos'>, proporcion: string): string[] {
+  const a = aprobacionDe(e)
+  if (calidadEnLaPropuestaEncendida(pl) && a?.estado === 'aprobada' && sonFormatosDeLaPieza(a.formatos)) return [...a.formatos]
+  return [proporcion]
 }
 
 /** 11-nov · camino B (GO Lenovo 16:43) · se enciende por la plantilla (`limites.video.plano_por_plano: true`); apagado => camino A (una toma), como hoy */
@@ -369,7 +390,9 @@ async function pedido(P: Puertos, enc: Encargo, pl: Plantilla, e: Estado): Promi
   if (abierta !== null && Number.isFinite(g.segundos) && g.segundos > abierta) {
     const leida = await P.almacen.leerPlantilla(enc.familia)
     const cruda = leida?.cruda ?? leida?.plantilla
-    const nueva = cruda ? aplicarTopesPorDuracion(cruda, g.segundos).plantilla : null
+    // 22-dic · (c) · el recálculo por duración usa también la calidad elegida (con el interruptor)
+    const crudaR = cruda && calidadEnLaPropuestaEncendida(cruda) ? ((r) => (r ? conResolucion(cruda, r) : cruda))(calidadDeLaPieza(cruda, e)) : cruda
+    const nueva = crudaR ? aplicarTopesPorDuracion(crudaR, g.segundos).plantilla : null
     const segundos = Math.round(g.segundos)
     if (nueva && nueva.limites.tope_encargo_usd <= enc.tope_usd + 1e-9) {
       duracionNueva = { duracion_s: segundos, aviso_duracion: `el guion dura ${segundos} s y la pieza se abrió con ${abierta} s: los topes se recalcularon para ${segundos} s (encargo hasta US$ ${nueva.limites.tope_encargo_usd}), dentro del tope de la campaña (US$ ${enc.tope_usd})` }
@@ -382,7 +405,7 @@ async function pedido(P: Puertos, enc: Encargo, pl: Plantilla, e: Estado): Promi
   const lim = (pl.limites.video ?? {}) as { resolucion?: string }
   const clave = `${enc.id}:${enc.brief_id}:v${e.artefactos['guion']?.version ?? 1}`
   const mp = musicaPropiaEncendida(pl) ? { musica_propia: true } : {}
-  const a = armarPedidoDeLaOficina({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...(lim.resolucion ? { resolucion: lim.resolucion } : {}), ...mp })
+  const a = armarPedidoDeLaOficina({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...((r) => (r ? { resolucion: r } : {}))(calidadDeLaPieza(pl, e)), ...mp })
   if (!a.ok) return { res: { costo_usd: 0 }, fallido: `el pedido al brazo de video no es válido: ${a.errores.join(' · ')}` }
   const fichas: Ficha[] = []
   // 11-nov · GO Lenovo 16:34 · si el guion nombra fotos que no existen (o un nombre corto que coincide con varias), el pedido VUELVE UNA SOLA VEZ a la mesa con el aviso de cuáles;
@@ -401,7 +424,7 @@ async function pedido(P: Puertos, enc: Encargo, pl: Plantilla, e: Estado): Promi
     const ic = imagenesClaveVigentes(e)
     // 01-dic · M16 C2 · los ensayos dibujados viajan solo si el dueño eligió «ensayo 3D» al aprobar
     const ensayos = ensayosParaElClip(e)
-    const pp = pedidosPorPlano({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...(ensayos ? { ensayos } : {}), ...(lim.resolucion ? { resolucion: lim.resolucion } : {}), ...(ic?.planos?.length ? { imagenesClave: ic.planos.map((x) => ({ n: x.n, url: x.url })) } : {}), ...kitsDeLaHoja(ic?.kits, null), ...mp })
+    const pp = pedidosPorPlano({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...(ensayos ? { ensayos } : {}), ...((r) => (r ? { resolucion: r } : {}))(calidadDeLaPieza(pl, e)), ...(ic?.planos?.length ? { imagenesClave: ic.planos.map((x) => ({ n: x.n, url: x.url })) } : {}), ...kitsDeLaHoja(ic?.kits, null), ...mp })
     if (!pp.ok) return { res: { costo_usd: 0 }, fallido: `los pedidos por plano no son válidos: ${pp.errores.join(' · ')}` }
     planos = pp.pedidos
   }

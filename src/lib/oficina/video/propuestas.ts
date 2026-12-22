@@ -200,7 +200,23 @@ export interface AprobacionDePropuestas {
    * el id de una voz de la biblioteca (`src/lib/voz/biblioteca.ts`), o null = «Sin voz» (la pieza sale sin locución). Sin el dato (aprobaciones de antes), manda la voz del cliente.
    */
   voz?: string | null
+  /** 21-dic · (c) calidad del video (boceto aprobado por Emilio 20:52Z) · la que el dueño eligió al aprobar. Sin el dato, manda la plantilla. La lee `calidadDeLaPieza` */
+  calidad?: CalidadDelVideo
+  /** 21-dic · (c) las redes de la pieza (boceto aprobado por Emilio 20:52Z): una o más proporciones; el mismo video se recorta a cada una (el recorte es de CC4, S4-14 e).
+   *  Sin el dato, la proporción del encargo. La lee `formatosDeLaPieza` */
+  formatos?: FormatoDeLaPieza[]
 }
+
+/** 21-dic · (c) las calidades que se pueden elegir HOY (el «1080p escalado» espera a que el escalador exista y esté medido) */
+export const CALIDADES_DEL_VIDEO = ['720p', '1080p'] as const
+export type CalidadDelVideo = (typeof CALIDADES_DEL_VIDEO)[number]
+/** 21-dic · (c) las redes del boceto: Reels · TikTok · Shorts (9:16), Feed 4:5 y Feed 1:1 */
+export const FORMATOS_DE_LA_PIEZA = ['9:16', '4:5', '1:1'] as const
+export type FormatoDeLaPieza = (typeof FORMATOS_DE_LA_PIEZA)[number]
+export const esCalidadDelVideo = (x: unknown): x is CalidadDelVideo => typeof x === 'string' && (CALIDADES_DEL_VIDEO as readonly string[]).includes(x)
+/** una lista válida de formatos: no vacía, solo los conocidos, sin repetir */
+export const sonFormatosDeLaPieza = (x: unknown): x is FormatoDeLaPieza[] =>
+  Array.isArray(x) && x.length > 0 && x.every((f) => typeof f === 'string' && (FORMATOS_DE_LA_PIEZA as readonly string[]).includes(f)) && new Set(x).size === x.length
 
 /**
  * La fase de la producción, UNA sola verdad para todos los pasos (las imágenes clave de CC2 en borrador o en final, el clip de CC3):

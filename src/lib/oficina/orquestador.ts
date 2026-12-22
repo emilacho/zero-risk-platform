@@ -26,7 +26,7 @@ import { chequeosExactos, fichaConCierreVivo } from './exactos-de-la-ficha'
 import { fechaDeLaFila } from './piezas-por-publicar'
 import { previueloDeLaminas } from './identidad-visual'
 import { armarPedidoL, contextoDeRevisorL, decisionDeReImagenL, ejecutarCodigoL, familiaDeLaminas, procesarValorL, resumenDeCierreL, saltoL, sinLecturaDeMirarL } from './orquestador-laminas'
-import { armarPedidoV, cabeLaVuelta, contextoDeRevisorV, costoDeVolver, ejecutarCodigoV, quedaVueltaDelPaso, enviarVideo, familiaDeVideo, procesarValorV, resumenDeCierreV, sinLecturaDeMirarV, sinRespuestaDelSubtituladoV, sinLecturaDelDirectorV, sinLecturaDelSubtituladoV, sinLecturaDeRevisarImagenesClaveV, TOPE_POR_VIDEO } from './orquestador-video'
+import { armarPedidoV, calidadDeLaPieza, calidadEnLaPropuestaEncendida, cabeLaVuelta, contextoDeRevisorV, costoDeVolver, ejecutarCodigoV, quedaVueltaDelPaso, enviarVideo, familiaDeVideo, procesarValorV, resumenDeCierreV, sinLecturaDeMirarV, sinRespuestaDelSubtituladoV, sinLecturaDelDirectorV, sinLecturaDelSubtituladoV, sinLecturaDeRevisarImagenesClaveV, TOPE_POR_VIDEO } from './orquestador-video'
 import { PASO_DIRIGIR_PLANOS } from './video/director'
 import { PASO_SUBTITULAR } from './video/subtitulado'
 import { FUNCION_BORRADOR_VIDEO } from './video/borradores'
@@ -54,7 +54,9 @@ import { conCausaDelFallo, type OrigenDeCorteNuestro } from './causa-del-fallo'
 import { decidirPuerta, TARGET_STEP_PRODUCIR, validarSobre, type Sobre } from './sobre'
 import { FAMILIA_CON_MESA, familiaConMesa } from './mesa/con-mesa'
 import { claseDe, tienePasarela } from './clase'
-import { aplicarTopesPorDuracion, coberturaDelTope } from './topes-por-duracion'
+import { aplicarTopesPorDuracion, coberturaDelTope, conResolucion } from './topes-por-duracion'
+import { esCalidadDelVideo } from './video/propuestas'
+import { calidadesQueNoAlcanzan } from './video/calidad-que-alcanza'
 import { ESQUEMA_CORRECCION_IMAGEN, PASO_CORREGIR_IMAGEN, pedidoDeLaCorreccion, saltoDeLaCorreccion, sinLecturaDeLaCorreccion, tareaDeLaCorreccion } from './mesa/correccion-imagen'
 import { CLAVE_DE_LA_DURACION, duracionDeLaPieza, segundosDelEncargo, topesPorSegundoDeVideo, type DuracionDeLaPieza } from './video/duracion-de-la-pieza'
 import { estadoInicial, type Estado, type Ficha, type Paso, type Plantilla, type Siguiente } from './tipos'
@@ -182,7 +184,9 @@ export async function plantillaDe(P: Puertos, enc: Encargo): Promise<Plantilla> 
   // el tope de ESTE encargo (el del sobre, nunca más que el de la plantilla) manda sobre el de la plantilla
   // 17-nov · T7a · idempotente (el almacén real ya los aplicó): un almacén que no los aplica no deja al motor con la parte fija sola
   // 19-nov · G5b · los topes con la duración de ESTE encargo (la del brief, o la recalculada por el guion) sobre la plantilla cruda; sin cruda, como antes
-  const cruda = p.cruda ?? p.plantilla
+  // 22-dic · (c) · Lenovo 00:12Z (1) · los topes de cada paso con la calidad que eligió el dueño al aprobar (con el interruptor); antes de aprobar, la de la plantilla
+  const crudaLeida = p.cruda ?? p.plantilla
+  const cruda = ((r) => (r ? conResolucion(crudaLeida, r) : crudaLeida))(enc.estado_del_motor ? calidadDeLaPieza(crudaLeida, enc.estado_del_motor) : undefined)
   const pl = aplicarTopesPorDuracion(cruda, segundosDelEncargo(enc, cruda)).plantilla
   return { ...pl, limites: { ...pl.limites, tope_encargo_usd: Math.min(pl.limites.tope_encargo_usd, enc.tope_usd) } }
 }
@@ -418,6 +422,13 @@ export async function recibirDecisionDelDueno(P: Puertos, encargoId: string, d: 
   const pl = await plantillaDe(P, enc)
   const sig = siguientePaso(enc.estado_del_motor, pl)
   if (sig.accion !== 'ejecutar' || sig.paso.funcion !== FUNCION_APROBAR_PROPUESTAS) return r(409, { error: 'no_espera_al_dueno', detalle: 'el paso pendiente no es la aprobación de las propuestas' })
+  // 22-dic · (c) · Lenovo 00:32Z · una calidad que el tope del encargo no cubre no se acepta (la tarjeta ya lo avisa): nunca se corta a medias
+  if (d.decision === 'aprobar' && esCalidadDelVideo(d.calidad)) {
+    const leida = await P.almacen.leerPlantilla(enc.familia)
+    const cruda = leida?.cruda ?? leida?.plantilla
+    if (cruda && calidadEnLaPropuestaEncendida(cruda) && calidadesQueNoAlcanzan(cruda, enc, [d.calidad]).length)
+      return r(409, { error: 'calidad_no_alcanza', detalle: `el tope de esta pieza (US$ ${enc.tope_usd}) no cubre el video en ${d.calidad}: elige otra calidad o sube el tope de la campaña` })
+  }
   const dec = decidir(enc.estado_del_motor, sig.paso, d)
   if (!dec.ok) return r(dec.status, { error: dec.error, detalle: dec.detalle })
   await aplicar(P, enc, pl, sig.indice, dec.res, { vuelta: sig.vuelta, turno: { paso: sig.paso.clave, tipo: TURNO_DEL_DUENO, agente: null, dispatch_key: abierto.dispatch_key, cost_usd: 0 } })
