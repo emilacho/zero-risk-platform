@@ -121,6 +121,17 @@ describe('las cuentas (medidor falso)', () => {
   it('la ventana: medio segundo antes y un segundo después del efecto (sin pasar del inicio)', () => {
     expect(ventanaDelEfecto(4)).toEqual({ desde: 4 - MARGEN_DE_LA_VOZ_S, dura: MARGEN_DE_LA_VOZ_S + VENTANA_DEL_EFECTO_S })
     expect(ventanaDelEfecto(0.2)).toEqual({ desde: 0, dura: 0.2 + VENTANA_DEL_EFECTO_S })
+    // u1 · los números a mano (no con la misma constante): medio segundo antes, UN segundo después
+    expect(VENTANA_DEL_EFECTO_S).toBe(1)
+    expect(ventanaDelEfecto(4)).toEqual({ desde: 3.5, dura: 1.5 })
+    expect(ventanaDelEfecto(0.2)).toEqual({ desde: 0, dura: 1.2 })
+  })
+  it('🔴 u6 · la distancia pedida manda (no la de por omisión): 4 dB bajo la voz da 2 dB más que 6', async () => {
+    const med = falso({ t0: { momentanea_max: -10 }, 'ref@3.5': { momentanea_max: -20 }, lecho: { integrada: -25 } })
+    const a4 = await nivelarLosEfectos({ bin: 'ff', tomas: ['t0'], efectos: [{ en_s: 4, volumen_db: 0 }], abajo_db: 4, ref: 'ref', lecho: 'lecho' }, med)
+    const a8 = await nivelarLosEfectos({ bin: 'ff', tomas: ['t0'], efectos: [{ en_s: 4, volumen_db: 0 }], abajo_db: 8, ref: 'ref', lecho: 'lecho' }, med)
+    expect(a4.niveles.map((n) => n.ganancia_db)).toEqual([-14])
+    expect(a8.niveles.map((n) => n.ganancia_db)).toEqual([-18])
   })
   it('🔴 con voz en la ventana: la ganancia deja el efecto 6 dB debajo de la voz', async () => {
     const r = await nivelarLosEfectos({ bin: 'ff', tomas: ['t0'], efectos: [{ en_s: 4, volumen_db: 0 }], abajo_db: ABAJO_DE_LA_VOZ_DB, ref: 'ref', lecho: 'lecho' }, falso({ t0: { momentanea_max: -10 }, 'ref@3.5': { momentanea_max: -20 }, lecho: { integrada: -25 } }))
