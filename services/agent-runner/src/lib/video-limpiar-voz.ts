@@ -51,7 +51,7 @@ export async function comprobarBinario(ruta: string, donde: string = plataforma(
   if (!esperado) return `no hay huella fijada de DeepFilterNet para ${donde}`
   let tiene: string
   try { tiene = await huella(ruta) } catch { return `no está el programa de DeepFilterNet (${ruta})` }
-  return tiene === esperado.sha256 ? null : `el programa de DeepFilterNet no es la versión ${VERSION_DE_DEEP_FILTER} fijada (huella ${tiene.slice(0, 12)}…)`
+  return tiene === esperado.sha256 ? null : `el programa de DeepFilterNet no es la versión ${VERSION_DE_DEEP_FILTER} fijada (huella ${tiene})`
 }
 
 export const argumentosDeExtraer = (entrada: string, salida: string): string[] =>
@@ -128,17 +128,17 @@ export async function limpiarVoz(url: string, f: typeof fetch = fetch, env: Node
     if (info.segundos !== null && info.segundos > MAX_SEGUNDOS_DE_TOMA) throw new Error(`la toma dura ${Math.round(info.segundos)} s; se limpian tomas de hasta ${MAX_SEGUNDOS_DE_TOMA} s`)
     const original = join(dir, 'original.wav')
     const x = await ejecutar(binarioDeFfmpeg(env), argumentosDeExtraer(toma, original), 120)
-    if (x.codigo !== 0) throw new Error(`ffmpeg no pudo sacar el sonido de la toma (${x.codigo}): ${x.err.slice(-400)}`)
+    if (x.codigo !== 0) throw new Error(`ffmpeg no pudo sacar el sonido de la toma (${x.codigo}): ${x.err.trim()}`)
     const salidas = {} as Record<NivelDeLimpieza, Buffer>
     const wavs = {} as Record<NivelDeLimpieza, string>
     for (const nivel of ['suave', 'limpia'] as const) {
       const carpeta = join(dir, nivel)
       const d = await ejecutar(bin, argumentosDeDeepFilter(original, carpeta, nivel), SEGUNDOS_DEL_FILTRO)
       wavs[nivel] = join(carpeta, 'original.wav')
-      if (d.codigo !== 0) throw new Error(`DeepFilterNet no pudo limpiar la toma (${nivel}, ${d.codigo}): ${d.err.slice(-400)}`)
+      if (d.codigo !== 0) throw new Error(`DeepFilterNet no pudo limpiar la toma (${nivel}, ${d.codigo}): ${d.err.trim()}`)
       const m4a = join(dir, `${nivel}.m4a`)
       const c = await ejecutar(binarioDeFfmpeg(env), argumentosDeCodificar(wavs[nivel], m4a), 120)
-      if (c.codigo !== 0) throw new Error(`ffmpeg no pudo guardar la versión ${nivel} (${c.codigo}): ${c.err.slice(-400)}`)
+      if (c.codigo !== 0) throw new Error(`ffmpeg no pudo guardar la versión ${nivel} (${c.codigo}): ${c.err.trim()}`)
       salidas[nivel] = await readFile(m4a)
       if (!salidas[nivel].length) throw new Error(`la versión ${nivel} salió vacía`)
     }

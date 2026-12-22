@@ -57,6 +57,9 @@ export interface ClipParaUnir {
   /** 13-dic · Sprint 4 (CC4) · material grabado: el segundo DEL CLIP en que empieza el corte. Con él, el clip se lee por rango desde el almacén
    *  (no se baja entero: los originales del cliente pesan cientos de MB). Sin él, lo de siempre: desde el principio. */
   desde?: number
+  /** 22-dic · S4-14 (2) tramo C (CC3) · la voz limpia elegida para esta toma (m4a de nuestro almacén, mismo tiempo que la toma): reemplaza el sonido
+   *  del clip, leída desde el mismo `desde` y solo lo que dura. Solo con `desde` (material grabado). Sin ella, el sonido de la toma, como siempre. */
+  audio?: string
 }
 
 /**
@@ -189,7 +192,10 @@ export function validarUnir(b: { clips?: unknown; relacion?: unknown; corto?: un
     const minimo = conDesde ? MIN_SEGUNDOS_DE_UN_CORTE : 1
     if (!Number.isFinite(s) || s < minimo || s > MAX_SEGUNDOS_POR_CLIP) errores.push(`clip ${i + 1}: \`segundos\` de ${minimo} a ${MAX_SEGUNDOS_POR_CLIP}`)
     if (conDesde && (!Number.isFinite(d) || d < 0 || d > MAX_DESDE_S)) errores.push(`clip ${i + 1}: \`desde\` de 0 a ${MAX_DESDE_S}`)
-    if (!mal && Number.isFinite(s)) salida.push(conDesde ? { url: String(o.url), segundos: s, desde: d } : { url: String(o.url), segundos: s })
+    const conAudioPropio = o.audio !== undefined
+    const malAudio = conAudioPropio ? (conDesde ? direccionPermitida(o.audio, anfitrion) : 'solo con `desde` (material grabado)') : null
+    if (malAudio) errores.push(`clip ${i + 1}: \`audio\` ${malAudio}`)
+    if (!mal && Number.isFinite(s)) salida.push(conDesde ? { url: String(o.url), segundos: s, desde: d, ...(conAudioPropio && !malAudio ? { audio: String(o.audio) } : {}) } : { url: String(o.url), segundos: s })
   }
   const linea = salida.reduce((s, c) => s + c.segundos, 0)
   const g = validarGrabado(b.encima, b.cola_s, linea, anfitrion)
@@ -249,7 +255,10 @@ export function argumentosDeUnir(entradas: string[], clips: ClipParaUnir[], conA
   const fuenteDeAudio: string[] = []
   for (let i = 0; i < n; i++) {
     const largo = i < n - 1 ? clips[i].segundos + D : clips[i].segundos
-    if (conAudio[i]) fuenteDeAudio.push(`[${i}:a]`)
+    // 22-dic · tramo C · la voz limpia elegida: su rango (el mismo `desde`), en lugar del sonido de la toma
+    const propio = clips[i].audio
+    if (propio !== undefined && clips[i].desde !== undefined) { args.push('-ss', String(clips[i].desde), '-t', String(redondo3(largo)), '-i', propio); fuenteDeAudio.push(`[${extra++}:a]`) }
+    else if (conAudio[i]) fuenteDeAudio.push(`[${i}:a]`)
     else { args.push('-f', 'lavfi', '-t', String(largo), '-i', 'anullsrc=r=48000:cl=stereo'); fuenteDeAudio.push(`[${extra++}:a]`) }
     f.push(`[${i}:v]trim=duration=${clips[i].segundos},setpts=PTS-STARTPTS,scale=${ancho}:${alto}:force_original_aspect_ratio=increase,crop=${ancho}:${alto},setsar=1,fps=${FPS},format=yuv420p[v${i}]`)
     f.push(`${fuenteDeAudio[i]}aformat=sample_rates=48000:channel_layouts=stereo,atrim=duration=${largo},asetpts=PTS-STARTPTS,apad,atrim=duration=${largo},asetpts=PTS-STARTPTS[a${i}]`)
@@ -457,6 +466,8 @@ export async function unir(clips: ClipParaUnir[], ancho: number, alto: number, f
       const ruta = join(dir, `c${i}.mp4`); await writeFile(ruta, await bajar(c.url, f)); entradas.push(ruta)
     }
     for (const e of grabado.encima) await comprobarLecturaPorRango(e.url, f)
+    // 22-dic · tramo C · la voz limpia elegida también se lee por rango (antes se confirma que no redirige)
+    for (const c of clips) if (c.audio !== undefined) await comprobarLecturaPorRango(c.audio, f)
     const conAudio: boolean[] = []
     for (const e of entradas) conAudio.push(await tieneAudio(e))
     const guardar = async (url: string, nombre: string): Promise<string> => { const ruta = join(dir, nombre); await writeFile(ruta, await bajar(url, f)); return ruta }
