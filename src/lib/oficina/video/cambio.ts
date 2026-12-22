@@ -186,6 +186,8 @@ export interface CambioPedido {
   hay: true
   pedido: string
   desde_encargo: string
+  /** la pieza de la bandeja de la que sale (la que sigue pendiente mientras el cambio es vista previa) */
+  desde_hitl?: string
   tipo: 'generado' | 'grabado'
   linea_vigente?: LineaDeLaPieza
   lista_vigente?: ListaDeCortes
@@ -235,11 +237,11 @@ const lineaCompuesta = (e: Estado): LineaDeLaPieza | null => {
  * Puro. El estado con el que arranca la versión del cambio: hereda lo de ANTES de los pasos del cambio (lo de después se vuelve a producir), siembra el pedido con
  * lo vigente y arranca en `interpretar_cambio`. Sin línea guardada (generado) o sin lista (grabado) no hay cómo hacerlo por dentro: error con su razón.
  */
-export function estadoParaElCambio(pl: Pick<Plantilla, 'pasos'>, anterior: Estado, o: { pedido: string; desde_encargo: string }): { ok: true; estado: Estado } | { ok: false; error: string } {
+export function estadoParaElCambio(pl: Pick<Plantilla, 'pasos'>, anterior: Estado, o: { pedido: string; desde_encargo: string; desde_hitl?: string }): { ok: true; estado: Estado } | { ok: false; error: string } {
   const i = pl.pasos.findIndex((p) => p.clave === PASO_INTERPRETAR_CAMBIO)
   if (i < 0) return { ok: false, error: 'la familia no tiene los pasos del cambio por dentro' }
   const grabado = pl.pasos.some((p) => p.clave === 'verificar_cortes')
-  const sembrado: CambioPedido = { hay: true, pedido: o.pedido.trim(), desde_encargo: o.desde_encargo, tipo: grabado ? 'grabado' : 'generado' }
+  const sembrado: CambioPedido = { hay: true, pedido: o.pedido.trim(), desde_encargo: o.desde_encargo, ...(o.desde_hitl ? { desde_hitl: o.desde_hitl } : {}), tipo: grabado ? 'grabado' : 'generado' }
   if (grabado) {
     const l = anterior.artefactos?.lista_de_cortes?.datos as Record<string, unknown> | undefined
     if (!l || !Array.isArray(l.linea) || !l.linea.length) return { ok: false, error: 'la pieza no guardó su lista de cortes' }
@@ -290,4 +292,25 @@ export function aplicarElCambio(c: CambioLeido, s: CambioPedido, h: {
   const v = h.verificar(c.lista)
   if (v.errores.length) return { aplicado: false, errores: v.errores }
   return { aplicado: true, camino: 'montaje', que_hace: c.que_hace, que_cambio: queCambioDeLaLista(s.lista_vigente, c.lista), rearmado: { desde_encargo: s.desde_encargo, cambio: true }, lista: c.lista, avisos: v.avisos }
+}
+
+// ───────────────────────── parte 3 · vista previa y cotizado (Lenovo 22-dic 01:15Z: (1) ✅ la pieza de hoy sigue pendiente; (2) ✅ estado `cotizado`)
+/** lo que lleva la pieza nueva en la bandeja: es una VISTA PREVIA de la pieza `de_hitl` (que sigue pendiente) hasta que el dueño la aplique o la descarte */
+export interface VistaPreviaDelCambio { de_hitl: string; de_encargo: string; pedido: string; que_hace: string[]; que_cambio: string[] }
+
+/** puro: la marca de vista previa, solo si el cambio se aplicó por dentro y sabe de qué pieza de la bandeja sale */
+export function vistaPreviaDelCambio(e: Estado): VistaPreviaDelCambio | null {
+  const s = e.artefactos?.[ARTEFACTO_CAMBIO_PEDIDO]?.datos as unknown as CambioPedido | undefined
+  const c = e.artefactos?.[ARTEFACTO_CAMBIO]?.datos as { aplicado?: unknown; que_hace?: unknown; que_cambio?: unknown } | undefined
+  if (!s?.hay || !s.desde_hitl || c?.aplicado !== true) return null
+  const lista = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+  return { de_hitl: s.desde_hitl, de_encargo: s.desde_encargo, pedido: s.pedido, que_hace: lista(c.que_hace), que_cambio: lista(c.que_cambio) }
+}
+export const PREFIJO_DE_LA_VISTA_PREVIA = '👁️ VISTA PREVIA DEL CAMBIO · '
+
+/** lo que queda en un encargo `cotizado`: el editor propone un encargo o una mesa; nada se gasta hasta el «Dale» del dueño. El tope es el de la familia (no es un estimado) */
+export interface CambioCotizado { camino: 'encargo' | 'mesa'; que_hace: string[]; encargo?: { que: string; para_que: string }; motivo?: string; tope_usd: number; pedido: string; desde_hitl: string | null }
+export function cotizacionDelCambio(c: CambioLeido, s: CambioPedido, tope_usd: number): CambioCotizado | null {
+  if (!c.ok || c.camino === 'montaje') return null
+  return { camino: c.camino, que_hace: c.que_hace, ...(c.camino === 'encargo' ? { encargo: c.encargo } : { motivo: c.motivo }), tope_usd, pedido: s.pedido, desde_hitl: s.desde_hitl ?? null }
 }

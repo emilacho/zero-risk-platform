@@ -86,10 +86,15 @@ describe('el cambio por dentro, por el motor', () => {
     const out3 = await ejecutarCodigoV({} as Puertos, enc(e3), PL, s3.paso)
     expect(out3.fallido).toMatch(/^el cambio pedido no se pudo aplicar/)
   })
-  it('🔴 encargo o mesa: no se gasta nada más; falla con la propuesta (su salida espera la decisión de Lenovo)', async () => {
+  it('🔴 encargo o mesa: no se gasta nada más; el encargo se COTIZA (Lenovo 22-dic 01:15Z: estado `cotizado`, no es fallo)', async () => {
     const { out } = await hastaAplicar(sembrado(), { camino: 'encargo', que_hace: ['falta la toma del chef'], encargo: { que: 'el chef sirviendo', para_que: 'el plato primero' } })
-    expect(out.fallido).toMatch(/un encargo: hace falta cotizar/)
+    expect(out.fallido).toBeUndefined()
+    expect(out.cotizado).toMatch(/propone un encargo/)
     expect(out.res.costo_usd).toBe(0)
+    expect(out.res.artefacto).toMatchObject({ aplicado: 'cotizado', cotizacion: { camino: 'encargo', encargo: { que: 'el chef sirviendo', para_que: 'el plato primero' }, tope_usd: PL.limites.tope_encargo_usd, desde_hitl: null } })
+    const { out: mesa } = await hastaAplicar(sembrado(), { camino: 'mesa', que_hace: ['cambia el concepto'], motivo: 'el dueño pide otra historia' })
+    expect(mesa.cotizado).toMatch(/propone una mesa/)
+    expect(mesa.res.artefacto).toMatchObject({ cotizacion: { camino: 'mesa', motivo: 'el dueño pide otra historia' } })
   })
   it('🔴 grabado: la lista nueva llega a `lista_de_cortes` (la que verifica y corta el grabado) y el motor sigue a `verificar_cortes`', async () => {
     const PG = conCambiosPorDentro(VIDEO_GRABADO_BORRADOR)

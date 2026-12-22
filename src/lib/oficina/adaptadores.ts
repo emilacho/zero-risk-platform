@@ -35,6 +35,7 @@ import { adjuntoDelCliente } from '../portero-alimenta/contexto-del-cliente'
 import { sacarCuadros } from './video/cuadros'
 import { pedirPng, type ServicioDeRender } from '../render-html/cliente'
 import { perfilDelAdjunto, type PerfilParaLectores } from '../perfil-del-publico/lectores'
+import { PREFIJO_DE_LA_VISTA_PREVIA } from './video/cambio'
 
 export const SIN_RECEPCION_DE_LA_CADENA = 'la cadena aún no conecta la recepción del brief y del concepto (T3)'
 
@@ -559,10 +560,13 @@ export function crearPuertos(db: Db, env: Entorno, f: Fetch = fetch, ahora: () =
       if (s.error) return { ok: false, error: s.error.message }
       if (!s.data?.[0]) return { ok: false, error: 'output_id inexistente' }
       if (String(s.data[0].client_id) !== p.client_id) return { ok: false, error: 'output_id de otro cliente' }
-      const r = await db.from('hitl_queue').insert({ client_id: p.client_id, agent_name: 'oficina', risk_type: 'strategic_decision', output_preview: p.vista_previa || p.titulo, type: 'content_piece_review', title: p.titulo, priority: 'medium', status: 'pending', payload: {}, metadata: p.metadata, output_id: p.output_id, expires_at: p.expires_at }).select('id').single()
+      // 22-dic · M11 (Lenovo 01:15Z) · la pieza de un cambio por dentro llega con el prefijo de VISTA PREVIA (la marca la pone el orquestador en `metadata.vista_previa`)
+      const titulo = typeof p.metadata?.vista_previa === 'object' && p.metadata.vista_previa !== null ? PREFIJO_DE_LA_VISTA_PREVIA + p.titulo : p.titulo
+      const r = await db.from('hitl_queue').insert({ client_id: p.client_id, agent_name: 'oficina', risk_type: 'strategic_decision', output_preview: p.vista_previa || p.titulo, type: 'content_piece_review', title: titulo, priority: 'medium', status: 'pending', payload: {}, metadata: p.metadata, output_id: p.output_id, expires_at: p.expires_at }).select('id').single()
       if (r.error) return { ok: false, error: r.error.message }
       const id = String((r.data as Fila).id)
-      await retirarLasSuperadas(db, { hitl_id: id, client_id: p.client_id, metadata: p.metadata }) // regla estructural: la versión anterior de la misma pieza que siga pendiente se retira sola (nunca lanza)
+      // 22-dic · M11 (Lenovo 01:15Z) · una VISTA PREVIA del cambio no retira la pieza de hoy: las dos quedan pendientes hasta que el dueño aplique o descarte
+      if (!p.metadata?.vista_previa) await retirarLasSuperadas(db, { hitl_id: id, client_id: p.client_id, metadata: p.metadata }) // regla estructural: la versión anterior de la misma pieza que siga pendiente se retira sola (nunca lanza)
       // la pieza también llega al Slack de Emilio con sus botones, POR EL CANAL DE ESTA OFICINA (el mismo de sus avisos; regla firmada: cada oficina habla con Emilio por su propio canal, nada de mensajes directos). Un fallo aquí NUNCA frena la bandeja, que sigue siendo la vía de siempre
       if (env.notasDelDueno && env.slackToken) {
         try { const s = await enviarPiezaASlack(db, { baseUrl: env.baseUrl, internalKey: env.internalKey, slackToken: env.slackToken, destino: env.slackCanalHilo ?? CANAL_DE_LA_OFICINA }, await piezaParaSlackDeLaBandeja(db, { hitl_id: id, client_id: p.client_id, output_id: p.output_id, titulo: p.titulo, vista_previa: p.vista_previa, metadata: p.metadata }), f); if (!s.ok) await alarmaDeSlack(`la pieza ${p.titulo.slice(0, 80)}`, env.slackCanalHilo ?? CANAL_DE_LA_OFICINA, s.error) } catch (e) { await alarmaDeSlack('la pieza', env.slackCanalHilo ?? CANAL_DE_LA_OFICINA, e instanceof Error ? e.message : String(e)) } // nunca frena la bandeja

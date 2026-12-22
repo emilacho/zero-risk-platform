@@ -57,7 +57,7 @@ import { musicaPropiaEncendida } from './video/audio-del-clip'
 import { mezclaDeLaPieza, refuerzoDeLosEfectos, sonidoEncendido } from './video/mezcla'
 import { cotizarYEnviar, encuadrarFotos, leerPlanos, separarPagados, textoDeLoCobrado, unirClips, type ClipCobrado, type PlanoEnviado } from './video/motor-planos'
 import { ARTEFACTO_REARMADO, revisarLineaEditada } from './video/linea-editada'
-import { aplicarElCambio, ARTEFACTO_CAMBIO, ARTEFACTO_CAMBIO_PEDIDO, ESQUEMA_CAMBIO, leerCambio, PASO_APLICAR_CAMBIO, PASO_INTERPRETAR_CAMBIO, tareaDelCambio, type CambioLeido, type CambioPedido } from './video/cambio'
+import { aplicarElCambio, ARTEFACTO_CAMBIO, ARTEFACTO_CAMBIO_PEDIDO, cotizacionDelCambio, ESQUEMA_CAMBIO, leerCambio, PASO_APLICAR_CAMBIO, PASO_INTERPRETAR_CAMBIO, tareaDelCambio, type CambioLeido, type CambioPedido } from './video/cambio'
 import { ARTEFACTO_DEL_DIRECTOR, dictamenLegible, directorEncendido, efectosDeLosPlanos, efectosParaElDirector, efectosQueQuedan, ESQUEMA_DIRECTOR, instantesDelClip, leerDirector, PASO_CUADROS_DE_LOS_CLIPS, PASO_DIRIGIR_PLANOS, PASO_UNIR_DIRIGIDO, planosDirigidos, tareaDelDirector, type ClipParaElDirector, type DictamenDelDirector } from './video/director'
 import { componerConPalabras, empezarComposicion, empezarRearmado, pasoDeComposicion, type LineaDeLaPieza, type ComposicionGuardada, type ContextoDeComposicion, type InfoDelCompuesto, type VideoUnido } from './video/motor-composicion'
 import { ARTEFACTO_SUBTITULADO, ESQUEMA_SUBTITULADO, locucionDeLaPieza, palabrasParaComponer, PASO_COMPONER_SUBTITULOS, PASO_SUBTITULAR, subtituladoEncendido, tareaDelSubtitulado, vocabularioDeLaMarca, type OidoDeLaPieza, type SubtituladoGuardado } from './video/subtitulado'
@@ -158,7 +158,7 @@ export function subtitulosDeLaPieza(e: Pick<Estado, 'artefactos'>, g: Pick<Guion
 /** 11-nov · camino B (GO Lenovo 16:43) · se enciende por la plantilla (`limites.video.plano_por_plano: true`); apagado => camino A (una toma), como hoy */
 export const planoPorPlanoEncendido = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { plano_por_plano?: unknown }).plano_por_plano === true
 
-type SalidaCodigoV = { res: ResultadoDePaso; gastos?: Cambios['gastos']; fallido?: string }
+type SalidaCodigoV = { res: ResultadoDePaso; gastos?: Cambios['gastos']; fallido?: string; /** 22-dic M11 · el encargo cierra `cotizado` (no es fallo): el dueño decide antes de gastar */ cotizado?: string }
 
 // ───────────────────────── funciones de código
 export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso): Promise<SalidaCodigoV> {
@@ -179,7 +179,7 @@ export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, p
     case 'leer_material_grabado': return leerMaterialDelEncargo(P, enc, pl)
     case 'verificar_cortes': return verificarCortes(enc, pl, paso)
     // 21-dic · M11 (CC5) · «Pedir cambios» por dentro: lo exacto de lo que propuso el editor (US$ 0)
-    case PASO_APLICAR_CAMBIO: return aplicarCambio(enc, paso)
+    case PASO_APLICAR_CAMBIO: return aplicarCambio(enc, paso, pl)
     // 13-dic · Sprint 4 (CC2) · las descripciones de los clips del material grabado (solo lee lo vigente; US$ 0)
     case FUNCION_DESCRIBIR_CLIPS: return pasoDescribirClips(P, enc)
     // 13-dic · Sprint 4 · el material grabado: la lista del montajista → el unidor → el video listo para los subtítulos de E2
@@ -232,7 +232,7 @@ async function leerMaterialDelEncargo(P: Puertos, enc: Encargo, pl: Plantilla): 
  * a componer con lo ya pagado, US$ 0); en el grabado, además, la lista nueva (la verifica `verificar_cortes` y la corta `cortar_y_componer`).
  * No pasa y queda vuelta → vuelve UNA vez al editor con los errores. Sin vuelta → falla visible. Encargo o mesa → falla con la propuesta (su salida espera la decisión de Lenovo).
  */
-function aplicarCambio(enc: Encargo, paso: Paso): SalidaCodigoV {
+function aplicarCambio(enc: Encargo, paso: Paso, pl?: Plantilla): SalidaCodigoV {
   const e = enc.estado_del_motor
   const s = datos(e, ARTEFACTO_CAMBIO_PEDIDO) as unknown as CambioPedido | undefined
   if (!s?.hay) return { res: { costo_usd: 0 }, fallido: 'no hay pedido de cambio que aplicar' }
@@ -248,7 +248,9 @@ function aplicarCambio(enc: Encargo, paso: Paso): SalidaCodigoV {
     if (a.lista) otros[ARTEFACTO_LISTA] = a.lista as unknown as Record<string, unknown>
     return { res: { costo_usd: 0, artefacto: { leido: c, aplicado: true, que_hace: a.que_hace, que_cambio: a.que_cambio, avisos: a.avisos }, otros_artefactos: otros, fichas: avisos, reemplazar_fichas: reemplazar } }
   }
-  if (a.camino) return { res: { costo_usd: 0, artefacto: { leido: c, aplicado: 'cotizar', errores: a.errores } }, fallido: a.errores.join(' · ') }
+  // Lenovo 22-dic 01:15Z (2) ✅ · encargo o mesa: el encargo cierra `cotizado` (no es fallo) con la propuesta y el tope; la pieza de hoy sigue pendiente; el «Dale» abre la versión de siempre
+  const coti = a.camino ? cotizacionDelCambio(c, s, Number(pl?.limites?.tope_encargo_usd) || 0) : null
+  if (coti) return { res: { costo_usd: 0, artefacto: { leido: c, aplicado: 'cotizado', cotizacion: coti as unknown as Record<string, unknown> } }, cotizado: `el editor propone ${coti.camino === 'encargo' ? 'un encargo' : 'una mesa'}: el dueño decide antes de gastar` }
   if (!quedaVueltaDelPaso(paso, e)) return { res: { costo_usd: 0, artefacto: { leido: c, aplicado: false, errores: a.errores } }, fallido: `el cambio pedido no se pudo aplicar: ${a.errores.join(' · ')}` }
   const fichas = [fichaNueva(`cambio-${e.pasos_ejecutados}`, 'chequeo', 'cambio', 'bloquea', `el cambio propuesto no se puede aplicar: ${a.errores.join(' · ')}`, 'el cambio pedido', 'el editor corrige su propuesta')]
   return { res: { costo_usd: 0, artefacto: { leido: c, aplicado: false, errores: a.errores, devolucion: devolucionDeLaRevision({ errores: a.errores, avisos: [] }) }, fichas, reemplazar_fichas: reemplazar } }
@@ -1370,7 +1372,7 @@ export async function sondearVideos(P: Puertos, turnos: Array<{ encargo_id: stri
   const cierres: Array<{ encargo_id: string; resultado_para_la_sala: string; sala_ref: Record<string, unknown> | null; client_id: string; brief_id: string }> = []
   for (const t of turnos) {
     const enc = await P.almacen.leerEncargo(t.encargo_id)
-    if (!enc || ['cerrado', 'cerrado_por_tope', 'fallido', 'aprobada'].includes(enc.estado)) continue
+    if (!enc || ['cerrado', 'cerrado_por_tope', 'fallido', 'aprobada', 'cotizado'].includes(enc.estado)) continue
     const envio = envioDe(enc.estado_del_motor)
     let res: ResultadoDelBrazo | ResultadoDeLosBorradores | null
     if (!envio?.request_id) res = { ok: false, status: 'sin_request_id', error: 'el turno del brazo no tiene pedido registrado' }
