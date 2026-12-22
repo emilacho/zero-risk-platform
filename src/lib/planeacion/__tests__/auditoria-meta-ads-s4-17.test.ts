@@ -34,6 +34,10 @@ describe('el catálogo · CHECKS.md', () => {
     const g = (id: string) => CHEQUEOS.find((c) => c.id === id)?.gravedad
     expect([g('M-CR4'), g('M-CR12'), g('M-ST17'), g('M-PX1'), g('M-ST3'), g('M-AU3')]).toEqual(['critica', 'alta', 'alta', 'critica', 'critica', 'media'])
   })
+  it('los ids son exactamente los de CHECKS.md: PX1–PX10, CR1–CR12, ST1–ST18, AU1–AU6', () => {
+    const serie = (p: string, n: number) => Array.from({ length: n }, (_, i) => `M-${p}${i + 1}`)
+    expect(CHEQUEOS.map((c) => c.id)).toEqual([...serie('PX', 10), ...serie('CR', 12), ...serie('ST', 18), ...serie('AU', 6)])
+  })
   it('cada chequeo dice qué dato lo decidiría', () => {
     expect(CHEQUEOS.every((c) => c.lo_decide.length > 10)).toBe(true)
   })
@@ -45,6 +49,16 @@ describe('la palanca · apagada por omisión', () => {
     expect(leerPalanca({ encendida: false, clientes: ['c1'] }, 'c1').encendida).toBe(false)
     expect(leerPalanca({ encendida: 'true', clientes: ['c1'] }, 'c1').encendida).toBe(false)
     expect(leerPalanca({ encendida: true, clientes: ['c2'] }, 'c1')).toMatchObject({ encendida: false, referencias: {} })
+  })
+  it('apagada por cualquiera de las 3 salidas: las referencias vienen VACÍAS aunque la configuración las traiga', () => {
+    const referencias = { por_cliente: { c1: { ctr_minimo: 0.02, cpa_objetivo: 4 } }, por_pais: { EC: { ctr_minimo: 0.012, cpa_objetivo: 9 } } }
+    expect(leerPalanca(null, 'c1', 'EC').referencias).toEqual({})
+    expect(leerPalanca({ encendida: false, clientes: ['c1'], referencias }, 'c1', 'EC').referencias).toEqual({})
+    expect(leerPalanca({ encendida: true, clientes: ['c2'], referencias }, 'c1', 'EC').referencias).toEqual({})
+  })
+  it('el cliente sin CPA toma el CPA de su país', () => {
+    const p = leerPalanca({ encendida: true, clientes: ['c1'], referencias: { por_cliente: { c1: { ctr_minimo: 0.02 } }, por_pais: { EC: { cpa_objetivo: 9 } } } }, 'c1', 'EC')
+    expect(p.referencias).toEqual({ ctr_minimo: 0.02, cpa_objetivo: 9 })
   })
   it('encendida y listada: las referencias del cliente ganan, y lo que falta sale del país, campo por campo', () => {
     const p = leerPalanca({ encendida: true, clientes: ['c1'], referencias: { por_cliente: { c1: { cpa_objetivo: 4 } }, por_pais: { EC: { ctr_minimo: 0.012, cpa_objetivo: 9 } } } }, 'c1', 'EC')
@@ -79,6 +93,13 @@ describe('M-CR4 · fatiga (CTR −20 % en 14 días con frecuencia >3)', () => {
   it('la cuenta toma el peor anuncio', () => {
     expect(chequearFatiga([...dosSemanas('a', 20, 20, 1), ...dosSemanas('b', 20, 10, 4)], HASTA).resultado).toBe('falla')
   })
+  it('un anuncio en aviso y otro en falla → la cuenta falla (en los dos órdenes)', () => {
+    const aviso = dosSemanas('a', 20, 18, 1)
+    const falla = dosSemanas('b', 20, 10, 4)
+    expect(chequearFatiga(aviso, HASTA).resultado).toBe('aviso')
+    expect(chequearFatiga([...aviso, ...falla], HASTA).resultado).toBe('falla')
+    expect(chequearFatiga([...falla, ...aviso], HASTA).resultado).toBe('falla')
+  })
   it('un anuncio con 13 días, o días fuera de la ventana, no se mide → desconocido', () => {
     expect(chequearFatiga(dosSemanas('ad', 20, 10, 9).filter((_, i) => i !== 3), HASTA).resultado).toBe('desconocido')
     expect(chequearFatiga(dosSemanas('ad', 20, 10, 9), '2026-12-27').resultado).toBe('desconocido')
@@ -112,6 +133,9 @@ describe('M-ST17 · presupuesto ≥ 5 × CPA objetivo', () => {
     expect(chequearPresupuesto([k(50)], { cpa_objetivo: 10 }).resultado).toBe('pasa')
     expect(chequearPresupuesto([k(20)], { cpa_objetivo: 10 }).resultado).toBe('aviso')
     expect(chequearPresupuesto([k(19.99)], { cpa_objetivo: 10 }).resultado).toBe('falla')
+  })
+  it('4,9 × → aviso (no llega a 5 ×)', () => {
+    expect(chequearPresupuesto([k(49)], { cpa_objetivo: 10 }).resultado).toBe('aviso')
   })
   it('las campañas pausadas o sin presupuesto no cuentan; si no queda ninguna → desconocido', () => {
     expect(chequearPresupuesto([k(5, 'PAUSED'), k(null)], { cpa_objetivo: 10 }).resultado).toBe('desconocido')
@@ -177,7 +201,13 @@ describe('el puntaje · SCORING.md', () => {
     expect(p.faltantes.map((f) => f.id)).toEqual(['M-ST5'])
   })
   it('las notas por tramo: 90 A · 75 B · 60 C · 40 D · menos F', () => {
-    expect([90, 89.9, 75, 60, 59.9, 40, 39.9].map(notaDe)).toEqual(['A', 'B', 'B', 'C', 'D', 'D', 'F'])
+    expect([90, 89.9, 75, 74.9, 60, 59.9, 40, 39.9].map(notaDe)).toEqual(['A', 'B', 'B', 'C', 'C', 'D', 'D', 'F'])
+  })
+  it('cobertura exacta 60 % → hay nota; 59,9 % → provisional y sin nota', () => {
+    // decididos = los primeros `k` (pasan), «no aplica» = los últimos `m`, el resto desconocido
+    const con = (k: number, m: number) => puntuar(CHEQUEOS.map((c, i): Hallazgo => ({ id: c.id, resultado: i < k ? 'pasa' : i >= 46 - m ? 'no_aplica' : 'desconocido', evidencia: '' })))
+    expect(con(13, 21)).toMatchObject({ cobertura: 0.6, provisional: false, nota: 'A' })
+    expect(con(17, 7)).toMatchObject({ cobertura: 0.599, provisional: true, nota: null })
   })
 })
 
