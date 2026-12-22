@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { ejecutarCodigoV } from '../orquestador-video'
-import { CALIDAD_DE_IMAGEN_CLAVE, PASO_IMAGENES_CLAVE, type PlanoDeLaHoja } from '../video/imagen-clave'
+import { CALIDAD_DE_IMAGEN_CLAVE, PASO_IMAGENES_CLAVE, promptDeImagenClave, type PlanoDeLaHoja } from '../video/imagen-clave'
 import { CATALOGO_DE_ESTILOS } from '../video/estilos'
 import { configDeLaPruebaDeEstilos, estilosDeLaPrueba, planoDeLaPrueba, promptDeLaPrueba } from '../video/prueba-de-estilos'
 import { propuestasDeLaDecision, pruebaDeEstilosDeLaTarjeta } from '../../direccion/decisiones-propuestas'
@@ -52,6 +52,35 @@ describe('M3 · la prueba de estilos · las piezas puras', () => {
     expect(a).not.toContain('cinematic moody shot')
     expect(a).not.toContain('tungsteno')
     expect(promptDeLaPrueba({ n: 2, se_ve: '  ' }, cat('cine'), { proporcion: '9:16' })).toBeNull()
+  })
+  // CC7 23:56Z / CC6 23:58Z · cada línea del prompt fijada: «No text» (una prueba con letras dibujadas engaña al dueño) e «Intention» (es parte de la escena)
+  it('🔴 el prompt de la prueba, línea por línea', () => {
+    const p: PlanoDeLaHoja = { n: 1, desde: 0, hasta: 3, rol: 'captar', se_ve: 'Ana sirve el encebollado', intencion: 'antojo', lente: 'plano medio', luz: 'tungsteno', prompt_imagen: 'x' }
+    expect(promptDeLaPrueba(p, { receta: 'warm film grain', ancla: 'like a 35mm still' }, { proporcion: '9:16' })!.split('\n')).toEqual([
+      'Style test frame (9:16): the SAME scene is drawn in several styles so the owner can compare them. Keep the scene exactly as described; only the style layer changes. Narrative role of the shot: captar.',
+      'Scene: Ana sirve el encebollado',
+      'Intention: antojo',
+      'Lens / shot size: plano medio',
+      'Style layer: warm film grain',
+      'Quality anchor: like a 35mm still',
+      'A pose or moment that can continue in motion.',
+      'No text, letters, captions, logos or watermarks in the image: any text is added later in editing.',
+    ])
+  })
+  it('🔴 la imagen clave FINAL con el estilo elegido, línea por línea (con «End state»; sin el prompt de la mesa ni su luz)', () => {
+    const p: PlanoDeLaHoja = { n: 2, desde: 3, hasta: 6, rol: 'mostrar', se_ve: 'el plato humea', intencion: 'antojo', lente: 'primer plano', luz: 'tungsteno', movimiento: 'la cámara se acerca', estado_final: 'el vapor llena el cuadro', prompt_imagen: 'cinematic moody' }
+    expect(promptDeImagenClave(p, { total: 4, proporcion: '9:16', estilo: { receta: 'warm film grain', ancla: 'like a 35mm still' } }).split('\n')).toEqual([
+      'Key frame for shot 2 of 4 of a short vertical video (9:16). It will be the first frame of the clip of this shot. Narrative role of the shot: mostrar.',
+      'Scene: el plato humea',
+      'Intention: antojo',
+      'Lens / shot size: primer plano',
+      'The clip will move like this (freeze the starting instant): la cámara se acerca',
+      'End state of the shot: el vapor llena el cuadro',
+      'Style layer: warm film grain',
+      'Quality anchor: like a 35mm still',
+      'A pose or moment that can continue in motion.',
+      'No text, letters, captions, logos or watermarks in the image: any text is added later in editing.',
+    ])
   })
   it('🔴 el plano: el primero con escena de la primera propuesta que lo tenga', () => {
     const h = [{ id: 'P1', planos: [] as PlanoDeLaHoja[] }, { id: 'P2', planos: [{ n: 1, se_ve: '' }, { n: 2, se_ve: 'el muelle' }] as PlanoDeLaHoja[] }]
@@ -103,6 +132,22 @@ describe('M3 · la prueba de estilos por el camino real (paso imagenes_clave en 
     expect(s.gastos?.length).toBe(6)
     // el costo de cada propuesta sigue siendo solo su storyboard
     expect((art(s).propuestas as Array<{ costo_usd: number }>).map((x) => x.costo_usd)).toEqual([0.014, 0.014, 0.014])
+  })
+  // CC7/CC6 · o2: lo que sigue a la escena en el pedido del plano (lo que no cambia de la pieza y qué es cada foto) viaja igual en cada versión
+  it('🔴 el pedido real de cada versión = el prompt de la prueba + la MISMA cola que el pedido del plano en el storyboard', async () => {
+    const M = crearMemoria({})
+    // la hoja de P1 trae «lo que no cambia» de la pieza: va en la cola de cada pedido
+    const enc = encargo({ foto: true })
+    const p1 = (enc.estado_del_motor.artefactos.propuestas_video.datos as { propuestas: Array<{ guion: Record<string, unknown> }> }).propuestas[0]
+    p1.guion.no_cambia = 'la cazuela de barro y el mantel de cuadros'
+    await ejecutarCodigoV(M.P, enc as never, conPrueba({ encendido: true }), paso)
+    const plano = hoja('el plato en la mesa', true).planos[0] as PlanoDeLaHoja
+    const delStoryboard = M.llamadas.imagenCalidades[0].prompt
+    const base = promptDeImagenClave(plano, { total: 1, proporcion: '9:16' })
+    expect(delStoryboard.startsWith(base)).toBe(true)
+    const cola = delStoryboard.slice(base.length)
+    expect(cola).toContain('Fixed for every shot of this piece (keep it identical): la cazuela de barro y el mantel de cuadros')
+    expect(M.llamadas.imagenCalidades.slice(3).map((x) => x.prompt)).toEqual(['cine', 'documental', 'foto_producto'].map((c) => promptDeLaPrueba(plano, cat(c), { proporcion: '9:16' })! + cola))
   })
   it('🔴 la foto del plano viaja igual en todas las versiones (la escena no cambia) y se anota si se usó', async () => {
     const M = crearMemoria({})
