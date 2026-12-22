@@ -14,6 +14,8 @@ import { describe, expect, it } from 'vitest'
 import { type MedidaDelSonido, nivelarLosEfectos, VENTANA_DEL_EFECTO_S, ventanaDelEfecto, verificarLaMedida } from '../efectos-medidos'
 import { ABAJO_DE_LA_VOZ_DB, GANANCIA_MAX_DB, leerSonoridad, MARGEN_DE_LA_VOZ_S, type Sonoridad } from '../sonoridad'
 import { argumentosDeLaReferencia, argumentosDeUnir, atenderUnir, BANDA_DE_LA_VOZ, BAJAR_POR_LA_VOZ, CABECERA_DE_LA_MEDIDA, type Mezcla, unir, validarMezcla } from '../video-unir'
+// 22-dic · 🟡 k21/k22 de CC7: la cabecera se lee con lo que usa la PLATAFORMA (su constante y su lector), no con lo del unidor
+import { CABECERA_DE_LA_MEDIDA as CABECERA_QUE_LEE_LA_PLATAFORMA, leerMedidaDelSonido } from '../../../../../src/lib/oficina/video/mezcla'
 
 const ALMACEN = 'abcd.supabase.co'
 const url = (n: string) => `https://${ALMACEN}/storage/v1/object/public/oficina/audio/${n}`
@@ -178,6 +180,15 @@ describe('la cabecera de la medida', () => {
     expect(r.codigo).toBe(200)
     const c = (r as { cabeceras: Record<string, string> }).cabeceras
     expect(JSON.parse(decodeURIComponent(c[CABECERA_DE_LA_MEDIDA]))).toEqual(MEDIDA)
+  })
+  it('🔴 (k21/k22 de CC7) la plataforma la encuentra con SU nombre y la entiende con SU lector, aunque la medida traiga tildes; viaja solo en ASCII', async () => {
+    const conTildes: MedidaDelSonido = { abajo_db: 6, video_lufs: null, efectos: [{ i: 0, en_s: 4, toma_lufs: null, referencia: null, ganancia_db: 0, alcanza: false, causa: 'la pasada de referencia falló (1)', medido: { efecto_lufs: null, referencia_lufs: null, debajo_db: null, en_rango: false } }] }
+    const r = await atenderUnir(pedido, ALMACEN, (async (_c, _a, _h, _f, _m, _g, alMedir) => { alMedir?.(conTildes); return Buffer.from('mp4') }) as typeof unir)
+    const c = (r as { cabeceras: Record<string, string> }).cabeceras
+    expect(CABECERA_QUE_LEE_LA_PLATAFORMA).toBe('X-Medida-Del-Sonido')
+    const h = new Headers(c).get(CABECERA_QUE_LEE_LA_PLATAFORMA)
+    expect(h).toMatch(/^[\x21-\x7e]+$/)
+    expect(leerMedidaDelSonido(h)).toEqual(conTildes)
   })
   it('sin medida: no hay cabecera (como hoy)', async () => {
     const r = await atenderUnir(pedido, ALMACEN, (async () => Buffer.from('mp4')) as typeof unir)
