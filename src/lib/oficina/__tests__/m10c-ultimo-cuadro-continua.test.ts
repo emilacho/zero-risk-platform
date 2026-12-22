@@ -12,12 +12,12 @@ import { escribirHoja } from '@/lib/cadena/hoja'
 import { rutaDeFfmpeg } from '@/lib/portero-alimenta/videos-del-cerebro'
 import { VOZ_DEL_GANCHO, convencionDelGuion } from '../mesa/pedidos'
 import { abrirEncargo } from '../orquestador'
-import { conAvisosDeContinuidad, primerCuadroDelEslabon, sondearVideos } from '../orquestador-video'
+import { conAvisosDeContinuidad, primerCuadroDelEslabon, sondearPlanos, sondearVideos } from '../orquestador-video'
 import { TARGET_STEP_PRODUCIR } from '../sobre'
 import type { Plantilla } from '../tipos'
 import { traducirGuion } from '../video/guion'
 import { cotizarYEnviar } from '../video/motor-planos'
-import { conPrimerCuadro, pedidosPorPlano, type PedidoDePlano } from '../video/planos'
+import { conPrimerCuadro, huellaDelClip, pedidosPorPlano, type PedidoDePlano } from '../video/planos'
 import { parametrosDelVideo, traducirPropuestas } from '../video/propuestas'
 import { clipAnteriorDe, eslabonesDeLaCadena, esperaEnLaCadena, LINEA_DE_CONTINUIDAD_DE_LA_HOJA, plazoDeLaCadena, queHacerConElEslabon, respaldoDelEslabon, ultimoCuadroContinuaEncendido } from '../video/continuidad'
 import { argumentosDelUltimoCuadro, esJpeg, sacarUltimoCuadro } from '../video/ultimo-cuadro'
@@ -35,6 +35,11 @@ const FICHAS = vi.hoisted(() => ({ en: [] as number[] }))
 vi.mock('../video/planos', async (orig) => {
   const m = await orig<typeof import('../video/planos')>()
   return { ...m, pedidosPorPlano: (o: Parameters<typeof m.pedidosPorPlano>[0]) => { const r = m.pedidosPorPlano(o); if (r.ok && FICHAS.en.length) r.pedidos = r.pedidos.map((x) => (FICHAS.en.includes(x.n) ? { ...x, fotos: [], referencias: ['https://x/ficha.png'] } : x)); return r } }
+})
+// a01 (CC7) · el sacador real, espiado: el adaptador debe pasarle el segundo del corte (las demás pruebas lo usan tal cual)
+vi.mock('../video/ultimo-cuadro', async (orig) => {
+  const m = await orig<typeof import('../video/ultimo-cuadro')>()
+  return { ...m, sacarUltimoCuadro: vi.fn(m.sacarUltimoCuadro) }
 })
 const PLANO = (n: number, t: string, se_ve: string, continua?: string) => [`## Plano ${n} · ${t}`, `Se ve: ${se_ve}`, 'Producto: sí', 'Movimiento: cámara fija', 'Foto: ninguna', `Termina en: ${se_ve}, quieto`, ...(continua ? [`Continúa: ${continua}`] : [])]
 const HOJA = (c: [string?, string?, string?] = [undefined, 'sí', 'sí']) => [
@@ -468,5 +473,59 @@ describe('M10 (c) · lo que CC6 vio sin prueba (o2, o11, o20, o3, g3)', () => {
     expect(traducirGuion(conFoto, { ultimoCuadroContinua: true }).avisos).toContain(aviso)
     expect(traducirGuion(conFoto, {}).avisos).not.toContain(aviso)
     expect(traducirGuion(HOJA(), { ultimoCuadroContinua: true }).avisos.some((x) => x.includes('su foto no abre el clip'))).toBe(false)
+  })
+})
+
+describe('M10 (c) · lo que CC7 vio sin prueba (l04, a01, o04, o10, s06)', () => {
+  it('🔴 l04 · el plano que continúa y YA trae foto: su huella es la del cuadro nuevo, no la de su foto (nunca se reutiliza un clip pagado con otro arranque)', () => {
+    const g = traducirGuion(HOJA(), { ultimoCuadroContinua: true })
+    const r = pedidosPorPlano({ guion: g, brief: BRIEF, fotos: [], clave: 'k', continuidad: { cierres: [] } })
+    if (!r.ok) throw new Error('sin pedido')
+    const base = r.pedidos[1]
+    const huella = (fuente: string) => huellaDelClip({ fuente, prompt: base.prompt, formato: base.formato, segundos: base.segundos, resolucion: base.resolucion, relacion: base.relacion, audio: true, referencias: [], modelo: base.modelo, videos: [] })
+    const conFoto = { ...base, fotos: ['https://x/foto-pan.jpg'], huella: huella('https://x/foto-pan.jpg') }
+    const q = conPrimerCuadro(conFoto, 'https://x/ultimo.jpg', 'ultimo_cuadro_del_anterior')
+    expect(q.fotos).toEqual(['https://x/ultimo.jpg'])
+    expect(q.huella).toBe(huella('https://x/ultimo.jpg'))
+    expect(q.huella).not.toBe(conFoto.huella)
+  })
+  it('🔴 a01 · el adaptador real pasa el segundo del corte (o el final) al sacador del último cuadro', async () => {
+    const P = crearPuertos(new DbFalsa(), { baseUrl: 'https://app.test', internalKey: 'k', openaiKey: 'sk', revisorModelo: 'm', revisorPrecioEntrada: 1, revisorPrecioSalida: 1, slackToken: 'x', bucket: 'b' }, (async () => new Response('')) as never)
+    const espia = vi.mocked(sacarUltimoCuadro)
+    espia.mockClear()
+    const bytes = Buffer.from('no es un video')
+    await P.ultimoCuadro!(bytes, 4)
+    await P.ultimoCuadro!(bytes, null)
+    expect(espia.mock.calls.map((c) => c[0])).toEqual([{ bytes, hasta_s: 4 }, { bytes, hasta_s: null }])
+  }, 60_000)
+  it('🔴 o04 · dos cadenas sueltas (2←1 y 4←3): el plazo crece por la cadena más larga (1 eslabón → 90 min), no por cuántos esperan', async () => {
+    const hoja = [
+      ...PLANO(1, '0–3 s', 'el pan sale del horno'), ...PLANO(2, '3–6 s', 'una mano parte el pan', 'sí'), ...PLANO(3, '6–9 s', 'la puerta abierta'), ...PLANO(4, '9–12 s', 'la mesa puesta', 'sí'),
+      '## Audio', 'ambiente de cocina, sin voz', '## Pie', 'Hay mesa desde las siete.', '## Etiquetas', '#pan',
+      '## Citas', 'A2 usé: lo tomé', 'A3 usé: lo tomé', 'A4 usé: lo tomé', 'A5 usé: lo tomé', 'A6 usé: lo tomé',
+    ].join(SALTO)
+    const b = brazo({ estados: () => enCurso })
+    const { ultima, pedidos, envio } = await hastaElBrazoM10(b, { hoja })
+    expect(pedidos).toHaveLength(2)
+    expect(envio().eslabones).toBe(1)
+    expect(ultima.cuerpo).toMatchObject({ video: { esperan_al_anterior: [2, 4], plazo_min: 90 } })
+  })
+  it('🔴 o10 · el brazo devuelve un costo distinto de la cotización al enviar un eslabón: el plano guarda el del brazo', async () => {
+    const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
+    const enviar = b.v.enviar.bind(b.v)
+    let k = 0
+    b.v.enviar = async (p) => { k++; const r = await enviar(p); return r.ok && k === 2 ? { ...r, costo_estimado_usd: 2.5 } : r }
+    const { sondear, envio } = await hastaElBrazoM10(b)
+    await sondear(5)
+    const p2 = (envio().planos as Array<{ n: number; costo_estimado_usd: number }>).find((x) => x.n === 2)
+    expect(p2?.costo_estimado_usd).toBe(2.5)
+  })
+  it('🔴 s06 · con el director (clips «por unir»), los avisos de la cadena también vuelven con los clips sueltos', async () => {
+    const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
+    const enviados = [1, 2, 3].map((n) => ({ n, request_id: `req-${n}`, costo_estimado_usd: 1, segundos: 4, cortar_a_s: 4 }))
+    const enc = { id: 'e', client_id: 'c', dry_run: false, estado_del_motor: { artefactos: { pedido_video: { version: 2, datos: { pedido: { relacion: '9:16', resolucion: '720p' }, envio: { n: 1, planos: enviados, solo_clips: true, avisos_de_continuidad: ['plano 2: no se pudo usar el último cuadro real del plano 1 (x); arrancó de la imagen de cierre del plano 1'] } } } } } }
+    const r = await sondearPlanos({ video: b.v } as never, enc as never, enviados, '2026-11-17T02:50:00Z', new Date('2026-11-17T03:00:00Z'))
+    expect(r).toMatchObject({ ok: true, por_unir: true, aviso: 'plano 2: no se pudo usar el último cuadro real del plano 1 (x); arrancó de la imagen de cierre del plano 1' })
+    expect(b.reg.uniones).toBe(0)
   })
 })
