@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { escribirHoja } from '@/lib/cadena/hoja'
 import { rutaDeFfmpeg } from '@/lib/portero-alimenta/videos-del-cerebro'
 import { VOZ_DEL_GANCHO, convencionDelGuion } from '../mesa/pedidos'
@@ -30,6 +30,12 @@ import { INSUMOS, TRAS_2012 } from './mesa-de-video-t8.test'
 import { brazo, enCurso, fallo, hecho, PLANTILLA_B } from './s2-4-arnes'
 
 const SALTO = String.fromCharCode(10)
+// o3 (CC6) · un plano que continúa pero no tiene primer cuadro y lleva fichas de personajes: el motor lo recibe así de pedidosPorPlano (solo cuando la prueba lo pide)
+const FICHAS = vi.hoisted(() => ({ en: [] as number[] }))
+vi.mock('../video/planos', async (orig) => {
+  const m = await orig<typeof import('../video/planos')>()
+  return { ...m, pedidosPorPlano: (o: Parameters<typeof m.pedidosPorPlano>[0]) => { const r = m.pedidosPorPlano(o); if (r.ok && FICHAS.en.length) r.pedidos = r.pedidos.map((x) => (FICHAS.en.includes(x.n) ? { ...x, fotos: [], referencias: ['https://x/ficha.png'] } : x)); return r } }
+})
 const PLANO = (n: number, t: string, se_ve: string, continua?: string) => [`## Plano ${n} · ${t}`, `Se ve: ${se_ve}`, 'Producto: sí', 'Movimiento: cámara fija', 'Foto: ninguna', `Termina en: ${se_ve}, quieto`, ...(continua ? [`Continúa: ${continua}`] : [])]
 const HOJA = (c: [string?, string?, string?] = [undefined, 'sí', 'sí']) => [
   ...PLANO(1, '0–4 s', 'el pan sale del horno', c[0]), ...PLANO(2, '4–8 s', 'una mano parte el pan', c[1]), ...PLANO(3, '8–12 s', 'la mesa puesta', c[2]),
@@ -261,7 +267,7 @@ describe('M10 (c) · cotizarYEnviar aparta lo que espera', () => {
 
 // ───────────────────────── el camino ENTERO: la mesa → el pedido → solo el plano 1 sale → el vigía suelta el 2 con el último cuadro del 1 → el 3 con el del 2 → une
 const PLANTILLA_M10 = (on = true): Plantilla => ({ ...PLANTILLA_B, limites: { ...PLANTILLA_B.limites, video: { ...(PLANTILLA_B.limites.video as Record<string, unknown>), ...(on ? { ultimo_cuadro_continua: true } : {}) } } })
-async function hastaElBrazoM10(b: ReturnType<typeof brazo>, o: { on?: boolean; ultimoCuadro?: 'ok' | 'falla' | 'sin'; hoja?: string; video?: Record<string, unknown> } = {}) {
+async function hastaElBrazoM10(b: ReturnType<typeof brazo>, o: { on?: boolean; ultimoCuadro?: 'ok' | 'falla' | 'sin'; hoja?: string; video?: Record<string, unknown>; seco?: boolean } = {}) {
   const pl = PLANTILLA_M10(o.on !== false)
   const M = crearMemoria({ parte: escribirHoja(INSUMOS).texto_md, plantilla: o.video ? { ...pl, limites: { ...pl.limites, video: { ...(pl.limites.video as Record<string, unknown>), ...o.video } } } : pl })
   M.P.mesa = crearMesaEnMemoria(TRAS_2012)
@@ -271,7 +277,7 @@ async function hastaElBrazoM10(b: ReturnType<typeof brazo>, o: { on?: boolean; u
   const cuadros: Array<number | null> = []
   if (o.ultimoCuadro !== 'sin') M.P.ultimoCuadro = async (_bytes, hasta_s) => { cuadros.push(hasta_s); return o.ultimoCuadro === 'falla' ? { ok: false as const, causa: 'ffmpeg no está' } : { ok: true as const, bytes: Buffer.from('jpg') } }
   else delete M.P.ultimoCuadro
-  const a = await abrirEncargo(M.P, { cuerpo: { parte_id: PARTE, brief_id: 'F1-S1-ig-r1', dry_run: false, familia: 'video_mesa' }, client_id: CLIENTE, target_step_id: TARGET_STEP_PRODUCIR })
+  const a = await abrirEncargo(M.P, { cuerpo: { parte_id: PARTE, brief_id: 'F1-S1-ig-r1', dry_run: o.seco === true, familia: 'video_mesa' }, client_id: CLIENTE, target_step_id: TARGET_STEP_PRODUCIR })
   const id = String(a.cuerpo.encargo_id)
   const { ultima } = await jugar(M, id, a, (t: Turno) => {
     if (t.tipo === 'dirigir') return { texto: 'Idea rectora: el pan sale del horno.' }
@@ -406,5 +412,61 @@ describe('M10 (c) · lo que dejaron vivo los sabotajes (m46, m10)', () => {
       expect(pv?.propuestas.length, String(on)).toBe(2)
       expect(pv!.propuestas.map((x) => x.guion.planos.map((q) => q.continua ?? false)), String(on)).toEqual(on ? [[false, true, true], [false, true, true]] : [[false, false, false], [false, false, false]])
     }
+  })
+})
+
+describe('M10 (c) · lo que CC6 vio sin prueba (o2, o11, o20, o3, g3)', () => {
+  it('🔴 o2 · en seco no hay cadena: con el interruptor encendido, los 3 salen en el primer envío (el ensayo nunca espera; lo guardan el orquestador y el camino en seco de cotizarYEnviar)', async () => {
+    const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
+    const { ultima, pedidos } = await hastaElBrazoM10(b, { seco: true })
+    expect(pedidos).toHaveLength(3)
+    // en seco el brazo simulado vuelve al instante: el ensayo cierra sin quedarse esperando a la cadena
+    expect(ultima.cuerpo.accion).toBe('cerrado')
+  })
+  it('🔴 o11 · el brazo dice US$ 0 al enviar un eslabón: se conserva su cotización y el siguiente sale sin contar con esa plata', async () => {
+    const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
+    const enviar = b.v.enviar.bind(b.v)
+    let k = 0
+    b.v.enviar = async (p) => { k++; const r = await enviar(p); return r.ok && k === 2 ? { ...r, costo_estimado_usd: 0 } : r }
+    const { pedidos, sondear, envio } = await hastaElBrazoM10(b)
+    const tope = Number(envio().tope_usd)
+    await sondear(5)
+    const p2 = (envio().planos as Array<{ n: number; costo_estimado_usd: number }>).find((x) => x.n === 2)
+    expect(p2?.costo_estimado_usd).toBeCloseTo(1.06, 6)
+    await sondear(10)
+    expect(pedidos).toHaveLength(3)
+    // el plano 3 sale con el tope menos lo del 1 y lo del 2 (su cotización, no el 0 del brazo)
+    expect(pedidos[2].tope_usd).toBeCloseTo(tope - 2 * 1.06, 4)
+  })
+  it('🔴 o20 · vence la cadena con un plano ya cobrado: la falla lo devuelve en lo cobrado (queda en el gasto del encargo)', async () => {
+    // el plano 1 vuelve; el 2 sale y nunca vuelve; el 3 espera al 2 hasta vencer
+    const b = brazo({ estados: (id) => (id === 'req-1' ? hecho(1) : enCurso) })
+    const { M, id, pedidos, sondear } = await hastaElBrazoM10(b)
+    await sondear(5)
+    expect(pedidos).toHaveLength(2)
+    const antes = M.encargos.get(id)!.gasto_usd
+    await sondear(136)
+    const enc = M.encargos.get(id)!
+    expect(enc.estado).toBe('fallido')
+    expect(JSON.stringify(enc.estado_del_motor)).toMatch(/el plano 3 esperaba a su plano anterior y no salió en 135 min/)
+    expect(enc.gasto_usd - antes).toBeCloseTo(1.06, 4)
+  })
+  it('🔴 o3 · el plano sin primer cuadro y con fichas no espera: sale con los demás y su aviso queda en el envío', async () => {
+    FICHAS.en = [3]
+    try {
+      const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
+      const { pedidos, envio } = await hastaElBrazoM10(b)
+      expect(pedidos).toHaveLength(2)
+      expect((envio().en_cadena as Array<{ pedido: { n: number } }>).map((x) => x.pedido.n)).toEqual([2])
+      expect(envio().avisos_de_continuidad).toEqual(['plano 3: no arranca del último cuadro del plano 2: no tiene primer cuadro y lleva fichas de personajes (con un cuadro nuevo cambiarían de número); sale como siempre'])
+    } finally { FICHAS.en = [] }
+  })
+  it('🔴 g3 · el plano que continúa y tiene foto: se avisa que su foto ya no abre el clip; sin foto, o apagado, no', () => {
+    const conFoto = HOJA().replace(['Se ve: una mano parte el pan', 'Producto: sí', 'Movimiento: cámara fija', 'Foto: ninguna'].join(SALTO), ['Se ve: una mano parte el pan', 'Producto: sí', 'Movimiento: cámara fija', 'Foto: foto-pan-02'].join(SALTO))
+    expect(conFoto).not.toBe(HOJA())
+    const aviso = 'plano 2: continúa del plano anterior, así que su foto no abre el clip (lo abre el último cuadro del plano anterior)'
+    expect(traducirGuion(conFoto, { ultimoCuadroContinua: true }).avisos).toContain(aviso)
+    expect(traducirGuion(conFoto, {}).avisos).not.toContain(aviso)
+    expect(traducirGuion(HOJA(), { ultimoCuadroContinua: true }).avisos.some((x) => x.includes('su foto no abre el clip'))).toBe(false)
   })
 })
