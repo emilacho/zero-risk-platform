@@ -194,6 +194,8 @@ export interface ParametrosDelVideo {
   sonido?: boolean
   /** 01-dic · M16 C2 (CC3) · la pieza puede llevar ensayo 3D gris (`limites.video.ensayo_3d: true`): solo entonces cada plano ofrece «Ensayo 3D» (la mesa decide si lo usa) */
   ensayo_3d?: boolean
+  /** 22-dic · ENCARGO de Lenovo (Emilio 08:30 Zúrich) · «3D desde foto» (`limites.video.modelo_3d: true`): solo entonces cada plano ofrece «Modelo 3D» (la mesa decide si lo usa) */
+  modelo_3d?: boolean
   /** 30-nov · Sprint 3 · M15 · la guía de estilo de la campaña (LO DECIDIDO del brief): estilo, paleta, lente, textura y ritmo que heredan todas sus piezas */
   guia?: GuiaDeLaCampana
   /** 16-dic · DECISIÓN de Emilio 18:06Z · la pieza se MONTA con el material grabado del cliente (`limites.video.material_grabado: true`): la hoja no se filma ni se genera;
@@ -212,7 +214,12 @@ export const LINEA_DE_ENSAYO_DE_LA_HOJA = 'Ensayo 3D: ninguno | <la escena en JS
 /** el plano de la HOJA (Sprint 2 · S2-1): lo que se pide por plano; el traductor tolera lo que falte y lo avisa */
 /** 16-dic · DECISIÓN de Emilio 18:06Z · solo con material grabado: con qué parte del material se arma el plano (el editor monta según esto; lo que no esté, va a faltantes) */
 export const LINEA_DE_MATERIAL_DE_LA_HOJA = 'Material: <id de la toma> <desde–hasta s> o «la frase literal» que cumple este plano (solo de la sección «Material grabado del cliente»; si no hay toma que lo cumpla, escribe: falta)'
-const PLANO_DE_LA_HOJA = (n: number, tiempos: string, extra = '', locucion = false, sonido = false, ensayo = false, material = false) => [
+/**
+ * 22-dic · ENCARGO de Lenovo · «3D desde foto»: la mesa pide el modelo 3D del producto REAL en el plano que lo necesita (gira, aparece, explota o va en el ensayo).
+ * Se hace con la 1.ª foto del plano, que tiene que ser la foto real del producto: la IA no inventa el producto. Cuesta por objeto (se ve en la propuesta).
+ */
+export const LINEA_DE_MODELO_3D_DE_LA_HOJA = 'Modelo 3D: ninguno | <qué objeto del cliente> · uso: gira | aparece | explota | ensayo   (decide tú si este plano lo necesita: solo en un plano de producto («Producto: sí») cuya 1.ª foto es la foto real de ese objeto; sirve cuando el producto gira, aparece o se desarma en pantalla, o para ponerlo en el ensayo 3D en vez de un bloque gris; cada objeto cuesta, así que en un plano que no lo muestra de cerca sobra)'
+const PLANO_DE_LA_HOJA = (n: number, tiempos: string, extra = '', locucion = false, sonido = false, ensayo = false, material = false, modelo3d = false) => [
   `## Plano ${n} · ${tiempos}${extra}`,
   'Rol: captar | situar | informar | prueba | giro | conclusion | llamado | ambiente   (guía: si es otro, nómbralo)',
   'Dice: … (la información NUEVA que da este plano; si no da nada nuevo, sobra)',
@@ -233,6 +240,8 @@ const PLANO_DE_LA_HOJA = (n: number, tiempos: string, extra = '', locucion = fal
   // 30-nov · Sprint 3 · M4c-4 · decisión de Emilio 17:15Z/17:32Z: la mesa propone el efecto por plano (paleta, no menú; sin tope); el director lo revisa (M14) y Emilio lo ve en la lámina (M7)
   'Efecto: <nombre de un efecto de la biblioteca del estudio> · dato: <la cifra tal como está en el material, si el efecto muestra una> | ninguno   (opcional; varios se separan con «;»; un efecto que muestra un dato va solo con una cifra que esté en el material: sin ella, ninguno. Por qué lo elegiste va en tu «Por qué»)',
   'Foto: foto:<id de una foto propia>, foto:<id> · <por qué la elegiste, en una frase> | ninguna   (en todo plano que muestre un elemento real del cliente: producto o plato, el local, un uniforme, un empaque; la 1.ª es el cuadro, las demás van de referencia)',
+  // 22-dic · «3D desde foto» · solo con `limites.video.modelo_3d`: va después de «Foto» porque se hace con esa foto
+  ...(modelo3d ? [LINEA_DE_MODELO_3D_DE_LA_HOJA] : []),
   'Personajes: <los nombres de «## Personajes» que salen en este plano> | ninguno   (solo si la pieza tiene personajes; un personaje de la marca que sale en cuadro va aquí)',
   'Prompt de imagen: … (en inglés: el cuadro clave del plano con sus 5 partes: el sujeto con sus rasgos, lo que hace, la escena, dónde está en el cuadro y su profundidad (adelante, medio, fondo) y la cámara (altura, ángulo, lente, foco); con el tipo de imagen y el estilo que fija el manual del cliente para producir con IA (si el manual no trae esa sección, su DIRECCIÓN DE FOTOGRAFÍA), sin texto en la imagen)',
   'Prompt de video: … (en inglés: desde ese cuadro, por tramos de segundos dentro del plano, cada tramo con cámara + acción + escenario, p. ej. «[0–2 s] slow push-in as steam rises from the bowl · [2–4 s] …»; y cómo termina. No vuelvas a describir lo que ya está en el cuadro: solo lo que se mueve. Cada tramo empieza en la posición en que terminó el anterior y el último termina dentro del plano. Escribe la acción como física, no con adjetivos: cómo se acerca, el contacto, la fuerza y cómo se recupera, y lo blando con su retraso (la tela, el vapor o el pelo se asientan un instante después). Cámara de rodaje real (trípode, riel, grúa, en mano), un solo movimiento dominante; si es fija, que no derive. El sonido del plano, solo lo que la escena produce y nombrado en positivo («the sizzle of the pan, cutlery, room tone»), en la misma línea del tramo y sin «:»; nunca «sin música» ni instrumentos o géneros (la música va una sola vez sobre el video unido))',
@@ -350,12 +359,12 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
         ...LO_QUE_NO_CAMBIA,
         ...ESTRUCTURA_DE_LA_PIEZA,
         ...estiloDeLaPieza(v.guia),
-        PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true),
+        PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.modelo_3d === true),
         '## Plano 2 · 3–8 s   (…una sección por plano)',
         ...cierreDeLaPieza(puedeComponerse(v)),
         ...cierreDeLasPropuestas(v.propuestas),
       ]
-    : [...PERSONAJES_DE_LA_PIEZA, ...LO_QUE_NO_CAMBIA, ...ESTRUCTURA_DE_LA_PIEZA, ...estiloDeLaPieza(v.guia), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
+    : [...PERSONAJES_DE_LA_PIEZA, ...LO_QUE_NO_CAMBIA, ...ESTRUCTURA_DE_LA_PIEZA, ...estiloDeLaPieza(v.guia), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.modelo_3d === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
   return [
     variasPropuestas
       ? pedidoDePropuestas(v.propuestas, 'del video', 'concepto, duración, red, objetivo y su hoja de planos')

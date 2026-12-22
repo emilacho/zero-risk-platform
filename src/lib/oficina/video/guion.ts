@@ -68,6 +68,8 @@ export interface Plano {
   locucion?: string
   /** 01-dic · M16 C2 (CC3) · el ensayo 3D gris del plano, VERIFICADO (`revisarEscena`); sin campo = el plano no se ensaya. Solo se pide con `limites.video.ensayo_3d: true` */
   ensayo?: EscenaDelPlano
+  /** 22-dic · «3D desde foto» (ENCARGO de Lenovo) · el modelo 3D del producto REAL que pide el plano, hecho con su 1.ª foto. Solo se pide con `limites.video.modelo_3d: true` */
+  modelo_3d?: ModeloDelPlano
   /** 30-nov · Sprint 3 · M6 (CC3) · los efectos del plano: un papel del kit sonoro del cliente y el segundo DENTRO del plano en que cae (verificado por código).
    *  Solo se pide en la hoja con `limites.video.sonido: true` */
   sonido?: EfectoDeSonido[]
@@ -172,7 +174,7 @@ export function leerSubtitulos(lineas: string[]): TraduccionDeGuion['subtitulos'
   return { energia: e ? (e[1] as 'alta' | 'conversacion' | 'calma') : 'conversacion', ...(i ? { idioma: i[1] } : {}) }
 }
 
-type CampoDelPlano = 'se_ve' | 'movimiento' | 'texto_en_pantalla' | 'foto' | 'rol' | 'dice' | 'intencion' | 'tamano' | 'lente' | 'luz' | 'producto' | 'estado_final' | 'prompt_imagen' | 'prompt_video' | 'personajes' | 'locucion' | 'sonido' | 'efecto' | 'ensayo'
+type CampoDelPlano = 'modelo_3d' | 'se_ve' | 'movimiento' | 'texto_en_pantalla' | 'foto' | 'rol' | 'dice' | 'intencion' | 'tamano' | 'lente' | 'luz' | 'producto' | 'estado_final' | 'prompt_imagen' | 'prompt_video' | 'personajes' | 'locucion' | 'sonido' | 'efecto' | 'ensayo'
 const CAMPOS: Array<[RegExp, CampoDelPlano]> = [
   [/^(se ve|imagen|descripcion|accion|escena|visual|que se ve)$/, 'se_ve'],
   [/^(movimiento|camara|camara y movimiento|ritmo|movimiento de camara)$/, 'movimiento'],
@@ -200,6 +202,8 @@ const CAMPOS: Array<[RegExp, CampoDelPlano]> = [
   [/^(efecto|efecto con nombre|efecto de edicion)$/, 'efecto'],
   // 01-dic · M16 C2 · el ensayo 3D gris del plano (la escena en JSON; la verifica `revisarEscena`)
   [/^(ensayo|ensayo 3d|ensayo gris|ensayo 3d gris|previs)$/, 'ensayo'],
+  // 22-dic · «3D desde foto» · el modelo 3D del producto real del plano
+  [/^(modelo 3d|modelo 3d del producto|3d desde foto|objeto 3d)$/, 'modelo_3d'],
 ]
 
 /** «sí», «si», «yes», «true» → true · «no», «false» → false · otra cosa → sin dato (no se adivina) */
@@ -225,6 +229,36 @@ function partirCamposEnLinea(l: string): string[] {
   const out = [trozos[0]]
   for (const t of trozos.slice(1)) { if (campoAlPrincipio(t)) out.push(t); else out[out.length - 1] += ` · ${t}` }
   return out
+}
+
+/** 22-dic · «3D desde foto» · para qué se pide el modelo: girar, aparecer, desarmarse en pantalla, o ir en el ensayo en vez del bloque gris */
+export const USOS_DEL_MODELO_3D = ['gira', 'aparece', 'explota', 'ensayo'] as const
+export type UsoDelModelo3d = (typeof USOS_DEL_MODELO_3D)[number]
+export interface ModeloDelPlano {
+  /** qué objeto del cliente («la botella», «el casco») */
+  objeto: string
+  uso: UsoDelModelo3d
+  /** la foto REAL del producto con la que se hace (la 1.ª del plano): la IA no inventa el producto */
+  foto_id: string
+}
+
+/**
+ * 22-dic · «3D desde foto» (ENCARGO de Lenovo) · el modelo 3D que pide el plano: «la botella · uso: gira».
+ * Solo vale en un plano de PRODUCTO con su foto real (la 1.ª del plano): sin eso no hay modelo y se dice por qué. Un uso que no está en la lista no se adivina.
+ * Sin «uso», va al ensayo (lo más barato de usar: el modelo ya está hecho). Nunca frena la hoja.
+ */
+export function leerModelo3dDelPlano(crudo: string, n: number, p: { producto?: boolean; foto_id?: string }): { modelo: ModeloDelPlano | null; avisos: string[] } {
+  const v = limpiarTexto(String(crudo ?? '').replace(/[`*]/g, ''))
+  if (!v || SIN_ENSAYO.test(sinTildes(v).toLowerCase())) return { modelo: null, avisos: [] }
+  const m = /^(.*?)\s*(?:·|,|;|\|)?\s*\buso\s*:\s*(.+)$/i.exec(v)
+  const objeto = (m ? m[1] : v).replace(/[\s·,;|-]+$/, '').trim()
+  const usoCrudo = m ? sinTildes(m[2]).toLowerCase().trim() : 'ensayo'
+  const uso = USOS_DEL_MODELO_3D.find((u) => usoCrudo === u)
+  if (!objeto) return { modelo: null, avisos: [`plano ${n}: el modelo 3D no dice qué objeto y el plano sale sin modelo`] }
+  if (!uso) return { modelo: null, avisos: [`plano ${n}: el modelo 3D de «${objeto}» pide el uso «${usoCrudo}», que no es ninguno de ${USOS_DEL_MODELO_3D.join(', ')}: el plano sale sin modelo`] }
+  if (p.producto !== true) return { modelo: null, avisos: [`plano ${n}: el modelo 3D de «${objeto}» solo va en un plano de producto («Producto: sí»): el plano sale sin modelo`] }
+  if (!p.foto_id) return { modelo: null, avisos: [`plano ${n}: el modelo 3D de «${objeto}» se hace con la foto real del producto y el plano no trae foto: sale sin modelo`] }
+  return { modelo: { objeto, uso, foto_id: p.foto_id }, avisos: [] }
 }
 
 /** 01-dic · M16 C2 · «Ensayo 3D: ninguno» (o vacío) = el plano no se ensaya */
@@ -486,6 +520,12 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
     for (const k of ['prompt_imagen', 'prompt_video'] as const) { const v = limpiarTexto(c[k] ?? '', true); if (v) p[k] = v }
     const prod = leerSiNo(c.producto)
     if (prod !== undefined) p.producto = prod
+    // 22-dic · «3D desde foto» · después de «Producto» y «Foto»: el modelo solo vale en un plano de producto con su foto real
+    if (c.modelo_3d !== undefined) {
+      const m3 = leerModelo3dDelPlano(c.modelo_3d, i + 1, p)
+      if (m3.modelo) p.modelo_3d = m3.modelo
+      avisos.push(...m3.avisos)
+    }
     if (c.personajes) {
       const q = personajesDelPlano(c.personajes, personajes)
       if (q.ids.length) p.personajes = q.ids
