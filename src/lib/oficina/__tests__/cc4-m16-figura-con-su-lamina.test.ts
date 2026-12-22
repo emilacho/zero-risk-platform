@@ -143,6 +143,17 @@ describe('M16 (A) · la hoja avisa la figura que no es un personaje del plano (n
     expect(avisosDeFigura(traducirGuion(HOJA, opciones).avisos)).toEqual([])
     expect(avisosDeFigura(traducirGuion(HOJA, { ...opciones, pedidoComoElVideo: false }).avisos)).toEqual([])
   })
+  it('🔴 (g6 de CC7) la figura que es personaje de OTRO plano se avisa en este: se mira el plano, no la hoja entera', () => {
+    const clientaEnElDos = HOJA
+      .replace('Personajes: Mesero, Clienta', 'Personajes: Mesero')
+      .replace('Se ve: el plato de cerca\nMovimiento: fija\nFoto: ninguna\n', 'Se ve: el plato de cerca\nMovimiento: fija\nFoto: ninguna\nPersonajes: Clienta\n')
+    const g = traducirGuion(clientaEnElDos, { ...opciones, pedidoComoElVideo: true })
+    expect(g.planos.map((p) => p.personajes)).toEqual([['mesero'], ['clienta']])
+    expect(avisosDeFigura(g.avisos)).toEqual([
+      'plano 1: la figura de color amarillo del ensayo («la clienta») no es ningún personaje del plano: el pedido del clip la nombra sin su lámina',
+      'plano 1: la figura de color rojo del ensayo («un vecino») no es ningún personaje del plano: el pedido del clip la nombra sin su lámina',
+    ])
+  })
   it('🔴 un plano sin «Personajes:» con figuras en el ensayo: cada figura se avisa', () => {
     const sinPersonajes = HOJA.replace('Personajes: Mesero, Clienta\n', '')
     expect(avisosDeFigura(traducirGuion(sinPersonajes, { ...opciones, pedidoComoElVideo: true }).avisos)).toHaveLength(3)
