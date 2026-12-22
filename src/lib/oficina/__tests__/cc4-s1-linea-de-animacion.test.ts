@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { disenoDeAnuncio } from '../composicion'
 import { htmlDeVideo, type PedidoDeVideoCompuesto } from '../../../../packages/carousel-engine/src/video-html'
-import { animacionesValidas, MOTOR_DE_LA_LINEA, scriptDeLaLinea, type AnimacionDeCapa } from '../../../../packages/carousel-engine/src/linea-de-animacion'
+import { animacionesValidas, CURVAS_DE_ANIMACION, EXCESO_DE_LAS_CURVAS, MOTOR_DE_LA_LINEA, scriptDeLaLinea, type AnimacionDeCapa } from '../../../../packages/carousel-engine/src/linea-de-animacion'
 import type { FontEntry } from '../../../../packages/carousel-engine/src'
 
 const FUENTES: FontEntry[] = [{ name: 'Inter', data: new Uint8Array([1, 2, 3]).buffer, weight: 400, style: 'normal' }]
@@ -97,6 +97,19 @@ describe('«súmale todo» parte 1 · con animaciones', () => {
     const a = (curva: AnimacionDeCapa['curva']) => anim({ capa: 'texto-1', propiedad: 'opacidad', desde: 0, hasta: 4, de: 0, a: 1, curva })
     const mitad = (curva: AnimacionDeCapa['curva'], t = 2) => { const { linea, estilos } = pagina(htmlDeVideo(pedido({ animaciones: [a(curva)] }), FUENTES), ['texto-1']); linea.seek(t); return estilos['texto-1'].opacity }
     expect([mitad('lineal'), mitad('suave'), mitad('entra'), mitad('sale'), mitad('suave', 1)]).toEqual(['0.5', '0.5', '0.125', '0.875', '0.0625'])
+  })
+  it('🔴 22-dic (S4-06 b) · anticipa retrocede antes de salir y rebota se pasa antes de volver; las dos terminan exactas en sus extremos', () => {
+    const a = (curva: AnimacionDeCapa['curva']) => anim({ capa: 'texto-1', propiedad: 'opacidad', desde: 0, hasta: 4, de: 0, a: 1, curva })
+    const en = (curva: AnimacionDeCapa['curva'], t: number) => { const { linea, estilos } = pagina(htmlDeVideo(pedido({ animaciones: [a(curva)] }), FUENTES), ['texto-1']); linea.seek(t); return Number(estilos['texto-1'].opacity) }
+    expect([en('anticipa', 2), en('rebota', 2)]).toEqual([-0.0877, 1.0877])
+    expect([en('anticipa', 1), en('rebota', 3)]).toEqual([-0.0641, 1.0641])
+    expect([en('anticipa', 0), en('anticipa', 4), en('rebota', 0), en('rebota', 4)]).toEqual([0, 1, 0, 1])
+    expect(EXCESO_DE_LAS_CURVAS).toBe(1.70158)
+    expect(CURVAS_DE_ANIMACION).toEqual(['lineal', 'suave', 'entra', 'sale', 'anticipa', 'rebota'])
+  })
+  it('🔴 22-dic · anticipa y rebota pasan el filtro (las demás curvas raras siguen fuera)', () => {
+    expect(animacionesValidas([anim({ curva: 'anticipa', hasta: 2 }), anim({ curva: 'rebota', desde: 2, hasta: 4 })], new Set(['camara']), 12).map((x) => x.curva)).toEqual(['anticipa', 'rebota'])
+    expect(animacionesValidas([anim({ curva: 'back' as never }), anim({ curva: 'Rebota' as never })], new Set(['camara']), 12)).toEqual([])
   })
   it('🔴 el movimiento: mover en fracción del ancho/alto del video, escala y giro en un solo transform', () => {
     const h = htmlDeVideo(pedido({ animaciones: [anim({ propiedad: 'mover_x', de: 0, a: 0.1, desde: 0, hasta: 2 }), anim({ propiedad: 'mover_y', de: 0, a: -0.05, desde: 0, hasta: 2 }), anim({ propiedad: 'escala', de: 1, a: 1.2, desde: 0, hasta: 2 }), anim({ propiedad: 'girar', de: 0, a: 10, desde: 0, hasta: 2 })] }), FUENTES)

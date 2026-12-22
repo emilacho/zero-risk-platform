@@ -14,8 +14,14 @@
 /** 2b · `cifra` = el número que escribe una pieza con cifra (`data-cifra`, ver `texto-en-piezas.ts`): el contador */
 export const PROPIEDADES_ANIMABLES = ['escala', 'mover_x', 'mover_y', 'girar', 'opacidad', 'cifra'] as const
 export type PropiedadAnimada = (typeof PROPIEDADES_ANIMABLES)[number]
-/** lineal · suave (entra y sale despacio) · entra (arranca despacio) · sale (frena al final) */
-export const CURVAS_DE_ANIMACION = ['lineal', 'suave', 'entra', 'sale'] as const
+/**
+ * lineal · suave (entra y sale despacio) · entra (arranca despacio) · sale (frena al final) ·
+ * 22-dic (S4-06 b, rediseño de #1405 con CC1) · anticipa (retrocede un poco antes de salir, «back.in») · rebota (se pasa un poco y vuelve, «back.out»).
+ * Las dos últimas salen de su rango a mitad del tramo (es el gesto) y terminan exactas en sus extremos.
+ */
+export const CURVAS_DE_ANIMACION = ['lineal', 'suave', 'entra', 'sale', 'anticipa', 'rebota'] as const
+/** cuánto se pasan «anticipa» y «rebota» (el valor por omisión de GSAP: ≈ 10 % del recorrido) */
+export const EXCESO_DE_LAS_CURVAS = 1.70158
 export type CurvaDeAnimacion = (typeof CURVAS_DE_ANIMACION)[number]
 
 /**
@@ -78,7 +84,7 @@ export function animacionesValidas(lista: unknown, capas: ReadonlySet<string>, s
  */
 export const MOTOR_DE_LA_LINEA = `(function(){
 var Z=__ZR_DATOS__;
-function curva(c,x){x=x<0?0:x>1?1:x;if(c==='lineal')return x;if(c==='entra')return x*x*x;if(c==='sale'){var y=1-x;return 1-y*y*y}return x<0.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2}
+function curva(c,x){x=x<0?0:x>1?1:x;if(c==='lineal')return x;if(c==='entra')return x*x*x;if(c==='sale'){var y=1-x;return 1-y*y*y}var k=${EXCESO_DE_LAS_CURVAS};if(c==='anticipa')return (k+1)*x*x*x-k*x*x;if(c==='rebota'){var w=x-1;return 1+(k+1)*w*w*w+k*w*w}return x<0.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2}
 function valor(g,t,neutro){if(!g||!g.length)return neutro;var v=g[0].de;for(var i=0;i<g.length;i++){var a=g[i];if(t<a.desde)return v;if(t>=a.hasta){v=a.a;continue}return a.de+(a.a-a.de)*curva(a.curva,(t-a.desde)/(a.hasta-a.desde))}return v}
 function r4(n){return Math.round(n*10000)/10000}
 function cifra(v,f){var s=Math.abs(v).toFixed(f.decimales).split('.');var e=f.miles?s[0].replace(/\\B(?=(\\d{3})+(?!\\d))/g,f.miles):s[0];return f.pre+(v<0?'-':'')+e+(f.decimales?f.decimal+s[1]:'')+f.post}
