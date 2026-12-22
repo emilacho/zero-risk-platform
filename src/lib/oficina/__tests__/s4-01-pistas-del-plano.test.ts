@@ -299,4 +299,12 @@ describe('S4-01 · lo que pidió CC7 (c08, c14, c11, c12, c15)', () => {
       expect(g.planos[0].sujeto, sujeto).toEqual(leerSujeto(SUJETOS[0]))
     }
   })
+  // 22-dic · 🟡 de CC6 (x38): el gemelo de c15 en «Punto de luz:»
+  it('🔴 x38 · el punto de luz que la mesa escribe con negrita o comillas de código se lee limpio en la hoja', () => {
+    for (const luz of ['**la ventana** · desde la izquierda · la cara', '`la ventana` · desde la izquierda · la cara', '__la ventana__ · desde la izquierda · la cara']) {
+      const g = traducirGuion(HOJA({ 1: { luz } }), { pistasDelPlano: true })
+      expect(g.ok, luz).toBe(true)
+      expect(g.planos[0].punto_de_luz, luz).toEqual({ fuente: 'la ventana', desde: 'desde la izquierda', ilumina: 'la cara' })
+    }
+  })
 })
