@@ -9,6 +9,7 @@
  */
 
 import { lineaDeSonidoDeLaHoja } from './sonido'
+import { seccionDeLaLimpieza, type TomasDeLaLimpieza } from './eleccion-de-limpieza'
 
 export const ESQUEMA_MONTAJE = 'lista_de_cortes.v1'
 /** el paso de la plantilla que monta */
@@ -183,6 +184,8 @@ export function clipLegible(m: MaterialDelClip): string {
 export function tareaDelMontajista(o: {
   brief_texto: string; red: string; formato: string; segundos: { min: number; max: number }; material: MaterialDelClip[]; contrato: string
   guion_texto?: string; devolucion?: string; errorDeFormato?: string
+  /** 22-dic · S4-14 (2) · la medida de DeepFilterNet por toma (CC3): el editor elige nada/suave/limpia con su razón · ausente = el pedido de siempre */
+  limpieza?: TomasDeLaLimpieza | null
 }): string {
   return [
     `## La pieza\nUn ${o.formato} para ${o.red}, de ${o.segundos.min} a ${o.segundos.max} s, armado SOLO con el material grabado del cliente que sigue. No se genera ni se inventa nada.`,
@@ -194,6 +197,7 @@ export function tareaDelMontajista(o: {
       ? '## Tu trabajo\nMonta el guion de la mesa, plano por plano, en su orden: para cada plano elige del material la frase y la toma que lo cumplen (su línea «Material:» es la guía), córtalas sin partir palabras y pon encima las tomas de apoyo justo cuando se nombra lo que muestran. No cambies el concepto, el gancho ni el cierre del guion. Si para un plano no hay material que lo cumpla, no lo inventes: dilo en «faltantes», con el número del plano.'
       : '## Tu trabajo\nArma el montaje: elige las mejores frases entre las tomas, córtalas sin partir palabras, ordénalas para que la historia se entienda y enganche, y pon encima las tomas de apoyo justo cuando se nombra lo que muestran. Si algo que pide el brief no está en el material, dilo en «faltantes».',
     `## Los efectos de sonido (opcional, por tramo de la línea)\nSi un tramo gana con un efecto, escríbelo en su campo «sonido» con este formato: ${lineaDeSonidoDeLaHoja().replace(/^Sonido: /, '')}. Aquí el «plano» es el tramo. Las tomas ya traen su voz: un efecto nunca la tapa; si no suma, no pongas ninguno.`,
+    ...(seccionDeLaLimpieza(o.limpieza) ? [seccionDeLaLimpieza(o.limpieza) as string] : []),
     ...(o.devolucion ? [o.devolucion] : []),
     ...(o.errorDeFormato ? [`## Corrige el formato\n${o.errorDeFormato}`] : []),
     `## Formato de tu respuesta\nSolo este JSON:\n${o.contrato}`,
