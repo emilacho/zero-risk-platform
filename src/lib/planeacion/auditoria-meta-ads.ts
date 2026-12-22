@@ -215,7 +215,8 @@ export function chequearFatiga(filas: ReadonlyArray<FilaDiaria>, hasta: string):
     if (!ad || !dias.includes(f.snapshot_date)) continue
     porAnuncio.set(ad, [...(porAnuncio.get(ad) ?? []), f])
   }
-  const resultados: Resultado[] = []
+  let medidos = 0
+  let avisos = 0
   const sinFrecuencia: string[] = []
   for (const [ad, fs] of porAnuncio) {
     if (new Set(fs.map((f) => f.snapshot_date)).size < DIAS_DE_FATIGA) continue
@@ -230,19 +231,18 @@ export function chequearFatiga(filas: ReadonlyArray<FilaDiaria>, hasta: string):
     // clicsA · impB) para que el borde exacto (20 %, 10 %) no dependa del redondeo de dividir
     const cae = (umbral: number): number => (100 - Math.round(umbral * 100)) * clicsA * impB - 100 * clicsB * impA
     const caida = 1 - (clicsB / impB) / (clicsA / impA)
-    if (cae(CAIDA_DE_CTR_FATIGA) > 0) { resultados.push('desconocido'); sinFrecuencia.push(`${ad} (CTR −${pct(caida)})`) }
-    else if (cae(CAIDA_DE_CTR_AVISO) >= 0) resultados.push('aviso')
-    else resultados.push('pasa')
+    medidos += 1
+    if (cae(CAIDA_DE_CTR_FATIGA) > 0) sinFrecuencia.push(`${ad} (CTR −${pct(caida)})`)
+    else if (cae(CAIDA_DE_CTR_AVISO) >= 0) avisos += 1
   }
-  if (!resultados.length) return { id: 'M-CR4', resultado: 'desconocido', evidencia: `ningún anuncio tiene las ${DIAS_DE_FATIGA} filas diarias con impresiones hasta ${hasta}` }
+  if (!medidos) return { id: 'M-CR4', resultado: 'desconocido', evidencia: `ningún anuncio tiene las ${DIAS_DE_FATIGA} filas diarias con impresiones hasta ${hasta}` }
   if (sinFrecuencia.length) {
     return {
       id: 'M-CR4', resultado: 'desconocido',
-      evidencia: `${sinFrecuencia.length} de ${resultados.length} anuncios medidos caen más de 20 %: ${sinFrecuencia.join('; ')}; falta la frecuencia de 7 días por anuncio para decir si es fatiga (las filas la traen por día y el alcance no se suma)`,
+      evidencia: `${sinFrecuencia.length} de ${medidos} anuncios medidos caen más de 20 %: ${sinFrecuencia.join('; ')}; falta la frecuencia de 7 días por anuncio para decir si es fatiga (las filas la traen por día y el alcance no se suma)`,
     }
   }
-  const r = peorDe(resultados)
-  return { id: 'M-CR4', resultado: r, evidencia: `${resultados.length} anuncios medidos en ${DIAS_DE_FATIGA} días; ${resultados.filter((x) => x === 'aviso').length} con caída del CTR de 10 a 20 %` }
+  return { id: 'M-CR4', resultado: avisos ? 'aviso' : 'pasa', evidencia: `${medidos} anuncios medidos en ${DIAS_DE_FATIGA} días; ${avisos} con caída del CTR de 10 a 20 %` }
 }
 
 /** M-CR12 · CTR del periodo (clics / impresiones) contra el mínimo de referencia: pasa desde el mínimo, aviso desde la mitad. */

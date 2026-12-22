@@ -101,8 +101,10 @@ describe('M-CR4 · fatiga (CTR −20 % en 14 días con frecuencia de 7 días >3;
     expect(chequearFatiga(dosSemanas('ad', 20, 19, 9), HASTA).resultado).toBe('pasa')
   })
   it('pasa y aviso: la evidencia cuenta los medidos y los de 10 a 20 %', () => {
-    const h = chequearFatiga([...dosSemanas('a', 20, 20, 1), ...dosSemanas('b', 20, 18, 1)], HASTA)
-    expect(h).toMatchObject({ resultado: 'aviso', evidencia: '2 anuncios medidos en 14 días; 1 con caída del CTR de 10 a 20 %' })
+    const h = chequearFatiga([...dosSemanas('a', 20, 20, 1), ...dosSemanas('b', 20, 18, 1), ...dosSemanas('c', 20, 19, 1)], HASTA)
+    expect(h).toMatchObject({ resultado: 'aviso', evidencia: '3 anuncios medidos en 14 días; 1 con caída del CTR de 10 a 20 %' })
+    expect(chequearFatiga([...dosSemanas('a', 20, 20, 1), ...dosSemanas('c', 20, 19, 1)], HASTA))
+      .toMatchObject({ resultado: 'pasa', evidencia: '2 anuncios medidos en 14 días; 0 con caída del CTR de 10 a 20 %' })
   })
   it('un anuncio que cae más de 20 % deja la cuenta DESCONOCIDA aunque otro pase (podría ser falla)', () => {
     const h = chequearFatiga([...dosSemanas('a', 20, 20, 1), ...dosSemanas('b', 20, 10, 4)], HASTA)
@@ -125,8 +127,10 @@ describe('M-CR4 · fatiga (CTR −20 % en 14 días con frecuencia de 7 días >3;
     expect(chequearFatiga([...cae, ...aviso], HASTA).resultado).toBe('desconocido')
   })
   it('un anuncio con 13 días, o días fuera de la ventana, no se mide → desconocido', () => {
-    expect(chequearFatiga(dosSemanas('ad', 20, 10, 9).filter((_, i) => i !== 3), HASTA).resultado).toBe('desconocido')
-    expect(chequearFatiga(dosSemanas('ad', 20, 10, 9), '2026-12-27').resultado).toBe('desconocido')
+    // con un anuncio que pasa, para que el «desconocido» salga de los días y no de la caída
+    expect(chequearFatiga(dosSemanas('ad', 20, 20, 1), HASTA).resultado).toBe('pasa')
+    expect(chequearFatiga(dosSemanas('ad', 20, 20, 1).filter((_, i) => i !== 3), HASTA).resultado).toBe('desconocido')
+    expect(chequearFatiga(dosSemanas('ad', 20, 20, 1), '2026-12-27').resultado).toBe('desconocido')
   })
   it('sin clics en la primera semana no se puede medir la caída → desconocido', () => {
     expect(chequearFatiga(dosSemanas('ad', 0, 10, 9), HASTA).resultado).toBe('desconocido')
@@ -168,6 +172,9 @@ describe('M-ST17 · presupuesto ≥ 5 × CPA objetivo', () => {
   it('las campañas pausadas o sin presupuesto no cuentan; si no queda ninguna → desconocido', () => {
     expect(chequearPresupuesto([k(5, 'PAUSED'), k(null)], { cpa_objetivo: 10 }).resultado).toBe('desconocido')
     expect(chequearPresupuesto([k(5, 'PAUSED'), k(60)], { cpa_objetivo: 10 }).resultado).toBe('pasa')
+    // la cuenta toma la peor campaña: aviso + falla → falla, en los dos órdenes (la fatiga ya no puede fallar; esto cuida a `peorDe`)
+    expect(chequearPresupuesto([k(20), k(10)], { cpa_objetivo: 10 }).resultado).toBe('falla')
+    expect(chequearPresupuesto([k(10), k(20)], { cpa_objetivo: 10 }).resultado).toBe('falla')
   })
 })
 
