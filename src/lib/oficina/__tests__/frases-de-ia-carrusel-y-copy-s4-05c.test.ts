@@ -91,6 +91,15 @@ describe('la propuesta nunca cambia lo que dice la frase (obs. de CC6 y CC7 en #
     expect(reescrituraPropuesta('Pregúntanos ¿qué pan quieres? En definitiva, ven.')).toBe('Pregúntanos ¿qué pan quieres? Ven.')
     expect(reescrituraPropuesta('hoy hay pan.\nEn conclusión, ven.')).toBe('hoy hay pan.\nVen.')
     expect(reescrituraPropuesta('Hoy, en conclusión, ven.')).toBe('Hoy ven.')
+    // a media frase o tras coma no hay mayúscula; tras un salto de línea sin punto, sí
+    expect(reescrituraPropuesta('Ven y en definitiva prueba.')).toBe('Ven y prueba.')
+    expect(reescrituraPropuesta('Ven hoy, en definitiva prueba el pan.')).toBe('Ven hoy, prueba el pan.')
+    expect(reescrituraPropuesta('Ven hoy\nEn conclusión, pide pan.')).toBe('Ven hoy\nPide pan.')
+    expect(reescrituraPropuesta('Ven hoy\nEl truco: la masa madre.')).toBe('Ven hoy\nLa masa madre.')
+  })
+  it('CC6 · las comas que sobran tras quitar algo se juntan en una: ni «Panbarato» ni «, ,»', () => {
+    expect(reescrituraPropuesta('Pan, en definitiva,barato.')).toBe('Pan, barato.')
+    expect(reescrituraPropuesta('Pan fresco, ¿El resultado? , sabor de casa.')).toBe('Pan fresco, sabor de casa.')
   })
   it('CC7 · «vale la pena destacar» y «cabe destacar» sin «que» son el verbo: no se quitan; con «que», sí', () => {
     expect(reescrituraPropuesta('Vale la pena destacar el horario nuevo.')).toBeNull()
