@@ -10,7 +10,7 @@
 import { fichaPorOmision } from '../../video/parametros'
 import { lineaDeAudio } from './audio-del-clip'
 import { esNotaDelDirector, limpiarPie, limpiarTexto, notasEnCursiva } from '../mesa/traductor'
-import { faltasDeLaEscalera, leerEscalera, leerTension, lineasDeLaEscalera, type EscaleraDeLaPieza, type TensionDelPlano } from './escalera'
+import { escaleraDeclarada, faltasDeLaEscalera, leerEscalera, leerTension, lineasDeLaEscalera, type EscaleraDeLaPieza, type EscaleraLeida, type TensionDelPlano } from './escalera'
 
 /**
  * 16-nov · Sprint 2 · S2-1 (CC1) · HOJA DE PLANOS · los roles que un plano cumple en la historia (método rea-video, reescrito). Es una GUÍA para la mesa, no una
@@ -138,7 +138,7 @@ export interface TraduccionDeGuion {
   estructura?: string
   /** 29-nov · Sprint 3 · M3 · el estilo que eligió la mesa del catálogo (sección «## Estilo»): su clave, su recurso distintivo y en qué planos va */
   estilo?: EstiloDeLaHoja
-  /** 22-dic · Sprint 4 · S4-03 (b, c) · lo que está en juego y la pregunta que abre y cierra (líneas de «## Estructura», completas); solo con `limites.video.escalera_de_la_historia` · lo lee `guionLegible` */
+  /** 22-dic · Sprint 4 · S4-03 (b, c) · los niveles que declaró la mesa y lo de cada uno (en juego, la pregunta que abre y cierra), completos; solo con `limites.video.escalera_de_la_historia` · lo leen `guionLegible` y la revisión de calidad (solo lo declarado) */
   escalera?: EscaleraDeLaPieza
 }
 
@@ -400,7 +400,7 @@ function personajesDelPlano(texto: string | undefined, declarados: PersonajeDeLa
   return { ids, no_hallados }
 }
 
-export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreguntas?: number; /** Sprint 2 · S2-1 · la duración aprobada es DATO de la plantilla (`limites.video.segundos_min/max`); sin ella, la de siempre (8–15 s) */ segundosMin?: number; segundosMax?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente: con ellas se revisa «## Estilo» (sin ellas, se lee pero no se avisa) */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña (clave del catálogo o «manual») */ estiloDeLaCampana?: string; /** 22-dic · S4-03 · `limites.video.escalera_de_la_historia`: lee y comprueba la escalera (en juego, pregunta, giro en el cuerpo, tensión) */ escaleraDeLaHistoria?: boolean } = {}): TraduccionDeGuion {
+export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreguntas?: number; /** Sprint 2 · S2-1 · la duración aprobada es DATO de la plantilla (`limites.video.segundos_min/max`); sin ella, la de siempre (8–15 s) */ segundosMin?: number; segundosMax?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente: con ellas se revisa «## Estilo» (sin ellas, se lee pero no se avisa) */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña (clave del catálogo o «manual») */ estiloDeLaCampana?: string; /** 22-dic · S4-03 · `limites.video.escalera_de_la_historia`: lee la escalera y comprueba solo los niveles que la mesa declaró (en juego, pregunta y tensión, giro en el cuerpo) */ escaleraDeLaHistoria?: boolean } = {}): TraduccionDeGuion {
   const maxP = o.maxPreguntas ?? 1
   const MIN = Number.isFinite(o.segundosMin) && (o.segundosMin as number) > 0 ? Math.round(o.segundosMin as number) : fichaPorOmision().segundos_min
   const MAX = Number.isFinite(o.segundosMax) && (o.segundosMax as number) >= MIN ? Math.round(o.segundosMax as number) : Math.max(MIN, fichaPorOmision().segundos_max)
@@ -409,7 +409,7 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
   let pie = '', audio = '', noCambia = '', estructura = ''
   // 22-dic · S4-03 · la escalera: solo con el interruptor
   const conEscalera = o.escaleraDeLaHistoria === true
-  let escaleraCruda: ReturnType<typeof leerEscalera> = {}
+  let escaleraCruda: EscaleraLeida = {}
   const tensionesIlegibles: number[] = []
   let estilo: EstiloDeLaHoja | null = null
   let subtitulos: TraduccionDeGuion['subtitulos']
@@ -539,17 +539,16 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
     avisos.push(...r.avisos)
     if (r.efectos.length) p.sonido = r.efectos
   }
-  // 22-dic · S4-03 · la escalera se usa completa o no se usa: lo que falta vuelve a la mesa; sin preguntas, se avisa y la pieza va sin escalera
+  // 22-dic · S4-03 · la escalera se usa completa o no se usa: lo que falta vuelve a la mesa; sin preguntas, se avisa y la pieza va sin escalera.
+  //   AJUSTE 16:25Z · guía, no reja: se comprueba solo lo que la mesa declaró en «Niveles:»; la tensión de los planos se guarda solo si declaró «arco»
   let escalera: EscaleraDeLaPieza | undefined
   if (conEscalera) {
     const falta = faltasDeLaEscalera({ escalera: escaleraCruda, planos, tensionesIlegibles })
     if (falta.length && (o.preguntasHechas ?? 0) < maxP) return { ...vacio('escalera incompleta'), pregunta: `La escalera de la historia está incompleta: ${falta.join('; ')}.` }
-    if (falta.length) {
-      for (const x of falta) avisos.push(`escalera: ${x}; la pieza va sin escalera`)
-      for (const p of planos) delete p.tension
-    } else if (escaleraCruda.en_juego && escaleraCruda.en_juego !== 'ilegible' && escaleraCruda.pregunta && escaleraCruda.pregunta !== 'ilegible') {
-      escalera = { en_juego: escaleraCruda.en_juego, pregunta: escaleraCruda.pregunta }
-    }
+    const declarada = falta.length ? null : escaleraDeclarada(escaleraCruda)
+    if (falta.length) for (const x of falta) avisos.push(`escalera: ${x}; la pieza va sin escalera`)
+    if (declarada) escalera = declarada
+    if (!declarada?.niveles.includes('arco')) for (const p of planos) delete p.tension
   }
   const fotos: string[] = []
   for (const p of planos) if (p.foto_id && !fotos.includes(p.foto_id)) fotos.push(p.foto_id)
