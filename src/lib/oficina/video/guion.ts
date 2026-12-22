@@ -10,6 +10,7 @@
 import { fichaPorOmision } from '../../video/parametros'
 import { lineaDeAudio } from './audio-del-clip'
 import { esNotaDelDirector, limpiarPie, limpiarTexto, notasEnCursiva } from '../mesa/traductor'
+import { faltasDeLasPistas, leerPuntoDeLuz, leerSujeto, sujetoValido, type MovimientoDelSujeto, type PuntoDeLuz } from './pistas'
 
 /**
  * 16-nov · Sprint 2 · S2-1 (CC1) · HOJA DE PLANOS · los roles que un plano cumple en la historia (método rea-video, reescrito). Es una GUÍA para la mesa, no una
@@ -89,6 +90,10 @@ export interface Plano {
   personajes?: string[]
   /** Sprint 3 · M4c-2 · los efectos con nombre que pide el plano (`efectos.ts`), sin tope (30-nov · Emilio): solo los del catálogo que no esperan a M12 y traen su dato cuando lo muestran */
   efectos?: EfectoDelPlano[]
+  /** 22-dic · Sprint 4 · S4-01 (a) · el movimiento del sujeto, aparte de la cámara: qué hace y sus 3 momentos (anticipa, arranca, frena) en segundos dentro del plano; solo con `limites.video.pistas_del_plano` */
+  sujeto?: MovimientoDelSujeto
+  /** 22-dic · Sprint 4 · S4-01 (b) · UN punto de luz del plano (fuente, desde dónde, qué ilumina); solo con `limites.video.pistas_del_plano` */
+  punto_de_luz?: PuntoDeLuz
 }
 
 /**
@@ -172,7 +177,7 @@ export function leerSubtitulos(lineas: string[]): TraduccionDeGuion['subtitulos'
   return { energia: e ? (e[1] as 'alta' | 'conversacion' | 'calma') : 'conversacion', ...(i ? { idioma: i[1] } : {}) }
 }
 
-type CampoDelPlano = 'se_ve' | 'movimiento' | 'texto_en_pantalla' | 'foto' | 'rol' | 'dice' | 'intencion' | 'tamano' | 'lente' | 'luz' | 'producto' | 'estado_final' | 'prompt_imagen' | 'prompt_video' | 'personajes' | 'locucion' | 'sonido' | 'efecto' | 'ensayo'
+type CampoDelPlano = 'se_ve' | 'movimiento' | 'texto_en_pantalla' | 'foto' | 'rol' | 'dice' | 'intencion' | 'tamano' | 'lente' | 'luz' | 'producto' | 'estado_final' | 'prompt_imagen' | 'prompt_video' | 'personajes' | 'locucion' | 'sonido' | 'efecto' | 'ensayo' | 'sujeto' | 'punto_de_luz'
 const CAMPOS: Array<[RegExp, CampoDelPlano]> = [
   [/^(se ve|imagen|descripcion|accion|escena|visual|que se ve)$/, 'se_ve'],
   [/^(movimiento|camara|camara y movimiento|ritmo|movimiento de camara)$/, 'movimiento'],
@@ -185,6 +190,9 @@ const CAMPOS: Array<[RegExp, CampoDelPlano]> = [
   [/^(tamano|tamano de plano|plano|encuadre)$/, 'tamano'],
   [/^(lente|optica|objetivo de camara)$/, 'lente'],
   [/^(luz|iluminacion)$/, 'luz'],
+  // 22-dic · S4-01 (a, b) · las pistas del plano (solo se leen con `limites.video.pistas_del_plano`)
+  [/^(sujeto|movimiento del sujeto)$/, 'sujeto'],
+  [/^(punto de luz|fuente de luz)$/, 'punto_de_luz'],
   [/^(producto|sale el producto|producto en cuadro)$/, 'producto'],
   [/^(estado final|termina|termina en|como termina|continuidad)$/, 'estado_final'],
   [/^(prompt de imagen|prompt imagen|imagen clave|pedido de imagen)$/, 'prompt_imagen'],
@@ -393,7 +401,7 @@ function personajesDelPlano(texto: string | undefined, declarados: PersonajeDeLa
   return { ids, no_hallados }
 }
 
-export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreguntas?: number; /** Sprint 2 · S2-1 · la duración aprobada es DATO de la plantilla (`limites.video.segundos_min/max`); sin ella, la de siempre (8–15 s) */ segundosMin?: number; segundosMax?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente: con ellas se revisa «## Estilo» (sin ellas, se lee pero no se avisa) */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña (clave del catálogo o «manual») */ estiloDeLaCampana?: string } = {}): TraduccionDeGuion {
+export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreguntas?: number; /** Sprint 2 · S2-1 · la duración aprobada es DATO de la plantilla (`limites.video.segundos_min/max`); sin ella, la de siempre (8–15 s) */ segundosMin?: number; segundosMax?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente: con ellas se revisa «## Estilo» (sin ellas, se lee pero no se avisa) */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña (clave del catálogo o «manual») */ estiloDeLaCampana?: string; /** 22-dic · S4-01 · `limites.video.pistas_del_plano`: lee y comprueba «Sujeto:» y «Punto de luz:» de cada plano */ pistasDelPlano?: boolean } = {}): TraduccionDeGuion {
   const maxP = o.maxPreguntas ?? 1
   const MIN = Number.isFinite(o.segundosMin) && (o.segundosMin as number) > 0 ? Math.round(o.segundosMin as number) : fichaPorOmision().segundos_min
   const MAX = Number.isFinite(o.segundosMax) && (o.segundosMax as number) >= MIN ? Math.round(o.segundosMax as number) : Math.max(MIN, fichaPorOmision().segundos_max)
@@ -435,6 +443,9 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
   const sinQueVer: number[] = []
   // 30-nov · M6 · los efectos se verifican DESPUÉS de fijar los tiempos (los planos se reparten o se escalan abajo)
   const sonidos: Array<[Plano, string]> = []
+  // 22-dic · S4-01 · las pistas del plano: solo con el interruptor; lo ilegible se nombra (no se adivina)
+  const conPistas = o.pistasDelPlano === true
+  const pistasIlegibles = { sujeto: [] as number[], luz: [] as number[] }
   bloques.slice(0, 12).forEach((s, i) => {
     const c = campos(s.lineas)
     const seVe = limpiarTexto(c.se_ve ?? c.suelto ?? '', true)
@@ -497,6 +508,10 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
       if (ef.efectos.length) p.efectos = ef.efectos
       avisos.push(...ef.avisos)
     }
+    if (conPistas) {
+      if (c.sujeto !== undefined) { const v = leerSujeto(limpiarTexto(c.sujeto)); if (v === 'ilegible') pistasIlegibles.sujeto.push(i + 1); else p.sujeto = v }
+      if (c.punto_de_luz !== undefined) { const v = leerPuntoDeLuz(limpiarTexto(c.punto_de_luz)); if (v === 'ilegible') pistasIlegibles.luz.push(i + 1); else p.punto_de_luz = v }
+    }
     planos.push(p)
   })
   if (sinQueVer.length && (o.preguntasHechas ?? 0) < maxP) {
@@ -526,6 +541,13 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
     const r = efectosDelPlano(s, p.hasta - p.desde, p.n)
     avisos.push(...r.avisos)
     if (r.efectos.length) p.sonido = r.efectos
+  }
+  // 22-dic · S4-01 · las pistas se comprueban con los tiempos ya fijados: lo que falta vuelve a la mesa; sin preguntas, se avisa y el plano va sin la pista que no sirve
+  if (conPistas) {
+    const falta = faltasDeLasPistas(planos, pistasIlegibles)
+    if (falta.length && (o.preguntasHechas ?? 0) < maxP) return { ...vacio('pistas del plano incompletas'), pregunta: `Las pistas de los planos están incompletas: ${falta.join('; ')}. En cada plano escribe «Sujeto: qué hace · anticipa <s> · arranca <s> · frena <s>» y «Punto de luz: fuente · desde dónde · qué ilumina».` }
+    for (const x of falta) avisos.push(`pistas del plano: ${x}; ese plano va sin esa pista`)
+    for (const p of planos) if (sujetoValido(p) !== 'ok') delete p.sujeto
   }
   const fotos: string[] = []
   for (const p of planos) if (p.foto_id && !fotos.includes(p.foto_id)) fotos.push(p.foto_id)

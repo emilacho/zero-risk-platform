@@ -17,6 +17,7 @@ import { MAX_FOTOS_POR_IMAGEN } from '../../imagen-sobre-foto'
 import { faseDeLaProduccion } from './propuestas'
 import { fotoPorId } from '../id-de-foto'
 import { idDelKit, queEsElKit, type KitDelElemento } from './kit'
+import { lineaDelPuntoDeLuz } from './pistas'
 
 export const PASO_IMAGENES_CLAVE = 'imagenes_clave'
 /** el mismo paso con la propuesta aprobada (orden acordado con CC1: mesa → imagenes_clave → borrador_video → aprobar_propuestas → imagenes_clave_final → pedido…) */
@@ -102,6 +103,8 @@ export function promptDeImagenClave(p: PlanoDeLaHoja, o: { total: number; propor
   return [
     `Key frame for shot ${p.n} of ${o.total} of a short vertical video (${o.proporcion}). It will be the first frame of the clip of this shot.${esTexto(p.rol) ? ` Narrative role of the shot: ${p.rol.trim()}.` : ''}`,
     cuerpo,
+    // 22-dic · S4-01 (b) · el punto de luz del plano (solo con `limites.video.pistas_del_plano`): el primer cuadro ya lleva la luz que sigue el clip
+    p.punto_de_luz ? lineaDelPuntoDeLuz(p.punto_de_luz) : '',
     // 18-nov · segunda opinión de GPT (CC6): «premium» estaba en el envoltorio de TODOS los prompts y es palabra prohibida de un manual. El envoltorio fijo no
     //   lleva adjetivos de marca: el estilo lo pone la hoja de la mesa (que sí lee el manual del cliente)
     // 19-nov · AVISO Lenovo (Emilio 16:32): tampoco «Photographic and realistic». El estilo de cada imagen sale del manual del cliente («cómo se produce con IA»)
