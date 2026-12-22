@@ -3,19 +3,24 @@
  * (ORDEN 22-dic 07:22Z): «A, el último cuadro REAL del clip anterior (literal de Emilio), con B como respaldo si el anterior falla».
  * Interruptor `limites.video.ultimo_cuadro_continua` (solo `true` exacto). US$ 0: todo con puertos falsos.
  */
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { escribirHoja } from '@/lib/cadena/hoja'
+import { rutaDeFfmpeg } from '@/lib/portero-alimenta/videos-del-cerebro'
 import { VOZ_DEL_GANCHO, convencionDelGuion } from '../mesa/pedidos'
 import { abrirEncargo } from '../orquestador'
-import { conAvisosDeContinuidad, sondearVideos } from '../orquestador-video'
+import { conAvisosDeContinuidad, primerCuadroDelEslabon, sondearVideos } from '../orquestador-video'
 import { TARGET_STEP_PRODUCIR } from '../sobre'
 import type { Plantilla } from '../tipos'
 import { traducirGuion } from '../video/guion'
 import { cotizarYEnviar } from '../video/motor-planos'
 import { conPrimerCuadro, pedidosPorPlano, type PedidoDePlano } from '../video/planos'
-import { parametrosDelVideo } from '../video/propuestas'
+import { parametrosDelVideo, traducirPropuestas } from '../video/propuestas'
 import { clipAnteriorDe, eslabonesDeLaCadena, esperaEnLaCadena, LINEA_DE_CONTINUIDAD_DE_LA_HOJA, plazoDeLaCadena, queHacerConElEslabon, respaldoDelEslabon, ultimoCuadroContinuaEncendido } from '../video/continuidad'
-import { argumentosDelUltimoCuadro, sacarUltimoCuadro } from '../video/ultimo-cuadro'
+import { argumentosDelUltimoCuadro, esJpeg, sacarUltimoCuadro } from '../video/ultimo-cuadro'
 import { CLIENTE, PARTE, crearMemoria } from './memoria'
 import { jugar, type Turno } from './mesa-arnes'
 import { crearMesaEnMemoria } from './mesa-memoria'
@@ -132,11 +137,88 @@ describe('M10 (c) · el último cuadro (ffmpeg inyectado)', () => {
     expect(argumentosDelUltimoCuadro('in.mp4', 'out.jpg', null)).toEqual(['-v', 'error', '-sseof', '-0.08', '-i', 'in.mp4', '-frames:v', '1', '-q:v', '2', '-y', 'out.jpg'])
     expect(argumentosDelUltimoCuadro('in.mp4', 'out.jpg', 0.05)).toContain('-sseof')
   })
-  it('🔴 nunca lanza: ffmpeg que falla o que no deja un JPEG vuelve como causa', async () => {
-    const falla = await sacarUltimoCuadro({ bytes: Buffer.from('mp4'), hasta_s: null, ffmpeg: 'ffmpeg', ejecutar: async () => { throw new Error('no existe') } })
-    expect(falla.ok).toBe(false)
-    const vacio = await sacarUltimoCuadro({ bytes: Buffer.from('mp4'), hasta_s: null, ffmpeg: 'ffmpeg', ejecutar: async () => ({ code: 0, stdout: '', stderr: '' }) as never })
-    expect(vacio.ok).toBe(false)
+  it('🔴 nunca lanza: ffmpeg que falla o que no deja un JPEG vuelve como causa (la última línea del error, entera)', async () => {
+    const lanza = await sacarUltimoCuadro({ bytes: Buffer.from('mp4'), hasta_s: null, ffmpeg: 'ffmpeg', ejecutar: async () => { throw new Error('no existe') } })
+    expect(lanza).toEqual({ ok: false, causa: 'no se pudo sacar el último cuadro: no existe' })
+    const falla = await sacarUltimoCuadro({ bytes: Buffer.from('mp4'), hasta_s: null, ffmpeg: 'ffmpeg', ejecutar: async () => ({ ok: false, salida: `aviso uno${SALTO}clip.mp4: Invalid data found when processing input${SALTO}` }) })
+    expect(falla).toEqual({ ok: false, causa: 'ffmpeg no pudo sacar el último cuadro (clip.mp4: Invalid data found when processing input)' })
+    const vacio = await sacarUltimoCuadro({ bytes: Buffer.from('mp4'), hasta_s: null, ffmpeg: 'ffmpeg', ejecutar: async () => ({ ok: true, salida: '' }) })
+    expect(vacio).toEqual({ ok: false, causa: 'ffmpeg no dejó el último cuadro' })
+    expect(await sacarUltimoCuadro({ bytes: Buffer.from('mp4'), hasta_s: null, ffmpeg: null })).toEqual({ ok: false, causa: 'ffmpeg no está disponible en este servidor' })
+  })
+  it('🔴 un JPEG liso (escena oscura, menos de 1 KB) vale; lo que no empieza como JPEG, no', () => {
+    expect(esJpeg(Buffer.concat([Buffer.from('ffd8ffe0', 'hex'), Buffer.alloc(400)]))).toBe(true)
+    expect(esJpeg(Buffer.concat([Buffer.from('89504e47', 'hex'), Buffer.alloc(4000)]))).toBe(false)
+    expect(esJpeg(Buffer.from('ffd8ffe0', 'hex'))).toBe(false)
+  })
+  const ff = process.env.FFMPEG_PATH || rutaDeFfmpeg()
+  it.skipIf(!ff)('🔴 ffmpeg REAL: azul 2 s + rojo 2 s · cortado en el segundo 2 da el último cuadro AZUL; entero, el ROJO', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'm10c-'))
+    try {
+      const mp4 = join(dir, 'clip.mp4')
+      execFileSync(ff!, ['-v', 'error', '-f', 'lavfi', '-i', 'color=blue:s=320x240:d=2:r=25', '-f', 'lavfi', '-i', 'color=red:s=320x240:d=2:r=25', '-filter_complex', '[0][1]concat=n=2:v=1:a=0,format=yuv420p', '-y', mp4])
+      const color = (jpg: Buffer) => { const f = join(dir, 'c.jpg'); writeFileSync(f, jpg); const rgb = execFileSync(ff!, ['-v', 'error', '-i', f, '-vf', 'scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']); return [...rgb.subarray(0, 3)] }
+      const bytes = readFileSync(mp4)
+      const corte = await sacarUltimoCuadro({ bytes, hasta_s: 2, ffmpeg: ff })
+      const entero = await sacarUltimoCuadro({ bytes, hasta_s: null, ffmpeg: ff })
+      if (!corte.ok || !entero.ok) throw new Error(JSON.stringify([corte, entero]))
+      const [r1, , b1] = color(corte.bytes)
+      const [r2, , b2] = color(entero.bytes)
+      expect(b1).toBeGreaterThan(200)
+      expect(r1).toBeLessThan(50)
+      expect(r2).toBeGreaterThan(200)
+      expect(b2).toBeLessThan(50)
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  }, 60_000)
+})
+
+describe('M10 (c) · el primer cuadro del eslabón (A, o el respaldo B con su aviso)', () => {
+  const enc = { id: 'enc1', client_id: 'cli1', dry_run: false } as never
+  const ahora = new Date(1_700_000_000_000)
+  const p = { n: 2, continua_de: 1, fotos: [], relacion: '9:16', respaldo_de_cierre: 'https://x/cierre-1.png' } as unknown as PedidoDePlano
+  const P = (o: { ultimo?: 'ok' | 'falla' | 'sin'; descarga?: boolean; guarda?: boolean; encuadra?: boolean } = {}) => {
+    const reg = { descargados: [] as string[], hasta: [] as Array<number | null>, guardados: [] as string[], encuadrados: [] as string[] }
+    return {
+      reg,
+      P: {
+        descargar: async (url: string) => { reg.descargados.push(url); if (o.descarga === false) throw new Error('404'); return Buffer.from('mp4') },
+        ...(o.ultimo === 'sin' ? {} : { ultimoCuadro: async (_b: Buffer, h: number | null) => { reg.hasta.push(h); return o.ultimo === 'falla' ? { ok: false as const, causa: 'ffmpeg murió' } : { ok: true as const, bytes: Buffer.from('jpg') } } }),
+        guardarArchivos: async (ruta: string, a: Array<{ nombre: string }>) => { reg.guardados.push(`${ruta}/${a[0].nombre}`); return o.guarda === false && ruta.endsWith('/continuidad') ? { ok: false as const, error: 'sin espacio' } : { ok: true as const, urls: { [a[0].nombre]: `https://bucket/${ruta}/${a[0].nombre}` } } },
+        video: { encuadrar: async (x: { url: string }) => { reg.encuadrados.push(x.url); return o.encuadra === false ? { ok: false as const, error: 'no abre' } : { ok: true as const, bytes: Buffer.from('jpg') } } },
+      } as never,
+    }
+  }
+  it('🔴 A: descarga el clip anterior, saca su último cuadro en el segundo del corte y lo guarda en la carpeta de continuidad', async () => {
+    const f = P()
+    expect(await primerCuadroDelEslabon(f.P, enc, p, 'https://x/clip-1.mp4', 4, ahora)).toEqual({ fuente: 'ultimo_cuadro_real', url: 'https://bucket/oficina/cli1/enc1/continuidad/p2-desde-p1-1700000000000.jpg' })
+    expect(f.reg.descargados).toEqual(['https://x/clip-1.mp4'])
+    expect(f.reg.hasta).toEqual([4])
+    expect(f.reg.encuadrados).toEqual([])
+  })
+  it('🔴 B: si el cuadro no sale (sin sacador, descarga, ffmpeg o almacén), la imagen de cierre del anterior ENCUADRADA, con la causa en el aviso', async () => {
+    for (const [o, causa] of [[{ ultimo: 'sin' }, 'el sacador del último cuadro no está conectado en este entorno'], [{ descarga: false }, 'no se pudo descargar el clip del plano anterior'], [{ ultimo: 'falla' }, 'ffmpeg murió'], [{ guarda: false }, 'no se pudo guardar el cuadro: sin espacio']] as const) {
+      const f = P(o)
+      const r = await primerCuadroDelEslabon(f.P, enc, p, 'https://x/clip-1.mp4', null, ahora)
+      expect(r, causa).toEqual({ fuente: 'cierre_del_anterior', url: expect.stringMatching(/\/encuadres\/p2-1700000000000\.jpg$/), aviso: `plano 2: no se pudo usar el último cuadro real del plano 1 (${causa}); arrancó de la imagen de cierre del plano 1` })
+      expect(f.reg.encuadrados, causa).toEqual(['https://x/cierre-1.png'])
+    }
+  })
+  it('🔴 B sin imagen de cierre, o que no se puede encuadrar: el cuadro de siempre, con aviso', async () => {
+    const sinCierre = await primerCuadroDelEslabon(P({ ultimo: 'falla' }).P, enc, { ...p, respaldo_de_cierre: undefined } as PedidoDePlano, 'u', null, ahora)
+    expect(sinCierre).toMatchObject({ fuente: 'el_de_siempre', aviso: expect.stringContaining('no tiene imagen de cierre') })
+    const noEncuadra = await primerCuadroDelEslabon(P({ ultimo: 'falla', encuadra: false }).P, enc, p, 'u', null, ahora)
+    expect(noEncuadra).toMatchObject({ fuente: 'el_de_siempre', aviso: expect.stringMatching(/arrancó de la imagen de cierre del plano 1, pero no se pudo encuadrar \(.*no abre.*\); arrancó de su primer cuadro de siempre$/) })
+  })
+})
+
+describe('M10 (c) · las propuestas también', () => {
+  const md = ['# Propuesta 1 · El horno', 'Concepto: el pan sale', HOJA(), '# Propuesta 2 · La mesa', 'Concepto: la mesa', HOJA()].join(SALTO)
+  it('🔴 traducirPropuestas lee «Continúa» solo si se lo piden', () => {
+    const on = traducirPropuestas(md, { objetivo: 2, ultimoCuadroContinua: true })
+    const off = traducirPropuestas(md, { objetivo: 2 })
+    if (!on.ok || !off.ok) throw new Error('sin propuestas')
+    expect(on.resultado.propuestas.map((x) => x.guion.planos.map((p) => p.continua ?? false))).toEqual([[false, true, true], [false, true, true]])
+    expect(off.resultado.propuestas.some((x) => x.guion.planos.some((p) => p.continua))).toBe(false)
   })
 })
 
@@ -166,9 +248,9 @@ const PLANTILLA_M10 = (on = true): Plantilla => ({ ...PLANTILLA_B, limites: { ..
 async function hastaElBrazoM10(b: ReturnType<typeof brazo>, o: { on?: boolean; ultimoCuadro?: 'ok' | 'falla' | 'sin' } = {}) {
   const M = crearMemoria({ parte: escribirHoja(INSUMOS).texto_md, plantilla: PLANTILLA_M10(o.on !== false) })
   M.P.mesa = crearMesaEnMemoria(TRAS_2012)
-  const pedidos: Array<{ clave: string; fotos: string[] }> = []
+  const pedidos: Array<{ clave: string; fotos: string[]; tope_usd: number }> = []
   const enviar = b.v.enviar.bind(b.v)
-  M.P.video = { ...b.v, async enviar(p) { pedidos.push({ clave: p.pedido.clave, fotos: [...(p.pedido.fotos ?? [])] }); return enviar(p) } }
+  M.P.video = { ...b.v, async enviar(p) { pedidos.push({ clave: p.pedido.clave, fotos: [...(p.pedido.fotos ?? [])], tope_usd: p.tope_usd }); return enviar(p) } }
   const cuadros: Array<number | null> = []
   if (o.ultimoCuadro !== 'sin') M.P.ultimoCuadro = async (_bytes, hasta_s) => { cuadros.push(hasta_s); return o.ultimoCuadro === 'falla' ? { ok: false as const, causa: 'ffmpeg no está' } : { ok: true as const, bytes: Buffer.from('jpg') } }
   else delete M.P.ultimoCuadro
@@ -195,9 +277,15 @@ describe('M10 (c) · por el motor entero (puertos falsos, US$ 0)', () => {
     expect(b.reg.cotizados.filter((c) => /:v\d+:p\d+$/.test(c)).map((c) => c.split(':').at(-1))).toEqual(['p1', 'p2', 'p3'])
     expect(pedidos).toHaveLength(1)
     expect((envio().en_cadena as unknown[]).length).toBe(2)
+    const tope = Number(envio().tope_usd)
+    expect(tope).toBeGreaterThan(0)
+    // el plano 1 salió con el tope menos lo reservado para el 2 y el 3
+    expect(pedidos[0].tope_usd).toBeCloseTo(tope - 2 * 1.06, 4)
     await sondear(5)
     expect(pedidos).toHaveLength(2)
     expect(pedidos[1].fotos).toEqual([expect.stringMatching(new RegExp(`/oficina/${CLIENTE}/${id}/continuidad/p2-desde-p1-\\d+\\.jpg$`))])
+    // el plano 2 sale con lo que queda: sin lo del 1 ni lo que sigue reservado para el 3
+    expect(pedidos[1].tope_usd).toBeCloseTo(tope - 1.06 - 1.06, 4)
     expect(M.encargos.get(id)!.estado).not.toBe('fallido')
     await sondear(10)
     expect(pedidos).toHaveLength(3)
@@ -228,14 +316,23 @@ describe('M10 (c) · por el motor entero (puertos falsos, US$ 0)', () => {
       expect(envio().avisos_de_continuidad, modo).toEqual([expect.stringMatching(/^plano 2: no se pudo usar el último cuadro real del plano 1 \(/), expect.stringMatching(/^plano 3: no se pudo usar el último cuadro real del plano 2 \(/)])
       await sondear(15)
       expect(b.reg.uniones, modo).toBe(1)
-      expect(JSON.stringify(M.encargos.get(id)!.estado_del_motor), modo).toMatch(/plano 2: no se pudo usar el último cuadro real del plano 1/)
+      // el aviso queda en el envío Y en el video que vuelve (nunca en silencio)
+      expect(JSON.stringify(M.encargos.get(id)!.estado_del_motor).split('plano 2: no se pudo usar el último cuadro real del plano 1').length - 1, modo).toBeGreaterThanOrEqual(2)
     }
+  })
+  it('🔴 si el anterior vuelve pasado el plazo y esta vuelta suelta un plano, NO se cierra por vencido: se espera al que acaba de salir', async () => {
+    const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
+    const { M, id, pedidos, sondear } = await hastaElBrazoM10(b)
+    await sondear(140)
+    expect(pedidos).toHaveLength(2)
+    expect(M.encargos.get(id)!.estado).not.toBe('fallido')
   })
   it('🔴 si el plano anterior falla, los que continúan NO se envían (nada se cobra por ellos) y el encargo falla con lo cobrado', async () => {
     const b = brazo({ estados: () => fallo })
-    const { M, id, pedidos, sondear } = await hastaElBrazoM10(b)
+    const { M, id, pedidos, sondear, envio } = await hastaElBrazoM10(b)
     await sondear(5)
     expect(pedidos).toHaveLength(1)
+    expect(envio().avisos_de_continuidad).toEqual(['los planos 2, 3 no se enviaron: continuaban de un plano que no se generó (no se cobró nada por ellos)'])
     await sondear(10)
     expect(pedidos).toHaveLength(1)
     expect(M.encargos.get(id)!.estado).toBe('fallido')

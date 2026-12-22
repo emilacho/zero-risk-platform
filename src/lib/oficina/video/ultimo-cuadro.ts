@@ -20,8 +20,8 @@ export function argumentosDelUltimoCuadro(entrada: string, salida: string, hasta
   return ['-v', 'error', ...buscar, '-i', entrada, '-frames:v', '1', '-q:v', '2', '-y', salida]
 }
 
-/** ¿es un JPEG de verdad? (un archivo vacío o un error de ffmpeg no abre ningún clip) */
-const esJpeg = (b: Buffer) => b.length > 1000 && b.subarray(0, 3).toString('hex') === 'ffd8ff'
+/** ¿es un JPEG de verdad? (un archivo vacío o un error de ffmpeg no abre ningún clip) · un cuadro liso (una escena a oscuras) pesa menos de 1 KB: basta la cabecera y algo de cuerpo */
+export const esJpeg = (b: Buffer) => b.length > 100 && b.subarray(0, 3).toString('hex') === 'ffd8ff'
 
 /**
  * saca el último cuadro que se ve de un clip (ffmpeg del servidor, US$ 0). Nunca lanza: lo que no pudo vuelve como `causa`.
@@ -38,7 +38,7 @@ export async function sacarUltimoCuadro(a: { bytes: Buffer; hasta_s: number | nu
     const salida = join(dir, 'ultimo.jpg')
     await writeFile(entrada, a.bytes)
     const r = await correr(ff, argumentosDelUltimoCuadro(entrada, salida, a.hasta_s), 30_000)
-    if (!r.ok) return { ok: false, causa: `ffmpeg no pudo sacar el último cuadro (${r.salida.replace(/\s+/g, ' ').trim().slice(0, 200) || 'sin detalle'})` }
+    if (!r.ok) return { ok: false, causa: `ffmpeg no pudo sacar el último cuadro (${r.salida.trim().split(/\r?\n/).filter((l) => l.trim()).at(-1)?.trim() || 'sin detalle'})` }
     let b: Buffer
     try { b = await readFile(salida) } catch { return { ok: false, causa: 'ffmpeg no dejó el último cuadro' } }
     return esJpeg(b) ? { ok: true, bytes: b } : { ok: false, causa: 'el último cuadro no salió como imagen' }

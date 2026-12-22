@@ -1354,7 +1354,7 @@ async function seguirLaCadena(P: Puertos, enc: Encargo, envio: EnvioGuardado, en
 }
 
 /** 22-dic · M10 (c) · el primer cuadro del plano que continúa: el último cuadro REAL del clip anterior (A) o el respaldo (B: la imagen de cierre del anterior, encuadrada; si no, el de siempre) */
-async function primerCuadroDelEslabon(P: Puertos, enc: Encargo, p: PedidoDePlano, url: string, hasta_s: number | null, ahora: Date): Promise<PrimerCuadroDeLaCadena> {
+export async function primerCuadroDelEslabon(P: Puertos, enc: Encargo, p: PedidoDePlano, url: string, hasta_s: number | null, ahora: Date): Promise<PrimerCuadroDeLaCadena> {
   const de = p.continua_de!
   let causa: string
   if (!P.ultimoCuadro) causa = 'el sacador del último cuadro no está conectado en este entorno'
