@@ -10,6 +10,7 @@
 import { fichaPorOmision } from '../../video/parametros'
 import { lineaDeAudio } from './audio-del-clip'
 import { esNotaDelDirector, limpiarPie, limpiarTexto, notasEnCursiva } from '../mesa/traductor'
+import { esRecorrido, faltasDelRecorrido, leerPunto, leerRecorrido, lineaDelMundo, type PuntoDelRecorrido, type RecorridoDeLaPieza } from './recorrido'
 
 /**
  * 16-nov · Sprint 2 · S2-1 (CC1) · HOJA DE PLANOS · los roles que un plano cumple en la historia (método rea-video, reescrito). Es una GUÍA para la mesa, no una
@@ -89,6 +90,8 @@ export interface Plano {
   personajes?: string[]
   /** Sprint 3 · M4c-2 · los efectos con nombre que pide el plano (`efectos.ts`), sin tope (30-nov · Emilio): solo los del catálogo que no esperan a M12 y traen su dato cuando lo muestran */
   efectos?: EfectoDelPlano[]
+  /** 22-dic · Sprint 4 · S4-02 (b) · el punto del recorrido que cuenta el plano: su lugar en el mundo, su metáfora física y la frase de la voz; solo con `limites.video.pieza_recorrido` */
+  punto?: PuntoDelRecorrido
 }
 
 /**
@@ -135,6 +138,8 @@ export interface TraduccionDeGuion {
   estructura?: string
   /** 29-nov · Sprint 3 · M3 · el estilo que eligió la mesa del catálogo (sección «## Estilo»): su clave, su recurso distintivo y en qué planos va */
   estilo?: EstiloDeLaHoja
+  /** 22-dic · Sprint 4 · S4-02 (a) · la pieza es un recorrido (sección «## Recorrido», completa): el mundo y el personaje (con su id de «## Personajes»); solo con `limites.video.pieza_recorrido` */
+  recorrido?: RecorridoDeLaPieza & { personaje_id: string }
 }
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -172,7 +177,7 @@ export function leerSubtitulos(lineas: string[]): TraduccionDeGuion['subtitulos'
   return { energia: e ? (e[1] as 'alta' | 'conversacion' | 'calma') : 'conversacion', ...(i ? { idioma: i[1] } : {}) }
 }
 
-type CampoDelPlano = 'se_ve' | 'movimiento' | 'texto_en_pantalla' | 'foto' | 'rol' | 'dice' | 'intencion' | 'tamano' | 'lente' | 'luz' | 'producto' | 'estado_final' | 'prompt_imagen' | 'prompt_video' | 'personajes' | 'locucion' | 'sonido' | 'efecto' | 'ensayo'
+type CampoDelPlano = 'se_ve' | 'movimiento' | 'texto_en_pantalla' | 'foto' | 'rol' | 'dice' | 'intencion' | 'tamano' | 'lente' | 'luz' | 'producto' | 'estado_final' | 'prompt_imagen' | 'prompt_video' | 'personajes' | 'locucion' | 'sonido' | 'efecto' | 'ensayo' | 'punto'
 const CAMPOS: Array<[RegExp, CampoDelPlano]> = [
   [/^(se ve|imagen|descripcion|accion|escena|visual|que se ve)$/, 'se_ve'],
   [/^(movimiento|camara|camara y movimiento|ritmo|movimiento de camara)$/, 'movimiento'],
@@ -185,6 +190,8 @@ const CAMPOS: Array<[RegExp, CampoDelPlano]> = [
   [/^(tamano|tamano de plano|plano|encuadre)$/, 'tamano'],
   [/^(lente|optica|objetivo de camara)$/, 'lente'],
   [/^(luz|iluminacion)$/, 'luz'],
+  // 22-dic · S4-02 · el punto del recorrido (solo se lee con `limites.video.pieza_recorrido`)
+  [/^(punto|punto del recorrido)$/, 'punto'],
   [/^(producto|sale el producto|producto en cuadro)$/, 'producto'],
   [/^(estado final|termina|termina en|como termina|continuidad)$/, 'estado_final'],
   [/^(prompt de imagen|prompt imagen|imagen clave|pedido de imagen)$/, 'prompt_imagen'],
@@ -393,13 +400,17 @@ function personajesDelPlano(texto: string | undefined, declarados: PersonajeDeLa
   return { ids, no_hallados }
 }
 
-export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreguntas?: number; /** Sprint 2 · S2-1 · la duración aprobada es DATO de la plantilla (`limites.video.segundos_min/max`); sin ella, la de siempre (8–15 s) */ segundosMin?: number; segundosMax?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente: con ellas se revisa «## Estilo» (sin ellas, se lee pero no se avisa) */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña (clave del catálogo o «manual») */ estiloDeLaCampana?: string } = {}): TraduccionDeGuion {
+export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreguntas?: number; /** Sprint 2 · S2-1 · la duración aprobada es DATO de la plantilla (`limites.video.segundos_min/max`); sin ella, la de siempre (8–15 s) */ segundosMin?: number; segundosMax?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente: con ellas se revisa «## Estilo» (sin ellas, se lee pero no se avisa) */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña (clave del catálogo o «manual») */ estiloDeLaCampana?: string; /** 22-dic · S4-02 · `limites.video.pieza_recorrido`: lee y comprueba «## Recorrido» y el «Punto:» de cada plano */ piezaRecorrido?: boolean } = {}): TraduccionDeGuion {
   const maxP = o.maxPreguntas ?? 1
   const MIN = Number.isFinite(o.segundosMin) && (o.segundosMin as number) > 0 ? Math.round(o.segundosMin as number) : fichaPorOmision().segundos_min
   const MAX = Number.isFinite(o.segundosMax) && (o.segundosMax as number) >= MIN ? Math.round(o.segundosMax as number) : Math.max(MIN, fichaPorOmision().segundos_max)
   const todas = secciones(md)
   const avisos: string[] = []
   let pie = '', audio = '', noCambia = '', estructura = ''
+  // 22-dic · S4-02 · el recorrido: solo con el interruptor
+  const conRecorrido = o.piezaRecorrido === true
+  let recorridoCrudo: Partial<RecorridoDeLaPieza> | null = null
+  const puntosIlegibles: number[] = []
   let estilo: EstiloDeLaHoja | null = null
   let subtitulos: TraduccionDeGuion['subtitulos']
   let tags: string[] = []
@@ -413,6 +424,7 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
     else if (esEstilo(s.titulo)) estilo = leerEstilo(s.lineas)
     else if (esLoQueNoCambia(s.titulo)) noCambia = limpiarTexto(s.lineas.join('\n'), true)
     else if (esEstructura(s.titulo)) estructura = limpiarTexto(s.lineas.join('\n'), true)
+    else if (conRecorrido && esRecorrido(s.titulo)) recorridoCrudo = leerRecorrido(s.lineas)
     else if (esPlano(s.titulo)) bloques.push(s)
   }
   if (!pie || !tags.length) {
@@ -497,6 +509,7 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
       if (ef.efectos.length) p.efectos = ef.efectos
       avisos.push(...ef.avisos)
     }
+    if (conRecorrido && c.punto !== undefined) { const v = leerPunto(limpiarTexto(c.punto)); if (v === 'ilegible') puntosIlegibles.push(i + 1); else p.punto = v }
     planos.push(p)
   })
   if (sinQueVer.length && (o.preguntasHechas ?? 0) < maxP) {
@@ -527,6 +540,22 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
     avisos.push(...r.avisos)
     if (r.efectos.length) p.sonido = r.efectos
   }
+  // 22-dic · S4-02 · el recorrido se usa completo o no se usa: lo que falta vuelve a la mesa; sin preguntas, se avisa y la pieza va sin recorrido
+  let recorrido: TraduccionDeGuion['recorrido']
+  if (conRecorrido) {
+    const personajeId = recorridoCrudo?.personaje ? personajesDelPlano(recorridoCrudo.personaje, personajes).ids[0] ?? null : null
+    const falta = faltasDelRecorrido({ recorrido: recorridoCrudo, personajeId, planos, ilegibles: puntosIlegibles })
+    if (falta.length && (o.preguntasHechas ?? 0) < maxP) return { ...vacio('recorrido incompleto'), pregunta: `El recorrido de la hoja está incompleto: ${falta.join('; ')}. Complétalo o quita «## Recorrido» y los «Punto:» de los planos.` }
+    if (falta.length) {
+      for (const x of falta) avisos.push(`recorrido: ${x}; la pieza va sin recorrido`)
+      for (const p of planos) delete p.punto
+    } else if (recorridoCrudo?.mundo && recorridoCrudo.personaje && personajeId) {
+      recorrido = { mundo: recorridoCrudo.mundo, personaje: recorridoCrudo.personaje, personaje_id: personajeId }
+      // el personaje sale en TODOS los planos (su ficha viaja con cada imagen y cada clip) y el mundo va en «lo que no cambia»
+      for (const p of planos) if (!(p.personajes ?? []).includes(personajeId)) p.personajes = [...(p.personajes ?? []), personajeId]
+      noCambia = [noCambia, lineaDelMundo(recorrido)].filter(Boolean).join('\n')
+    }
+  }
   const fotos: string[] = []
   for (const p of planos) if (p.foto_id && !fotos.includes(p.foto_id)) fotos.push(p.foto_id)
   // Sprint 2 · S2-1 · la hoja incompleta se AVISA en una sola línea por campo (no un aviso por plano: cada aviso es una sugerencia en los chequeos)
@@ -542,7 +571,7 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
   //   el recurso distintivo es el «Sello» de «## Estructura» (M8): si la línea del estilo no lo trae, se toma de ahí (una sola instrucción para la mesa)
   if (estilo && !estilo.recurso && !estilo.planos_del_recurso && estructura) estilo = { ...estilo, ...leerSello(estructura.split('\n')) }
   if (o.estilos) avisos.push(...avisosDelEstilo({ estilo, planos, claves: o.estilos, ...(o.estiloDeLaCampana ? { deLaCampana: o.estiloDeLaCampana } : {}) }))
-  return { ok: true, planos, segundos: total, audio, pie_de_foto: pie, hashtags: tags, fotos_ids: fotos, avisos, ...(estilo ? { estilo } : {}), ...(personajes.length ? { personajes } : {}), ...(subtitulos ? { subtitulos } : {}), ...(noCambia ? { no_cambia: noCambia } : {}), ...(estructura ? { estructura } : {}) }
+  return { ok: true, ...(recorrido ? { recorrido } : {}), planos, segundos: total, audio, pie_de_foto: pie, hashtags: tags, fotos_ids: fotos, avisos, ...(estilo ? { estilo } : {}), ...(personajes.length ? { personajes } : {}), ...(subtitulos ? { subtitulos } : {}), ...(noCambia ? { no_cambia: noCambia } : {}), ...(estructura ? { estructura } : {}) }
 }
 
 /**

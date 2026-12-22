@@ -17,6 +17,7 @@ import { MAX_FOTOS_POR_IMAGEN } from '../../imagen-sobre-foto'
 import { faseDeLaProduccion } from './propuestas'
 import { fotoPorId } from '../id-de-foto'
 import { idDelKit, queEsElKit, type KitDelElemento } from './kit'
+import { lineaDelPunto } from './recorrido'
 
 export const PASO_IMAGENES_CLAVE = 'imagenes_clave'
 /** el mismo paso con la propuesta aprobada (orden acordado con CC1: mesa → imagenes_clave → borrador_video → aprobar_propuestas → imagenes_clave_final → pedido…) */
@@ -217,7 +218,8 @@ export function pedidosDeImagenClave(o: { planos: PlanoDeLaHoja[]; aptas: FotoDe
     const fotoDelPlano = producto ? fotoDe.get(p.n) ?? null : fotoNombradaApta(p, o.aptas)
     const forma = { total: o.planos.length, proporcion: o.proporcion }
     const r = fotosDelPlano(p, fotoDelPlano, o.personajes ?? [], o.propias ?? [], p.fotos_extra?.length || p.personajes?.length ? [] : deLaPieza, o.kits ?? [])
-    const mas = (s: string) => [s, fijo, r.texto].filter(Boolean).join('\n')
+    // 22-dic · S4-02 (b) · el punto del recorrido del plano (solo con `limites.video.pieza_recorrido`)
+    const mas = (s: string) => [s, fijo, r.texto, p.punto ? lineaDelPunto(p.punto) : ''].filter(Boolean).join('\n')
     return {
       n: p.n, prompt: mas(promptDeImagenClave(p, forma)), foto: r.base, sin_foto_apta: producto && !fotoDelPlano,
       ...(llevaDosCuadros(p) ? { prompt_cierre: mas(promptDelCierre(p, forma)) } : {}),

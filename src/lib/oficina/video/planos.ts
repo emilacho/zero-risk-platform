@@ -12,6 +12,7 @@ import { buscarFotoPropia, formatoDeVideo, fotosPropiasConDireccion } from './pe
 import { fichasDeLaPieza, referenciasDelPlano, type FichaDePersonaje } from './ficha'
 import type { Plano, TraduccionDeGuion } from './guion'
 import { lineaDeAudio } from './audio-del-clip'
+import { lineaDelPunto } from './recorrido'
 import { textoDelVideoDeReferencia, type VideoDeReferencia } from './video-de-referencia'
 
 export interface PedidoDePlano {
@@ -175,7 +176,8 @@ export function pedidosPorPlano(o: {
     // 01-dic · M16 · el ensayo del plano: su texto (para qué sirve y qué no se dibuja de él) va delante, junto a la ficha de los personajes
     const ensayo = ensayoDelPlano(p.n, o.ensayos)
     if (ensayo && !ensayo.ok) { errores.push(...ensayo.errores.map((e) => `plano ${p.n}: ${e}`)); continue }
-    const delante = [ensayo?.texto ?? '', ref.texto].filter(Boolean).join('\n\n')
+    // 22-dic · S4-02 (b) · el punto del recorrido (solo existe con `limites.video.pieza_recorrido`): su lugar y su metáfora, en el clip de su plano
+    const delante = [ensayo?.texto ?? '', ref.texto, p.punto ? lineaDelPunto(p.punto) : ''].filter(Boolean).join('\n\n')
     // 29-nov · M1 · la ficha técnica y lo que no cambia van delante del texto del plano, sin desplazarlo (`textoDelClip`)
     const conLaPieza = textoDelClip({ plano: ic ? promptDelClip(p, o.guion.audio, undefined, o.musica_propia === true) : promptDelPlano(p, o.guion.audio, undefined, o.musica_propia === true), ficha_tecnica: fichaTecnicaDelClip(p, { total: planos.length, segundos: dura }), no_cambia: loQueNoCambiaDelClip(o.guion.no_cambia), personajes: delante })
     const delClip = conLaPieza.texto
