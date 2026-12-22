@@ -30,6 +30,7 @@ import { armarPedidoV, cabeLaVuelta, contextoDeRevisorV, costoDeVolver, ejecutar
 import { PASO_DIRIGIR_PLANOS } from './video/director'
 import { PASO_REVISAR_CADA_CLIP, PASO_REVISAR_LOS_REPETIDOS } from './video/cada-clip'
 import { PASO_SUBTITULAR } from './video/subtitulado'
+import { vistaPreviaDelCambio } from './video/cambio'
 import { FUNCION_BORRADOR_VIDEO } from './video/borradores'
 import { alLlegarAlPaso, decidir, FUNCION_APROBAR_PROPUESTAS, metadataDeAvisosDeConcepto, TURNO_DEL_DUENO, type DecisionDelDueno } from './video/aprobacion'
 import { PASO_MIRAR_VIDEO } from './video/mirada'
@@ -204,14 +205,14 @@ async function aplicar(P: Puertos, enc: Encargo, pl: Plantilla, indice: number, 
 }
 
 /** los estados en que un encargo ya no pide turnos */
-export const ESTADOS_CERRADOS: readonly string[] = ['cerrado', 'cerrado_por_tope', 'fallido', 'aprobada']
+export const ESTADOS_CERRADOS: readonly string[] = ['cerrado', 'cerrado_por_tope', 'fallido', 'aprobada', 'cotizado']
 
 export async function avanzar(P: Puertos, encargoId: string): Promise<Respuesta> {
   let enc = await P.almacen.leerEncargo(encargoId)
   if (!enc) return r(404, { error: 'encargo_inexistente' })
   const pl = await plantillaDe(P, enc)
   for (let vuelta = 0; vuelta < 80; vuelta++) {
-    if (['cerrado', 'cerrado_por_tope', 'fallido', 'aprobada'].includes(enc.estado)) return r(200, { accion: 'cerrado', estado: enc.estado, con_desacuerdo: enc.con_desacuerdo })
+    if (['cerrado', 'cerrado_por_tope', 'fallido', 'aprobada', 'cotizado'].includes(enc.estado)) return r(200, { accion: 'cerrado', estado: enc.estado, con_desacuerdo: enc.con_desacuerdo })
     const abierto = await P.almacen.turnoAbierto(enc.id)
     if (abierto) {
       // un «siguiente» repetido no abre otro paso: ENTREGA DE NUEVO el mismo pedido (mismo número, misma dispatch_key)
@@ -269,6 +270,12 @@ export async function avanzar(P: Puertos, encargoId: string): Promise<Respuesta>
         }
         const out = await ejecutarCodigo(P, enc, pl, paso)
         if (out.fallido) return fallar(P, enc, out.fallido)
+        // 22-dic · M11 (CC5) · el cambio pedido se cotiza: el paso queda registrado y el encargo cierra `cotizado` (no es fallo, sin alarma); nada más se gasta
+        if (out.cotizado) {
+          enc = await aplicar(P, enc, pl, sig.indice, out.res, { vuelta: sig.vuelta, turno: { paso: paso.clave, tipo: 'codigo', agente: null, dispatch_key: null, cost_usd: 0 } })
+          await P.almacen.guardar({ encargo_id: enc.id, estado_del_motor: enc.estado_del_motor, gasto_usd: enc.gasto_usd, estado: 'cotizado' })
+          return r(200, { accion: 'cerrado', estado: 'cotizado', motivo: out.cotizado, gasto_usd: enc.gasto_usd, simulado: enc.dry_run, sala_ref: enc.sala_ref })
+        }
         enc = await aplicar(P, enc, pl, sig.indice, out.res, { vuelta: sig.vuelta, turno: { paso: paso.clave, tipo: 'codigo', agente: null, dispatch_key: null, cost_usd: out.res.costo_usd }, gastos: out.gastos, usos: out.usos, imagen_generada: out.imagen_generada })
         if (paso.funcion === 'cierre') return cerrar(P, enc, pl, false)
         continue
@@ -563,7 +570,7 @@ const ES_MIRAR = (clave: string): boolean => clave === 'mirar' || clave === 'rei
 const ES_REVISION_DE_CLIPS = (clave: string): boolean => clave === PASO_REVISAR_CADA_CLIP || clave === PASO_REVISAR_LOS_REPETIDOS
 
 // ───────────────────────── funciones de código
-type SalidaCodigo = { res: ResultadoDePaso; gastos?: Cambios['gastos']; usos?: Cambios['usos_de_fotos']; imagen_generada?: boolean; fallido?: string }
+type SalidaCodigo = { res: ResultadoDePaso; gastos?: Cambios['gastos']; usos?: Cambios['usos_de_fotos']; imagen_generada?: boolean; fallido?: string; cotizado?: string }
 
 async function ejecutarCodigo(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso): Promise<SalidaCodigo> {
   const e = enc.estado_del_motor
@@ -1263,7 +1270,10 @@ export async function cerrar(P: Puertos, enc: Encargo, pl: Plantilla, parcial: b
     const contenido = { ...(lam ? lam.contenido : { pie_de_foto: pz!.pie_de_foto, hashtags: pz!.hashtags, llamado: pz!.llamado ?? null, nota_para_quien_publica: pz!.nota_para_quien_publica ?? null, imagen: fin ?? null, entrega: ent ? { urls: ent.urls, expires_at: ent.expires_at } : null }), ...(opinion ? { opinion_externa: opinion } : {}) }
     // de dónde viene cada imagen (foto propia · cercana · generada · tipográfica): solo con la plantilla que lo pide
     const origenes = marcaDeOrigenActiva(pl.limites) ? origenesDeImagenes(e, pl.limites) : null
+    // 22-dic · M11 (Lenovo 01:15Z) · la pieza de un cambio por dentro llega como VISTA PREVIA de la pieza de hoy (que sigue pendiente; ver cambio-por-dentro.ts)
+    const vistaPrevia = vistaPreviaDelCambio(e)
     const metadata = { origen: 'oficina', ...(sinSegunda ? { sin_segunda_mirada: true } : {}), familia: enc.familia, parte_id: enc.parte_id, brief_id: enc.brief_id, oficina_encargo_id: enc.id, imagen_generada: generada, con_desacuerdo: conDesacuerdo, desacuerdos, ...(observaciones.length ? { observaciones } : {}), ...(opinion ? { opinion_externa: { texto: opinion.texto.slice(0, 2000), modelo: opinion.modelo, el_autor: opinion.el_autor, por_dueno: opinion.por_dueno } } : {}), ...(imagenPorRehacer(e) ? { imagen_por_rehacer: true } : {}), ...(datos(e, 'respuesta_imagen')?.re_imagen === true ? { re_imagen_hecha: true } : {}), ...metadataDeLaJefatura(e), ...(origenes ? { origen_de_imagenes: origenes.por_imagen, origen_de_imagenes_resumen: origenes.resumen } : {}), ...metadataDeAvisosDeConcepto(e) }
+    if (vistaPrevia) Object.assign(metadata, { vista_previa: vistaPrevia }) // el título lleva el prefijo en la bandeja (adaptadores.ts)
     const s = await P.salida({ client_id: enc.client_id, titulo: lam ? lam.titulo : `Pieza ${enc.brief_id} · ${b.brief.red}`, contenido, metadata })
     if (s.ok) {
       output_id = s.output_id

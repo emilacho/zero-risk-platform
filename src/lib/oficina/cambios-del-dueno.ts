@@ -16,7 +16,10 @@ const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === 'obj
  * No cuenta en las 5 rondas y no impide pedir los cambios otra vez cuando la causa se arregle; la pieza vuelve a la bandeja.
  */
 export function esIntentoFallidoDeCambios(e: { estado?: unknown; gasto_usd?: unknown; sala_ref?: unknown }): boolean {
-  return e.estado === 'fallido' && Number(e.gasto_usd ?? 0) === 0 && esObjeto(e.sala_ref) && esObjeto(e.sala_ref.cambios_del_dueno)
+  if (e.estado === 'fallido' && Number(e.gasto_usd ?? 0) === 0 && esObjeto(e.sala_ref) && esObjeto(e.sala_ref.cambios_del_dueno)) return true
+  // 22-dic · M11 (CC5) · el cambio por dentro que NO reemplazó a la pieza tampoco ocupa su lugar: el cotizado (espera el «Dale»), la vista previa descartada y la que falló
+  const re = esObjeto(e.sala_ref) && esObjeto(e.sala_ref.rearmado) ? e.sala_ref.rearmado : null
+  return !!re && re.cambio === true && (e.estado === 'cotizado' || e.estado === 'fallido' || re.descartada === true)
 }
 
 export interface CambiosDelDueno { ronda: number; comentario: string; laminas: number[]; desde_hitl: string; pedido_por: string }

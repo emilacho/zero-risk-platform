@@ -4,6 +4,7 @@
 import type { Db } from './almacen-supabase'
 import { esIntentoFallidoDeCambios, MAX_RONDAS_DE_CAMBIOS, TIPO_PIEZA_DE_OFICINA_BANDEJA, type CambiosDelDueno } from './cambios-del-dueno'
 import { abrirEncargo } from './orquestador'
+import { pedirCambioPorDentro, rondaDelCambioPorDentro } from './cambio-por-dentro'
 import type { Puertos } from './puertos'
 import { TARGET_STEP_PRODUCIR } from './sobre'
 
@@ -39,9 +40,13 @@ export async function pedirCambios(db: Db, P: Puertos, p: PedidoDeCambios): Prom
 
   const hermanos = await db.from('oficina_encargos').select('version_encargo, sala_ref, estado, gasto_usd').eq('parte_id', enc.parte_id).eq('brief_id', enc.brief_id).eq('tipo_de_grupo', enc.tipo_de_grupo)
   if (hermanos.error) return { status: 500, cuerpo: { error: 'oficina_error', detalle: hermanos.error.message } }
-  const rondasHechas = ((hermanos.data as Fila[] | null) ?? []).filter((x) => !esIntentoFallidoDeCambios(x)).map((x) => (esObjeto(x.sala_ref) && esObjeto(x.sala_ref.cambios_del_dueno) ? Number(x.sala_ref.cambios_del_dueno.ronda) || 0 : 0))
+  const rondasHechas = ((hermanos.data as Fila[] | null) ?? []).filter((x) => !esIntentoFallidoDeCambios(x)).map((x) => (esObjeto(x.sala_ref) && esObjeto(x.sala_ref.cambios_del_dueno) ? Number(x.sala_ref.cambios_del_dueno.ronda) || 0 : rondaDelCambioPorDentro(x.sala_ref)))
   const ronda = Math.max(0, ...rondasHechas) + 1
   if (ronda > MAX_RONDAS_DE_CAMBIOS) return { status: 409, cuerpo: { error: 'limite_de_rondas', rondas_hechas: ronda - 1, maximo: MAX_RONDAS_DE_CAMBIOS } }
+
+  // 22-dic · M11 (CC5) · con los cambios por dentro encendidos en la familia, el editor rearma la pieza y la de hoy SIGUE PENDIENTE (llega una vista previa); apagado → null y sigue la mesa
+  const porDentro = await pedirCambioPorDentro(P, enc, { hitl_id: p.hitl_id, comentario: p.comentario, reviewer: p.reviewer, ronda })
+  if (porDentro) return porDentro
 
   const hora = new Date().toISOString()
   const tomada = await db.from('hitl_queue').update({ status: 'edited', reviewer: p.reviewer, decided_at: hora, resolved_at: hora, decision: { pidio_cambios: true, ronda, comentario: p.comentario, laminas: p.laminas } }).eq('id', p.hitl_id).eq('status', 'pending').select('id')

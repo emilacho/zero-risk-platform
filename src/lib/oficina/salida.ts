@@ -186,6 +186,26 @@ ESQUEMAS['lista_de_cortes.v1'] = {
     faltantes: { t: 'arr', max: 20, de: str(1, 600) },
   },
 }
+// 21-dic · CC5 · M11 · «Pedir cambios» por dentro (ver `video/cambio.ts`): el editor elige el camino y, en montaje, devuelve la línea (generado) o la lista (grabado) ENTERA.
+// Lo exacto lo verifica el código después (`revisarLineaEditada` / `verificarLista`); qué camino exige qué lo dice `leerCambio`
+ESQUEMAS['cambio_montaje.v1'] = {
+  t: 'obj', req: ['camino', 'que_hace'],
+  props: {
+    camino: { t: 'enum', v: ['montaje', 'encargo', 'mesa'] },
+    que_hace: { t: 'arr', min: 1, max: 12, de: str(1, 400) },
+    linea: {
+      t: 'obj', req: ['clips'],
+      props: {
+        clips: { t: 'arr', min: 1, max: 60, de: { t: 'obj', req: ['n', 'cortar_a_s'], props: { n: { t: 'num', min: 1, max: 60 }, cortar_a_s: { t: 'num', min: 0, max: 600 } } } },
+        textos: { t: 'arr', max: 40, de: { t: 'obj', req: ['desde', 'hasta', 'texto'], props: { desde: { t: 'num', min: 0, max: 600 }, hasta: { t: 'num', min: 0, max: 600 }, texto: str(1, 200) } } },
+        cierre: { t: 'obj', req: ['titular', 'desde'], props: { titular: str(1, 200), desde: { t: 'num', min: 0, max: 600 } } },
+      },
+    },
+    lista: ESQUEMAS['lista_de_cortes.v1'],
+    encargo: { t: 'obj', req: ['que', 'para_que'], props: { que: str(1, 600), para_que: str(1, 600) } },
+    motivo: str(0, 800),
+  },
+}
 // S2-3 · un agente revisa las imágenes clave antes de filmar (ver `video/imagen-clave.ts`): JUZGA él; el código solo lee `coincide`
 ESQUEMAS['revision_imagenes_clave.v1'] = {
   t: 'obj', req: ['coincide', 'por_plano'],
