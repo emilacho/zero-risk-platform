@@ -251,6 +251,17 @@ export interface PuertoDelEnsayo3d {
 }
 
 /**
+ * 22-dic · «3D desde foto» (ENCARGO de Lenovo) · el recorte del objeto de la foto REAL del cliente (el ojo, modo foto, local, US$ 0) y su modelo de imagen a 3D (fal).
+ * Solo la imagen recortada va al 3D: la IA no inventa el producto. Nunca lanza: cada llamada devuelve ok o el error en palabras.
+ */
+export interface PuertoDelModelo3d {
+  /** recorta el objeto de la foto (PNG con transparencia) y dice qué parte del cuadro ocupa (0..1), para comprobar el recorte */
+  quitarFondo(p: { client_id: string; foto_id: string }): Promise<{ ok: true; png: Buffer; cobertura: number } | { ok: false; error: string }>
+  /** el modelo 3D (GLB) desde la imagen recortada, con el modelo que eligió la plantilla · `costo_usd` = lo que cobró el proveedor (también si falló) */
+  crear(p: { png: Buffer; modelo: string }): Promise<{ ok: true; glb: Buffer; costo_usd: number } | { ok: false; error: string; costo_usd: number }>
+}
+
+/**
  * 13-dic · Sprint 4 (CC2, acordado con CC1 y CC3) · lo DERIVADO de los clips del dueño que ya se sacó fuera del encargo (transcripción · descripción).
  * Un solo lector para los dos tipos: lee lo vigente del `cerebro` (`derivado_de_clip`, Fase B) o, en prueba, de copias locales. Solo lectura, US$ 0. Nunca lanza.
  */
@@ -265,6 +276,8 @@ export interface Puertos {
   derivados?: PuertoDeDerivados
   /** 01-dic · M16 C2 · el ensayo 3D gris · opcional: sin él, los planos salen sin ensayo (con su ficha) */
   ensayo3d?: PuertoDelEnsayo3d
+  /** 22-dic · «3D desde foto» · el recorte y el modelo 3D del producto real · opcional: sin él, los objetos quedan en gris (con su ficha) */
+  modelo3d?: PuertoDelModelo3d
   /** 18-nov · T5 tramo 3 · el servicio de render del video compuesto · opcional: sin él (o sin `limites.video.componer`), el video unido sale como hoy */
   componerVideo?: PuertoDeComposicionDeVideo
   /** (01-nov) lo que el revisor de la jefatura debe tener además del manual y el brief: resumen vivo, informes, lo que dijo el dueño y las páginas del sitio */

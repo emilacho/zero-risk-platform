@@ -39,11 +39,14 @@ export const FUNCIONES_REGISTRADAS = [
   'cortar_y_componer',
   // 13-dic · Sprint 4 (CC3) · las transcripciones vigentes de los clips grabados, sacadas fuera del encargo por el oído (`video/transcripciones-del-material.ts`; US$ 0: solo lee)
   'leer_transcripciones',
+  // 22-dic · «3D desde foto» (CC4) · el modelo 3D del producto real que pidió la hoja (`video/modelo-3d-del-plano.ts`; gasta en fal: hasta 2 objetos por pieza)
+  'modelo_3d',
 ] as const
 /** funciones de código que SÍ gastan (un proveedor de imágenes o de video, no un modelo de texto): su tope puede ser mayor que 0 */
 /** 01-dic · `locucion` gasta cuando la voz del cliente es de pago por uso (OpenAI, DALE de Emilio 12:16Z): su tope también puede ser mayor que 0 */
 /** 20-nov · `segunda_mirada` gasta en OTRO proveedor (GPT), no en un modelo de texto de la sala: su tope también es mayor que 0 */
-export const FUNCIONES_CON_GASTO = ['imagen', 'imagen_ref', 'video', 'imagenes_clave', 'borrador_video', 'borrador_imagen', 'segunda_mirada', 'editar_imagen', 'mirar_correccion', 'locucion'] as const
+/** 22-dic · `modelo_3d` gasta en fal (imagen a 3D, respuesta (4) de Lenovo 19:40Z): su tope también es mayor que 0 */
+export const FUNCIONES_CON_GASTO = ['imagen', 'imagen_ref', 'video', 'imagenes_clave', 'borrador_video', 'borrador_imagen', 'segunda_mirada', 'editar_imagen', 'mirar_correccion', 'locucion', 'modelo_3d'] as const
 /** validadores de código sobre la salida de un agente */
 export const VALIDADORES_REGISTRADOS = ['citas_existen', 'chequear_prompts', 'decide_imagen', 'texto_laminas_en_copy', 'contrato_de_lamina', 'sin_texto_en_estructura', 'refs_validos'] as const
 /** esquemas de salida registrados (ver salida.ts) */

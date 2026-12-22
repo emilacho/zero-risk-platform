@@ -31,8 +31,9 @@ export interface PlanoDeLaTarjeta { n: number; desde: number | null; hasta: numb
 /** un efecto del plano como lo lee el dueño: su id, el nombre del catálogo y el dato que muestra (null = no muestra dato) */
 export interface EfectoDeLaTarjeta { id: string; nombre: string; dato: string | null }
 /** lo que la mesa no escribió va `null` (nunca 0 ni texto vacío: la tarjeta lo muestra con guion rojo · pedido de CC5) */
-export interface PropuestaDeLaTarjeta { id: string; nombre: string; concepto: string | null; segundos: number | null; red: string | null; objetivo: string | null; por_que: string | null; video_url: string | null; costo: { borrador_usd: number | null; final_usd: number | null } | null; planos: PlanoDeLaTarjeta[]; /** 01-dic · M16 C2 · los planos que la mesa propone ensayar en 3D y el aviso de costo (la tarjeta ofrece «Ensayo 3D» solo si está) */ ensayo?: EnsayoDeLaTarjeta }
+export interface PropuestaDeLaTarjeta { id: string; nombre: string; concepto: string | null; segundos: number | null; red: string | null; objetivo: string | null; por_que: string | null; video_url: string | null; costo: { borrador_usd: number | null; final_usd: number | null } | null; planos: PlanoDeLaTarjeta[]; /** 01-dic · M16 C2 · los planos que la mesa propone ensayar en 3D y el aviso de costo (la tarjeta ofrece «Ensayo 3D» solo si está) */ ensayo?: EnsayoDeLaTarjeta; /** 22-dic · «3D desde foto» · los objetos que van en 3D desde la foto real y su costo de lista (mostrarlo en la tarjeta es pantalla: va boceto a Emilio primero) */ modelo_3d?: Modelo3dDeLaTarjeta }
 export interface EnsayoDeLaTarjeta { planos: number[]; segundos: number | null; costo_de_lista_usd: number | null; aviso: string }
+export interface Modelo3dDeLaTarjeta { objetos: Array<{ objeto: string; planos: number[] }>; costo_de_lista_usd: number | null; aviso: string }
 export interface TextoDeLaPublicacion { texto_base: string | null; pie_de_foto: string | null; hashtags: string[]; llamado: string | null }
 /** `familia`/`clase` solo en imagen (ausente = video, como hasta hoy); `texto_de_la_publicacion` por propuesta solo en imagen */
 export interface PropuestasDeLaDecision { encargo_id: string; brief_id: string; ronda: number; quedan_vueltas: number; avisos: string[]; lista: Array<PropuestaDeLaTarjeta & { texto_de_la_publicacion?: TextoDeLaPublicacion | null }>; familia?: 'imagen'; clase?: ClaseDeImagen }
@@ -45,6 +46,20 @@ function ensayoDeLaTarjeta(x: unknown): { ensayo?: EnsayoDeLaTarjeta } {
   if (!planos.length || !aviso) return {}
   const noNeg = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null)
   return { ensayo: { planos, segundos: noNeg(x.segundos), costo_de_lista_usd: noNeg(x.costo_de_lista_usd), aviso } }
+}
+
+/** 22-dic · «3D desde foto» · el costo del 3D que guardó el traductor de propuestas (`modelo3dDeLaPropuesta`), revisado: sin objetos o sin aviso, no va */
+export function modelo3dDeLaTarjeta(x: unknown): { modelo_3d?: Modelo3dDeLaTarjeta } {
+  if (!esObjeto(x)) return {}
+  const objetos = (Array.isArray(x.objetos) ? x.objetos : []).flatMap((o) => {
+    if (!esObjeto(o) || typeof o.objeto !== 'string' || !o.objeto.trim()) return []
+    const planos = (Array.isArray(o.planos) ? o.planos : []).filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n > 0)
+    return planos.length ? [{ objeto: o.objeto.trim(), planos }] : []
+  })
+  const aviso = typeof x.aviso === 'string' && x.aviso.trim() ? x.aviso.trim() : null
+  if (!objetos.length || !aviso) return {}
+  const costo = typeof x.costo_de_lista_usd === 'number' && Number.isFinite(x.costo_de_lista_usd) && x.costo_de_lista_usd >= 0 ? x.costo_de_lista_usd : null
+  return { modelo_3d: { objetos, costo_de_lista_usd: costo, aviso } }
 }
 
 const lista = (x: unknown): Fila[] => (Array.isArray(x) ? x.filter(esObjeto) : [])
@@ -86,7 +101,7 @@ export function propuestasDeLaDecision(enc: { id: string; brief_id: string }, mo
     })
     const ci = num(img?.costo_usd), cv = num(vid?.costo_usd)
     const borrador = ci === null && cv === null ? null : Math.round(((ci ?? 0) + (cv ?? 0)) * 10000) / 10000
-    return { id, nombre: texto(p.nombre) ?? id, concepto: texto(p.concepto), segundos: positivo(p.segundos) ?? positivo(g.segundos), red: texto(p.red), objetivo: texto(p.objetivo), por_que: texto(p.por_que), video_url: url(vid?.url), costo: { borrador_usd: borrador, final_usd: num(fin?.final_usd) }, planos, ...ensayoDeLaTarjeta(p.ensayo) }
+    return { id, nombre: texto(p.nombre) ?? id, concepto: texto(p.concepto), segundos: positivo(p.segundos) ?? positivo(g.segundos), red: texto(p.red), objetivo: texto(p.objetivo), por_que: texto(p.por_que), video_url: url(vid?.url), costo: { borrador_usd: borrador, final_usd: num(fin?.final_usd) }, planos, ...ensayoDeLaTarjeta(p.ensayo), ...modelo3dDeLaTarjeta(p.modelo_3d) }
   })
   const avisos = (Array.isArray(pv.avisos) ? pv.avisos : []).filter((a): a is string => typeof a === 'string')
   return { encargo_id: enc.id, brief_id: enc.brief_id, ronda: num(pv.ronda) ?? 1, quedan_vueltas: quedan, avisos, lista: listaT }
