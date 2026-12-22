@@ -16,6 +16,7 @@ import type { PuertoDeComposicionDeVideo } from '../puertos'
 import { traducirGuion } from '../video/guion'
 import { pedidosPorPlano } from '../video/planos'
 import { FICHAS_POR_OMISION } from '../../video/parametros'
+import { REFERENCIA_DEL_ENSAYO } from '../video/ensayo-del-plano'
 import { parametrosDelVideo } from '../video/propuestas'
 import { CLIENTE, PARTE, crearMemoria } from './memoria'
 import { jugar, type Turno } from './mesa-arnes'
@@ -108,8 +109,11 @@ describe('M10 (a) · el pedido por plano', () => {
 
 // ───────────────────────── por el motor entero: la mesa → UN clip para los 3 planos → el vigía une ese clip
 const PLANTILLA = (video: Record<string, unknown>): Plantilla => ({ ...PLANTILLA_B, limites: { ...PLANTILLA_B.limites, video: { ...(PLANTILLA_B.limites.video as Record<string, unknown>), ...video } } })
-async function hastaElBrazo(video: Record<string, unknown>, hoja = HOJA()) {
+async function hastaElBrazo(video: Record<string, unknown>, hoja = HOJA(), kit?: () => Promise<unknown>) {
   const b = brazo({ estados: (id) => hecho(Number(id.slice(4)), { costo_usd: 1.4 }) })
+  const alUnidor: unknown[] = []
+  const unir0 = b.v.unir!.bind(b.v)
+  b.v = { ...b.v, unir: async (p: never) => { alUnidor.push(p); return unir0(p) }, ...(kit ? { kitSonoro: kit } : {}) } as never
   const M = crearMemoria({ parte: escribirHoja(INSUMOS).texto_md, plantilla: PLANTILLA(video) })
   M.P.componerVideo = { async analizar() { return { ok: true, id: 'an' } }, async analisis() { return { ok: false, reintentar: false, error: 'no' } }, async rendir() { return { ok: true, id: 'r', fonts_faltantes: [] } }, async render() { return { ok: true, estado: 'listo', error: null, segundos_de_render: 1 } }, async bajar() { return { ok: false, error: 'no' } } } as unknown as PuertoDeComposicionDeVideo
   M.P.mesa = crearMesaEnMemoria(TRAS_2012)
@@ -125,7 +129,7 @@ async function hastaElBrazo(video: Record<string, unknown>, hoja = HOJA()) {
   }, 120)
   const n = Number((ultima.cuerpo.turno as { n?: number } | undefined)?.n)
   const sondear = (min: number) => sondearVideos(M.P, [{ encargo_id: id, n, paso: 'video', inicio: '2026-11-17T02:50:00Z' }], new Date(Date.parse('2026-11-17T02:50:00Z') + min * 60_000))
-  return { M, id, b, ultima, sondear }
+  return { M, id, b, ultima, sondear, alUnidor }
 }
 
 describe('M10 (a) · por el motor entero (puertos falsos, US$ 0)', () => {
@@ -172,5 +176,59 @@ describe('M10 (a) · la línea por plano después de unir (textos y efectos de c
     await sondear(5)
     const todo = JSON.stringify(M.encargos.get(id)!.estado_del_motor)
     expect(todo).toContain('"clips":[{"n":1,"cortar_a_s":4},{"n":2,"cortar_a_s":4},{"n":3,"cortar_a_s":4}]')
+  })
+})
+
+describe('M10 (a) · lo que dejaron vivo los sabotajes (a10, a14, a20, a24, a26, a27, a33)', () => {
+  it('🔴 a10 · un corte real más largo que la suma de los planos: el último plano se lleva todo el resto', () => {
+    expect(tramosDeLosClips([{ n: 1, cortar_a_s: 13 }], [{ n: 1, corrida: [1, 2, 3] }], [{ n: 1, desde: 0, hasta: 4 }, { n: 2, desde: 4, hasta: 8 }, { n: 3, desde: 8, hasta: 12 }])).toEqual([{ n: 1, cortar_a_s: 4 }, { n: 2, cortar_a_s: 4 }, { n: 3, cortar_a_s: 5 }])
+  })
+  it('🔴 a14 · el plano con ensayo 3D no entra en la corrida del pedido: sale en su clip y el siguiente abre el suyo', () => {
+    const r = pedidosPorPlano({ guion: G(), brief: BRIEF, fotos: [], clave: 'k', corridaUnica: true, ensayos: [{ n: 2, url: 'https://x/e2.mp4', segundos: 4, referencia: REFERENCIA_DEL_ENSAYO }] })
+    if (!r.ok) throw new Error(r.errores.join())
+    expect(r.pedidos.map((p) => [p.n, p.corrida])).toEqual([[1, undefined], [2, undefined], [3, undefined]])
+  })
+  it('🔴 a20 · el clip de la corrida lleva a los personajes de TODOS sus planos (aquí solo sale en el plano 3)', () => {
+    const g = G()
+    g.personajes = [{ id: 'ana', nombre: 'Ana', descripcion: 'panadera de pelo corto y delantal rojo', fotos_ids: [] }] as never
+    g.planos[2].personajes = ['ana']
+    const r = pedidosPorPlano({ guion: g, brief: BRIEF, fotos: [], clave: 'k', corridaUnica: true })
+    if (!r.ok) throw new Error(r.errores.join())
+    expect(r.pedidos).toHaveLength(1)
+    expect(r.pedidos[0].prompt).toContain('panadera de pelo corto y delantal rojo')
+  })
+  it('🔴 a24 · un plano de adentro con su FOTO nombrada (sin imagen clave) también se avisa', () => {
+    const g = G()
+    g.planos[1].foto_id = 'pan-cortado'
+    const r = pedidosPorPlano({ guion: g, brief: BRIEF, fotos: [], clave: 'k', corridaUnica: true })
+    if (!r.ok) throw new Error(r.errores.join())
+    expect(r.avisos).toEqual([avisoDeImagenDentroDeLaCorrida(2, 1)])
+  })
+  it('🔴 a26 · por el motor: el aviso de la imagen que la corrida no usa llega como chequeo del encargo', async () => {
+    const lineas = HOJA().split(SALTO)
+    const k = lineas.findIndex((l, x) => l === 'Foto: ninguna' && lineas[x - 3] === 'Se ve: una mano parte el pan')
+    lineas[k] = 'Foto: pan-cortado'
+    const hoja = lineas.join(SALTO)
+    expect(hoja).toContain('Foto: pan-cortado')
+    const { M, id } = await hastaElBrazo({ corrida_unica: true }, hoja)
+    expect(JSON.stringify(M.encargos.get(id)!.estado_del_motor)).toContain(avisoDeImagenDentroDeLaCorrida(2, 1))
+  })
+  it('🔴 a27 · por el motor: el efecto de sonido del plano 2 cae en su segundo de la pieza (4 + 1 = 5 s), dentro del clip de la corrida', async () => {
+    const hoja = HOJA(undefined, [undefined, 'sí', 'sí']).replace('Termina en: una mano parte el pan, quieto', ['Termina en: una mano parte el pan, quieto', 'Sonido: hit en 1 s · el pan cruje'].join(SALTO))
+    const kit = async () => ({ ok: true, lock: { hit: { offset_ms: 0, level_db: -9, min_gap_ms: 300, tomas: ['hit_1.wav'] } }, urls: { 'hit_1.wav': 'https://x/kit/hit_1.wav' }, carpeta: 'k', nuevo: false })
+    const { alUnidor, sondear } = await hastaElBrazo({ corrida_unica: true, sonido: true }, hoja, kit)
+    await sondear(5)
+    expect(alUnidor).toHaveLength(1)
+    expect((alUnidor[0] as { mezcla?: { efectos: Array<{ url: string; en_s: number }> } }).mezcla?.efectos).toEqual([expect.objectContaining({ url: 'https://x/kit/hit_1.wav', en_s: 5 })])
+  })
+  it('🔴 a33 · la mesa de VARIAS propuestas lee «Continúa» con la corrida encendida (sin M10 c); apagada, no', async () => {
+    const PROPUESTA = (k: number, nombre: string) => [`# Propuesta ${k} · ${nombre}`, `Concepto: ${nombre}`, 'Duración: 12 s · Red: instagram · Objetivo: que vengan', 'Por qué: el pan', HOJA()].join(SALTO)
+    const texto = [PROPUESTA(1, 'El horno'), PROPUESTA(2, 'La mesa')].join(SALTO)
+    for (const on of [true, false]) {
+      const { M, id } = await hastaElBrazo({ ...(on ? { corrida_unica: true } : {}), propuestas: 2, segundos_min: 6, segundos_max: 15 }, texto)
+      const pv = M.encargos.get(id)!.estado_del_motor.artefactos.propuestas_video?.datos as { propuestas: Array<{ guion: { planos: Array<{ continua?: true }> } }> } | undefined
+      expect(pv?.propuestas.length, String(on)).toBe(2)
+      expect(pv!.propuestas.map((x) => x.guion.planos.map((q) => q.continua ?? false)), String(on)).toEqual(on ? [[false, true, true], [false, true, true]] : [[false, false, false], [false, false, false]])
+    }
   })
 })
