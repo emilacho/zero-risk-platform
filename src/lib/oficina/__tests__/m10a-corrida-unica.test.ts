@@ -88,6 +88,15 @@ describe('M10 (a) · el pedido por plano', () => {
     expect(r.pedidos[0]).toMatchObject({ n: 1, corrida: [1, 2, 3], cortar_a_s: 12, segundos: 12, clave: 'k:p1' })
     for (const x of ['[0–4 s] el pan sale del horno', '[4–8 s] una mano parte el pan', '[8–12 s] la mesa puesta', 'Una sola toma continua, SIN cortes, en 3 tramos']) expect(r.pedidos[0].prompt).toContain(x)
     expect(r.avisos).toBeUndefined()
+    // CC7 p13 · la ficha técnica del clip dice los segundos de la CORRIDA (12), no los del primer plano (4)
+    expect(r.pedidos[0].prompt).toContain('Shot 1 of 3 · 12 s · one continuous take')
+    expect(r.pedidos[0].prompt).not.toContain('· 4 s ·')
+  })
+  it('🔴 c02 · la duración del plano se redondea (no se sube): 2,4 s cuenta 2 y 2,6 s cuenta 3 (tope, costo y corte)', () => {
+    expect(duracionDelPlano({ desde: 0, hasta: 2.4 })).toBe(2)
+    expect(duracionDelPlano({ desde: 0, hasta: 2.6 })).toBe(3)
+    expect(duracionDelPlano({ desde: 3, hasta: 7 })).toBe(4)
+    expect(corridasDeLaHoja([{ n: 1, desde: 0, hasta: 10 }, { n: 2, desde: 10, hasta: 19.4, continua: true }, { n: 3, desde: 19.4, hasta: 20.4, continua: true }], 20)).toEqual([[1, 2, 3]])
   })
   it('🔴 apagado (o sin «Continúa»): un pedido por plano, como hoy', () => {
     for (const r of [pedidosPorPlano({ guion: G(), brief: BRIEF, fotos: [], clave: 'k' }), pedidosPorPlano({ guion: G(HOJA(undefined, [undefined, 'no', 'no'])), brief: BRIEF, fotos: [], clave: 'k', corridaUnica: true })]) {
