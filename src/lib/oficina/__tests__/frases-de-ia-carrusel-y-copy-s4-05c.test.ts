@@ -108,6 +108,24 @@ describe('la propuesta nunca cambia lo que dice la frase (obs. de CC6 y CC7 en #
     expect(reescrituraPropuesta('Ven hoy\nEn conclusión, pide pan.')).toBe('Ven hoy\nPide pan.')
     expect(reescrituraPropuesta('Ven hoy\nEl truco: la masa madre.')).toBe('Ven hoy\nLa masa madre.')
   })
+  it('CC6 · la muletilla al final, tras coma, no deja la coma colgada («Abrimos temprano,.»)', () => {
+    expect(reescrituraPropuesta('Abrimos temprano, sin lugar a dudas.')).toBe('Abrimos temprano.')
+    expect(reescrituraPropuesta('Abrimos temprano, en definitiva')).toBe('Abrimos temprano')
+    expect(reescrituraPropuesta('Abrimos temprano, en definitiva!\nVen.')).toBe('Abrimos temprano!\nVen.')
+    expect(reescrituraPropuesta('Abrimos temprano, en conclusión\nVen.')).toBe('Abrimos temprano\nVen.')
+  })
+  it('CC7 · la muletilla con doble espacio o salto de línea en medio también se quita', () => {
+    expect(reescrituraPropuesta('Sin  lugar a dudas el mejor pan.')).toBe('El mejor pan.')
+    expect(reescrituraPropuesta('En\nconclusión, ven.')).toBe('Ven.')
+  })
+  it('CC7 · el aviso nombra contra qué: la lista de frases y las formas, cada una con lo suyo', () => {
+    const a = avisosDeFrasesDeIA('el pie', 'En definitiva, ¿el resultado? Pan.', ['en definitiva'], { corto: false })
+    expect(a.map((x) => x.contra_que)).toEqual(['lista de frases que suenan a IA', 'formas de frase que suenan a IA'])
+  })
+  it('CC6 · no queda espacio antes del signo, y la misma muletilla dos veces se quita las dos', () => {
+    expect(reescrituraPropuesta('Cerramos a las 5 en conclusión.')).toBe('Cerramos a las 5.')
+    expect(reescrituraPropuesta('En conclusión, abrimos. En conclusión, cerramos.')).toBe('Abrimos. Cerramos.')
+  })
   it('CC6 · las comas que sobran tras quitar algo se juntan en una: ni «Panbarato» ni «, ,»', () => {
     expect(reescrituraPropuesta('Pan, en definitiva,barato.')).toBe('Pan, barato.')
     expect(reescrituraPropuesta('Pan fresco, ¿El resultado? , sabor de casa.')).toBe('Pan fresco, sabor de casa.')
@@ -206,6 +224,16 @@ describe('el carrusel (chequeosDeLaminas)', () => {
     expect(fs.map((f) => f.propuesta).join('\n')).toContain('«El patacón»')
     expect(new Set(fs.map((f) => f.id)).size).toBe(fs.length)
   })
+  it('CC6 · con acompañamiento aparte, el texto que va EN las láminas también se mira (y se nombra así)', () => {
+    const fs = deIA(chequeosDeLaminas(base({
+      frases_de_ia: LISTA,
+      texto_del_autor: { texto: 'En definitiva, el mejor encebollado.', hashtags: [], acompanamiento: 'Ven a probarlo hoy.' },
+    })))
+    const ques = fs.map((f) => f.que).join('\n')
+    expect(ques).toContain('el texto del carrusel trae frases')
+    expect(ques).not.toContain('el pie del carrusel trae frases')
+    expect(fs.map((f) => f.propuesta).join('\n')).toContain('«El mejor encebollado.»')
+  })
   it('🔴 el kit queda fuera aunque llegue la lista', () => {
     expect(deIA(chequeosDeLaminas(base({ familia: 'kit', frases_de_ia: LISTA })))).toEqual([])
   })
@@ -267,6 +295,9 @@ describe('camino real · paso de controles del carrusel (ejecutarCodigoL)', () =
   }
   it('🔴 la plantilla de hoy: ninguna ficha de IA', async () => {
     expect(deIA(await correrPaso(CARRUSEL_IG_V1))).toEqual([])
+  })
+  it('CC7 · el kit queda fuera por el camino real, aunque el interruptor esté encendido', async () => {
+    expect(deIA(await correrPaso(conInterruptor(CARRUSEL_IG_V1, true), 'kit'))).toEqual([])
   })
   it('🔴 encendido: el pie y el texto de la lámina, con su propuesta', async () => {
     const fs = deIA(await correrPaso(conInterruptor(CARRUSEL_IG_V1, true)))

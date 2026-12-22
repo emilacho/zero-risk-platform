@@ -186,7 +186,8 @@ export function reescrituraPropuesta(texto: string): string | null {
   // (palabra completa) y la coma o los espacios que la siguen
   for (const m of MULETILLAS_QUE_SE_QUITAN) {
     t = quitarSinTildes(t, new RegExp(`,\\s*${escapar(m)}\\s*,(?=\\s)`, 'u'))
-    t = quitarSinTildes(t, new RegExp(`(?<![\\p{L}\\p{N}])${escapar(m)}(?![\\p{L}\\p{N}])[\\s,]*`, 'u'))
+    // lo que se lleva detrás son comas, espacios y tabuladores, nunca el salto de línea (si no, «…en conclusión\nVen.» quedaba «…, Ven.»)
+    t = quitarSinTildes(t, new RegExp(`(?<![\\p{L}\\p{N}])${escapar(m)}(?![\\p{L}\\p{N}])[ \\t,]*`, 'u'))
   }
   // 2 · pregunta que se contesta sola: «¿El resultado? X» → «X»
   //     si la respuesta empieza con «porque», sin la pregunta queda una subordinada suelta («Porque abrimos…»): no se quita (obs. de CC7 en #1410)
@@ -194,7 +195,8 @@ export function reescrituraPropuesta(texto: string): string | null {
   // 3 · revelación con dos puntos: «Lo mejor: X» → «X» (se conserva lo que había antes del rótulo)
   //     solo al INICIO de una frase (obs. de CC7 en #1410: «Este es el secreto: harina…» o «Mira lo mejor: el pan» no se tocan)
   for (const rot of ROTULOS_CON_DOS_PUNTOS) t = quitarSinTildes(t, new RegExp(`(^|[.!?]\\s+|\\n\\s*|¡\\s*)${escapar(rot)}\\s*:\\s*`, 'u'), true)
-  t = t.replace(/[ \t]{2,}/g, ' ').replace(/\s+([,.;:!?])/g, '$1').replace(/,\s*,/g, ',').replace(/^[\s,]+/, '').trim()
+  // la coma que queda colgando antes del cierre de la frase se va: «Abrimos temprano, sin lugar a dudas.» → «Abrimos temprano.» (obs. de CC6 en #1410)
+  t = t.replace(/[ \t]{2,}/g, ' ').replace(/\s+([,.;:!?])/g, '$1').replace(/,\s*,/g, ',').replace(/,\s*([.;:!?]|$)/gm, '$1').replace(/^[\s,]+/, '').trim()
   return t && t !== texto.trim() ? t : null
 }
 
