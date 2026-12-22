@@ -71,8 +71,8 @@ describe('M16 (C) · la migración y su reversa', () => {
   })
   it('🔴 cada guarda FRENA (RAISE EXCEPTION), no avisa', () => {
     const frenos = (s: string, pref: string, mensajes: string[]) => { for (const m of mensajes) expect(s, m).toContain(`RAISE EXCEPTION '${pref}${m}`) }
-    frenos(sql, '202612220100: ', ['hay encargos de la oficina vivos', 'no hay exactamente una plantilla video_mesa', 'el ensayo 3D no está encendido', 'video_mesa no tiene exactamente un paso aprobar_propuestas', 'el paso ensayo_3d_propuestas ya existe', 'limites.video.ensayo_en_la_propuesta ya existe', 'el margen de video_mesa no es un número', 'el gris en la propuesta no quedó encendido', 'limites.video cambió', 'el paso ensayo_3d_propuestas no quedó justo antes'])
-    frenos(rev, '202612220100 REVERSA: ', ['hay encargos de la oficina vivos', 'no hay exactamente una plantilla video_mesa', 'el gris en la propuesta no está encendido', 'no hay exactamente un paso ensayo_3d_propuestas', 'el gris ya no está justo antes', 'la llave del gris no se quitó', 'limites.video cambió', 'el paso del gris no se quitó'])
+    frenos(sql, '202612220100: ', ['hay encargos vivos de video_mesa', 'no hay exactamente una plantilla video_mesa', 'el ensayo 3D no está encendido', 'video_mesa no tiene exactamente un paso aprobar_propuestas', 'el paso ensayo_3d_propuestas ya existe', 'limites.video.ensayo_en_la_propuesta ya existe', 'el margen de video_mesa no es un número', 'el gris en la propuesta no quedó encendido', 'limites.video cambió', 'el paso ensayo_3d_propuestas no quedó justo antes'])
+    frenos(rev, '202612220100 REVERSA: ', ['hay encargos vivos de video_mesa', 'no hay exactamente una plantilla video_mesa', 'el gris en la propuesta no está encendido', 'no hay exactamente un paso ensayo_3d_propuestas', 'el gris ya no está justo antes', 'la llave del gris no se quitó', 'limites.video cambió', 'el paso del gris no se quitó'])
     expect(`${sql}\n${rev}`).not.toMatch(/RAISE (NOTICE|WARNING|INFO|LOG|DEBUG)/)
     for (const s of [sql, rev]) expect((s.match(/^DO \$\$$/gm) ?? []).length).toBe((s.match(/^END \$\$;$/gm) ?? []).length)
   })
@@ -102,6 +102,16 @@ describe('M16 (C) · la migración y su reversa', () => {
     guarda(rev,
       `IF EXISTS (SELECT 1 FROM public.oficina_tipos_de_grupo g, jsonb_array_elements(g.pasos) p WHERE g.familia = 'video_mesa' AND p->>'funcion' = 'ensayo_3d_propuestas')`,
       '202612220100 REVERSA: el paso del gris no se quitó')
+  })
+  // 22-dic · 🔴 de CC7 (#1408): el motor ubica al encargo por POSICIÓN; uno parado en el dueño quedaría trabado. Misma guarda que 202611201500
+  it('🔴 ida y reversa se niegan con CUALQUIER encargo vivo de video_mesa (también el que espera al dueño), con la tabla bloqueada hasta el COMMIT', () => {
+    for (const [s, pref] of [[sql, '202612220100: '], [rev, '202612220100 REVERSA: ']] as const) {
+      guarda(s,
+        `IF EXISTS (SELECT 1 FROM public.oficina_encargos e WHERE e.estado IN ('abierto', 'en_paso') AND e.familia = 'video_mesa')`,
+        `${pref}hay encargos vivos de video_mesa`)
+      expect(s, pref).not.toMatch(/oficina_turnos/)
+      expect(s, pref).toMatch(/^BEGIN;\s+SET LOCAL lock_timeout = '5s';\s+LOCK TABLE public\.oficina_encargos IN SHARE MODE;\s+SELECT 1 FROM public\.oficina_tipos_de_grupo WHERE familia = 'video_mesa' FOR UPDATE;\s+DO \$\$$/m)
+    }
   })
   it('🔴 el número de la migración es único en la carpeta', () => {
     expect(fs.readdirSync(path.join(RAIZ, 'supabase/migrations')).filter((f) => f.startsWith('202612220100'))).toEqual([`${NOMBRE}.sql`])
