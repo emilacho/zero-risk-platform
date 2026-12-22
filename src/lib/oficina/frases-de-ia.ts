@@ -114,3 +114,93 @@ export function formasDeIA(texto: string, o: { corto: boolean }): FormaDeIA[] {
     halladas.push({ forma: 'raya', que: 'usa raya (—) en un texto corto: ahí va punto, coma o dos puntos' })
   return halladas
 }
+
+/**
+ * 22-dic · S4-05 (c) · ficha 05 del sprint 4 (literal): «Llevar `frases-de-ia.ts` del video al carrusel y al copy, y que proponga la reescritura
+ * (el Humanizer sirve de referencia para esa parte). US$ 0 de API.»
+ * Sin modelo, la reescritura que el código puede PROPONER es solo la exacta: quitar la muletilla que no dice nada, quitar la pregunta que se contesta
+ * sola, quitar el rótulo de la revelación con dos puntos y cambiar la raya por coma en el texto corto. Lo que pide juicio (un contraste, «desbloquea»,
+ * «revoluciona») no se reescribe aquí: el aviso lo nombra y lo decide quien escribe o la jefatura (regla: juzgar = agente, verificar exacto = código).
+ * Nada cambia la pieza: la propuesta va en la ficha, que es una sugerencia.
+ */
+/** muletillas que se pueden quitar sin cambiar lo que dice la frase (subconjunto cerrado de la lista; normalizadas sin tildes) */
+export const MULETILLAS_QUE_SE_QUITAN: readonly string[] = [
+  'la verdad es que', 'dejame ser claro', 'vale la pena destacar que', 'vale la pena destacar', 'cabe destacar que', 'cabe destacar',
+  'en conclusion', 'en definitiva', 'al final del dia', 'sin lugar a dudas', 'en el mundo de hoy', 'en la era digital',
+]
+const ROTULOS_QUE_SE_CONTESTAN = ['el resultado', 'lo mejor', 'la clave', 'el secreto', 'el truco', 'la trampa', 'la diferencia', 'por que importa', 'por que es importante', 'y lo mejor']
+const ROTULOS_CON_DOS_PUNTOS = ['lo mejor', 'el secreto', 'la clave', 'la verdad', 'una palabra', 'el truco', 'la diferencia']
+
+/** el texto sin tildes ni mayúsculas, con el índice del carácter ORIGINAL de cada carácter plano (para cortar el original donde se halló) */
+function aPlano(texto: string): { plano: string; mapa: number[] } {
+  const mapa: number[] = []
+  let plano = ''
+  for (let i = 0; i < texto.length; i++) {
+    for (const ch of texto[i].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()) { plano += ch; mapa.push(i) }
+  }
+  return { plano, mapa }
+}
+
+/** quita del texto ORIGINAL cada coincidencia de `re` (buscada sin tildes ni mayúsculas), dejando el grupo 1 si `conservarGrupo1` */
+function quitarSinTildes(texto: string, re: RegExp, conservarGrupo1 = false): string {
+  let t = texto
+  for (let guarda = 0; guarda < 10; guarda++) {
+    const { plano, mapa } = aPlano(t)
+    const m = re.exec(plano)
+    if (!m || m[0].length === 0) break
+    const desde = m.index + (conservarGrupo1 ? (m[1] ?? '').length : 0)
+    const hasta = m.index + m[0].length
+    if (hasta <= desde) break
+    const ini = mapa[desde]
+    const fin = mapa[hasta - 1] + 1
+    // corte: no recorta por largo; saca del texto propuesto solo la muletilla o el rótulo hallado (la pieza no cambia: va en la ficha) · firma CC2 2026-12-22
+    t = t.slice(0, ini) + t.slice(fin)
+  }
+  return t
+}
+
+const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')
+
+/** la mayúscula de la primera letra de cada frase después de recortar (solo si quedó en minúscula tras quitar una muletilla al inicio) */
+const capitalizarInicios = (s: string) => s.replace(/(^|[.!?]\s+|[¡¿]|\n\s*)([a-záéíóúñ])/g, (_, a: string, b: string) => a + b.toUpperCase())
+
+/**
+ * la reescritura EXACTA que el código puede proponer (sin modelo). Devuelve null si no hay nada exacto que cambiar.
+ * `corto`: texto corto (lámina, texto en pantalla), donde la raya también se cambia.
+ */
+export function reescrituraPropuesta(texto: string, o: { corto: boolean }): string | null {
+  let t = texto
+  // 1 · muletillas: se quita la frase (palabra completa) y la coma o los espacios que la siguen
+  for (const m of MULETILLAS_QUE_SE_QUITAN) t = quitarSinTildes(t, new RegExp(`(?<![\\p{L}\\p{N}])${escapar(m)}(?![\\p{L}\\p{N}])[\\s,]*`, 'u'))
+  // 2 · pregunta que se contesta sola: «¿El resultado? X» → «X»
+  for (const rot of ROTULOS_QUE_SE_CONTESTAN) t = quitarSinTildes(t, new RegExp(`¿\\s*${escapar(rot)}\\s*\\?\\s*`, 'u'))
+  // 3 · revelación con dos puntos: «Lo mejor: X» → «X» (se conserva lo que había antes del rótulo)
+  for (const rot of ROTULOS_CON_DOS_PUNTOS) t = quitarSinTildes(t, new RegExp(`(^|[\\s.¡!])${escapar(rot)}\\s*:\\s*`, 'u'), true)
+  // 4 · raya en el texto corto → coma (un rango entre números, «8 – 17h», se respeta)
+  if (o.corto) t = t.replace(/\s*[—–]\s*(?!\s*\d)/g, ', ')
+  t = capitalizarInicios(t.replace(/[ \t]{2,}/g, ' ').replace(/\s+([,.;:!?])/g, '$1').replace(/,\s*,/g, ',').replace(/^[\s,]+/, '').trim())
+  return t && t !== texto.trim() ? t : null
+}
+
+/** el aviso de frases y formas de IA para un texto fuera del video (carrusel, copy): lo mismo que avisa el video + la reescritura exacta si la hay */
+export interface AvisoDeFrasesDeIA { que: string; contra_que: string; propuesta: string }
+export function avisosDeFrasesDeIA(donde: string, texto: string, lista: readonly string[], o: { corto: boolean }): AvisoDeFrasesDeIA[] {
+  if (!texto.trim()) return []
+  const out: AvisoDeFrasesDeIA[] = []
+  const propuesta = reescrituraPropuesta(texto, o)
+  const conPropuesta = (base: string) => (propuesta ? `${base} · propuesta exacta (sin modelo): «${propuesta}»` : base)
+  const halladas = frasesEncontradas(texto, lista)
+  if (halladas.length) out.push({ que: `${donde} trae frases que suenan a texto generado: ${halladas.map((x) => `«${x}»`).join(', ')}`, contra_que: 'lista de frases que suenan a IA', propuesta: conPropuesta('decirlo con las palabras de la marca (lo concreto que se ve o se ofrece)') })
+  const formas = formasDeIA(texto, o)
+  if (formas.length) out.push({ que: `${donde} ${formas.map((f) => f.que).join('; ')}`, contra_que: 'formas de frase que suenan a IA', propuesta: conPropuesta('reescribirlo desde el dato concreto, no con sinónimos') })
+  return out
+}
+
+/**
+ * el interruptor de S4-05 (c), APAGADO por omisión: `limites.frases_de_ia.fuera_del_video === true` en la plantilla del carrusel o del post.
+ * Encendido devuelve la lista vigente (la del estudio + sumar − quitar); apagado, null y el chequeo no corre (todo sigue como hoy).
+ */
+export function frasesDeIAFueraDelVideo(limites: Record<string, unknown> | null | undefined): string[] | null {
+  const d = limites?.frases_de_ia as { fuera_del_video?: unknown } | undefined
+  return d && typeof d === 'object' && d.fuera_del_video === true ? frasesDeIA(limites) : null
+}
