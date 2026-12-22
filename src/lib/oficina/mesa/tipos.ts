@@ -224,6 +224,8 @@ export interface EstadoMesa {
   imagen?: { propuestas: number }
   /** 21-dic · M15 · solo post y carrusel con `limites.guia_de_la_campana`: la guía de estilo de la campaña (LO DECIDIDO del brief), congelada al abrir; ausente = como hoy */
   guia_de_la_campana?: import('../video/estilos').GuiaDeLaCampana
+  /** 22-dic · Sprint 4 · S4-09 en el carrusel · `limites.imagen_clave.referencias_de_estilo` congelado al abrir (solo carrusel); ausente = como hoy */
+  referencias_de_estilo?: true
   /** 19-nov · la tanda B (`un-autor.ts`): la mesa trabaja con UN autor y revisores (dato `limites.modo_de_la_mesa`), congelado al abrir; ausente = la mesa de siempre */
   modo?: import('./un-autor').ModoDeLaMesa
   /** 17-nov · GO Lenovo (encendido de imagen) · lo que costaron los turnos de agente de esta mesa, en todas sus pasadas (la cota de la mesa se mide contra esto) */
