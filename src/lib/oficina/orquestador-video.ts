@@ -43,6 +43,7 @@ import { avisoDeLaRevisionALaMesa, calidadDeLaFase, faseDeProduccion, imagenesCl
 import { aprobacionDe, propuestasDe } from './video/aprobacion'
 import { ARTEFACTO_PEDIDO_BORRADOR, avisoDeBorradorIncompleto, borradorActivo, borradoresOmitidos, OMITIDO_APAGADO, FUNCION_BORRADOR_VIDEO, pedidosDeLosBorradores, RESOLUCION_DEL_BORRADOR_POR_OMISION, resolucionDelBorrador, type BorradorDeLaPropuesta, type BorradoresDeVideo } from './video/borradores'
 import { conPrimerCuadro, pedidosPorPlano, type PedidoDePlano } from './video/planos'
+import { corridaUnicaEncendida, tramosDeLosClips } from './video/corrida'
 import { avisoDeNoEspera, clipAnteriorDe, eslabonesDeLaCadena, esperaEnLaCadena, plazoDeLaCadena, queHacerConElEslabon, respaldoDelEslabon, ultimoCuadroContinuaEncendido, type PrimerCuadroDeLaCadena } from './video/continuidad'
 import { cotizarElFinal, type CotizacionFinal } from './video/cotizacion-final'
 import { FUNCION_LOCUCION, pasoDeLocucion } from './video/locucion'
@@ -402,9 +403,11 @@ async function pedido(P: Puertos, enc: Encargo, pl: Plantilla, e: Estado): Promi
     const ic = imagenesClaveVigentes(e)
     // 01-dic · M16 C2 · los ensayos dibujados viajan solo si el dueño eligió «ensayo 3D» al aprobar
     const ensayos = ensayosParaElClip(e)
-    const pp = pedidosPorPlano({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...(ensayos ? { ensayos } : {}), ...(lim.resolucion ? { resolucion: lim.resolucion } : {}), ...(ic?.planos?.length ? { imagenesClave: ic.planos.map((x) => ({ n: x.n, url: x.url })) } : {}), ...kitsDeLaHoja(ic?.kits, null), ...mp, ...(ultimoCuadroContinuaEncendido(pl.limites) ? { continuidad: { cierres: (ic?.planos ?? []).flatMap((x) => (x.imagenes && x.imagenes.length > 1 && x.imagenes[1] ? [{ n: x.n, url: x.imagenes[1] }] : [])) } } : {}) })
+    const pp = pedidosPorPlano({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...(ensayos ? { ensayos } : {}), ...(lim.resolucion ? { resolucion: lim.resolucion } : {}), ...(ic?.planos?.length ? { imagenesClave: ic.planos.map((x) => ({ n: x.n, url: x.url })) } : {}), ...kitsDeLaHoja(ic?.kits, null), ...mp, ...(corridaUnicaEncendida(pl.limites) ? { corridaUnica: true } : {}), ...(ultimoCuadroContinuaEncendido(pl.limites) ? { continuidad: { cierres: (ic?.planos ?? []).flatMap((x) => (x.imagenes && x.imagenes.length > 1 && x.imagenes[1] ? [{ n: x.n, url: x.imagenes[1] }] : [])) } } : {}) })
     if (!pp.ok) return { res: { costo_usd: 0 }, fallido: `los pedidos por plano no son válidos: ${pp.errores.join(' · ')}` }
     planos = pp.pedidos
+    // 22-dic · M10 (a) · lo que la corrida dejó sin usar (la imagen propia de un plano de adentro) va como chequeo: nunca en silencio
+    for (const [i, av] of (pp.avisos ?? []).entries()) fichas.push(fichaNueva(`video-corrida-${e.pasos_ejecutados}-${i}`, 'chequeo', 'video', 'sugerencia', av, 'una sola corrida (M10 a)', 'mirar que el plano siga bien sin su imagen propia'))
   }
   return { res: { costo_usd: 0, artefacto: { pedido: a.pedido, clave, fotos_no_halladas: a.pedido.fotos_no_halladas, avisos_del_guion: g.avisos ?? [], vuelve_a_la_mesa: false, ...(planos ? { planos } : {}), ...(duracionNueva ?? {}) }, ...(fichas.length ? { fichas } : {}) } }
 }
@@ -1424,8 +1427,10 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   const enSeco = l.clips.every((c) => c.video_url.startsWith(PREFIJO_DRY))
   const pl = enSeco ? null : await plantillaDe(P, enc).catch(() => null)
   const g = datos(enc.estado_del_motor, 'guion') as unknown as GuionDeLaMesa | undefined
+  // 22-dic · M10 (a) · el clip de una corrida se reparte en sus planos para los textos y los efectos (el archivo sigue siendo uno); el rearmado del dueño no se reparte
+  const porPlano = rea ? l.clips : tramosDeLosClips(l.clips, (datos(enc.estado_del_motor, 'pedido_video')?.planos as Array<{ n: number; corrida?: number[] }> | undefined) ?? [], g?.planos ?? [])
   const video = P.video
-  const son = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: !!pl && musicaPropiaEncendida(pl), refuerzo: refuerzoDeLosEfectos(pl), planos: g?.planos ?? [], clips: l.clips, ...(video?.kitSonoro ? { kit: () => video.kitSonoro!(enc.client_id) } : {}) })
+  const son = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: !!pl && musicaPropiaEncendida(pl), refuerzo: refuerzoDeLosEfectos(pl), planos: g?.planos ?? [], clips: porPlano, ...(video?.kitSonoro ? { kit: () => video.kitSonoro!(enc.client_id) } : {}) })
   const u = await unirClips(P, enc, l.clips, rea?.relacion ?? ped?.relacion ?? '9:16', rea?.resolucion ?? ped?.resolucion ?? '720p', ahora.getTime(), 'video-unido', son.mezcla)
   if (!u.ok) return { ok: false, status: 'no_se_unio', error: u.error, cobrado: cobradosDe(l.clips) }
   const avisoDeSonido = avisoDelSonido(son, u.aviso_de_sonido)
@@ -1442,7 +1447,7 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   if (!conTexto && !conSub) return unido
   // M6d · el aviso del sonido no se pierde si además no se compone
   if (!P.componerVideo) return { ...unido, aviso: [unido.aviso, 'el video sale sin textos ni cierre de marca: el servicio de render no está configurado'].filter(Boolean).join(' · '), compuesto: { compuesto: false, motivo: 'el servicio de render no está configurado', pedidos_de_render: 0, avisos: [] } }
-  const c = rea ? empezarRearmado(unido, rea, conSub, ahora) : empezarComposicion(unido, l.clips, conSub, ahora)
+  const c = rea ? empezarRearmado(unido, rea, conSub, ahora) : empezarComposicion(unido, porPlano, conSub, ahora)
   const c1 = conTexto ? c : { ...c, solo_subtitulos: true as const }
   // 10-dic · E2 · subtitulado encendido: el borrador del oído va al agente (`subtitular`) y se rinde en `componer_subtitulos`. El rearmado no (sigue sin agentes: decisión de Emilio 29-nov)
   return seguirComponiendo(P, enc, !rea && c1.fase === 'analizando' && subtituladoEncendido(pl) ? { ...c1, para_el_agente: true } : c1, ahora)
