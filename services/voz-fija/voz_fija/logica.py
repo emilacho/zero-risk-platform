@@ -4,6 +4,9 @@ Solo biblioteca estándar, para probarla sin instalar el motor (torch).
 Chatterbox multilingüe (MIT) lee cada locución con una de las 4 voces FIJAS de la biblioteca: voces INVENTADAS por Parler-TTS a partir de una
 descripción (no se clonó a ninguna persona real) y guardadas como muestra en la imagen. Así la misma voz suena igual en cada pieza.
 Estudio y medidas: zr-vault `raw/evidencia/2026-11-30-voces-gratis/LEEME.md` y `raw/evidencia/2026-12-01-costo-voz-a-pedido/LEEME.md`.
+
+22-dic · S4-16 (b) (CC3 · Lenovo 16:55Z: «ritmo, expresión e idioma al leer»): el pedido puede traer `idioma` (uno de los 23 de Chatterbox)
+y `expresion` (sobria · media · viva → exaggeration 0,3 · 0,5 · 0,7). Sin ellos, español y 0,5: lo de siempre. Lo que no se entiende se rechaza.
 """
 from __future__ import annotations
 
@@ -23,6 +26,11 @@ VOCES: dict[str, str] = {
     'cb_hombre_energico': 'parler-hombre-energico.wav',
 }
 IDIOMA = 'es'
+#: los idiomas de Chatterbox multilingüe 0.1.4 (`SUPPORTED_LANGUAGES` del paquete fijado en requirements.txt)
+IDIOMAS = ('ar', 'da', 'de', 'el', 'en', 'es', 'fi', 'fr', 'he', 'hi', 'it', 'ja', 'ko', 'ms', 'nl', 'no', 'pl', 'pt', 'ru', 'sv', 'sw', 'tr', 'zh')
+#: la expresión → `exaggeration` de Chatterbox; «media» es la de siempre (el estudio del 30-nov)
+EXPRESIONES: dict[str, float] = {'sobria': 0.3, 'media': 0.5, 'viva': 0.7}
+EXPRESION = 'media'
 LIMITES = {
     # una locución de plano: ~600 caracteres son ~40 s de voz (en CPU, ~10 min de trabajo); lo más largo se pide por plano
     'texto_max_caracteres': 600,
@@ -42,6 +50,8 @@ class PedidoDeVoz:
     clave: str
     texto: str
     voz: str
+    idioma: str = IDIOMA
+    expresion: str = EXPRESION
 
 
 def autorizado(recibida: str | None, esperada: str | None) -> bool:
@@ -67,7 +77,13 @@ def validar_pedido(cuerpo: Any) -> tuple[PedidoDeVoz | None, str | None]:
     voz = cuerpo.get('voz')
     if not isinstance(voz, str) or voz not in VOCES:
         return None, f"voz desconocida: usa una de {', '.join(VOCES)}"
-    return PedidoDeVoz(clave=clave, texto=texto, voz=voz), None
+    idioma = cuerpo.get('idioma', IDIOMA)
+    if idioma not in IDIOMAS:
+        return None, f"idioma desconocido: usa uno de {', '.join(IDIOMAS)}"
+    expresion = cuerpo.get('expresion', EXPRESION)
+    if expresion not in EXPRESIONES:
+        return None, f"expresión desconocida: usa una de {', '.join(EXPRESIONES)}"
+    return PedidoDeVoz(clave=clave, texto=texto, voz=voz, idioma=idioma, expresion=expresion), None
 
 
 def leer_json(bruto: bytes) -> tuple[Any, str | None]:

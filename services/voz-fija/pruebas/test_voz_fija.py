@@ -12,7 +12,7 @@ import urllib.request
 from pathlib import Path
 
 from voz_fija.cola import Cola
-from voz_fija.logica import CLAVE, FRECUENCIA, LIMITES, VOCES, a_wav, autorizado, duracion_s, leer_json, validar_pedido
+from voz_fija.logica import CLAVE, EXPRESIONES, FRECUENCIA, IDIOMAS, LIMITES, VOCES, a_wav, autorizado, duracion_s, leer_json, validar_pedido
 from voz_fija.servidor import crear_servidor
 
 AQUI = Path(__file__).resolve().parent.parent
@@ -118,13 +118,55 @@ class MotorFalso:
     def __init__(self, falla=False, muestras=None, espera=None):
         self.falla, self.muestras, self.espera, self.leidos = falla, muestras, espera, []
 
-    def __call__(self, texto, voz):
+    def __call__(self, texto, voz, idioma='es', exaggeration=0.5):
         self.leidos.append((texto, voz))
+        self.ajustes = getattr(self, 'ajustes', []) + [(idioma, exaggeration)]
         if self.espera is not None:
             self.espera.wait(5)
         if self.falla:
             raise ValueError('roto')
         return self.muestras if self.muestras is not None else [0.1] * (FRECUENCIA // 2)
+
+
+class ControlesDeLaVoz(unittest.TestCase):
+    """22-dic · S4-16 (b) · idioma y expresión del pedido; sin ellos, lo de siempre"""
+
+    def test_sin_los_campos_es_lo_de_siempre(self):
+        p, e = validar_pedido({'clave': 'k', 'texto': 'Hola', 'voz': 'cb_mujer_calma'})
+        self.assertIsNone(e)
+        self.assertEqual((p.idioma, p.expresion), ('es', 'media'))
+        m = MotorFalso()
+        c = Cola(m)
+        c.pedir(p)
+        c.atender_uno(esperar=False)
+        self.assertEqual(m.ajustes, [('es', 0.5)])
+
+    def test_los_23_idiomas_de_chatterbox_y_las_tres_expresiones(self):
+        self.assertEqual(len(IDIOMAS), 23)
+        self.assertEqual(EXPRESIONES, {'sobria': 0.3, 'media': 0.5, 'viva': 0.7})
+        p, e = validar_pedido({'clave': 'k', 'texto': 'Hello', 'voz': 'cb_mujer_calma', 'idioma': 'en', 'expresion': 'viva'})
+        self.assertIsNone(e)
+        m = MotorFalso()
+        c = Cola(m)
+        c.pedir(p)
+        c.atender_uno(esperar=False)
+        self.assertEqual(m.ajustes, [('en', 0.7)])
+        self.assertEqual((c.estado('k')['idioma'], c.estado('k')['expresion']), ('en', 'viva'))
+
+    def test_lo_que_no_se_entiende_se_rechaza(self):
+        for extra, motivo in (({'idioma': 'xx'}, 'idioma desconocido'), ({'idioma': 'ES'}, 'idioma desconocido'), ({'idioma': None}, 'idioma desconocido'),
+                              ({'expresion': 'alegre'}, 'expresión desconocida'), ({'expresion': 0.7}, 'expresión desconocida')):
+            p, e = validar_pedido({'clave': 'k', 'texto': 'Hola', 'voz': 'cb_mujer_calma', **extra})
+            self.assertIsNone(p, extra)
+            self.assertIn(motivo, e, extra)
+
+    def test_misma_clave_otro_idioma_u_otra_expresion_es_conflicto(self):
+        c = Cola(MotorFalso())
+        base = {'clave': 'k', 'texto': 'Hola', 'voz': 'cb_mujer_calma'}
+        c.pedir(validar_pedido(base)[0])
+        self.assertEqual(c.pedir(validar_pedido({**base, 'idioma': 'en'})[0])[0], 409)
+        self.assertEqual(c.pedir(validar_pedido({**base, 'expresion': 'sobria'})[0])[0], 409)
+        self.assertEqual(c.pedir(validar_pedido({**base, 'idioma': 'es', 'expresion': 'media'})[0])[0], 202)
 
 
 class ColaDeLocuciones(unittest.TestCase):
@@ -183,7 +225,7 @@ class ColaDeLocuciones(unittest.TestCase):
         for excepcion in (RuntimeError('CUDA/CPU sin memoria'), MemoryError(), FalloPropio('x')):
             leidos = []
 
-            def motor(texto, voz, e=excepcion):
+            def motor(texto, voz, idioma='es', exaggeration=0.5, e=excepcion):
                 leidos.append(texto)
                 if texto == 'rompe':
                     raise e
@@ -198,7 +240,7 @@ class ColaDeLocuciones(unittest.TestCase):
                     break
                 time.sleep(0.01)
             nombre = type(excepcion).__name__
-            self.assertEqual(c.estado('a'), {'clave': 'a', 'estado': 'fallo', 'voz': 'cb_locutor_grave', 'ms': c.estado('a')['ms'], 'error': f'el motor no pudo hablar ({nombre})'}, nombre)
+            self.assertEqual(c.estado('a'), {'clave': 'a', 'estado': 'fallo', 'voz': 'cb_locutor_grave', 'idioma': 'es', 'expresion': 'media', 'ms': c.estado('a')['ms'], 'error': f'el motor no pudo hablar ({nombre})'}, nombre)
             self.assertEqual(c.estado('b')['estado'], 'listo', nombre)
             self.assertEqual(leidos, ['rompe', 'sigue'], nombre)
 

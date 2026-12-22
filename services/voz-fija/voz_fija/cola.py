@@ -16,9 +16,9 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Sequence
 
-from .logica import LIMITES, PedidoDeVoz, a_wav, duracion_s
+from .logica import EXPRESIONES, LIMITES, PedidoDeVoz, a_wav, duracion_s
 
-#: el motor: (texto, voz) → muestras en [-1, 1] a 24 kHz
+#: el motor: (texto, voz, idioma=…, exaggeration=…) → muestras en [-1, 1] a 24 kHz (22-dic · S4-16 (b): idioma y expresión del pedido)
 Motor = Callable[[str, str], Sequence[float]]
 
 
@@ -50,8 +50,8 @@ class Cola:
         with self._cerrojo:
             t = self._trabajos.get(p.clave)
             if t is not None:
-                if (t.pedido.texto, t.pedido.voz) != (p.texto, p.voz):
-                    return 409, {'error': 'esa clave ya es de otro pedido (otro texto u otra voz)'}
+                if (t.pedido.texto, t.pedido.voz, t.pedido.idioma, t.pedido.expresion) != (p.texto, p.voz, p.idioma, p.expresion):
+                    return 409, {'error': 'esa clave ya es de otro pedido (otro texto, otra voz, otro idioma u otra expresión)'}
                 if t.estado == 'fallo':  # pedirlo otra vez reintenta
                     self._encolar(t)
                     self._hay.notify()
@@ -92,7 +92,7 @@ class Cola:
             p = t.pedido
         t0 = self._reloj()
         try:
-            muestras = list(self._motor(p.texto, p.voz))
+            muestras = list(self._motor(p.texto, p.voz, idioma=p.idioma, exaggeration=EXPRESIONES[p.expresion]))
             error = None if muestras else 'el motor no devolvió audio'
         except Exception as e:  # el motor falló: se anota, el servicio sigue
             muestras, error = [], f'el motor no pudo hablar ({type(e).__name__})'
@@ -132,7 +132,8 @@ class Cola:
             del self._trabajos[terminados.pop(0).pedido.clave]
 
     def _vista(self, t: Trabajo) -> dict:
-        v: dict = {'clave': t.pedido.clave, 'estado': t.estado, 'voz': t.pedido.voz}
+        # 22-dic · S4-16 (b) · el estado dice con qué idioma y expresión se lee: la plataforma no acepta un audio que no los cumpla
+        v: dict = {'clave': t.pedido.clave, 'estado': t.estado, 'voz': t.pedido.voz, 'idioma': t.pedido.idioma, 'expresion': t.pedido.expresion}
         if t.estado == 'en_cola':
             v['delante'] = sum(1 for x in self._trabajos.values() if x.estado == 'generando' or (x.estado == 'en_cola' and x.orden < t.orden))
         if t.estado == 'listo':
