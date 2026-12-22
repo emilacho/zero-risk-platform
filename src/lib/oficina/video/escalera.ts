@@ -9,8 +9,9 @@
  * largo y el tipo de pieza (corto de producto/oferta: hechos, gancho, en juego, claridad; historia/explicador ≥20 s: los 6; siempre el sello del manual) y lo declara
  * en el guion; la revisión de calidad comprueba solo lo declarado (incl. que la pregunta abierta se cierre)». Un solo gancho al inicio; los desvíos del medio son giros.
  *  · La mesa declara «Niveles: …» (o «los 6») en «## Estructura»; el sello entra siempre.
- *  · El código comprueba en lo exacto SOLO lo declarado: gancho → un plano «giro» en el cuerpo; en juego → «En juego:»; arco → «Pregunta:» (abre antes de cerrar,
- *    dentro de la pieza) y la tensión de cada plano (sube y luego se suelta). Hechos, claridad y sello los juzga el agente (y la revisión de calidad, 13, CC5).
+ *  · El código comprueba en lo exacto SOLO lo declarado: en juego → «En juego:»; arco → «Pregunta:» (abre antes de cerrar, dentro de la pieza) y la tensión de
+ *    cada plano (sube y luego se suelta). El giro en el cuerpo, solo con los 6 declarados (Lenovo 16:55Z: «el giro NO va atado a «gancho». Se exige solo cuando
+ *    la mesa declara los 6 niveles (historia/explicador ≥20 s)»). Hechos, gancho, claridad y sello los juzga el agente (y la revisión de calidad, 13, CC5).
  *
  * Lección M8 (la «## Estructura» se guardaba y nadie la leía): lo que la mesa escribe aquí lo LEE `guionLegible` (la hoja del guion de la jefatura y la tarjeta del
  * dueño) y la revisión de calidad lee `escalera.niveles` para comprobar solo eso. Solo con `limites.video.escalera_de_la_historia` en `true` exacto. Puro.
@@ -142,8 +143,10 @@ export function faltasDeLaEscalera(o: {
     else if (pr === 'ilegible') out.push('«Pregunta:» va como «la pregunta · abre en plano N · cierra en plano M»')
     else if (!(pr.abre >= 1 && pr.abre < pr.cierra && pr.cierra <= n)) out.push(`la pregunta abre en el plano ${pr.abre} y cierra en el ${pr.cierra}: tiene que abrir antes de cerrar y cerrarse dentro de la pieza (planos 1 a ${n})`)
   }
-  // (d) gancho: un giro EN EL CUERPO: ni el primero (el gancho, uno solo por firma de Emilio) ni el último; con menos de 3 planos no hay cuerpo
-  if (nv.includes('gancho') && n >= 3 && !o.planos.some((p, i) => p.rol === 'giro' && i > 0 && i < n - 1)) out.push('ningún plano del cuerpo (ni el primero ni el último) tiene «Rol: giro» (un desvío y su regreso; no es un 2.º gancho)')
+  // (d) con los 6 niveles (historia o explicador): un giro EN EL CUERPO: ni el primero (el gancho, uno solo por firma de Emilio) ni el último; con menos de 3
+  //     planos no hay cuerpo. Lenovo 16:55Z: no va atado a «gancho»; en un corto de producto u oferta no se pide
+  const losSeis = NIVELES_DE_LA_ESCALERA.every((x) => nv.includes(x))
+  if (losSeis && n >= 3 && !o.planos.some((p, i) => p.rol === 'giro' && i > 0 && i < n - 1)) out.push('ningún plano del cuerpo (ni el primero ni el último) tiene «Rol: giro» (un desvío y su regreso; no es un 2.º gancho)')
   if (nv.includes('arco')) {
     const sin = o.planos.filter((p) => !p.tension && !o.tensionesIlegibles.includes(p.n)).map((p) => p.n)
     if (sin.length) out.push(`${sin.length === 1 ? 'el plano' : 'los planos'} ${sin.join(', ')} no dice${sin.length === 1 ? '' : 'n'} «Tensión:» (sube | se mantiene | se suelta)`)
@@ -181,7 +184,7 @@ export function lineasDeLaEscalera(e: EscaleraDeLaPieza, planos: ReadonlyArray<{
 }
 
 /** (a) la lista de revisión del guion por capas: GUÍA, no reja. La mesa aplica los niveles que declaró y la recorre antes de entregar (acumulativa) */
-export const LISTA_DE_REVISION_DEL_GUION = 'Antes de entregar, revisa el guion por capas con los niveles que declaraste en «Niveles:» (es una guía, no una reja; cada capa conserva la anterior): 1) hechos: van en un orden que se sigue; 2) gancho: uno solo al inicio y, en el cuerpo, un desvío y su regreso (el plano «giro»); 3) en juego: está claro qué gana o pierde quien mira; 4) arco: la tensión sube y se suelta, y la pregunta que se abre se cierra dentro de la pieza; 5) claridad: quien mira lo entiende al 100 % (si no, reformula); 6) sello: la pieza tiene el sello del manual (siempre).'
+export const LISTA_DE_REVISION_DEL_GUION = 'Antes de entregar, revisa el guion por capas con los niveles que declaraste en «Niveles:» (es una guía, no una reja; cada capa conserva la anterior): 1) hechos: van en un orden que se sigue; 2) gancho: uno solo al inicio; con los 6 niveles, además, en el cuerpo un desvío y su regreso (el plano «giro»); 3) en juego: está claro qué gana o pierde quien mira; 4) arco: la tensión sube y se suelta, y la pregunta que se abre se cierra dentro de la pieza; 5) claridad: quien mira lo entiende al 100 % (si no, reformula); 6) sello: la pieza tiene el sello del manual (siempre).'
 
 /** lo que la mesa recibe con el interruptor encendido: la línea de los niveles y las de cada nivel dentro de «## Estructura», y la tensión de cada plano */
 export const ESCALERA_DE_LA_PIEZA = [
@@ -189,5 +192,5 @@ export const ESCALERA_DE_LA_PIEZA = [
   '(si declaras «en juego») En juego: para <quién mira: un caso de uso, un problema o un personaje con el que se conecta> · <qué gana o pierde>',
   '(si declaras «arco») Pregunta: «<la pregunta que la pieza abre>» · abre en plano <N> · cierra en plano <M>   (una sola; se cierra dentro de la pieza)',
   '(si declaras «arco», en cada plano: «Tensión: sube | se mantiene | se suelta»; en algún plano sube y en uno posterior se suelta)',
-  '(si declaras «gancho»: en el cuerpo, ni el primero ni el último, al menos UN plano con «Rol: giro»: un desvío y su regreso; NO es un 2.º gancho)',
+  '(si declaras «los 6»: en el cuerpo, ni el primero ni el último, al menos UN plano con «Rol: giro»: un desvío y su regreso; NO es un 2.º gancho)',
 ]

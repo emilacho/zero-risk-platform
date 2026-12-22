@@ -122,10 +122,15 @@ describe('S4-03 · AJUSTE 16:25Z · los niveles son guía: la mesa los declara y
     expect(faltasDeLaEscalera({ escalera: {}, planos: P(CUATRO), tensionesIlegibles: [] })).toEqual(['«## Estructura» no dice «Niveles:» (qué niveles de la escalera aplica la pieza: hechos, gancho, en juego, arco, claridad, sello; o «los 6»)'])
     expect(faltasDeLaEscalera({ escalera: { niveles: 'ilegible', en_juego: 'ilegible' }, planos: P(CUATRO), tensionesIlegibles: [2] })).toEqual(['«Niveles:» va como una lista de hechos, gancho, en juego, arco, claridad y sello (o «los 6»)'])
   })
-  it('🔴 solo lo declarado: sin «arco» no hace falta pregunta ni tensión; sin «gancho», ni giro; sin «en juego», ni su línea', () => {
+  it('🔴 solo lo declarado: sin «arco» no hace falta pregunta ni tensión; sin los 6, ni giro (aunque diga «gancho»); sin «en juego», ni su línea', () => {
     const corto = leerEscalera([CORTO, EN_JUEGO])
     expect(faltasDeLaEscalera({ escalera: corto, planos: P(CUATRO), tensionesIlegibles: [3] })).toEqual([])
-    expect(faltasDeLaEscalera({ escalera: corto, planos: P(CUATRO, SIN_GIRO), tensionesIlegibles: [] })).toEqual(['ningún plano del cuerpo (ni el primero ni el último) tiene «Rol: giro» (un desvío y su regreso; no es un 2.º gancho)'])
+    // Lenovo 16:55Z · el giro no va atado a «gancho»: el corto de producto u oferta no lo pide
+    expect(faltasDeLaEscalera({ escalera: corto, planos: P(CUATRO, SIN_GIRO), tensionesIlegibles: [] })).toEqual([])
+    const cinco = leerEscalera(['Niveles: hechos, gancho, en juego, arco, sello', EN_JUEGO, PREGUNTA])
+    expect(faltasDeLaEscalera({ escalera: cinco, planos: P(['sube', 'se_mantiene', 'sube', 'se_suelta'], SIN_GIRO), tensionesIlegibles: [] })).toEqual([])
+    const seis = leerEscalera(['Niveles: hechos, gancho, en juego, arco, claridad', EN_JUEGO, PREGUNTA])
+    expect(faltasDeLaEscalera({ escalera: seis, planos: P(['sube', 'se_mantiene', 'sube', 'se_suelta'], SIN_GIRO), tensionesIlegibles: [] })).toEqual(['ningún plano del cuerpo (ni el primero ni el último) tiene «Rol: giro» (un desvío y su regreso; no es un 2.º gancho)'])
     expect(faltasDeLaEscalera({ escalera: leerEscalera([CORTO]), planos: P(CUATRO), tensionesIlegibles: [] })).toEqual(['«## Estructura» no dice «En juego:» (para quién mira · qué gana o pierde)'])
     const minimo = leerEscalera(['Niveles: hechos, claridad', 'En juego: mal escrito', 'Pregunta: mal'])
     expect(faltasDeLaEscalera({ escalera: minimo, planos: P(CUATRO, SIN_GIRO), tensionesIlegibles: [1] })).toEqual([])
@@ -134,7 +139,7 @@ describe('S4-03 · AJUSTE 16:25Z · los niveles son guía: la mesa los declara y
     expect(faltasDeLaEscalera({ escalera: leerEscalera(['Niveles: gancho']), planos: P(CUATRO), tensionesIlegibles: [] })).toEqual([])
   })
   it('🔴 la hoja corta (hechos, gancho, en juego, claridad): pasa sin pregunta ni tensión, guarda solo lo declarado y la hoja legible lo muestra', () => {
-    const g = traducirGuion(HOJA({ estructura: ESTRUCTURA([CORTO, EN_JUEGO, PREGUNTA]) }), { escaleraDeLaHistoria: true })
+    const g = traducirGuion(HOJA({ estructura: ESTRUCTURA([CORTO, EN_JUEGO, PREGUNTA]), roles: SIN_GIRO }), { escaleraDeLaHistoria: true })
     expect(g.ok).toBe(true)
     expect(g.escalera).toEqual({ niveles: ['hechos', 'gancho', 'en_juego', 'claridad', 'sello'], en_juego: { para: 'quien cocina de noche y llega cansado', gana_o_pierde: 'se ahorra media hora' } })
     expect(g.planos.some((p) => p.tension)).toBe(false)
