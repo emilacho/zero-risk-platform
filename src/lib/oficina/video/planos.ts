@@ -12,6 +12,7 @@ import { buscarFotoPropia, formatoDeVideo, fotosPropiasConDireccion } from './pe
 import { fichasDeLaPieza, referenciasDelPlano, type FichaDePersonaje } from './ficha'
 import type { Plano, TraduccionDeGuion } from './guion'
 import { lineaDeAudio } from './audio-del-clip'
+import { columnasDelClip } from './pistas'
 import { textoDelVideoDeReferencia, type VideoDeReferencia } from './video-de-referencia'
 
 export interface PedidoDePlano {
@@ -74,6 +75,9 @@ export const duracionDelPlano = (p: Pick<Plano, 'desde' | 'hasta'>): number => M
  * 17-nov · S2-5 (aviso de CC2) · el texto en pantalla NO va al modelo: se compone después, por código, con la marca (la regla fija del pedido dice «sin texto en pantalla»).
  */
 export function promptDelPlano(p: Plano, audio: string, max = 3600, musicaPropia = false): string {
+  // 22-dic · Sprint 4 · S4-01 (e) · sin imagen clave: lo que se ve + las columnas (lo libre de la hoja habla desde el cuadro clave: aquí no va). Sin recorte (G9): si no cabe, lo dice `armarPedidoDePlano`
+  const col = columnasDelClip({ ...p, prompt_video: undefined })
+  if (col) return [p.se_ve, col, lineaDeAudio(audio, musicaPropia)].filter(Boolean).join('\n')
   const t = [
     p.se_ve,
     p.movimiento ? `Cámara: ${p.movimiento}.` : '',
@@ -89,6 +93,9 @@ export function promptDelPlano(p: Plano, audio: string, max = 3600, musicaPropia
 export function promptDelClip(p: Plano, audio: string, max = 3600, musicaPropia = false): string {
   const pv = typeof p.prompt_video === 'string' ? p.prompt_video.trim() : ''
   if (!pv) return promptDelPlano(p, audio, max, musicaPropia)
+  // 22-dic · Sprint 4 · S4-01 (e) · con las pistas del plano (solo existen con `limites.video.pistas_del_plano`), el clip sale de las columnas; lo libre va debajo como detalle
+  const col = columnasDelClip(p)
+  if (col) return musicaPropia ? [col, lineaDeAudio(audio, true)].join('\n') : [col, audio ? `Audio: ${audio}` : 'Audio: música o sonido ambiente acorde a la escena.'].join('\n')
   // 30-nov · M6 · con música propia, sin recorte nuevo (G9): si el tramo no cabe, lo dice `armarPedidoDePlano` (tope de 4000) en vez de cortarlo callado
   if (musicaPropia) return [pv, lineaDeAudio(audio, true)].join(' ')
   return [pv, audio ? `Audio: ${audio}` : 'Audio: música o sonido ambiente acorde a la escena.'].join(' ').slice(0, max)
