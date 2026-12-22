@@ -122,6 +122,79 @@ describe('la ficha «sin el gris» de una ronda no queda pegada en la siguiente 
   })
 })
 
+// 22-dic · pedido de CC7 (#1408 🟡, h16–h24): cada camino que deja un plano sin dibujar lo anota en SU propuesta, y la ficha va a `ensayo_3d_propuestas`
+describe('el porqué de cada plano sin gris cae en la propuesta correcta (h17–h24) y la ficha nombra su paso (h16)', () => {
+  const MARCA = 6 // P2 plano 3 es el único que dura 6 s: el servicio falso falla SOLO ese
+  const R3 = (o: { rendir?: string; render?: string; estado?: string; bajar?: string } = {}) => {
+    const pedidos: number[] = []
+    const ids = new Map<string, number>()
+    const P = {
+      ensayo3d: {
+        async rendir(p: { segundos: number }) {
+          if (o.rendir && p.segundos === MARCA) return { ok: false as const, error: o.rendir }
+          pedidos.push(p.segundos); const id = `r${pedidos.length}`; ids.set(id, p.segundos); return { ok: true as const, id }
+        },
+        async render(id: string) {
+          const marca = ids.get(id) === MARCA
+          if (marca && o.render) return { ok: false as const, reintentar: false, error: o.render }
+          return { ok: true as const, estado: marca && o.estado ? o.estado : 'listo', error: null, segundos_de_render: 20 }
+        },
+        async bajar(id: string) { return ids.get(id) === MARCA && o.bajar ? { ok: false as const, error: o.bajar } : { ok: true as const, mp4: Buffer.from(id) } },
+      },
+      async guardarArchivos(ruta: string, archivos: Array<{ nombre: string }>) {
+        return { ok: true as const, urls: Object.fromEntries(archivos.map((a) => [a.nombre, `https://almacen/${ruta}/${a.nombre}`])) }
+      },
+    } as unknown as Puertos
+    return P
+  }
+  const conP2Plano3 = (cambio: Record<string, unknown>) => [PROPUESTAS[0], { ...PROPUESTAS[1], guion: { planos: PROPUESTAS[1].guion.planos.map((p) => (p.n === 3 ? { ...p, ...cambio } : p)) } }]
+  const casos: Array<[string, Puertos, unknown[] | undefined, RegExp]> = [
+    ['no dura nada', R3(), conP2Plano3({ hasta: 4 }), /^el plano no dura nada$/],
+    ['no se arma la escena', R3(), conP2Plano3({ ensayo: { ...escena(3), camara: undefined } }), /^no se pudo armar la escena \(/],
+    ['el servicio no acepta', R3({ rendir: 'cola llena' }), undefined, /^el servicio de render no aceptó el pedido \(cola llena\)$/],
+    ['el servicio no contesta', R3({ render: 'sin red' }), undefined, /^el servicio de render no contestó \(sin red\)$/],
+    ['no termina a tiempo', R3({ estado: 'en_cola' }), undefined, /^no terminó de dibujarse a tiempo$/],
+    ['no se baja', R3({ bajar: 'se cortó' }), undefined, /^no se pudo bajar el video \(se cortó\)$/],
+  ]
+  for (const [nombre, P, propuestas, porque] of casos) {
+    it(`🔴 ${nombre}: el plano 3 queda sin gris en P2, y P1 no se entera`, async () => {
+      const s = await pasoDelEnsayo3dDeLasPropuestas(P, encargo({ propuestas }), ENCENDIDO, relojFalso())
+      const [p1, p2] = art(s).propuestas
+      expect([p1.id, p2.id]).toEqual(['P1', 'P2'])
+      expect(p1.sin_dibujar).toEqual([])
+      expect(p1.ensayos.map((x) => x.n)).toEqual([1])
+      expect(p2.ensayos.map((x) => x.n)).toEqual([1])
+      expect(p2.sin_dibujar.map((x) => x.n)).toEqual([3])
+      expect(p2.sin_dibujar[0].porque).toMatch(porque)
+      expect(s.res.fichas?.map((f) => [f.origen, f.donde])).toEqual([['chequeo', 'ensayo_3d_propuestas']])
+      expect(s.res.fichas?.[0].que).toMatch(/: P2 plano 3 \(/)
+    })
+  }
+  const guardar = (urls: (nombres: string[]) => Record<string, string> | null) => ({
+    ...R3(),
+    async guardarArchivos(_ruta: string, archivos: Array<{ nombre: string }>) {
+      const u = urls(archivos.map((a) => a.nombre))
+      return u ? { ok: true as const, urls: u } : { ok: false as const, error: 'almacén caído' }
+    },
+  }) as unknown as Puertos
+  it('🔴 el almacén no devuelve la dirección de un video: queda sin gris en SU propuesta', async () => {
+    const P = guardar((ns) => Object.fromEntries(ns.filter((n) => n !== 'ensayo-P2-plano-3.mp4').map((n) => [n, `https://almacen/${n}`])))
+    const [p1, p2] = art(await pasoDelEnsayo3dDeLasPropuestas(P, encargo(), ENCENDIDO, relojFalso())).propuestas
+    expect(p1.sin_dibujar).toEqual([])
+    expect(p2.sin_dibujar).toEqual([{ n: 3, porque: 'el almacén no devolvió la dirección del video' }])
+  })
+  it('🔴 no se puede guardar: cada plano queda sin gris en SU propuesta', async () => {
+    const [p1, p2] = art(await pasoDelEnsayo3dDeLasPropuestas(guardar(() => null), encargo(), ENCENDIDO, relojFalso())).propuestas
+    expect(p1.sin_dibujar).toEqual([{ n: 1, porque: 'no se pudo guardar el video (almacén caído)' }])
+    expect(p2.sin_dibujar).toEqual([1, 3].map((n) => ({ n, porque: 'no se pudo guardar el video (almacén caído)' })))
+  })
+  it('🔴 la ficha del dibujo fallido también va a `ensayo_3d_propuestas` (h16): la reemplaza la ronda siguiente y no la toca el ensayo 3D de la pieza', async () => {
+    const s = await pasoDelEnsayo3dDeLasPropuestas(montar({ fallaConSegundos: [6] }).P, encargo(), ENCENDIDO, relojFalso())
+    expect(s.res.fichas?.map((f) => [f.origen, f.donde, f.gravedad])).toEqual([['chequeo', 'ensayo_3d_propuestas', 'sugerencia']])
+    expect(s.res.fichas?.[0].donde).toBe(s.res.reemplazar_fichas?.donde)
+  })
+})
+
 describe('pasa de largo sin llamar a nada', () => {
   for (const [nombre, limites] of [['sin la clave', { video: { ensayo_3d: true } }], ['con la clave en false', { video: { ensayo_3d: true, ensayo_en_la_propuesta: false } }], ['con la clave en «sí»', { video: { ensayo_en_la_propuesta: 'sí' } }], ['sin limites', null]] as const) {
     it(`🔴 apagado (${nombre})`, async () => {
@@ -187,6 +260,9 @@ describe('el motor y la plantilla', () => {
   })
   it('🔴 no se enciende dos veces, ni sin el ensayo 3D, ni sin la parada del dueño', () => {
     expect(() => conEnsayoEnLaPropuesta(conEnsayoEnLaPropuesta(base()))).toThrow(/ya tiene el gris/)
+    // h30 (CC7): también si el paso ya está con otra función pero con la clave del gris
+    const conLaClave = base(); conLaClave.pasos.splice(1, 0, { clave: 'ensayo_3d_propuestas', funcion: 'otra' } as Paso)
+    expect(() => conEnsayoEnLaPropuesta(conLaClave)).toThrow(/ya tiene el gris/)
     const sinEnsayo = base(); sinEnsayo.pasos = sinEnsayo.pasos.filter((p) => p.funcion !== 'ensayo_3d')
     expect(() => conEnsayoEnLaPropuesta(sinEnsayo)).toThrow(/no tiene el ensayo 3D encendido/)
     const sinParada = base(); sinParada.pasos = sinParada.pasos.filter((p) => p.funcion !== 'aprobar_propuestas')
