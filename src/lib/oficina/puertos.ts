@@ -207,7 +207,7 @@ export interface PuertoDeVideo {
   /** 11-nov · camino B · une los clips en orden, cada uno cortado a `segundos`, con el sonido fundido entre planos */
   unir?(p: {
     /** 13-dic · Sprint 4 (CC4) · `desde`: el corte del material grabado empieza en ese segundo del clip (el unidor lo lee por rango) */
-    clips: Array<{ url: string; segundos: number; desde?: number }>
+    clips: Array<{ url: string; segundos: number; desde?: number; /** 22-dic · S4-14 (2) tramo C · la voz limpia elegida de esa toma (solo con `desde`) */ audio?: string }>
     relacion: string
     resolucion: string
     /** 10-dic · M6d · los efectos del kit sonoro sobre el sonido de los clips · sin ella, lo de siempre */

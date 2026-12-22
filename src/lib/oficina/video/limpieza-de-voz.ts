@@ -94,6 +94,17 @@ export const PASO_LIMPIEZA_DE_VOZ: Paso = {
   entrada: [ARTEFACTOS_DEL_GRABADO.material], salida_artefacto: ARTEFACTO_LIMPIEZA_DE_VOZ, tope_usd: 0,
 }
 
+/**
+ * 22-dic · tramo C · la voz elegida en el pedido del unidor: cada corte del material grabado (con `desde`) cuya toma está en `porUrlOriginal`
+ * (dirección original → versión elegida, lo arma la elección de CC5; «nada» no aparece) lleva `audio`. Lo demás queda igual, sin `audio`.
+ */
+export function conElAudioElegido<C extends { url: string; desde?: number }>(clips: C[], porUrlOriginal: Readonly<Record<string, string>>): Array<C & { audio?: string }> {
+  return clips.map((c) => {
+    const elegido = c.desde !== undefined ? porUrlOriginal[c.url] : undefined
+    return typeof elegido === 'string' && elegido ? { ...c, audio: elegido } : c
+  })
+}
+
 /** el paso, justo después de leer el material grabado (una sola vez); sin ese paso, la lista queda igual */
 export function conLaLimpiezaDeVoz(pasos: Paso[]): Paso[] {
   if (pasos.some((p) => p.funcion === FUNCION_LIMPIEZA_DE_VOZ)) return pasos

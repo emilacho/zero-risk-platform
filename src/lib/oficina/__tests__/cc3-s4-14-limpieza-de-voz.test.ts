@@ -10,7 +10,7 @@ import { VIDEO_GRABADO_BORRADOR } from '../plantillas/video-grabado'
 import type { Encargo, Puertos } from '../puertos'
 import type { Paso, Plantilla } from '../tipos'
 import {
-  ARTEFACTO_LIMPIEZA_DE_VOZ, AVISO_SIN_CONEXION, conLaLimpiezaDeVoz, FUNCION_LIMPIEZA_DE_VOZ, OMITIDO_APAGADO, OMITIDO_SIN_SONIDO, PASO_LIMPIEZA_DE_VOZ,
+  ARTEFACTO_LIMPIEZA_DE_VOZ, AVISO_SIN_CONEXION, conElAudioElegido, conLaLimpiezaDeVoz, FUNCION_LIMPIEZA_DE_VOZ, OMITIDO_APAGADO, OMITIDO_SIN_SONIDO, PASO_LIMPIEZA_DE_VOZ,
   pasoDeLimpiezaDeVoz, type LimpiezaDeVozDelEncargo, type MedidaDeLaToma,
 } from '../video/limpieza-de-voz'
 import { DbFalsa } from './dbfalsa'
@@ -176,5 +176,31 @@ describe('🔴 lo que devuelve el unidor, leído sin adivinar', () => {
     expect(await v.limpiarVoz!({ url: 'x' })).toEqual({ ok: false, error: 'la toma no trae sonido' })
     const sin = crearPuertos(new DbFalsa() as never, { ...ENV, runnerUrl: '' } as Entorno, f).video!
     expect(await sin.limpiarVoz!({ url: 'x' })).toEqual({ ok: false, error: expect.stringMatching(/RAILWAY_AGENT_RUNNER_URL/) })
+  })
+})
+
+describe('🔴 tramo C · la voz elegida en el pedido del unidor', () => {
+  const A = `${ALM}/material/a.mov`, B = `${ALM}/material/b.mov`
+  const elegidas = { [A]: `${ALM}/limpieza-de-voz/enc-1/a-limpia.m4a` }
+  it('solo los cortes (con `desde`) de una toma elegida llevan `audio`; lo demás queda igual, sin la clave', () => {
+    const clips = [{ url: A, desde: 2, segundos: 3 }, { url: B, desde: 0, segundos: 2 }, { url: A, segundos: 2 }, { url: A, desde: 9, segundos: 1 }]
+    expect(conElAudioElegido(clips, elegidas)).toEqual([
+      { url: A, desde: 2, segundos: 3, audio: elegidas[A] }, { url: B, desde: 0, segundos: 2 }, { url: A, segundos: 2 }, { url: A, desde: 9, segundos: 1, audio: elegidas[A] },
+    ])
+    expect(Object.keys(conElAudioElegido(clips, elegidas)[1])).not.toContain('audio')
+  })
+  it('sin elección, vacía o rara (no texto, heredada del prototipo): nada cambia', () => {
+    const clips = [{ url: 'toString', desde: 0, segundos: 2 }, { url: A, desde: 0, segundos: 2 }]
+    expect(conElAudioElegido(clips, {})).toEqual(clips)
+    expect(conElAudioElegido(clips, { [A]: '' })).toEqual(clips)
+    expect(conElAudioElegido(clips, { [A]: 7 } as unknown as Record<string, string>)).toEqual(clips)
+  })
+  it('el adaptador manda el `audio` de cada clip al unidor tal cual', async () => {
+    const ENV = { baseUrl: 'https://app.test', internalKey: 'k-interna', runnerUrl: 'https://corredor.test', bucket: 'oficina-test' } as unknown as Entorno
+    let cuerpo: Record<string, unknown> = {}
+    const f = (async (_u: string, init?: RequestInit) => { cuerpo = JSON.parse(String(init!.body)); return new Response(new Uint8Array([1]), { headers: { 'content-type': 'video/mp4' } }) }) as unknown as typeof fetch
+    const clips = conElAudioElegido([{ url: A, desde: 2, segundos: 3 }, { url: B, desde: 0, segundos: 2 }], elegidas)
+    expect(await crearPuertos(new DbFalsa() as never, ENV, f).video!.unir!({ clips, relacion: '9:16', resolucion: '720p' })).toMatchObject({ ok: true })
+    expect(cuerpo.clips).toEqual([{ url: A, desde: 2, segundos: 3, audio: elegidas[A] }, { url: B, desde: 0, segundos: 2 }])
   })
 })
