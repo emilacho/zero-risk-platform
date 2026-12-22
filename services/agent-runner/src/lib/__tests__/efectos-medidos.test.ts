@@ -234,6 +234,17 @@ describe.skipIf(!FF)('efectos medidos con ffmpeg REAL (el unidor entero)', () =>
     return ruta
   }
 
+  it('🔴 v14 de CC6 · encendido SIN efectos: ni pasada de referencia ni medida (no se guarda una medida vacía)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'efectos-medidos-'))
+    try {
+      const voz = join(dir, 'voz.wav')
+      expect(spawnSync(FF as string, ['-hide_banner', '-y', '-f', 'lavfi', '-i', 'sine=frequency=1000:duration=5', '-ar', '24000', '-ac', '1', voz]).status).toBe(0)
+      const m: Mezcla = { voz: [{ url: url('voz'), en_s: 2 }], musica: null, efectos: [], efectos_medidos: { abajo_db: 6 } }
+      const { medida } = await unirMidiendo(dir, m, { [url('voz')]: voz }, [false, false, false, false])
+      // con la pasada y la medida corriendo, volvería una medida con `efectos: []`; sin efectos no vuelve ninguna
+      expect(medida).toBeNull()
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  }, 240_000)
   it('🔴 con pista de voz: una toma FUERTE y una SUAVE quedan las dos ~6 dB bajo la voz, medido por el unidor Y por fuera en el mp4 final', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'efectos-medidos-'))
     try {
