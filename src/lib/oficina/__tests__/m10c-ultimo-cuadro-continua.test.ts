@@ -143,6 +143,9 @@ describe('M10 (c) · el último cuadro (ffmpeg inyectado)', () => {
 describe('M10 (c) · cotizarYEnviar aparta lo que espera', () => {
   it('🔴 cotiza los 3 contra el tope, envía solo el que no espera y le reserva al resto su parte', async () => {
     const b = brazo({ estados: () => enCurso })
+    const topes: number[] = []
+    const enviar = b.v.enviar.bind(b.v)
+    b.v.enviar = async (p) => { topes.push(p.tope_usd); return enviar(p) }
     const planos = [1, 2, 3].map((n) => ({ n, fotos: [], referencias: [], segundos: 4, cortar_a_s: 4, clave: `k${n}`, prompt: 'p', formato: 'reel', resolucion: '720p', relacion: '9:16', ...(n > 1 ? { continua_de: n - 1 } : {}) })) as unknown as PedidoDePlano[]
     const r = await cotizarYEnviar({ video: b.v }, { id: 'e', client_id: 'c', dry_run: false }, planos, 10, 1, esperaEnLaCadena)
     if (!r.ok) throw new Error(JSON.stringify(r))
@@ -151,7 +154,8 @@ describe('M10 (c) · cotizarYEnviar aparta lo que espera', () => {
     expect(r.retenidos?.map((x) => x.pedido.n)).toEqual([2, 3])
     expect(r.costo_estimado_usd).toBeCloseTo(3 * 1.06, 6)
     // el tope con que sale el plano 1 ya descuenta lo reservado para el 2 y el 3
-    expect(b.reg.tope.at(-1)).toBeCloseTo(10 - 2 * 1.06, 4)
+    expect(topes).toHaveLength(1)
+    expect(topes[0]).toBeCloseTo(10 - 2 * 1.06, 4)
     const sin = await cotizarYEnviar({ video: brazo({ estados: () => enCurso }).v }, { id: 'e', client_id: 'c', dry_run: false }, planos, 10, 1)
     expect(sin.ok && 'retenidos' in sin).toBe(false)
   })
@@ -187,7 +191,8 @@ describe('M10 (c) · por el motor entero (puertos falsos, US$ 0)', () => {
     const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
     const { M, id, ultima, pedidos, cuadros, sondear, envio } = await hastaElBrazoM10(b)
     expect(ultima.cuerpo).toMatchObject({ accion: 'esperar_brazo', video: { esperan_al_anterior: [2, 3], plazo_min: 135 } })
-    expect(b.reg.cotizados).toHaveLength(3)
+    // los 3 se cotizan (contra el tope) antes de enviar el primero
+    expect(b.reg.cotizados.filter((c) => /:v\d+:p\d+$/.test(c)).map((c) => c.split(':').at(-1))).toEqual(['p1', 'p2', 'p3'])
     expect(pedidos).toHaveLength(1)
     expect((envio().en_cadena as unknown[]).length).toBe(2)
     await sondear(5)
