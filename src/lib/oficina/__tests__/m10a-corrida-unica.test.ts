@@ -11,7 +11,7 @@ import { TARGET_STEP_PRODUCIR } from '../sobre'
 import type { Plantilla } from '../tipos'
 import { lineaDeAudio } from '../video/audio-del-clip'
 import { LINEA_DE_CONTINUIDAD_DE_LA_HOJA } from '../video/continuidad'
-import { avisoDeImagenDentroDeLaCorrida, corridaUnicaEncendida, corridasDeLaHoja, textoDeLaCorrida, tramosDeLosClips } from '../video/corrida'
+import { avisoDeImagenDentroDeLaCorrida, corridaUnicaEncendida, corridasDeLaHoja, duracionDelPlano, textoDeLaCorrida, tramosDeLosClips } from '../video/corrida'
 import type { PuertoDeComposicionDeVideo } from '../puertos'
 import { traducirGuion } from '../video/guion'
 import { pedidosPorPlano } from '../video/planos'
@@ -61,6 +61,12 @@ describe('M10 (a) · las corridas (puras)', () => {
     expect(corridasDeLaHoja([P(1, 0, 12), P(2, 12, 24, true), P(3, 24, 36, true)], 30)).toEqual([[1, 2]])
     expect(corridasDeLaHoja([P(1, 0, 10), P(2, 10, 20, true), P(3, 20, 30, true)], 30)).toEqual([[1, 2, 3]])
     expect(corridasDeLaHoja([P(1, 0, 10), P(2, 10, 20, true), P(3, 20, 30, true), P(4, 30, 35, true), P(5, 35, 40, true)], 30)).toEqual([[1, 2, 3], [4, 5]])
+  })
+  it('🔴 a9 · un plano de 0,4 s cuenta 1 s al armar la corrida (como al medirla): en el borde del tope queda fuera', () => {
+    expect(corridasDeLaHoja([P(1, 0, 10), P(2, 10, 20, true), P(3, 20, 20.4, true)], 20)).toEqual([[1, 2]])
+    expect(corridasDeLaHoja([P(1, 0, 10), P(2, 10, 20, true), P(3, 20, 20.4, true)], 21)).toEqual([[1, 2, 3]])
+    // por el pedido: la corrida armada nunca pasa el tope del modelo al medirla
+    expect(duracionDelPlano({ desde: 20, hasta: 20.4 })).toBe(1)
   })
   it('🔴 el plano con ensayo 3D va aparte: ni entra ni recibe a otro', () => {
     expect(corridasDeLaHoja([P(1, 0, 4), P(2, 4, 8, true), P(3, 8, 12, true)], 30, new Set([2]))).toEqual([])
@@ -212,6 +218,11 @@ describe('M10 (a) · lo que dejaron vivo los sabotajes (a10, a14, a20, a24, a26,
     expect(hoja).toContain('Foto: pan-cortado')
     const { M, id } = await hastaElBrazo({ corrida_unica: true }, hoja)
     expect(JSON.stringify(M.encargos.get(id)!.estado_del_motor)).toContain(avisoDeImagenDentroDeLaCorrida(2, 1))
+    // CC6 o3 · el aviso nunca frena la pieza: es una sugerencia, no un bloqueo
+    const fichas = (M.encargos.get(id)!.estado_del_motor.fichas ?? []).filter((f) => (f.que ?? '') === avisoDeImagenDentroDeLaCorrida(2, 1))
+    expect(fichas.length).toBeGreaterThan(0)
+    for (const f of fichas) expect(f.gravedad).toBe('sugerencia')
+    expect(M.encargos.get(id)!.estado).not.toBe('fallido')
   })
   it('🔴 a27 · por el motor: el efecto de sonido del plano 2 cae en su segundo de la pieza (4 + 1 = 5 s), dentro del clip de la corrida', async () => {
     const hoja = HOJA(undefined, [undefined, 'sí', 'sí']).replace('Termina en: una mano parte el pan, quieto', ['Termina en: una mano parte el pan, quieto', 'Sonido: hit en 1 s · el pan cruje'].join(SALTO))

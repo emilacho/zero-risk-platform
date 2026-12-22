@@ -20,7 +20,9 @@ export const corridaUnicaEncendida = (limites: unknown): boolean => {
 }
 
 type PlanoDeLaCorrida = { n: number; desde: number; hasta: number; continua?: true }
-const dura = (p: Pick<PlanoDeLaCorrida, 'desde' | 'hasta'>) => Math.max(1, Math.round(p.hasta - p.desde))
+/** cuánto dura un plano en el guion (entero ≥ 1) · la MISMA cuenta para armar la corrida y para medirla (CC6 a9: un plano de 0,4 s cuenta 1 en los dos lados) */
+export const duracionDelPlano = (p: Pick<PlanoDeLaCorrida, 'desde' | 'hasta'>): number => Math.max(1, Math.round(p.hasta - p.desde))
+const dura = duracionDelPlano
 
 /**
  * las corridas de la hoja: grupos de planos seguidos (en el orden del guion) donde cada uno después del primero dice «Continúa» y la suma de lo que duran

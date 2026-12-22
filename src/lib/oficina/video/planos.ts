@@ -12,7 +12,7 @@ import { buscarFotoPropia, formatoDeVideo, fotosPropiasConDireccion } from './pe
 import { fichasDeLaPieza, referenciasDelPlano, type FichaDePersonaje } from './ficha'
 import type { Plano, TraduccionDeGuion } from './guion'
 import { lineaDeAudio } from './audio-del-clip'
-import { avisoDeImagenDentroDeLaCorrida, corridasDeLaHoja, textoDeLaCorrida } from './corrida'
+import { avisoDeImagenDentroDeLaCorrida, corridasDeLaHoja, duracionDelPlano, textoDeLaCorrida } from './corrida'
 import { textoDelVideoDeReferencia, type VideoDeReferencia } from './video-de-referencia'
 
 export interface PedidoDePlano {
@@ -73,8 +73,8 @@ export function huellaDelClip(c: { fuente: string | null; prompt: string; format
 /** la imagen clave de un plano tal como la deja el paso `imagenes_clave` (solo hace falta su primer cuadro) */
 export interface PrimerCuadro { n: number; url: string }
 
-/** cuánto dura un plano en el guion (entero ≥ 1) */
-export const duracionDelPlano = (p: Pick<Plano, 'desde' | 'hasta'>): number => Math.max(1, Math.round(p.hasta - p.desde))
+/** cuánto dura un plano en el guion (entero ≥ 1) · vive en `corrida.ts` (una sola cuenta para la corrida y el pedido) */
+export { duracionDelPlano }
 
 /**
  * el texto de UN plano para el modelo: lo que se ve, la cámara y el audio del video entero (para que los clips suenen parecido).
