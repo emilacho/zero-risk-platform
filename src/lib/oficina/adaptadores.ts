@@ -33,6 +33,7 @@ import { enviarPiezaASlack, leerNotasParaElProductor, piezaParaSlackDeLaBandeja,
 import { briefDeLaCampanaParaRevisar, carpetaParaRevisar } from '../jefatura/revision/carpeta-para-revisar'
 import { adjuntoDelCliente } from '../portero-alimenta/contexto-del-cliente'
 import { sacarCuadros } from './video/cuadros'
+import { sacarUltimoCuadro } from './video/ultimo-cuadro'
 import { pedirPng, type ServicioDeRender } from '../render-html/cliente'
 import { perfilDelAdjunto, type PerfilParaLectores } from '../perfil-del-publico/lectores'
 
@@ -523,6 +524,8 @@ export function crearPuertos(db: Db, env: Entorno, f: Fetch = fetch, ahora: () =
     },
     // 11-nov · los cuadros del video terminado (ffmpeg del servidor; el mismo que saca las capturas de los videos del cerebro)
     sacarCuadros: (bytes, planos) => sacarCuadros({ bytes, planos }),
+    // 22-dic · M10 (c) · el último cuadro real de un clip (el mismo ffmpeg del servidor)
+    ultimoCuadro: (bytes, hasta_s) => sacarUltimoCuadro({ bytes, hasta_s }),
     async guardarArchivos(ruta, archivos) {
       // frontera: el bucket `client-websites` es de la WEB del cliente (dueño: CC#4). La oficina escribe SOLO en el suyo; sin `OFICINA_BUCKET` no escribe (falla visible)
       const bucket = (env.bucket ?? '').trim()
