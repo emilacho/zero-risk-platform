@@ -56,6 +56,12 @@ describe('las piezas puras', () => {
     expect(calidadesQueNoAlcanzan(plantilla(true), conDuracion(ENTRE()), CALIDADES_DEL_VIDEO)).toEqual(['1080p'])
     expect(calidadesQueNoAlcanzan(plantilla(true), conDuracion(1), CALIDADES_DEL_VIDEO)).toEqual(['720p', '1080p'])
   })
+  it('🔴 c4 de CC6 · si la cuenta da errores (un dato ilegible en la plantilla), ninguna se da por segura aunque el tope sea holgado', () => {
+    const rota = plantilla(true)
+    ;(rota.limites.video as Record<string, unknown>).segundos_max = 'sesenta'
+    expect(aplicarTopesPorDuracion(rota, 30).errores.length).toBeGreaterThan(0)
+    expect(calidadesQueNoAlcanzan(rota, conDuracion(1e6), CALIDADES_DEL_VIDEO)).toEqual(['720p', '1080p'])
+  })
 })
 
 describe('🔴 por la oficina (memoria, en seco)', () => {
