@@ -74,6 +74,15 @@ describe('unir los clips y el grabado: el pedido lleva `cuadro_exacto` solo ence
     await unirElGrabado(x.P, enc, pedido, '9:16', '720p', 2)
     expect(x.pedidos).toEqual([{ clips: pedido.clips, relacion: '9:16', resolucion: '720p', cuadro_exacto: true }, { clips: pedido.clips, relacion: '9:16', resolucion: '720p' }])
   })
+  it('🔴 g3 de CC6 · el material grabado: si la mezcla falla, el segundo intento (sin mezcla) también va con cuadro exacto', async () => {
+    const pedidos: Array<Record<string, unknown>> = []
+    const respuestas = [{ ok: false as const, error: 'mezcla rota' }, { ok: true as const, bytes: Buffer.from('mp4') }]
+    const P = { video: { unir: async (p: Record<string, unknown>) => { pedidos.push(p); return respuestas.shift()! } }, guardarArchivos: async (_c: string, a: Array<{ nombre: string }>) => ({ ok: true as const, urls: { [a[0].nombre]: `${ALM}/${a[0].nombre}` } }) }
+    const pedido = { clips: [{ url: `${ALM}/toma.mov`, desde: 9.9, segundos: 1.2 }], encima: [], cola_s: 0 }
+    const r = await unirElGrabado(P as never, enc, pedido, '9:16', '720p', 1, { voz: [], musica: null, efectos: [{ url: `${ALM}/hit.wav`, en_s: 1, volumen_db: -6 }] }, true)
+    expect(r.ok).toBe(true)
+    expect(pedidos.map((p) => [!!p.mezcla, p.cuadro_exacto])).toEqual([[true, true], [false, true]])
+  })
   it('🔴 el adaptador: la llave viaja al unidor solo si viene; el cuerpo de siempre no cambia', async () => {
     const cuerpos: Array<Record<string, unknown>> = []
     const f = (async (_u: string, init?: RequestInit) => { cuerpos.push(JSON.parse(String(init?.body))); return new Response(new Uint8Array(Buffer.from('mp4')), { status: 200, headers: { 'content-type': 'video/mp4' } }) }) as unknown as typeof fetch
