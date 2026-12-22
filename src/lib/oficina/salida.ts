@@ -175,6 +175,8 @@ ESQUEMAS['lista_de_cortes.v1'] = {
     cierre: { t: 'obj', req: ['texto'], props: { texto: str(1, 200) } },
     notas: { t: 'arr', max: 20, de: str(1, 600) },
     faltantes: { t: 'arr', max: 20, de: str(1, 600) },
+    // 22-dic · S4-14 (2) · la elección de la limpieza de voz por toma (ver `video/eleccion-de-limpieza.ts`): opcional; lo exacto lo verifica `leerLaLimpieza`
+    limpieza: { t: 'arr', max: 60, de: { t: 'obj', req: ['toma', 'eleccion'], props: { toma: str(1, 300), eleccion: str(1, 20), razon: str(0, 600) } } },
   },
 }
 // S2-3 · un agente revisa las imágenes clave antes de filmar (ver `video/imagen-clave.ts`): JUZGA él; el código solo lee `coincide`
