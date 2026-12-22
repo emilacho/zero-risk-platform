@@ -84,6 +84,30 @@ describe('lo que no arma animatic (se dice por qué, nada se adivina)', () => {
   })
 })
 
+describe('los bordes que pidió CC7 (#1409, 22-dic 18:29Z)', () => {
+  const errores = (img: Pick<ImagenesClaveDeLaPropuesta, 'id' | 'planos'>, s: SonidoDelAnimatic) => { const a = armarAnimatic(img, s); return a.ok ? [] : a.errores }
+  it('🔴 a07 · un tramo que se MONTA sobre el anterior (empieza antes de que termine) no arma: las imágenes se correrían respecto de la voz', () => {
+    expect(errores({ ...IMG, planos: [plano(1), plano(2)] }, { ...SONIDO, segundos: 3, planos: [{ n: 1, desde: 0, hasta: 2 }, { n: 2, desde: 1.5, hasta: 3 }] }))
+      .toEqual(['plano 2: empieza en 1.5 s y el anterior termina en 2 s'])
+  })
+  it('🔴 a11 · `imagenes: []` con url válida usa la url (una lista vacía no es «sin imagen»)', () => {
+    const a = armarAnimatic({ ...IMG, planos: [plano(1), plano(2, []), plano(3)] }, SONIDO)
+    expect(a.ok && a.clips.map((c) => c.url)).toEqual([U(1), U(2), U(3)])
+  })
+  it('🔴 a10 · un tramo de exactamente 0,4 s (el mínimo del unidor) pasa', () => {
+    const a = armarAnimatic(IMG, { ...SONIDO, segundos: 5.4, planos: [{ n: 1, desde: 0, hasta: 2.5 }, { n: 2, desde: 2.5, hasta: 2.9 }, { n: 3, desde: 2.9, hasta: 5.4 }] })
+    expect(a.ok && a.clips.filter((c) => c.n === 2)).toEqual([{ url: U(2), segundos: 0.4, imagen: true, n: 2 }])
+  })
+  it('🔴 a16 · dos cuadros en 0,8 s exactos se parten en 0,4 + 0,4 (cada mitad llega justo al mínimo)', () => {
+    const a = armarAnimatic(IMG, { ...SONIDO, segundos: 5.8, planos: [{ n: 1, desde: 0, hasta: 2.5 }, { n: 2, desde: 2.5, hasta: 3.3 }, { n: 3, desde: 3.3, hasta: 5.8 }] })
+    expect(a.ok && a.clips.filter((c) => c.n === 2)).toEqual([{ url: U(2), segundos: 0.4, imagen: true, n: 2 }, { url: U(2, 'b'), segundos: 0.4, imagen: true, n: 2 }])
+  })
+  it('🔴 a05 · un `desde` que no es número (y también un `hasta`) da «tiempos que no son números», no otro error', () => {
+    expect(errores(IMG, { ...SONIDO, planos: [{ n: 1, desde: 0, hasta: 2.5 }, { n: 2, desde: '2.5' as never, hasta: 6 }, { n: 3, desde: 6, hasta: 8.6 }] })).toEqual(['plano 2: tiempos que no son números'])
+    expect(errores(IMG, { ...SONIDO, planos: [{ n: 1, desde: 0, hasta: 2.5 }, { n: 2, desde: 2.5, hasta: null as never }, { n: 3, desde: 6, hasta: 8.6 }] })).toEqual(['plano 2: tiempos que no son números'])
+  })
+})
+
 describe('el pedido al unidor', () => {
   it('🔴 los cuadros (sin el número de plano), la proporción, la calidad y la mezcla', () => {
     const a = armarAnimatic(IMG, SONIDO)
