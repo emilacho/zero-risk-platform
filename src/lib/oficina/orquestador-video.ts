@@ -49,6 +49,7 @@ import { FUNCION_LOCUCION_PROPUESTAS, pasoDeLocucionDeLasPropuestas } from './vi
 import { planosParaLosCuadros, ponerZonas, type CaraEnPantalla } from './video/cortes'
 import { cortarYComponer, FUNCION_CORTAR_Y_COMPONER } from './video/paso-grabado'
 import { correrAnimatic, FUNCION_ANIMATIC } from './video/paso-animatic'
+import { FUNCION_SONIDO_DEL_ANIMATIC, pasoDelSonidoDelAnimatic } from './video/animatic-sonido'
 import { ensayoEncendido, ensayosParaElClip, FUNCION_ENSAYO_3D, pasoDelEnsayo3d } from './video/ensayo-del-plano'
 import { FUNCION_DESCRIBIR_CLIPS, pasoDescribirClips } from './video/descripciones-del-material'
 import { FUNCION_LEER_TRANSCRIPCIONES, pasoLeerTranscripciones } from './video/transcripciones-del-material'
@@ -184,6 +185,8 @@ export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, p
     case FUNCION_LEER_TRANSCRIPCIONES: return pasoLeerTranscripciones(P, enc)
     // 22-dic · c) animatic (CC5) · imágenes fijas de cada propuesta con la voz de CC3; US$ 0, apagado por la plantilla
     case FUNCION_ANIMATIC: return correrAnimatic(P, enc, pl)
+    // 22-dic · c) animatic (CC3) · la pista de sonido del animatic de cada propuesta (tiempos + voz + golpes); US$ 0, apagado por la plantilla
+    case FUNCION_SONIDO_DEL_ANIMATIC: return pasoDelSonidoDelAnimatic(P, enc, pl)
     default: return { res: { costo_usd: 0 }, fallido: `función de código «${paso.funcion}» sin implementar` }
   }
 }

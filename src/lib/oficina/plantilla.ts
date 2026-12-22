@@ -43,6 +43,8 @@ export const FUNCIONES_REGISTRADAS = [
   'locucion_propuestas',
   // 22-dic · c) animatic (CC5 con CC3) · las imágenes fijas de cada propuesta con la voz y la mezcla de CC3 (`video/paso-animatic.ts`; US$ 0: el unidor propio)
   'animatic',
+  // 22-dic · c) animatic (CC3 con CC5) · la pista de sonido del animatic de cada propuesta: tiempos, voz y golpes (`video/animatic-sonido.ts`; US$ 0: no llama a proveedores)
+  'animatic_sonido',
 ] as const
 /** funciones de código que SÍ gastan (un proveedor de imágenes o de video, no un modelo de texto): su tope puede ser mayor que 0 */
 /** 01-dic · `locucion` gasta cuando la voz del cliente es de pago por uso (OpenAI, DALE de Emilio 12:16Z): su tope también puede ser mayor que 0 */
