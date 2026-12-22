@@ -9,6 +9,7 @@
  */
 
 import { lineaDeSonidoDeLaHoja } from './sonido'
+import { seccionDeLaGuiaDeCorte } from './guia-de-corte'
 
 export const ESQUEMA_MONTAJE = 'lista_de_cortes.v1'
 /** el paso de la plantilla que monta */
@@ -183,12 +184,15 @@ export function clipLegible(m: MaterialDelClip): string {
 export function tareaDelMontajista(o: {
   brief_texto: string; red: string; formato: string; segundos: { min: number; max: number }; material: MaterialDelClip[]; contrato: string
   guion_texto?: string; devolucion?: string; errorDeFormato?: string
+  /** 22-dic · S4-14 (3) · la guía de corte (solo con `limites.video.guia_de_corte`) · ausente = el pedido de siempre */
+  guia_de_corte?: boolean
 }): string {
   return [
     `## La pieza\nUn ${o.formato} para ${o.red}, de ${o.segundos.min} a ${o.segundos.max} s, armado SOLO con el material grabado del cliente que sigue. No se genera ni se inventa nada.`,
     `## El brief (lo que la pieza tiene que contar)\n${o.brief_texto.trim() || '(sin texto)'}`,
     ...(o.guion_texto?.trim() ? [`## El guion de la mesa creativa (monta según esto)\n${o.guion_texto.trim()}`] : []),
     `## El material (${o.material.length} clips)\n${o.material.map(clipLegible).join('\n\n') || '(ninguno)'}`,
+    ...(o.guia_de_corte ? [seccionDeLaGuiaDeCorte(o.material)] : []),
     // 16-dic · DECISIÓN de Emilio 18:06Z · con guion, el editor no inventa el concepto: monta cada plano con el material que lo cumple y nombra lo que falta
     o.guion_texto?.trim()
       ? '## Tu trabajo\nMonta el guion de la mesa, plano por plano, en su orden: para cada plano elige del material la frase y la toma que lo cumplen (su línea «Material:» es la guía), córtalas sin partir palabras y pon encima las tomas de apoyo justo cuando se nombra lo que muestran. No cambies el concepto, el gancho ni el cierre del guion. Si para un plano no hay material que lo cumpla, no lo inventes: dilo en «faltantes», con el número del plano.'
