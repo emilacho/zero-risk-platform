@@ -9,6 +9,7 @@
 import { MAX_IMAGENES } from '../../imagenes-del-pedido'
 import type { Plano } from './guion'
 import { medidasLegibles, type MedidasDelVideo } from './medidas'
+import { seccionDelCelular } from './mirar-en-el-celular'
 
 export const ESQUEMA_MIRADA_VIDEO = 'mirada_video.v1'
 /** el paso de la plantilla que mira (una sola clave: la conocen el orquestador y la jefatura) */
@@ -143,6 +144,8 @@ export function tareaDeLaMirada(o: {
   imagenes_clave?: Array<{ n: number; url: string }>; senales?: SenalesDelVideo | null; max?: number
   /** 19-nov · ADENDA 1 · P2b (CC5): el manual y el plan del cliente, ENTEROS, para que los ojos del video juzguen contra la marca y no solo contra el guion · ausentes = el pedido de siempre */
   manual_texto?: string; plan_texto?: string | null
+  /** 22-dic · S4-14 (f) · «mirar en el celular» (solo con `limites.video.mirar_en_el_celular`): una sección más en la tarea · ausente = el pedido de siempre */
+  celular?: boolean
 }): { task: string; images: string[] } {
   const senalDe = new Map((o.senales?.por_plano ?? []).map((s) => [s.plano, s]))
   // Sprint 2 · S2-1 · el rol del plano en la historia y lo que tenía que decir van primero: el agente juzga si el plano CUMPLE su rol, no solo si se ve lo pedido
@@ -165,6 +168,7 @@ export function tareaDeLaMirada(o: {
     ...(o.manual_texto ? [`## El manual de marca del cliente\n<documento fuente="el manual de marca">\n${o.manual_texto}\n</documento>`] : []),
     ...(o.plan_texto ? [`## El plan de trabajo del cliente\n<documento fuente="el plan">\n${o.plan_texto}\n</documento>`] : []),
     `## Los planos del guion (lo que se pidió, en orden)\n${planos || '- (sin planos)'}`,
+    ...(o.celular ? [seccionDelCelular({ red: o.red, formato: o.formato })] : []),
     ...(o.senales ? ['## Lo que midió ffmpeg\nEn cada plano dice si hubo cambios de escena dentro del plano, segundos en negro o imagen congelada. Es un DATO, no un veredicto: un corte puede ser lo que el plano pedía y una imagen quieta puede ser intencional. Tú decides si importa para lo que el plano tenía que contar.'] : []),
     ...(medidasLegibles(o.senales?.medidas) ? [`## Lo que midió el código (cuadro 0, cuadro a cuadro y audio)\nTambién es DATO: un salto de brillo puede ser un destello buscado y un silencio, una pausa. Tú decides.\n${medidasLegibles(o.senales?.medidas)}`] : []),
     `## Las imágenes que te muestro (por plano: su imagen clave si la hubo, y sus cuadros de inicio, medio y final)${vistos && vistos < o.planos.length ? ` · son ${vistos} de ${o.planos.length} planos (los demás no se muestran: no juzgues lo que no ves)` : ''}\n${lineas.join('\n') || '- (ninguna)'}`,
