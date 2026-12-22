@@ -119,17 +119,25 @@ export function formasDeIA(texto: string, o: { corto: boolean }): FormaDeIA[] {
  * 22-dic · S4-05 (c) · ficha 05 del sprint 4 (literal): «Llevar `frases-de-ia.ts` del video al carrusel y al copy, y que proponga la reescritura
  * (el Humanizer sirve de referencia para esa parte). US$ 0 de API.»
  * Sin modelo, la reescritura que el código puede PROPONER es solo la exacta: quitar la muletilla que no dice nada, quitar la pregunta que se contesta
- * sola, quitar el rótulo de la revelación con dos puntos y cambiar la raya por coma en el texto corto. Lo que pide juicio (un contraste, «desbloquea»,
+ * sola y quitar el rótulo de la revelación con dos puntos al inicio de una frase. Lo que pide juicio (un contraste, «desbloquea», la raya,
  * «revoluciona») no se reescribe aquí: el aviso lo nombra y lo decide quien escribe o la jefatura (regla: juzgar = agente, verificar exacto = código).
  * Nada cambia la pieza: la propuesta va en la ficha, que es una sugerencia.
  */
-/** muletillas que se pueden quitar sin cambiar lo que dice la frase (subconjunto cerrado de la lista; normalizadas sin tildes) */
+/**
+ * muletillas que se pueden quitar sin cambiar lo que dice la frase (subconjunto cerrado de la lista; normalizadas sin tildes). Solo entran las que
+ * NUNCA son literales. 22-dic · obs. de CC6 en #1410: «al final del día» puede ser una hora («al final del día cerramos»), «en la era digital» y
+ * «en el mundo de hoy» pueden ser parte de lo que se dice («vendemos en la era digital y en la tienda»). Esas el aviso las sigue nombrando, pero
+ * no se quitan: saber si son relleno es juicio, y el juicio es del agente.
+ */
 export const MULETILLAS_QUE_SE_QUITAN: readonly string[] = [
-  'la verdad es que', 'dejame ser claro', 'vale la pena destacar que', 'vale la pena destacar', 'cabe destacar que', 'cabe destacar',
-  'en conclusion', 'en definitiva', 'al final del dia', 'sin lugar a dudas', 'en el mundo de hoy', 'en la era digital',
+  // sin la forma suelta «vale la pena destacar» / «cabe destacar»: sin «que» son el verbo de la frase (obs. de CC7 en #1410)
+  'la verdad es que', 'dejame ser claro', 'vale la pena destacar que', 'cabe destacar que',
+  'en conclusion', 'en definitiva', 'sin lugar a dudas',
 ]
 const ROTULOS_QUE_SE_CONTESTAN = ['el resultado', 'lo mejor', 'la clave', 'el secreto', 'el truco', 'la trampa', 'la diferencia', 'por que importa', 'por que es importante', 'y lo mejor']
-const ROTULOS_CON_DOS_PUNTOS = ['lo mejor', 'el secreto', 'la clave', 'la verdad', 'una palabra', 'el truco', 'la diferencia']
+/** rótulos de revelación con dos puntos que se quitan. Sin «la clave» ni «la diferencia»: pueden presentar un dato («La clave: abc123 para el
+ * wifi», «La diferencia: 2 dólares menos») y eso es juicio (obs. de CC7 en #1410); el aviso los sigue nombrando */
+const ROTULOS_CON_DOS_PUNTOS = ['lo mejor', 'el secreto', 'la verdad', 'una palabra', 'el truco']
 
 /** el texto sin tildes ni mayúsculas, con el índice del carácter ORIGINAL de cada carácter plano (para cortar el original donde se halló) */
 function aPlano(texto: string): { plano: string; mapa: number[] } {
@@ -154,31 +162,36 @@ function quitarSinTildes(texto: string, re: RegExp, conservarGrupo1 = false): st
     const ini = mapa[desde]
     const fin = mapa[hasta - 1] + 1
     // corte: no recorta por largo; saca del texto propuesto solo la muletilla o el rótulo hallado (la pieza no cambia: va en la ficha) · firma CC2 2026-12-22
-    t = t.slice(0, ini) + t.slice(fin)
+    const antes = t.slice(0, ini), despues = t.slice(fin)
+    // 22-dic · obs. de CC7 en #1410: la mayúscula va SOLO en la letra que quedó al inicio de frase por este corte; el resto del texto no se toca
+    t = antes + (INICIO_DE_FRASE.test(antes) ? despues.replace(/^[a-záéíóúñ]/, (c) => c.toUpperCase()) : despues)
   }
   return t
 }
+/** lo que queda antes del corte termina donde empieza una frase: el inicio, tras punto, signo de cierre o salto de línea, o tras «¡» o «¿» */
+const INICIO_DE_FRASE = /(^|[.!?]\s+|\n\s*|[¡¿])$/
 
 const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')
 
-/** la mayúscula de la primera letra de cada frase después de recortar (solo si quedó en minúscula tras quitar una muletilla al inicio) */
-const capitalizarInicios = (s: string) => s.replace(/(^|[.!?]\s+|[¡¿]|\n\s*)([a-záéíóúñ])/g, (_, a: string, b: string) => a + b.toUpperCase())
-
 /**
  * la reescritura EXACTA que el código puede proponer (sin modelo). Devuelve null si no hay nada exacto que cambiar.
- * `corto`: texto corto (lámina, texto en pantalla), donde la raya también se cambia.
+ * La raya NO se reescribe (22-dic · obs. de CC6 en #1410): «Lunes – viernes» o «Abierto lunes – viernes de 8 a 5» son un rango, y con coma
+ * dirían «lunes y viernes». Saber si la raya separa dos frases o une un rango es juicio: el aviso la sigue nombrando en el texto corto.
  */
-export function reescrituraPropuesta(texto: string, o: { corto: boolean }): string | null {
+export function reescrituraPropuesta(texto: string): string | null {
   let t = texto
-  // 1 · muletillas: se quita la frase (palabra completa) y la coma o los espacios que la siguen
-  for (const m of MULETILLAS_QUE_SE_QUITAN) t = quitarSinTildes(t, new RegExp(`(?<![\\p{L}\\p{N}])${escapar(m)}(?![\\p{L}\\p{N}])[\\s,]*`, 'u'))
+  // 1 · muletillas: entre dos comas a media frase se quitan con las dos comas («Es, sin lugar a dudas, el» → «Es el»); si no, la frase
+  // (palabra completa) y la coma o los espacios que la siguen
+  for (const m of MULETILLAS_QUE_SE_QUITAN) {
+    t = quitarSinTildes(t, new RegExp(`,\\s*${escapar(m)}\\s*,(?=\\s)`, 'u'))
+    t = quitarSinTildes(t, new RegExp(`(?<![\\p{L}\\p{N}])${escapar(m)}(?![\\p{L}\\p{N}])[\\s,]*`, 'u'))
+  }
   // 2 · pregunta que se contesta sola: «¿El resultado? X» → «X»
   for (const rot of ROTULOS_QUE_SE_CONTESTAN) t = quitarSinTildes(t, new RegExp(`¿\\s*${escapar(rot)}\\s*\\?\\s*`, 'u'))
   // 3 · revelación con dos puntos: «Lo mejor: X» → «X» (se conserva lo que había antes del rótulo)
-  for (const rot of ROTULOS_CON_DOS_PUNTOS) t = quitarSinTildes(t, new RegExp(`(^|[\\s.¡!])${escapar(rot)}\\s*:\\s*`, 'u'), true)
-  // 4 · raya en el texto corto → coma (un rango entre números, «8 – 17h», se respeta)
-  if (o.corto) t = t.replace(/\s*[—–]\s*(?!\s*\d)/g, ', ')
-  t = capitalizarInicios(t.replace(/[ \t]{2,}/g, ' ').replace(/\s+([,.;:!?])/g, '$1').replace(/,\s*,/g, ',').replace(/^[\s,]+/, '').trim())
+  //     solo al INICIO de una frase (obs. de CC7 en #1410: «Este es el secreto: harina…» o «Mira lo mejor: el pan» no se tocan)
+  for (const rot of ROTULOS_CON_DOS_PUNTOS) t = quitarSinTildes(t, new RegExp(`(^|[.!?]\\s+|\\n\\s*|¡\\s*)${escapar(rot)}\\s*:\\s*`, 'u'), true)
+  t = t.replace(/[ \t]{2,}/g, ' ').replace(/\s+([,.;:!?])/g, '$1').replace(/,\s*,/g, ',').replace(/^[\s,]+/, '').trim()
   return t && t !== texto.trim() ? t : null
 }
 
@@ -187,7 +200,7 @@ export interface AvisoDeFrasesDeIA { que: string; contra_que: string; propuesta:
 export function avisosDeFrasesDeIA(donde: string, texto: string, lista: readonly string[], o: { corto: boolean }): AvisoDeFrasesDeIA[] {
   if (!texto.trim()) return []
   const out: AvisoDeFrasesDeIA[] = []
-  const propuesta = reescrituraPropuesta(texto, o)
+  const propuesta = reescrituraPropuesta(texto)
   const conPropuesta = (base: string) => (propuesta ? `${base} · propuesta exacta (sin modelo): «${propuesta}»` : base)
   const halladas = frasesEncontradas(texto, lista)
   if (halladas.length) out.push({ que: `${donde} trae frases que suenan a texto generado: ${halladas.map((x) => `«${x}»`).join(', ')}`, contra_que: 'lista de frases que suenan a IA', propuesta: conPropuesta('decirlo con las palabras de la marca (lo concreto que se ve o se ofrece)') })

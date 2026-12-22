@@ -35,32 +35,86 @@ describe('el interruptor', () => {
 
 describe('la reescritura exacta (sin modelo)', () => {
   it('🔴 quita la muletilla y la coma, y vuelve a poner la mayúscula', () => {
-    expect(reescrituraPropuesta('La verdad es que, nuestro ceviche se hace al momento.', { corto: false })).toBe('Nuestro ceviche se hace al momento.')
-    expect(reescrituraPropuesta('Sin lugar a dudas el mejor encebollado. En definitiva, ven.', { corto: false })).toBe('El mejor encebollado. Ven.')
+    expect(reescrituraPropuesta('La verdad es que, nuestro ceviche se hace al momento.')).toBe('Nuestro ceviche se hace al momento.')
+    expect(reescrituraPropuesta('Sin lugar a dudas el mejor encebollado. En definitiva, ven.')).toBe('El mejor encebollado. Ven.')
   })
-  it('🔴 con tildes y mayúsculas: «¿Por qué importa?» y «Al final del día»', () => {
-    expect(reescrituraPropuesta('¿Por qué importa? Porque abrimos a las 7.', { corto: false })).toBe('Porque abrimos a las 7.')
-    expect(reescrituraPropuesta('Al final del día, lo que cuenta es el sabor.', { corto: false })).toBe('Lo que cuenta es el sabor.')
+  it('🔴 con tildes y mayúsculas: «¿Por qué importa?» y «En conclusión»', () => {
+    expect(reescrituraPropuesta('¿Por qué importa? Porque abrimos a las 7.')).toBe('Porque abrimos a las 7.')
+    expect(reescrituraPropuesta('En conclusión, lo que cuenta es el sabor.')).toBe('Lo que cuenta es el sabor.')
+  })
+})
+
+describe('la propuesta nunca cambia lo que dice la frase (obs. de CC6 y CC7 en #1410)', () => {
+  it('CC6 · «al final del día», «en la era digital» y «en el mundo de hoy» pueden ser literales: no se quitan', () => {
+    expect(reescrituraPropuesta('Al final del día cerramos la tienda y hacemos inventario.')).toBeNull()
+    expect(reescrituraPropuesta('Vendemos en la era digital y en la tienda física.')).toBeNull()
+    expect(reescrituraPropuesta('Un pan como en el mundo de hoy no se hace.')).toBeNull()
+  })
+  it('CC6 · pero el aviso las sigue nombrando, sin propuesta exacta', () => {
+    const a = avisosDeFrasesDeIA('el pie', 'Al final del día cerramos la tienda.', ['al final del dia'], { corto: false })
+    expect(a).toHaveLength(1)
+    expect(a[0].que).toContain('al final del dia')
+    expect(a[0].propuesta).not.toContain('propuesta exacta')
+  })
+  it('CC6 · la raya no se reescribe nunca (rango o frase es juicio): la propuesta la deja tal cual', () => {
+    expect(reescrituraPropuesta('Lunes – viernes')).toBeNull()
+    expect(reescrituraPropuesta('Abierto lunes – viernes de 8 a 5')).toBeNull()
+    expect(reescrituraPropuesta('Pan recién hecho — ven temprano')).toBeNull()
+    // si hay otra cosa exacta que quitar, se quita eso y la raya queda
+    expect(reescrituraPropuesta('En definitiva, lunes – viernes.')).toBe('Lunes – viernes.')
+  })
+  it('CC6 · pero el aviso del texto corto sigue nombrando la raya, sin propuesta exacta', () => {
+    const a = avisosDeFrasesDeIA('la lámina', 'Abierto lunes – viernes de 8 a 5', [], { corto: true })
+    expect(a).toHaveLength(1)
+    expect(a[0].que).toContain('usa raya')
+    expect(a[0].propuesta).not.toContain('propuesta exacta')
+    expect(avisosDeFrasesDeIA('el pie', 'Abierto lunes – viernes de 8 a 5', [], { corto: false })).toEqual([])
+  })
+  it('CC6 · la muletilla entre dos comas se va con las dos: no queda «Es, el»', () => {
+    expect(reescrituraPropuesta('Es, sin lugar a dudas, el mejor pan del barrio.')).toBe('Es el mejor pan del barrio.')
+    expect(reescrituraPropuesta('Es, en definitiva, el mejor pan.')).toBe('Es el mejor pan.')
+  })
+  it('CC7 · el rótulo con dos puntos solo se quita al inicio de una frase', () => {
+    expect(reescrituraPropuesta('Este es el secreto: harina de casa y horno de leña.')).toBeNull()
+    expect(reescrituraPropuesta('Mira lo mejor: el pan.')).toBeNull()
+    expect(reescrituraPropuesta('¡Lo mejor: el pan!')).toBe('¡El pan!')
+    expect(reescrituraPropuesta('Ven hoy.\nEl truco: la masa madre.')).toBe('Ven hoy.\nLa masa madre.')
+  })
+  it('CC7 · «la clave» y «la diferencia» con dos puntos pueden presentar un dato: no se quitan', () => {
+    expect(reescrituraPropuesta('La clave: abc123 para el wifi del local.')).toBeNull()
+    expect(reescrituraPropuesta('La diferencia: 2 dólares menos que en el centro.')).toBeNull()
+    // como pregunta que se contesta sola sí se quitan
+    expect(reescrituraPropuesta('¿La clave? La masa madre.')).toBe('La masa madre.')
+  })
+  it('CC7 · la mayúscula solo toca la letra que quedó al inicio por el corte', () => {
+    expect(reescrituraPropuesta('Abierto de 8 a 17h, etc. y los domingos. En conclusión, ven.')).toBe('Abierto de 8 a 17h, etc. y los domingos. Ven.')
+    expect(reescrituraPropuesta('Pregúntanos ¿qué pan quieres? En definitiva, ven.')).toBe('Pregúntanos ¿qué pan quieres? Ven.')
+    expect(reescrituraPropuesta('hoy hay pan.\nEn conclusión, ven.')).toBe('hoy hay pan.\nVen.')
+    expect(reescrituraPropuesta('Hoy, en conclusión, ven.')).toBe('Hoy ven.')
+  })
+  it('CC7 · «vale la pena destacar» y «cabe destacar» sin «que» son el verbo: no se quitan; con «que», sí', () => {
+    expect(reescrituraPropuesta('Vale la pena destacar el horario nuevo.')).toBeNull()
+    expect(reescrituraPropuesta('Cabe destacar el horario nuevo.')).toBeNull()
+    expect(reescrituraPropuesta('Vale la pena destacar que abrimos los domingos.')).toBe('Abrimos los domingos.')
+    expect(reescrituraPropuesta('Cabe destacar que abrimos los domingos.')).toBe('Abrimos los domingos.')
   })
   it('🔴 quita la pregunta que se contesta sola y el rótulo con dos puntos', () => {
-    expect(reescrituraPropuesta('¿El resultado? Camarones frescos cada mañana.', { corto: false })).toBe('Camarones frescos cada mañana.')
-    expect(reescrituraPropuesta('Lo mejor: el patacón recién hecho.', { corto: false })).toBe('El patacón recién hecho.')
-    expect(reescrituraPropuesta('Ven hoy. El secreto: la sal prieta.', { corto: false })).toBe('Ven hoy. La sal prieta.')
+    expect(reescrituraPropuesta('¿El resultado? Camarones frescos cada mañana.')).toBe('Camarones frescos cada mañana.')
+    expect(reescrituraPropuesta('Lo mejor: el patacón recién hecho.')).toBe('El patacón recién hecho.')
+    expect(reescrituraPropuesta('Ven hoy. El secreto: la sal prieta.')).toBe('Ven hoy. La sal prieta.')
   })
-  it('🔴 la raya solo se cambia en el texto corto y respeta el rango entre números', () => {
-    expect(reescrituraPropuesta('Encebollado — recién hecho', { corto: true })).toBe('Encebollado, recién hecho')
-    expect(reescrituraPropuesta('Encebollado — recién hecho', { corto: false })).toBeNull()
-    expect(reescrituraPropuesta('Abierto 8 – 17h', { corto: true })).toBeNull()
+  it('🔴 el rango entre números tampoco se toca', () => {
+    expect(reescrituraPropuesta('Abierto 8 – 17h')).toBeNull()
   })
   it('🔴 lo que pide juicio NO se reescribe (contraste, «desbloquea»): null', () => {
-    expect(reescrituraPropuesta('No es solo comida, es una experiencia.', { corto: false })).toBeNull()
-    expect(reescrituraPropuesta('Desbloquea tu antojo.', { corto: false })).toBeNull()
-    expect(reescrituraPropuesta('Ceviche de camarón a US$ 7.', { corto: false })).toBeNull()
+    expect(reescrituraPropuesta('No es solo comida, es una experiencia.')).toBeNull()
+    expect(reescrituraPropuesta('Desbloquea tu antojo.')).toBeNull()
+    expect(reescrituraPropuesta('Ceviche de camarón a US$ 7.')).toBeNull()
   })
   it('🔴 una muletilla dentro de otra palabra no se toca', () => {
-    expect(reescrituraPropuesta('Encantadoras conclusiones en definitivamente nada.', { corto: false })).toBeNull()
+    expect(reescrituraPropuesta('Encantadoras conclusiones en definitivamente nada.')).toBeNull()
     // la muletilla pegada al final de otra palabra («bi-en conclusión») tampoco
-    expect(reescrituraPropuesta('Bien conclusión: hoy abrimos.', { corto: false })).toBeNull()
+    expect(reescrituraPropuesta('Bien conclusión: hoy abrimos.')).toBeNull()
   })
 })
 
@@ -112,7 +166,7 @@ describe('el carrusel (chequeosDeLaminas)', () => {
   const base = (extra: Partial<ContextoDeChequeoLaminas> = {}): ContextoDeChequeoLaminas => ({
     familia: 'carrusel', fuentes: F, limites: LIM, prohibidas_del_brief: [],
     texto_del_autor: { texto: 'Encebollado de la casa.', hashtags: [], acompanamiento: 'En definitiva, ven a probarlo.' },
-    textos_de_laminas: ['Encebollado — recién hecho', 'Lo mejor: el patacón'],
+    textos_de_laminas: ['Pan recién hecho — ven temprano', 'Lo mejor: el patacón'],
     fuentes_de_cifras: [], imagen_generada: false, fonts_faltantes: [], imagenes_sin_lamina: [], fotos_reusadas: [],
     problemas_de_contrato: [], texto_fuera_del_autor: [], problemas_de_armado: [], problemas_de_kit: [], ...extra,
   })
@@ -125,10 +179,10 @@ describe('el carrusel (chequeosDeLaminas)', () => {
     const ques = fs.map((f) => f.que).join('\n')
     expect(ques).toContain('el pie del carrusel trae frases')
     expect(ques).toContain('«en definitiva»')
-    expect(ques).toContain('el texto de lámina «Encebollado — recién hecho»')
+    expect(ques).toContain('el texto de lámina «Pan recién hecho — ven temprano»')
     expect(ques).toContain('el texto de lámina «Lo mejor: el patacón»')
     expect(fs.every((f) => f.gravedad === 'sugerencia' && f.donde === 'texto')).toBe(true)
-    expect(fs.map((f) => f.propuesta).join('\n')).toContain('«Encebollado, recién hecho»')
+    expect(fs.map((f) => f.propuesta).join('\n')).not.toContain('ven temprano»')
     expect(fs.map((f) => f.propuesta).join('\n')).toContain('«El patacón»')
     expect(new Set(fs.map((f) => f.id)).size).toBe(fs.length)
   })
