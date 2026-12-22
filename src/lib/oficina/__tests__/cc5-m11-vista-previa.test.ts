@@ -9,6 +9,7 @@ import { decidirVistaPrevia, pedirCambioPorDentro, rondaDelCambioPorDentro } fro
 import { esIntentoFallidoDeCambios, TIPO_PIEZA_DE_OFICINA_BANDEJA } from '../cambios-del-dueno'
 import { pedirCambios } from '../cambios'
 import { abrirEncargo, avanzar, recibirResultado } from '../orquestador'
+import { revisarPasosMuertos } from '../vigia'
 import { VIDEO_MESA_ENCENDIDA } from '../plantillas/video-mesa'
 import { TARGET_STEP_PRODUCIR } from '../sobre'
 import type { Plantilla } from '../tipos'
@@ -104,6 +105,65 @@ describe('pedir cambios por dentro · la ruta de verdad', () => {
     const r2 = await pedirCambios(db as never, P, { ...pedido, comentario: 'Mejor solo el plato primero' })
     expect(r2.status, JSON.stringify(r2.cuerpo)).toBe(200)
     expect(r2.cuerpo).toMatchObject({ por_dentro: true, ronda: 1 })
+  })
+})
+
+describe('cotizado es CERRADO para todos (pedido doble, turno tardío, vigía) · 🟡 de CC6 22-dic 02:52Z', () => {
+  const turnos = (db: DbFalsa) => (db.tablas['oficina_turnos'] ?? []).length
+  it('🔴 b4 · el MISMO cambio pedido dos veces A LA VEZ (doble clic): nace un solo encargo; el segundo da 409 «ya existía» y no corre nada', async () => {
+    const db = mundo(ENCENDIDA); const P = puertos(db)
+    const enc = db.tablas['oficina_encargos'][0]
+    const p = { hitl_id: HITL, comentario: 'El plato primero', reviewer: 'emilio', ronda: 1 }
+    const [r1, r2] = await Promise.all([pedirCambioPorDentro(P, enc, p), pedirCambioPorDentro(P, enc, p)])
+    const ok = [r1, r2].filter((r) => r?.status === 200)
+    const repetido = [r1, r2].filter((r) => r?.status === 409)
+    expect(ok, JSON.stringify([r1, r2])).toHaveLength(1)
+    expect(repetido).toEqual([{ status: 409, cuerpo: { error: 'no_se_pudo_pedir_el_cambio', detalle: 'ya existía' } }])
+    expect(nuevos(db)).toHaveLength(1)
+    expect(turnos(db)).toBe(1) // un solo turno del editor: el repetido no llamó a `avanzar`
+  })
+  it('pedido otra vez DESPUÉS (la versión siguiente ya existe): tampoco abre otra (lo frena el almacén)', async () => {
+    const db = mundo(ENCENDIDA); const P = puertos(db)
+    const enc = db.tablas['oficina_encargos'][0]
+    const p = { hitl_id: HITL, comentario: 'El plato primero', reviewer: 'emilio', ronda: 1 }
+    expect((await pedirCambioPorDentro(P, enc, p))?.status).toBe(200)
+    expect((await pedirCambioPorDentro(P, enc, p))?.status).toBe(409)
+    expect(nuevos(db)).toHaveLength(1)
+  })
+  async function cotizado() {
+    const db = mundo(ENCENDIDA); const P = puertos(db)
+    const r = await pedirCambios(db as never, P, pedido)
+    const t = r.cuerpo.turno as { n: number }
+    const id = String(r.cuerpo.encargo_id)
+    const propuesta = { camino: 'encargo', que_hace: ['falta la toma del chef'], encargo: { que: 'el chef sirviendo', para_que: 'el plato primero' } }
+    expect((await recibirResultado(P, id, t.n, { texto: JSON.stringify(propuesta), costo_usd: 0.19 } as never)).cuerpo).toMatchObject({ estado: 'cotizado' })
+    return { db, P, id, n: t.n }
+  }
+  it('🔴 o9 · un turno tardío que llega a un encargo cotizado: se ignora (no se registra ni avanza, nada se gasta antes del «Dale»)', async () => {
+    const { db, P, id, n } = await cotizado()
+    const antes = { turnos: turnos(db), gasto: Number(nuevos(db)[0].gasto_usd) }
+    const s = await recibirResultado(P, id, n, { texto: '{}', costo_usd: 0 } as never)
+    expect(s.cuerpo).toMatchObject({ accion: 'cerrado', estado: 'cotizado', turno_ignorado: n })
+    expect(turnos(db)).toBe(antes.turnos)
+    expect(nuevos(db)[0]).toMatchObject({ estado: 'cotizado', gasto_usd: antes.gasto })
+  })
+  // el vigía: un encargo cotizado con un turno «corriendo» viejo no se re-entrega (sin acuse, 4 min) ni se da por muerto (con acuse, 13 min)
+  async function colgado(estado: string, acuse: string | null, min: number) {
+    const db = mundo(ENCENDIDA); const P = puertos(db)
+    const r = await pedirCambios(db as never, P, pedido)
+    const id = String(r.cuerpo.encargo_id)
+    const ahora = new Date(Date.now() + 60_000)
+    const vivo = db.tablas['oficina_turnos'].find((x) => x.encargo_id === id && x.estado === 'corriendo')!
+    vivo.workflow_execution_id = acuse
+    vivo.inicio = new Date(ahora.getTime() - min * 60_000).toISOString()
+    db.tablas['oficina_encargos'].find((e) => e.id === id)!.estado = estado
+    return { db, P, id, ahora }
+  }
+  it.each([['sin acuse, 4 min', null, 4], ['con acuse, 13 min', 'ex-1', 13]] as const)('🔴 o11 · el vigía salta un encargo cotizado (%s); el mismo encargo abierto sí se toca (control)', async (_n, acuse, min) => {
+    const c = await colgado('en_paso', acuse, min)
+    expect((await revisarPasosMuertos(c.P, c.db as never, c.ahora)).reanudar).toEqual([c.id])
+    const q = await colgado('cotizado', acuse, min)
+    expect(await revisarPasosMuertos(q.P, q.db as never, q.ahora)).toMatchObject({ reanudar: [], fallidos: [], cierres: [] })
   })
 })
 

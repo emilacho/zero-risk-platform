@@ -79,6 +79,8 @@ describe('la siembra', () => {
     expect(estadoParaElCambio(pl, { ...anterior, artefactos: {} }, { pedido: 'x', desde_encargo: 'e' })).toEqual({ ok: false, error: 'la pieza no guardó su línea de tiempo' })
     expect(estadoParaElCambio(conCambiosPorDentro(VIDEO_GRABADO_BORRADOR), anterior, { pedido: 'x', desde_encargo: 'e' })).toEqual({ ok: false, error: 'la pieza no guardó su lista de cortes' })
     expect(estadoParaElCambio(VIDEO_MESA_ENCENDIDA, anterior, { pedido: 'x', desde_encargo: 'e' })).toMatchObject({ ok: false })
+    // 🟡 CC6 p8 · una lista guardada pero VACÍA tampoco es una lista vigente: va a la mesa
+    expect(estadoParaElCambio(conCambiosPorDentro(VIDEO_GRABADO_BORRADOR), { ...anterior, artefactos: { lista_de_cortes: art({ ...(LISTA as unknown as Record<string, unknown>), linea: [] }) } }, { pedido: 'x', desde_encargo: 'e' })).toEqual({ ok: false, error: 'la pieza no guardó su lista de cortes' })
   })
   it('🔴 grabado: siembra la lista vigente', () => {
     const r = estadoParaElCambio(conCambiosPorDentro(VIDEO_GRABADO_BORRADOR), { ...anterior, artefactos: { lista_de_cortes: art(LISTA as unknown as Record<string, unknown>) } }, { pedido: 'x', desde_encargo: 'e' })
