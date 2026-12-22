@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 import { controlesParaElMotor, IDIOMAS_DE_CHATTERBOX, instruccionParaOpenAI } from '../../voz/controles'
 import { claveDeLocucion, hablarConVozFija } from '../../voz/voz-fija'
 import { hablarConOpenAI } from '../../voz/openai'
-import { hablarPorMotor } from '../../voz/enrutar'
+import { adelantarPorMotor, hablarPorMotor } from '../../voz/enrutar'
 import { pasoDeLocucion, type PerfilDeVoz } from '../video/locucion'
 import { aPerfilDeVoz, leerPerfilDeVoz } from '../video/perfil-de-voz'
 import type { Db } from '../almacen-supabase'
@@ -100,6 +100,39 @@ describe('la voz fija con controles', () => {
     const s = servicio((b) => ({ idioma: b.idioma ?? 'es', expresion: b.expresion ?? 'media' }))
     expect(await hablarConVozFija(S, { texto: 'Hola', voz: 'cb_mujer_calma', controles: c }, s.f, { limiteMs: 60_000, esperar: async () => {} })).toMatchObject({ ok: true })
     expect(s.cuerpos).toEqual([{ clave: claveDeLocucion('cb_mujer_calma', 'Hola', c), texto: 'Hola', voz: 'cb_mujer_calma', idioma: 'en', expresion: 'viva' }])
+  })
+  it('🔴 (v29/v30 de CC7) cambiar SOLO la expresión cambia la clave; cambiar SOLO el idioma, también', () => {
+    const k = (c: { idioma?: string; expresion?: 'sobria' | 'media' | 'viva' }) => claveDeLocucion('cb_mujer_calma', 'Hola', c)
+    expect(k({ expresion: 'viva' })).not.toBe(k({ expresion: 'sobria' }))
+    expect(k({ idioma: 'en', expresion: 'viva' })).not.toBe(k({ idioma: 'en', expresion: 'sobria' }))
+    expect(k({ idioma: 'en' })).not.toBe(k({ idioma: 'pt' }))
+    expect(k({ idioma: 'en', expresion: 'viva' })).not.toBe(k({ idioma: 'pt', expresion: 'viva' }))
+  })
+  it('🔴 (v36 de CC7) con controles, el sondeo pregunta por la MISMA clave del pedido y recoge su audio', async () => {
+    const c = { idioma: 'en', expresion: 'viva' as const }
+    const urls: string[] = []
+    let pedida = ''
+    const f = (async (url: string, init?: RequestInit) => {
+      urls.push(url)
+      if (url.endsWith('/pedir')) { pedida = JSON.parse(String(init!.body)).clave; return Response.json({ estado: 'en_cola' }, { status: 202 }) }
+      if (url.includes('/estado/')) return url.endsWith(`/estado/${pedida}`) ? Response.json({ estado: 'listo', idioma: 'en', expresion: 'viva' }) : Response.json({ error: 'no existe' }, { status: 404 })
+      return url.endsWith(`/audio/${pedida}`) ? new Response(new Uint8Array(wav(1)), { status: 200 }) : new Response('', { status: 404 })
+    }) as unknown as typeof fetch
+    let reloj = 0 // avanza 10 s por consulta: con la clave equivocada, se acaba el tiempo y falla con nombre (no gira para siempre)
+    const r = await hablarConVozFija(S, { texto: 'Hola', voz: 'cb_mujer_calma', controles: c }, f, { limiteMs: 60_000, esperar: async () => {}, ahora: () => (reloj += 10_000) })
+    expect(r).toMatchObject({ ok: true })
+    expect(pedida).toBe(claveDeLocucion('cb_mujer_calma', 'Hola', c))
+    expect(urls).toEqual([`${S.url}/pedir`, `${S.url}/estado/${pedida}`, `${S.url}/audio/${pedida}`])
+  })
+  it('🔴 (v26 de CC7 · n3 de CC6) el adelanto lleva los mismos controles: encarga la misma clave que después se recoge', async () => {
+    const c = { idioma: 'pt', expresion: 'sobria' as const }
+    const cuerpos: Array<Record<string, unknown>> = []
+    const f = (async (_u: string, init?: RequestInit) => { cuerpos.push(JSON.parse(String(init!.body))); return Response.json({ estado: 'en_cola' }, { status: 202 }) }) as unknown as typeof fetch
+    await adelantarPorMotor({ kokoro: null, chatterbox: S, openaiKey: '' }, { motor: 'chatterbox', voz: 'cb_mujer_calma', textos: ['Olá', 'Tchau'], controles: c }, f)
+    expect(cuerpos).toEqual([
+      { clave: claveDeLocucion('cb_mujer_calma', 'Olá', c), texto: 'Olá', voz: 'cb_mujer_calma', idioma: 'pt', expresion: 'sobria' },
+      { clave: claveDeLocucion('cb_mujer_calma', 'Tchau', c), texto: 'Tchau', voz: 'cb_mujer_calma', idioma: 'pt', expresion: 'sobria' },
+    ])
   })
   it('🔴 un servicio viejo (no devuelve los controles) o que lee otros: su audio NO se acepta', async () => {
     const c = { expresion: 'sobria' as const }

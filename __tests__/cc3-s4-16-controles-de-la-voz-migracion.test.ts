@@ -24,6 +24,15 @@ describe('202612221800 · expresión e idioma del perfil de voz', () => {
     expect(s).not.toMatch(/CREATE TABLE|DROP TABLE|DROP COLUMN|SET NOT NULL|DEFAULT/i)
     expect(s).toMatch(/aplicar antes 202611291600/)
   })
+  it('🔴 (m4/m5 de CC6) las dos guardas cortan con EXCEPTION: sin la tabla de 202611291600, y si las columnas no quedaron', () => {
+    const s = sinComentarios(MIG)
+    expect(s).toMatch(/IF NOT EXISTS \(SELECT 1 FROM information_schema\.tables WHERE table_schema = 'public' AND table_name = 'oficina_perfiles_de_voz'\) THEN\s+RAISE EXCEPTION '202612221800: falta la tabla/)
+    expect(s).toMatch(/column_name IN \('expresion', 'idioma'\)\) <> 2 THEN\s+RAISE EXCEPTION '202612221800: las columnas/)
+    expect(s).not.toMatch(/RAISE NOTICE|RAISE WARNING/)
+    // la guarda de la tabla va ANTES de tocarla; el post-chequeo, DESPUÉS de agregar las columnas
+    expect(s.indexOf('falta la tabla')).toBeLessThan(s.indexOf('ADD COLUMN'))
+    expect(s.indexOf('las columnas expresion e idioma no quedaron')).toBeGreaterThan(s.lastIndexOf('ADD COLUMN'))
+  })
   it('🔴 la base admite lo mismo que el código: las tres expresiones y el idioma de dos letras', () => {
     const lista = /expresion IN \(([^)]*)\)/.exec(MIG)![1].split(',').map((x) => x.trim().replace(/'/g, ''))
     expect(lista).toEqual([...EXPRESIONES_DE_LA_VOZ])

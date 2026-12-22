@@ -43,8 +43,7 @@ export function instruccionParaOpenAI(c: ControlesAplicados): string {
   return partes.join(' ')
 }
 
-/** la expresión → `exaggeration` de Chatterbox (0,5 es la de hoy) */
-export const EXAGERACION_DE_CHATTERBOX: Record<ExpresionDeLaVoz, number> = { sobria: 0.3, media: 0.5, viva: 0.7 }
+// la expresión → `exaggeration` de Chatterbox (0,3 · 0,5 · 0,7) vive SOLO en el servicio: `services/voz-fija/voz_fija/logica.py` · EXPRESIONES
 
 /**
  * qué controles se aplican con ese motor y qué avisos quedan. Lo que es igual a hoy no se manda (así la misma locución sigue siendo la misma
