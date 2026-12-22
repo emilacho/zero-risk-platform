@@ -56,6 +56,14 @@ describe('las piezas puras', () => {
     expect(calidadesQueNoAlcanzan(plantilla(true), conDuracion(ENTRE()), CALIDADES_DEL_VIDEO)).toEqual(['1080p'])
     expect(calidadesQueNoAlcanzan(plantilla(true), conDuracion(1), CALIDADES_DEL_VIDEO)).toEqual(['720p', '1080p'])
   })
+  // CC7 02:29Z · q5: la campaña puede dar más que el tope del encargo recalculado; lo que manda es el MENOR de los dos (si no, se aprueba 1080p y después los topes del paso cortan)
+  it('🔴 q5 de CC7 · campaña holgada pero tope del encargo recalculado corto: no alcanza aunque la campaña sobre', () => {
+    const corta = plantilla(true)
+    corta.limites.tope_encargo_usd = 0 // la parte fija en 0: el tope recalculado del encargo queda por debajo de lo que piden los pasos
+    expect(a(corta, '1080p', 30).limites.tope_encargo_usd).toBeLessThan(coberturaDelTope(a(corta, '1080p', 30), 1e9).requerido)
+    expect(calidadesQueNoAlcanzan(corta, conDuracion(1e6), ['1080p'])).toEqual(['1080p'])
+    expect(calidadesQueNoAlcanzan(plantilla(true), conDuracion(1e6), ['1080p'])).toEqual([]) // la misma campaña con el tope de siempre: alcanza
+  })
   it('🔴 c4 de CC6 · si la cuenta da errores (un dato ilegible en la plantilla), ninguna se da por segura aunque el tope sea holgado', () => {
     const rota = plantilla(true)
     ;(rota.limites.video as Record<string, unknown>).segundos_max = 'sesenta'
