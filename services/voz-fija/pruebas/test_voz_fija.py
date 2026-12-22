@@ -10,6 +10,7 @@ import wave
 import threading
 import time
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -238,6 +239,24 @@ class Ritmo(unittest.TestCase):
         for r in (0.89, 1.11):
             with self.assertRaises(ValueError):
                 argumentos_de_atempo(r)
+
+    def test_y14_de_cc6_ffmpeg_que_falla_lanza_aunque_deje_audio_a_medias(self):
+        """🟡 y14 de CC6: un ffmpeg que sale con error y deja un pedazo NO da una locución cortada; lanza y la cola la anota como fallo"""
+        Salida = lambda codigo, audio: mock.Mock(returncode=codigo, stdout=audio, stderr=b'')
+        with mock.patch('voz_fija.ritmo.subprocess.run', return_value=Salida(1, b'\x01\x00' * 100)):
+            with self.assertRaises(RuntimeError):
+                estirar(b'\x00\x00' * 400, 1.1)
+        with mock.patch('voz_fija.ritmo.subprocess.run', return_value=Salida(0, b'')):
+            with self.assertRaises(RuntimeError):
+                estirar(b'\x00\x00' * 400, 1.1)
+        with mock.patch('voz_fija.ritmo.subprocess.run', return_value=Salida(0, b'\x01\x00' * 100)) as run:
+            self.assertEqual(estirar(b'\x00\x00' * 400, 1.1, 'ffmpeg-fijo'), b'\x01\x00' * 100)
+        self.assertEqual(run.call_args.args[0][0], 'ffmpeg-fijo')
+        self.assertEqual(run.call_args.kwargs['input'], b'\x00\x00' * 400)
+        # por la cola: el pedazo no sale como locución lista
+        with mock.patch('voz_fija.ritmo.subprocess.run', return_value=Salida(1, b'\x01\x00' * 100)):
+            v = self.pide(Cola(MotorFalso()), ritmo=1.1)
+        self.assertEqual((v['estado'], v['error']), ('fallo', 'no se pudo aplicar el ritmo (RuntimeError)'))
 
     def test_la_imagen_trae_ffmpeg_con_atempo_y_no_lo_purga(self):
         """sin ffmpeg en la imagen, todo pedido con ritmo fallaría en Railway"""
