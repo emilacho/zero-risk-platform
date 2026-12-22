@@ -3,6 +3,8 @@
  * Respuestas de Lenovo 19:40Z: solo la foto real recortada (la frase de fidelidad queda como constante); el recorte se comprueba; hasta 2 objetos por pieza;
  * tope del paso 2× lo estimado (Tripo: US$ 1,20); entra entre las funciones que gastan, APAGADO. Servicios falsos, sin red, US$ 0.
  */
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { modeloDe3D, type ModeloDe3D } from '../../estudio/catalogo'
 import { modelo3dDeLaTarjeta, propuestasDeLaDecision } from '../../direccion/decisiones-propuestas'
@@ -12,6 +14,7 @@ import {
   MAX_OBJETOS_POR_PIEZA, modelo3dDeLaPropuesta, modelo3dEncendido, modeloDe3dDeLaPlantilla, objetosDeLaHoja, pasoDelModelo3d, topeDelPasoDelModelo3d, type ModelosDeLaPieza,
 } from '../video/modelo-3d-del-plano'
 import { traducirPropuestas } from '../video/propuestas'
+import { leerModelo3dDelPlano } from '../video/guion'
 import { ejecutarCodigoV } from '../orquestador-video'
 import { FUNCIONES_CON_GASTO, FUNCIONES_REGISTRADAS, validarPlantilla } from '../plantilla'
 import { VIDEO_MESA_ENCENDIDA } from '../plantillas/video-mesa'
@@ -332,5 +335,68 @@ describe('el costo del 3D en la propuesta (Emilio: costo visible) y su lector', 
     expect(modelo3dDeLaTarjeta({ ...bueno, objetos: [{ objeto: 'x', planos: [0, 1.5, -2] }, { objeto: '', planos: [1] }, 'raro'] })).toEqual({})
     expect(modelo3dDeLaTarjeta({ ...bueno, aviso: '  ' })).toEqual({})
     for (const x of [null, undefined, 'texto', 3, []]) expect(modelo3dDeLaTarjeta(x)).toEqual({})
+  })
+})
+
+/** 22-dic 19:57Z · los 🟡 de CC6 (l2, g9, m18/m19) y de CC7 (t02, p06, p15) sobre `b9fd4d8` */
+describe('lo que pidieron los certificadores (#1418)', () => {
+  const V12 = (() => { const { _origen, ...x } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../__tests__/fixtures/video-mesa-v12-kit-202612131200.json'), 'utf8')); void _origen; return x as Plantilla })()
+  it('🔴 l2 · sobre la plantilla de video VIVA (v12, la del kit): encender no suma ningún reparo, y ninguno nombra al paso nuevo', () => {
+    expect(V12.pasos.some((p) => p.funcion === FUNCION_DEL_ENSAYO)).toBe(true)
+    const pl = conModelo3dEncendido(structuredClone(V12))
+    const i = pl.pasos.findIndex((p) => p.funcion === FUNCION_MODELO_3D)
+    expect(pl.pasos[i + 1].funcion).toBe(FUNCION_DEL_ENSAYO)
+    expect(validarPlantilla(pl)).toEqual(validarPlantilla(structuredClone(V12)))
+    expect(validarPlantilla(pl).filter((x) => x.includes('modelo_3d'))).toEqual([])
+  })
+  it('🔴 m18/m19 · encendido = interruptor `true` (no texto) Y el paso puesto; una de las dos sola no basta', () => {
+    const pl = conModelo3dEncendido(structuredClone(V12))
+    expect(modelo3dEncendido(pl)).toBe(true)
+    const video = pl.limites.video as Record<string, unknown>
+    for (const v of ['true', 1, {}]) expect(modelo3dEncendido({ ...pl, limites: { ...pl.limites, video: { ...video, modelo_3d: v } } } as Plantilla), JSON.stringify(v)).toBe(false)
+    expect(modelo3dEncendido({ ...pl, pasos: pl.pasos.filter((p) => p.funcion !== FUNCION_MODELO_3D) })).toBe(false)
+  })
+  it('🔴 g9 · el separador que cuelga al final no queda en el objeto: «la botella -» y «la botella ·» son «la botella»', () => {
+    const P = { producto: true, foto_id: 'f-botella' }
+    expect(leerModelo3dDelPlano('la botella - uso: gira', 1, P).modelo).toEqual({ objeto: 'la botella', uso: 'gira', foto_id: 'f-botella' })
+    expect(leerModelo3dDelPlano('la botella ·', 1, P).modelo).toEqual({ objeto: 'la botella', uso: 'ensayo', foto_id: 'f-botella' })
+    expect(leerModelo3dDelPlano('la botella ; uso: aparece', 1, P).modelo?.objeto).toBe('la botella')
+  })
+  it('🔴 g9 · el mismo objeto escrito con separadores distintos en dos planos se hace (y se paga) UNA vez', async () => {
+    const P = { producto: true, foto_id: 'f-botella' }
+    const planos = [
+      { n: 1, desde: 0, hasta: 4, se_ve: 'uno', producto: true, modelo_3d: leerModelo3dDelPlano('la botella - uso: gira', 1, P).modelo },
+      { n: 2, desde: 4, hasta: 8, se_ve: 'dos', producto: true, modelo_3d: leerModelo3dDelPlano('la botella · uso: aparece', 2, P).modelo },
+    ]
+    expect(objetosDeLaHoja(planos as never)).toEqual([{ llave: 'f-botella::la botella', objeto: 'la botella', foto_id: 'f-botella', planos: [{ n: 1, uso: 'gira' }, { n: 2, uso: 'aparece' }] }])
+    const m = montar()
+    const r = await pasoDelModelo3d(m.P, encargo({ planos }), LIMITES(), 1.2)
+    expect(m.pedidos.length).toBe(1)
+    expect(r.res.costo_usd).toBe(0.3)
+  })
+  it('🔴 t02 · el orquestador respeta el tope DEL PASO aunque al encargo le sobre: con 0,30 se hace 1 y el otro no cabe', async () => {
+    const m = montar()
+    const pl = conModelo3dEncendido(VIDEO_MESA_ENCENDIDA)
+    const paso = { ...(pl.pasos.find((p) => p.funcion === FUNCION_MODELO_3D) as Paso), tope_usd: 0.3 }
+    expect(Number(pl.limites.tope_encargo_usd)).toBeGreaterThan(10)
+    const r = await ejecutarCodigoV(m.P, encargo(), pl, paso) as Awaited<ReturnType<typeof pasoDelModelo3d>>
+    expect(m.pedidos.length).toBe(1)
+    expect(art(r).sin_modelo).toEqual([{ objeto: 'el casco', planos: [3], porque: 'no cabe en el tope del paso (US$ 0,30; van US$ 0,30 y cuesta US$ 0,30)' }])
+    expect(r.res.costo_usd).toBe(0.3)
+  })
+  it('🔴 p06 · el borde del tope: con 0,60 justos entran los 2 de Tripo; con un centavo menos, solo 1', async () => {
+    let m = montar()
+    await pasoDelModelo3d(m.P, encargo(), LIMITES(), 0.6)
+    expect(m.pedidos.length).toBe(2)
+    m = montar()
+    await pasoDelModelo3d(m.P, encargo(), LIMITES(), 0.59)
+    expect(m.pedidos.length).toBe(1)
+  })
+  it('🔴 p15 · cada modelo guarda lo que COBRÓ el proveedor, no el precio de lista', async () => {
+    const m = montar({ costo: 0.31 })
+    const r = await pasoDelModelo3d(m.P, encargo(), LIMITES(), 1.2)
+    expect(art(r).modelos.map((x) => x.costo_usd)).toEqual([0.31, 0.31])
+    expect(art(r).costo_usd).toBe(0.62)
+    expect(r.res.costo_usd).toBe(0.62)
   })
 })
