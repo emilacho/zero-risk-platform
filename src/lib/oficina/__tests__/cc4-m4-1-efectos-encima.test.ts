@@ -19,6 +19,7 @@ import { empezarComposicion, pasoDeComposicion, type ContextoDeComposicion, type
 import type { PlanoConMovimiento } from '../video/recetas-de-movimiento'
 import { efectosEncimaValidos, htmlDeLosEfectos, LETRAS_MAXIMAS, MOTOR_DE_LOS_EFECTOS, textoDelEfecto, type EfectoEncima } from '../../../../packages/carousel-engine/src/efectos-encima'
 import { htmlDeVideo, type PedidoDeVideoCompuesto } from '../../../../packages/carousel-engine/src/video-html'
+import { traducirGuion } from '../video/guion'
 
 const marca = (n: string) => disenoDeAnuncio({ colors: { primary: '#3D2466', secondary: '#2d1135', accent: '#51d4b4' }, fonts: { family: 'Inter', headline_family: 'Inter' }, brand_handle: n }, 'semilla')
 const plano = (n: number, desde: number, hasta: number, ...efectos: Array<{ id: string; dato?: string }>): PlanoConMovimiento => ({ n, desde, hasta, efectos })
@@ -319,5 +320,20 @@ describe('M4 (1) · bordes que pidió CC7 en la certificación de #1391', () => 
   it('🔴 p2 · el papel empieza 0,6 s antes del corte y termina 0,8 s después (los segundos fijos de la receta)', () => {
     const r = efectosEncimaDeLaPieza([plano(1, 0, 4, { id: 'papel_que_se_rasga', dato: 'antes' }), plano(2, 4, 8)], 8, true)
     expect(r.efectos).toEqual([{ id: 'papel_que_se_rasga', desde: 3.4, hasta: 4.8, texto: 'antes' }])
+  })
+})
+
+// 23-dic · arreglo del camino real (CC4): la prueba entra por la HOJA (lo que escribe la mesa), no por el efecto ya armado
+describe('M4 (1) · el camino real: la palabra de la hoja llega al dibujo', () => {
+  it('🔴 r1 · «Efecto: Palabra a lápiz · dato: casero» en la hoja dibuja «casero» (también el papel y el comentario)', () => {
+    const t = traducirGuion(['## Plano 1 · 0–4 s', 'Se ve: el horno abierto', 'Efecto: Palabra a lápiz · dato: casero; Comentario que cae · dato: ¿Dónde queda?', '## Plano 2 · 4–8 s', 'Se ve: la vitrina', 'Efecto: Papel que se rasga · dato: antes', '## Plano 3 · 8–12 s', 'Se ve: la puerta', '## Pie', 'Ven hoy', '## Etiquetas', '#local'].join('\n'))
+    const planos = t.planos.map((p, i) => plano(i + 1, i * 4, i * 4 + 4, ...(p.efectos ?? [])))
+    const r = efectosEncimaDeLaPieza(planos, 12, true)
+    expect(r.avisos).toEqual([])
+    expect(r.efectos.map((e) => [e.id, e.texto])).toEqual([['palabra_a_lapiz', 'casero'], ['comentario_que_cae', '¿Dónde queda?'], ['papel_que_se_rasga', 'antes']])
+  })
+  it('🔴 r2 · un efecto sin palabra propia no gana un dato por escribirlo (el corte de navaja lo suelta)', () => {
+    const t = traducirGuion(['## Plano 1 · 0–3 s', 'Se ve: el taller', 'Efecto: Corte de navaja · dato: zas', '## Pie', 'Ven hoy', '## Etiquetas', '#local'].join('\n'))
+    expect(t.planos[0].efectos).toEqual([{ id: 'corte_de_navaja' }])
   })
 })
