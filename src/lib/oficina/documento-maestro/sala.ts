@@ -1,6 +1,6 @@
 /**
- * SPRINT 5 · noche del 16-dic · CC4 · LA SALA del documento maestro: cada fila de la sección 5 (lista de planos) se vuelve el pedido a su herramienta,
- * tal cual la escribió el director (decisión de Lenovo n.º 2), y la sección 6 (producción) lleva el estado de cada fila.
+ * SPRINT 5 · noche del 16-dic · CC4 · LA SALA del documento maestro: cada fila de la sección 8 (lista de planos) se vuelve el pedido a su herramienta,
+ * tal cual la escribió el director (decisión de Lenovo n.º 2), y la sección 9 (producción) lleva el estado de cada fila.
  *
  * Puro: no llama a ningún proveedor, servicio ni agente. Arma los pedidos y lleva los estados; quien los envía es el flujo, cuando Emilio encienda
  * `limites.documento_maestro` (los agentes solo se invocan desde flujos). US$ 0.
@@ -15,7 +15,7 @@
  *   o es una persona real sin permiso, la fila espera.
  * - Un camino que necesita un insumo (la foto para el 3D, el clip para editar, la paleta, el texto de la voz) y no lo trae no se pide a medias.
  * - En una pieza mixta, los planos con clip real en el animatic no se piden: solo se generan los planos sin material (Lenovo 21-dic 22:05Z).
- * - La sección 11 (generar) solo avanza: pendiente → pedida → hecha | fallida (o pendiente → fallida). Hecha y fallida no se reabren aquí.
+ * - La sección 9 (generar) solo avanza: pendiente → pedida → hecha | fallida (o pendiente → fallida). Hecha y fallida no se reabren aquí.
  */
 import {
   SIN_CAMINO_SEGUN_EL_LISTADO_1,
@@ -144,7 +144,7 @@ export interface ReferenciaDelPedido {
 }
 
 /**
- * Con qué estados de la sección 3 se puede pedir la fila (acuerdo de CC3, 16-dic 21:44Z):
+ * Con qué estados de la sección 4 se puede pedir la fila (acuerdo de CC3, 16-dic 21:44Z):
  * - `fijada` y `solo_descripcion` dejan pedir;
  * - `por_generar`, `falta_material` y `sin_permiso` (una persona real sin permiso vigente) la frenan.
  */
@@ -222,7 +222,7 @@ export function decidirFila(f: FilaDePlano, elementos: readonly ElementoFijado[]
   const espera: string[] = []
   for (const id of f.referencias) {
     const e = elementos.find((x) => x.id === id)
-    if (!e) espera.push(`${id}: no está en la sección 3`)
+    if (!e) espera.push(`${id}: no está en la sección 4`)
     else if (!e.estado || !SE_PUEDE_PEDIR_CON.includes(e.estado)) espera.push(`${id}: ${e.estado ?? 'sin fijar'}`)
     else refs.push({ id: e.id, nombre: e.nombre, lamina: e.estado === 'solo_descripcion' ? null : e.lamina ?? null, imagenes: e.estado === 'solo_descripcion' ? [] : (e.imagenes ?? []), solo_descripcion: e.estado === 'solo_descripcion' })
   }
@@ -257,11 +257,11 @@ export function decidirFila(f: FilaDePlano, elementos: readonly ElementoFijado[]
 export interface ResultadoDeLaSala {
   /** una decisión por fila, en el orden de los planos */
   decisiones: DecisionDeLaFila[]
-  /** la sección 6 recién abierta */
+  /** la sección 9 recién abierta */
   produccion: Produccion
 }
 
-/** la sala entera: decide cada fila de la sección 5 y abre la sección 6. El documento ya pasó la validación de CC1. */
+/** la sala entera: decide cada fila de la sección 8 y abre la sección 9. El documento ya pasó la validación de CC1. */
 export function abrirLaSala(doc: DocumentoMaestro, opciones: OpcionesDeLaSala = {}): ResultadoDeLaSala {
   // mixta: solo se generan los planos sin material (Lenovo 22:05Z); los que tienen clip real no se piden
   const reales = planosConClipReal(doc)
@@ -296,7 +296,7 @@ export type EventoDeLaFila =
 
 const DESDE: Readonly<Record<EventoDeLaFila['tipo'], readonly string[]>> = { pedida: ['pendiente'], hecha: ['pedida'], fallida: ['pendiente', 'pedida'] }
 
-/** anota en la sección 6 lo que pasó con una fila; solo avanza (no reabre hecha ni fallida, no salta de pendiente a hecha) */
+/** anota en la sección 9 lo que pasó con una fila; solo avanza (no reabre hecha ni fallida, no salta de pendiente a hecha) */
 export function anotarEnProduccion(p: Produccion, plano: number, ev: EventoDeLaFila): { ok: true; produccion: Produccion } | { ok: false; error: string } {
   const i = p.filas.findIndex((x) => x.plano === plano)
   if (i < 0) return { ok: false, error: `el plano ${plano} no está en la producción` }

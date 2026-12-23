@@ -1,5 +1,5 @@
 /**
- * EL DOCUMENTO MAESTRO · secciones 13 (revisión de calidad) y 14 (entrega) · cómo nacen (21-dic · encargo de Lenovo · US$ 0 · apagado).
+ * EL DOCUMENTO MAESTRO · secciones 11 (revisión de calidad) y 12 (entrega) · cómo nacen (21-dic · encargo de Lenovo · US$ 0 · apagado).
  * Fuente: raw/refs/GUIA-LENOVO-primer-paso-de-produccion-para-documento-maestro-2026-12-16.md, AMPLIACIÓN 21-dic.
  * v2 (21-dic · SPRINT IMPLEMENTAR): decisión de Emilio (paso 3, punto 12, 20:31Z), literal: «máster + derivados por red (9:16 Reels/TikTok, 4:5 o 1:1 feed),
  * portada y zonas libres (~14 % arriba, ~20 % abajo en Reels). Las redes de cada pieza las elige Emilio en la propuesta, igual que la calidad.»

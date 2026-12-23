@@ -1,6 +1,6 @@
 // CC5 · documento maestro · secciones 7 (posproducción) y 8 (pie) · US$ 0, respuestas simuladas
 import { describe, expect, it } from 'vitest'
-import { documentoNuevo, type DocumentoMaestro, type FilaDePlano } from '../contrato'
+import { documentoNuevo, ORIGENES_DEL_RIESGO, type DocumentoMaestro, type FilaDePlano } from '../contrato'
 import { CLAVES_DE_POSPRODUCCION, PASOS_DE_POSPRODUCCION, posproduccionDelDocumento } from '../posproduccion'
 import { copyVideoDesdeElPie, faltasDelPie, pieDesdeLaMesa } from '../pie'
 import { validarDocumento } from '../validar'
@@ -115,14 +115,19 @@ describe('sección 7 · posproducción', () => {
 })
 
 describe('las secciones 7 y 8 contra la validación del contrato (CC1)', () => {
-  it('los riesgos que suman la 7 y la 8 cumplen la sección 10 del contrato', () => {
+  // 23-dic · ya no hay sección de Riesgos (orden de Emilio): lo que suman la posproducción y el pie son avisos para quien aprueba, fuera del documento
+  it('los avisos que suman la posproducción y el pie traen qué y un origen válido, y el documento valida sin ellos', () => {
     const d = doc([fila(1, 'C4', { voz: 'locutor grave' }), fila(2, 'C2')])
     const pos = posproduccionDelDocumento(d)
     expect(pos.riesgos.length).toBe(2)
     d.secciones.posproduccion = pos.seccion
-    d.secciones.riesgos = { items: [...pos.riesgos, ...faltasDelPie(null), ...faltasDelPie({ pie_de_foto: 'x', hashtags: ['#a b'] })] }
+    for (const a of [...pos.riesgos, ...faltasDelPie(null), ...faltasDelPie({ pie_de_foto: 'x', hashtags: ['#a b'] })]) {
+      expect(a.que.trim().length).toBeGreaterThan(0)
+      expect(ORIGENES_DEL_RIESGO).toContain(a.origen)
+    }
     const r = validarDocumento(d)
     expect(r.problemas.filter((x: string) => x.startsWith('10 ·'))).toEqual([])
+    expect(Object.keys(d.secciones)).not.toContain('riesgos')
   })
 })
 

@@ -1,8 +1,8 @@
 /**
- * SECCIÓN 9 · COSTO DEL DOCUMENTO MAESTRO · Sprint 5 noche (CC2 · 16-dic · US$ 0 · puro, apagado: nadie lo llama todavía).
+ * EL COSTO DEL DOCUMENTO MAESTRO (23-dic: ya no es una sección; va en la tarjeta de la propuesta que aprueba Emilio) · Sprint 5 noche (CC2 · 16-dic · US$ 0 · puro, apagado: nadie lo llama todavía).
  *
- * Lo estimado por fila y el total frente al tope, calculado desde los precios del catálogo vivo (`catalogo.ts`); al cerrar, lo real de la sección 6.
- *  · Fila sin camino → se cotiza con su reemplazo (decisión de Lenovo n.º 3: va a Riesgos con su reemplazo, no bloquea la pieza).
+ * Lo estimado por fila y el total frente al tope, calculado desde los precios del catálogo vivo (`catalogo.ts`); al cerrar, lo real de la sección 9 (producción).
+ *  · Fila sin camino → se cotiza con su reemplazo (decisión de Lenovo n.º 3: la fila lleva su reemplazo, no bloquea la pieza).
  *  · Lo que se cobra por pieza (un turno que mira o escribe la pieza entera) se cuenta UNA vez, en la primera fila que lo usa.
  *  · Sin precio o sin duración → la fila queda `null` y el cálculo queda incompleto: `cabe_en_el_tope` es null, nunca se adivina.
  *  · Es la cifra para aprobar; la sala cotiza el video de verdad (`cotizacion-final.ts`) y esa manda sobre A6.
@@ -121,7 +121,7 @@ export function costoDelDocumento(filas: readonly FilaParaElCosto[], tope_usd: n
   }
 }
 
-/** al cerrar: lo real de la sección 6 (`costo_usd_real` por plano). `completo` = todas las filas pedidas trajeron su costo real */
+/** al cerrar: lo real de la sección 9 (`costo_usd_real` por plano). `completo` = todas las filas pedidas trajeron su costo real */
 export function costoReal(produccion: ReadonlyArray<{ plano: number; costo_usd_real?: number }>): { total_usd: number; completo: boolean; faltan: number[] } {
   const faltan = produccion.filter((f) => !(typeof f.costo_usd_real === 'number' && Number.isFinite(f.costo_usd_real))).map((f) => f.plano)
   const total = r4(produccion.reduce((s, f) => s + (typeof f.costo_usd_real === 'number' && Number.isFinite(f.costo_usd_real) ? f.costo_usd_real : 0), 0))

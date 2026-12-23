@@ -3,6 +3,8 @@
  * Fuente: raw/refs/GUIA-LENOVO-primer-paso-de-produccion-para-documento-maestro-2026-12-16.md (AMPLIACIÓN y CORRECCIÓN del 21-dic).
  * v2 (21-dic · SPRINT IMPLEMENTAR · CC1 a): las 15 secciones acordadas con Emilio (raw/refs/DOCUMENTO-MAESTRO-ESTRUCTURA-ACORDADA-2026-12-21-LENOVO.md)
  * y sus decisiones del paso 3 (raw/refs/DOCUMENTO-MAESTRO-PASO3-HUECOS-2026-12-21-LENOVO.md).
+ * 23-dic (orden de Emilio 07:07 y 07:23 local · raw/tasks/2026-12-23-ORDEN-EMILIO-a-CC1-documento-maestro-3-correcciones.md): de 15 a 13 secciones
+ * (sale Costo, sale Riesgos, los faltantes pasan al Inventario, sale «escalar») y la 9 declara el camino según el tipo de pieza.
  */
 import { describe, it, expect } from 'vitest'
 import {
@@ -20,6 +22,8 @@ import {
   caminoDeLaPieza,
   documentoNuevo,
   planosConClipReal,
+  produccionDeLaPieza,
+  PRODUCCION_POR_CAMINO,
   numeroDe,
   type DocumentoMaestro,
   type FichaDelEncargo,
@@ -47,6 +51,7 @@ const completo = (): DocumentoMaestro => ({
         { id: 'foto-local', tipo: 'foto', descripcion: 'la fachada del local', fuente: 'cerebro: foto 12' },
         { id: 'logo', tipo: 'logo', descripcion: 'el logo', fuente: 'manual' },
       ],
+      faltantes: [{ que: 'una foto del plato del día', origen: 'falta_material', a_quien_se_pide: 'el dueño', plano: 1 }],
     },
     tratamiento: {
       objetivo: 'o', publico: 'p', idea: 'i', tono: 't', estilo_visual: 'e', sonido: 's', referencias: [],
@@ -73,7 +78,6 @@ const completo = (): DocumentoMaestro => ({
     },
     animatic: { duraciones: [{ plano: 1, duracion_s: 4 }, { plano: 2, duracion_s: 4 }], voz: 'voz-fijada.mp3' },
     lista_de_planos: { filas: [FILA(1, ['local', 'duenio']), FILA(2, ['mascota'])] },
-    riesgos: { items: [] },
     produccion: {
       filas: [{ plano: 1, estado: 'hecha' }, { plano: 2, estado: 'hecha' }],
       revision_por_clip: [
@@ -81,7 +85,7 @@ const completo = (): DocumentoMaestro => ({
         { plano: 2, intento: 1, fallas: ['la mascota cambia de color'], decision: 'volver_a_generar', referencia_a_corregir: 'mascota' },
       ],
     },
-    posproduccion: { pasos: ['unir', 'mirada'], etapas: ['reemplazar_cuadros', 'escalar', 'mezcla_final', 'color', 'subtitulos', 'graficos'] },
+    posproduccion: { pasos: ['unir', 'mirada'], etapas: ['reemplazar_cuadros', 'mezcla_final', 'color', 'subtitulos', 'graficos'] },
     revision_de_calidad: revisionNueva(),
     entrega: { ...entregaDesdeLaFicha(FICHA), donde_queda: 'la carpeta de la pieza' },
   },
@@ -92,6 +96,7 @@ const validar = (cambio: (d: DocumentoMaestro) => void) => {
   cambio(d)
   return validarDocumento(d, { exigirLasDelDirector: true })
 }
+const CAMINOS_EXCEPTO = (c: 'generada' | 'grabada' | 'mixta') => (['generada', 'grabada', 'mixta'] as const).filter((x) => x !== c)
 const hay = (r: { problemas: string[] }, frag: string) => r.problemas.some((p) => p.includes(frag))
 const avisa = (r: { avisos: string[] }, frag: string) => r.avisos.some((p) => p.includes(frag))
 
@@ -103,24 +108,27 @@ describe('control · el documento completo es válido', () => {
   })
 })
 
-describe('v2 · las 15 secciones acordadas con Emilio, en su orden', () => {
-  it('0 a 14, con los títulos de la estructura acordada', () => {
+describe('23-dic · las 13 secciones de la orden de Emilio, en su orden', () => {
+  it('0 a 12, con los títulos de la orden (la 9 dice generar o armar según el tipo de pieza)', () => {
     expect(SECCIONES_DEL_DOCUMENTO.map((s) => [s.numero, s.clave])).toEqual([
       [0, 'ficha'], [1, 'inventario'], [2, 'tratamiento'], [3, 'guion'], [4, 'referencias'], [5, 'storyboard'], [6, 'voz_y_musica'], [7, 'animatic'],
-      [8, 'lista_de_planos'], [9, 'costo'], [10, 'riesgos'], [11, 'produccion'], [12, 'posproduccion'], [13, 'revision_de_calidad'], [14, 'entrega'],
+      [8, 'lista_de_planos'], [9, 'produccion'], [10, 'posproduccion'], [11, 'revision_de_calidad'], [12, 'entrega'],
     ])
     expect(numeroDe('lista_de_planos')).toBe(8)
+    expect(SECCIONES_DEL_DOCUMENTO.find((x) => x.numero === 9)?.titulo).toBe('Producción: generar o armar según el tipo de pieza')
+    for (const fuera of ['costo', 'riesgos']) expect(SECCIONES_DEL_DOCUMENTO.map((x) => x.clave as string)).not.toContain(fuera)
   })
-  it('preproducción 0–10 → Emilio aprueba → producción 11 → posproducción 12–14', () => {
-    expect(SECCIONES_DEL_DOCUMENTO.map((s) => s.etapa)).toEqual([...Array(11).fill('preproduccion'), 'produccion', 'posproduccion', 'posproduccion', 'posproduccion'])
-    expect(APRUEBA_EMILIO_DESPUES_DE).toBe('riesgos')
+  it('preproducción 0–8 → Emilio aprueba → producción 9 → posproducción 10–12', () => {
+    expect(SECCIONES_DEL_DOCUMENTO.map((s) => s.etapa)).toEqual([...Array(9).fill('preproduccion'), 'produccion', 'posproduccion', 'posproduccion', 'posproduccion'])
+    expect(APRUEBA_EMILIO_DESPUES_DE).toBe('lista_de_planos')
   })
-  it('Emilio ve toda la preproducción (1–10): costo y riesgos ANTES de aprobar; el animatic va dentro (una sola parada)', () => {
-    expect(SECCIONES_QUE_VE_EMILIO).toEqual(['inventario', 'tratamiento', 'guion', 'referencias', 'storyboard', 'voz_y_musica', 'animatic', 'lista_de_planos', 'costo', 'riesgos'])
+  it('Emilio ve toda la preproducción (1–8); el animatic va dentro (una sola parada); el costo va en la tarjeta, no en el documento', () => {
+    expect(SECCIONES_QUE_VE_EMILIO).toEqual(['inventario', 'tratamiento', 'guion', 'referencias', 'storyboard', 'voz_y_musica', 'animatic', 'lista_de_planos'])
     expect(DECISIONES_DE_EMILIO.find((d) => d.clave === 'animatic_dentro_de_las_propuestas')?.cita).toContain('una sola parada')
+    for (const k of ['sin_costo_en_el_documento', 'faltantes_en_el_inventario', 'sin_escalar']) expect(DECISIONES_DE_EMILIO.find((d) => d.clave === k)?.cita, k).toContain('Emilio 23-dic')
   })
-  it('el director escribe la 2, la 4, la 8 y la 10', () => {
-    expect(SECCIONES_DEL_DIRECTOR.map(numeroDe)).toEqual([2, 4, 8, 10])
+  it('el director escribe la 2, la 4 y la 8 (y los faltantes, dentro de la 1)', () => {
+    expect(SECCIONES_DEL_DIRECTOR.map(numeroDe)).toEqual([2, 4, 8])
   })
   it('un documento v1 ya no vale', () => {
     expect(hay(validarDocumento({ ...completo(), version: 'documento_maestro.v1' }), 'se espera «documento_maestro.v2»')).toBe(true)
@@ -141,6 +149,15 @@ describe('0 · ficha · grabada, generada o mixta (esencial)', () => {
 describe('1 · inventario del material del cliente', () => {
   it('un inventario vacío es válido (lo que no está no se inventa)', () => {
     expect(validar((d) => { d.secciones.inventario = { materiales: [] } }).ok).toBe(true)
+  })
+  it('23-dic · «qué hay y qué falta (y a quién se pide)»: cada faltante dice qué, de qué tipo y a quién; plano y reemplazo, si vienen, válidos', () => {
+    expect(validar((d) => { d.secciones.inventario!.faltantes = [] }).ok).toBe(true)
+    expect(validar((d) => { Object.assign(d.secciones.inventario!.faltantes![0], { reemplazo: 'la foto de la fachada' }) }).ok).toBe(true)
+    expect(hay(validar((d) => { d.secciones.inventario!.faltantes![0].a_quien_se_pide = '' }), '1 · faltante 1: no dice a quién se pide')).toBe(true)
+    expect(hay(validar((d) => { d.secciones.inventario!.faltantes![0].que = ' ' }), '1 · faltante 1: no dice qué falta')).toBe(true)
+    expect(hay(validar((d) => { (d.secciones.inventario!.faltantes![0] as { origen: string }).origen = 'herramienta_sin_camino' }), '1 · faltante 1: origen «herramienta_sin_camino»')).toBe(true)
+    expect(hay(validar((d) => { d.secciones.inventario!.faltantes![0].plano = 1.5 }), '1 · faltante 1: el plano')).toBe(true)
+    expect(hay(validar((d) => { (d.secciones.inventario as { faltantes: unknown }).faltantes = {} }), '1 · los faltantes no son una lista')).toBe(true)
   })
   it('«voces con permiso»: una voz sin permiso escrito es problema', () => {
     expect(hay(validar((d) => { d.secciones.inventario!.materiales.push({ id: 'v', tipo: 'voz', descripcion: 'la voz del dueño', fuente: 'audio subido' }) }), 'es una voz y no tiene permiso escrito')).toBe(true)
@@ -208,10 +225,10 @@ describe('6 · voz y música (con licencia)', () => {
     expect(hay(validar((d) => { d.secciones.voz_y_musica!.locucion!.clonada = true }), 'consentimiento escrito')).toBe(true)
     expect(validar((d) => { Object.assign(d.secciones.voz_y_musica!.locucion!, { clonada: true, consentimiento_escrito: 'permiso-firmado.pdf' }) }).ok).toBe(true)
   })
-  it('«si no hay voz adecuada: sale con la más parecida + aviso en Riesgos»', () => {
+  it('«si no hay voz adecuada: sale con la más parecida + aviso» (23-dic: el aviso queda para quien aprueba; ya no hay Riesgos)', () => {
     const r = validar((d) => { d.secciones.voz_y_musica!.locucion!.la_mas_parecida = true })
     expect(r.ok).toBe(true)
-    expect(avisa(r, 'la más parecida: va en Riesgos (10)')).toBe(true)
+    expect(r.avisos).toEqual(['6 · no había una voz adecuada y sale la más parecida'])
   })
   it('los dos servicios se mantienen («voz» y «voz-fija»); otro es problema', () => {
     expect(validar((d) => { d.secciones.voz_y_musica!.locucion!.servicio = 'voz' }).ok).toBe(true)
@@ -278,8 +295,8 @@ describe('pieza mixta (Lenovo 22:05Z): «animatic con clips reales donde hay y l
   })
 })
 
-describe('el pie en la propuesta (Lenovo 22:05Z): se guarda en la 14 y Emilio lo sigue viendo al aprobar', () => {
-  it('la 14 no entra entera a la propuesta, pero su pie sí', () => {
+describe('el pie en la propuesta (Lenovo 22:05Z): se guarda en la 12 y Emilio lo sigue viendo al aprobar', () => {
+  it('la 12 no entra entera a la propuesta, pero su pie sí', () => {
     expect(SECCIONES_QUE_VE_EMILIO).not.toContain('entrega')
     expect([...DE_LA_ENTREGA_VE_EMILIO_EN_LA_PROPUESTA]).toEqual(['pie'])
   })
@@ -299,9 +316,10 @@ describe('la propuesta · Emilio elige la calidad, las redes y los subtítulos',
     expect(hay(validar((d) => conAprobacion(d, ['reels', 'feed'])), 'Emilio eligió «feed» y la entrega no tiene su derivado')).toBe(true)
     expect(validar((d) => { conAprobacion(d, ['reels', 'feed']); d.secciones.entrega = { ...entregaDesdeLaFicha(FICHA, ['reels', 'feed']), donde_queda: 'x' } }).ok).toBe(true)
   })
-  it('la posproducción escala a la calidad que eligió Emilio (si dice otra, aviso)', () => {
-    expect(avisa(validar((d) => { conAprobacion(d, ['instagram']); d.secciones.posproduccion!.calidad = '4k' }), 'Emilio eligió «1080p»')).toBe(true)
-    expect(validar((d) => { conAprobacion(d, ['instagram']); d.secciones.posproduccion!.calidad = '1080p' }).avisos).toEqual([])
+  it('23-dic · sin «escalar»: la calidad la elige Emilio al aprobar y la posproducción no la repite ni la sube', () => {
+    expect(validar((d) => conAprobacion(d, ['instagram'])).avisos).toEqual([])
+    expect(DECISIONES_DE_EMILIO.find((d) => d.clave === 'sin_escalar')?.cita).toContain('Ningún paso sube la resolución después')
+    for (const camino of ['generada', 'grabada', 'mixta'] as const) expect(ETAPAS_POR_CAMINO[camino].map((e) => e.clave as string)).not.toContain('escalar')
   })
   it('una aprobación mal escrita es problema; null = todavía no eligió', () => {
     expect(validar((d) => { d.aprobacion = { calidad: null, redes: [], subtitulos: null } }).ok).toBe(true)
@@ -309,7 +327,33 @@ describe('la propuesta · Emilio elige la calidad, las redes y los subtítulos',
   })
 })
 
-describe('11 · generar clips + revisión de cada clip (Emilio 20:26Z)', () => {
+describe('9 · producción: generar o armar según el tipo de pieza (4.ª corrección, Emilio 07:23 local)', () => {
+  it('generada: generar los clips del animatic con su revisión; grabada: el editor monta y cierra el corte; mixta: las dos', () => {
+    expect(PRODUCCION_POR_CAMINO.generada).toContain('generar los clips que pide el animatic')
+    expect(PRODUCCION_POR_CAMINO.generada).toContain('revisión de cada clip')
+    expect(PRODUCCION_POR_CAMINO.grabada).toContain('armar los clips reales del cliente')
+    expect(PRODUCCION_POR_CAMINO.grabada).toContain('monta y cierra el corte')
+    expect(PRODUCCION_POR_CAMINO.grabada).toContain('solo se generan tomas de apoyo si faltan')
+    expect(PRODUCCION_POR_CAMINO.mixta).toMatch(/^las dos: armar los clips reales .* y generar/)
+  })
+  it('sale de la ficha (sección 0), igual que el camino de la posproducción', () => {
+    expect(produccionDeLaPieza({ grabada_o_generada: 'grabada' })).toBe(PRODUCCION_POR_CAMINO.grabada)
+    expect(produccionDeLaPieza({ grabada_o_generada: 'mixta' })).toBe(PRODUCCION_POR_CAMINO.mixta)
+    expect(produccionDeLaPieza(FICHA)).toBe(PRODUCCION_POR_CAMINO.generada)
+    expect(produccionDeLaPieza({ tipo_de_pieza: 'video_grabado' })).toBe(PRODUCCION_POR_CAMINO.grabada)
+  })
+  it('el director la lee en el turno de los planos, con el camino de SU pieza', () => {
+    for (const camino of ['generada', 'grabada', 'mixta'] as const) {
+      const d = structuredClone(completo())
+      d.secciones.ficha!.grabada_o_generada = camino
+      const t = tareaDelDirector({ documento: d, herramientas: [], fuentes: [] })
+      expect(t).toContain(`Cómo se produce esta pieza (sección 9, pieza ${camino}): ${PRODUCCION_POR_CAMINO[camino]}.`)
+      for (const otro of CAMINOS_EXCEPTO(camino)) expect(t).not.toContain(PRODUCCION_POR_CAMINO[otro])
+    }
+  })
+})
+
+describe('9 · revisión de cada clip (Emilio 20:26Z)', () => {
   it('«pasa / se vuelve a generar (con tope de intentos) / revisión humana»', () => {
     expect(DECISIONES_DEL_CLIP).toEqual(['pasa', 'volver_a_generar', 'revision_humana'])
     expect(hay(validar((d) => { (d.secciones.produccion!.revision_por_clip![1] as { decision: string }).decision = 'reparar' }), 'decisión «reparar»')).toBe(true)
@@ -320,28 +364,30 @@ describe('11 · generar clips + revisión de cada clip (Emilio 20:26Z)', () => {
     expect(hay(validar((d) => { d.secciones.produccion!.revision_por_clip![0].fallas = ['mano rara'] }), '«pasa» y anota fallas')).toBe(true)
   })
   it('un clip de un plano que no existe, una referencia a corregir que no está en la sección 4 o un intento imposible: problema', () => {
-    expect(hay(validar((d) => { d.secciones.produccion!.revision_por_clip![0].plano = 9 }), '11 · revisión del clip 1: el plano 9 no está')).toBe(true)
+    expect(hay(validar((d) => { d.secciones.produccion!.revision_por_clip![0].plano = 9 }), '9 · revisión del clip 1: el plano 9 no está')).toBe(true)
     expect(hay(validar((d) => { d.secciones.produccion!.revision_por_clip![1].referencia_a_corregir = 'otra' }), 'referencia a corregir «otra» no está en la sección 4')).toBe(true)
     expect(hay(validar((d) => { d.secciones.produccion!.revision_por_clip![1].intento = 0 }), 'intento')).toBe(true)
   })
   it('una fila con estado desconocido es problema', () => {
-    expect(hay(validar((d) => { (d.secciones.produccion!.filas[0] as { estado: string }).estado = 'quizás' }), '11 · fila 1: estado no válido')).toBe(true)
+    expect(hay(validar((d) => { (d.secciones.produccion!.filas[0] as { estado: string }).estado = 'quizás' }), '9 · fila 1: estado no válido')).toBe(true)
   })
 })
 
-describe('12 · posproducción · armar, escalar, color, sonido final, gráficos y subtítulos', () => {
-  it('generada: reemplazar los cuadros del animatic → escalar → acabado', () => {
+describe('10 · posproducción · armar, color, sonido final, gráficos y subtítulos (23-dic: sin escalar)', () => {
+  it('generada: reemplazar los cuadros del animatic → acabado', () => {
     expect(ETAPAS_POR_CAMINO.generada.map((e) => [e.clave, e.grupo])).toEqual([
-      ['reemplazar_cuadros', 1], ['escalar', 2], ['color', 3], ['mezcla_final', 3], ['subtitulos', 3], ['graficos', 3],
+      ['reemplazar_cuadros', 1], ['color', 2], ['mezcla_final', 2], ['subtitulos', 2], ['graficos', 2],
     ])
   })
-  it('grabada: montar sobre el primer montaje del animatic → escalar → acabado', () => {
-    expect(ETAPAS_POR_CAMINO.grabada.map((e) => [e.clave, e.grupo])).toEqual([['montar', 1], ['escalar', 2], ['color', 3], ['mezcla_final', 3], ['subtitulos', 3], ['graficos', 3]])
+  it('grabada (4.ª corrección): solo el acabado; montar y cerrar el corte ya pasaron en la 9', () => {
+    expect(ETAPAS_POR_CAMINO.grabada.map((e) => [e.clave, e.grupo])).toEqual([['color', 2], ['mezcla_final', 2], ['subtitulos', 2], ['graficos', 2]])
+    expect(DONDE_CAE_CADA_PASO.grabada.unir).toEqual({ seccion: 'produccion' })
   })
-  it('mixta (Lenovo 22:05Z): montar los clips reales + reemplazar los cuadros generados → escalar → acabado', () => {
+  it('mixta (Lenovo 22:05Z): los clips reales se montan en la 9; aquí se reemplazan los cuadros generados → acabado', () => {
     expect(ETAPAS_POR_CAMINO.mixta.map((e) => [e.clave, e.grupo])).toEqual([
-      ['montar', 1], ['reemplazar_cuadros', 1], ['escalar', 2], ['color', 3], ['mezcla_final', 3], ['subtitulos', 3], ['graficos', 3],
+      ['reemplazar_cuadros', 1], ['color', 2], ['mezcla_final', 2], ['subtitulos', 2], ['graficos', 2],
     ])
+    expect(DONDE_CAE_CADA_PASO.mixta.unir).toEqual({ seccion: 'posproduccion', etapa: 'reemplazar_cuadros' })
   })
   it('el camino sale de la ficha: grabada → grabada; mixta → mixta; generada → generada; las fichas de antes por `video_grabado`', () => {
     expect(caminoDeLaPieza({ grabada_o_generada: 'grabada' })).toBe('grabada')
@@ -351,7 +397,7 @@ describe('12 · posproducción · armar, escalar, color, sonido final, gráficos
     expect(caminoDeLaPieza({ tipo_de_pieza: 'reel' })).toBe('generada')
     expect(caminoDeLaPieza(undefined)).toBe('generada')
   })
-  it('cada paso de hoy (las 8 claves de CC5, sin mover) cae en una sección y, si es la 12, en una etapa de su camino', () => {
+  it('cada paso de hoy (las 8 claves de CC5, sin mover) cae en una sección y, si es la 10, en una etapa de su camino', () => {
     for (const camino of ['generada', 'grabada', 'mixta'] as const)
       for (const c of CLAVES_DE_POSPRODUCCION) {
         const donde = DONDE_CAE_CADA_PASO[camino][c]
@@ -362,29 +408,30 @@ describe('12 · posproducción · armar, escalar, color, sonido final, gráficos
     expect(DONDE_CAE_CADA_PASO.generada.voz).toEqual({ seccion: 'voz_y_musica' })
     expect(DONDE_CAE_CADA_PASO.generada.mirada).toEqual({ seccion: 'revision_de_calidad' })
   })
-  it('escalar antes de armar, o el acabado antes de escalar, es problema', () => {
-    expect(hay(validar((d) => { d.secciones.posproduccion!.etapas = ['escalar', 'reemplazar_cuadros'] }), '«reemplazar_cuadros» va fuera de orden')).toBe(true)
-    expect(hay(validar((d) => { d.secciones.posproduccion!.etapas = ['color', 'escalar'] }), '«escalar» va fuera de orden')).toBe(true)
+  it('el acabado antes de armar es problema; «escalar» ya no es una etapa', () => {
+    expect(hay(validar((d) => { d.secciones.posproduccion!.etapas = ['color', 'reemplazar_cuadros'] }), '«reemplazar_cuadros» va fuera de orden')).toBe(true)
+    expect(hay(validar((d) => { (d.secciones.posproduccion as { etapas: string[] }).etapas = ['reemplazar_cuadros', 'escalar'] }), '«escalar» no es una etapa de una pieza generada')).toBe(true)
   })
   it('lo que ahora es sección (voz y música, animatic, generar, revisión final) ya no es una etapa', () => {
     for (const x of ['voz_y_musica', 'animatic', 'generar', 'revision_por_clip', 'revision_final'])
       expect(hay(validar((d) => { (d.secciones.posproduccion as { etapas: string[] }).etapas = [x] }), `«${x}» no es una etapa`)).toBe(true)
   })
-  it('grabada: «montar» vale; en una generada, no', () => {
-    expect(validar((d) => { d.secciones.posproduccion = { pasos: [], camino: 'grabada', etapas: ['montar', 'escalar', 'graficos', 'color'] } }).ok).toBe(true)
-    expect(hay(validar((d) => { d.secciones.posproduccion!.etapas = ['montar'] }), '«montar» no es una etapa de una pieza generada')).toBe(true)
+  it('grabada: el acabado vale; «montar» ya no es de la 10 en ningún camino (es de la 9)', () => {
+    expect(validar((d) => { d.secciones.posproduccion = { pasos: [], camino: 'grabada', etapas: ['graficos', 'color'] } }).ok).toBe(true)
+    for (const camino of ['generada', 'grabada', 'mixta'] as const)
+      expect(hay(validar((d) => { d.secciones.posproduccion = { pasos: [], camino, etapas: ['montar' as never] } }), `«montar» no es una etapa de una pieza ${camino}`)).toBe(true)
   })
   it('un camino desconocido es problema; una etapa repetida también', () => {
     expect(hay(validar((d) => { (d.secciones.posproduccion as { camino: string }).camino = 'animada' }), 'camino «animada»')).toBe(true)
-    expect(hay(validar((d) => { d.secciones.posproduccion!.etapas = ['escalar', 'escalar'] }), 'se repite')).toBe(true)
+    expect(hay(validar((d) => { d.secciones.posproduccion!.etapas = ['color', 'color'] }), 'se repite')).toBe(true)
   })
   it('las cuatro del acabado pueden ir en cualquier orden entre ellas; una posproducción de antes (solo pasos) sigue válida', () => {
-    expect(validar((d) => { d.secciones.posproduccion!.etapas = ['reemplazar_cuadros', 'escalar', 'graficos', 'subtitulos', 'color', 'mezcla_final'] }).ok).toBe(true)
+    expect(validar((d) => { d.secciones.posproduccion!.etapas = ['reemplazar_cuadros', 'graficos', 'subtitulos', 'color', 'mezcla_final'] }).ok).toBe(true)
     expect(validar((d) => { d.secciones.posproduccion = { pasos: ['unir'] } }).ok).toBe(true)
   })
 })
 
-describe('13 · revisión de calidad', () => {
+describe('11 · revisión de calidad', () => {
   it('nace contra el tratamiento, con las tres miradas pendientes', () => {
     expect(revisionNueva()).toEqual({ contra: 'tratamiento', miradas: MIRADAS_DE_CALIDAD.map((m) => ({ mirada: m.clave, resultado: 'pendiente', observaciones: [] })) })
     expect(MIRADAS_DE_CALIDAD.map((m) => m.clave)).toEqual(['creativa', 'datos', 'marca_legal'])
@@ -394,7 +441,7 @@ describe('13 · revisión de calidad', () => {
     expect(SECCIONES_QUE_VE_EMILIO).not.toContain('entrega')
   })
   it('falta una mirada, se repite o es otra: problema', () => {
-    expect(hay(validar((d) => { d.secciones.revision_de_calidad!.miradas.pop() }), '13 · falta la mirada «marca_legal»')).toBe(true)
+    expect(hay(validar((d) => { d.secciones.revision_de_calidad!.miradas.pop() }), '11 · falta la mirada «marca_legal»')).toBe(true)
     expect(hay(validar((d) => { d.secciones.revision_de_calidad!.miradas[1].mirada = 'creativa' }), 'se repite')).toBe(true)
     expect(hay(validar((d) => { (d.secciones.revision_de_calidad!.miradas[0] as { mirada: string }).mirada = 'gusto' }), '«gusto» no es')).toBe(true)
   })
@@ -407,7 +454,7 @@ describe('13 · revisión de calidad', () => {
   })
 })
 
-describe('14 · entrega (Emilio 20:31Z)', () => {
+describe('12 · entrega (Emilio 20:31Z)', () => {
   it('desde la ficha, sin elección de Emilio: máster + el formato por omisión, 9:16 con las zonas de Reels (Lenovo 22:55Z)', () => {
     const e = entregaDesdeLaFicha(FICHA)
     expect(e.master.destino).toBe('máster')
@@ -430,22 +477,22 @@ describe('14 · entrega (Emilio 20:31Z)', () => {
     expect(redConEspecificacion('youtube')).toBe(false)
     const r = validar((d) => { d.secciones.entrega = { ...entregaDesdeLaFicha({ ...FICHA, red: 'youtube' }, ['youtube']), donde_queda: 'x' } })
     expect(r.ok).toBe(true)
-    expect(avisa(r, '14 · derivado 1: falta la medida')).toBe(true)
-    expect(avisa(r, '14 · máster: falta la medida')).toBe(false)
+    expect(avisa(r, '12 · derivado 1: falta la medida')).toBe(true)
+    expect(avisa(r, '12 · máster: falta la medida')).toBe(false)
   })
   it('🟡 CC6/CC7 · la red desconocida NO hereda la medida ni la zona de un máster de red conocida', () => {
     const e = entregaDesdeLaFicha(FICHA, ['instagram', 'youtube'])
     expect(e.derivados[1]).toEqual({ destino: 'youtube', formato: 'mp4', codec_video: 'H.264', codec_audio: 'AAC', medida: '', relacion: '9:16', fps: 30, duracion_s_max: 20, subtitulos: 'quemados' })
     const r = validar((d) => { d.secciones.entrega = { ...e, donde_queda: 'x' } })
-    expect(avisa(r, '14 · derivado 2: falta la medida')).toBe(true)
-    expect(avisa(r, '14 · derivado 1: falta la medida')).toBe(false)
+    expect(avisa(r, '12 · derivado 2: falta la medida')).toBe(true)
+    expect(avisa(r, '12 · derivado 1: falta la medida')).toBe(false)
   })
   it('🟡 CC7 · la medida del máster sale de la relación de la ficha, no de la red; si una espec dice otra cosa, se avisa', () => {
     expect(entregaDesdeLaFicha({ ...FICHA, formato: '4:5' }).master).toMatchObject({ medida: '1080x1350', relacion: '4:5' })
     expect(entregaDesdeLaFicha({ ...FICHA, formato: '1:1' }).master.medida).toBe('1080x1080')
     expect(entregaDesdeLaFicha({ ...FICHA, formato: '16:9' }).master.medida).toBe('')
     const r = validar((d) => { d.secciones.entrega!.master = { ...d.secciones.entrega!.master, medida: '1080x1920', relacion: '4:5' } })
-    expect(avisa(r, '14 · máster: la medida «1080x1920» no es la de 4:5 (1080x1350)')).toBe(true)
+    expect(avisa(r, '12 · máster: la medida «1080x1920» no es la de 4:5 (1080x1350)')).toBe(true)
     expect(avisa(validar(() => {}), 'no es la de')).toBe(false)
   })
   it('🟡 CC6 e7 · el máster lleva los subtítulos aparte; los derivados, quemados', () => {
@@ -476,10 +523,10 @@ describe('14 · entrega (Emilio 20:31Z)', () => {
     const pie = { pie_de_foto: 'Ven hoy', hashtags: ['#ven'] }
     expect(entregaDesdeLaFicha(FICHA, undefined, '', pie).pie).toEqual(pie)
     expect(validar((d) => { d.secciones.entrega!.pie = pie }).ok).toBe(true)
-    expect(hay(validar((d) => { (d.secciones.entrega as { pie: unknown }).pie = { pie_de_foto: 'x' } }), '14 · el pie')).toBe(true)
+    expect(hay(validar((d) => { (d.secciones.entrega as { pie: unknown }).pie = { pie_de_foto: 'x' } }), '12 · el pie')).toBe(true)
   })
   it('lo que falta del máster o de un derivado es problema; medida mal escrita, fps o zona segura imposibles también', () => {
-    expect(hay(validar((d) => { d.secciones.entrega!.master.codec_video = '' }), '14 · máster: no dice «codec_video»')).toBe(true)
+    expect(hay(validar((d) => { d.secciones.entrega!.master.codec_video = '' }), '12 · máster: no dice «codec_video»')).toBe(true)
     expect(hay(validar((d) => { d.secciones.entrega!.derivados[0].medida = '1080 por 1920' }), 'no es ancho×alto')).toBe(true)
     expect(hay(validar((d) => { d.secciones.entrega!.derivados[0].fps = 0 }), 'fps no válido')).toBe(true)
     expect(hay(validar((d) => { d.secciones.entrega!.derivados[0].zona_segura = { arriba_pct: 50, abajo_pct: 50 } }), 'zona segura')).toBe(true)
@@ -498,7 +545,6 @@ describe('el director · dos turnos por el orden acordado (visión → … → a
     delete d.secciones.tratamiento
     delete d.secciones.referencias
     delete d.secciones.lista_de_planos
-    delete d.secciones.riesgos
     delete d.secciones.produccion
     return d
   }
@@ -517,9 +563,9 @@ describe('el director · dos turnos por el orden acordado (visión → … → a
       expect(t).toContain(x)
     expect(t).not.toContain('"lista_de_planos"')
   })
-  it('turno planos: pide la 8 y la 10 con los tiempos del animatic a la vista', () => {
+  it('turno planos: pide la 8 y los faltantes con los tiempos del animatic a la vista', () => {
     const t = tareaDelDirector({ documento: completo(), herramientas: [], fuentes: [] })
-    for (const x of ['sección 8 (lista de planos) y la 10 (riesgos', 'Los tiempos del animatic', '- plano 2 · 4 s', 'las referencias que usa este plano', '"lista_de_planos"'])
+    for (const x of ['sección 8 (lista de planos) y los faltantes, que van dentro de la sección 1 (inventario)', 'Los tiempos del animatic', '- plano 2 · 4 s', 'las referencias que usa este plano', '"lista_de_planos"'])
       expect(t).toContain(x)
     expect(t).not.toContain('"tratamiento": {')
   })
@@ -528,15 +574,20 @@ describe('el director · dos turnos por el orden acordado (visión → … → a
     delete d.secciones.inventario
     expect(tareaDelDirector({ documento: d, herramientas: [], fuentes: [] })).toContain('no inventes fotos ni clips suyos')
   })
-  it('cada turno integra SOLO sus dos secciones', () => {
+  it('cada turno integra SOLO lo suyo (visión: 2 y 4; planos: 8 y los faltantes de la 1)', () => {
     const d = sinLoDelDirector()
     const c = completo().secciones
     const v = leerRespuestaDelDirector(d, JSON.stringify({ tratamiento: c.tratamiento, referencias: c.referencias, lista_de_planos: c.lista_de_planos }))
     expect(v.validacion.problemas).toEqual([])
     expect(v.documento.secciones.lista_de_planos).toBeUndefined()
-    const p = leerRespuestaDelDirector(v.documento, JSON.stringify({ lista_de_planos: c.lista_de_planos, riesgos: c.riesgos, tratamiento: { idea: 'pisada' } }))
+    const p = leerRespuestaDelDirector(v.documento, JSON.stringify({ lista_de_planos: c.lista_de_planos, faltantes: c.inventario!.faltantes, tratamiento: { idea: 'pisada' }, riesgos: { items: [] } }))
     expect(p.validacion).toMatchObject({ ok: true, problemas: [] })
     expect(p.documento.secciones.tratamiento).toEqual(c.tratamiento)
+    expect(p.documento.secciones.inventario).toEqual(c.inventario)
+    expect(Object.keys(p.documento.secciones)).not.toContain('riesgos')
+    // el turno de la visión no toca los faltantes aunque vengan
+    const v2 = leerRespuestaDelDirector(d, JSON.stringify({ tratamiento: c.tratamiento, referencias: c.referencias, faltantes: [{ que: 'x', origen: 'otro', a_quien_se_pide: 'y' }] }))
+    expect(v2.documento.secciones.inventario).toEqual(d.secciones.inventario)
   })
   it('un turno visión sin las dos secciones no pasa', () => {
     const r = leerRespuestaDelDirector(sinLoDelDirector(), JSON.stringify({ tratamiento: completo().secciones.tratamiento }))

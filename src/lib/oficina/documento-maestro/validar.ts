@@ -3,8 +3,9 @@
  *
  * `problemas` = el documento no cumple el contrato (la pieza no se muestra a Emilio así). `avisos` = se puede seguir, pero alguien tiene que mirarlo.
  * Reglas que vienen de decisiones, no de gusto:
- * v2 (21-dic): los números de las 15 secciones acordadas con Emilio (ver `contrato.ts`).
- *   - una fila con herramienta sin camino NO bloquea: exige su `reemplazo` y su riesgo en la sección 10 (decisión de Lenovo n.º 3, provisional);
+ * v2 (21-dic): los números de las secciones acordadas con Emilio (ver `contrato.ts`) · 23-dic: 13 secciones (sin Costo, sin Riesgos, sin escalar).
+ *   - una fila con herramienta sin camino NO bloquea: exige su `reemplazo` en la misma fila (decisión de Lenovo n.º 3, provisional);
+ *   - lo que falta va dentro de 1 · Inventario, con a quién se pide (orden de Emilio, 23-dic);
  *   - un insumo «creado» exige quién lo crea (ADENDA de Emilio 18:54Z: «si no hay fuente, quién lo crea»);
  *   - lo estimado no puede pasar el tope: el director recorta antes de mostrar (diseño, recorrido paso 6).
  */
@@ -25,7 +26,7 @@ import {
   ESTADOS_DE_LA_FILA,
   ESTADOS_DE_LA_REFERENCIA,
   ORIGENES_DEL_INSUMO,
-  ORIGENES_DEL_RIESGO,
+  ORIGENES_DEL_FALTANTE,
   SIN_CAMINO_SEGUN_EL_LISTADO_1,
   TIPOS_DE_ELEMENTO,
   VERSION_DEL_DOCUMENTO_MAESTRO,
@@ -42,7 +43,7 @@ export interface ResultadoDeLaValidacion {
 export interface OpcionesDeLaValidacion {
   /** códigos sin camino según el catálogo vivo de CC2; por omisión, la foto del Listado 1 */
   sinCamino?: readonly string[]
-  /** exigir las secciones del director (2, 4, 8 y 10): al mostrar a Emilio, sí; mientras se escribe, no */
+  /** exigir las secciones del director (2, 4 y 8): al mostrar a Emilio, sí; mientras se escribe, no */
   exigirLasDelDirector?: boolean
 }
 
@@ -83,7 +84,7 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
   const modo = objeto(ficha) ? ficha.grabada_o_generada : undefined
 
   if (opciones.exigirLasDelDirector)
-    for (const k of ['tratamiento', 'referencias', 'lista_de_planos', 'riesgos'] as const) if (!s[k]) problemas.push(`falta la sección «${k}» (la escribe el director)`)
+    for (const k of ['tratamiento', 'referencias', 'lista_de_planos'] as const) if (!s[k]) problemas.push(`falta la sección «${k}» (la escribe el director)`)
 
   // 1 · inventario · «fotos, clips descritos y transcritos, logos, personajes, voces con permiso» · lo que no está NO se inventa
   let clipsDelCliente = 0
@@ -111,6 +112,20 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
         // «voces con permiso»: una voz sin permiso escrito no entra
         if (m.tipo === 'voz' && m.con_permiso !== true) problemas.push(`${d}: es una voz y no tiene permiso escrito`)
       })
+    }
+    // 23-dic · «qué hay y qué falta (y a quién se pide)»: cada faltante dice qué falta, de qué tipo y a quién se le pide
+    const fs = objeto(s.inventario) ? s.inventario.faltantes : undefined
+    if (fs !== undefined) {
+      if (!Array.isArray(fs)) problemas.push('1 · los faltantes no son una lista')
+      else
+        fs.forEach((x, i) => {
+          const d = `1 · faltante ${i + 1}`
+          if (!objeto(x) || !texto(x.que)) return void problemas.push(`${d}: no dice qué falta`)
+          if (!entre(ORIGENES_DEL_FALTANTE, x.origen)) problemas.push(`${d}: origen «${String(x.origen)}» no es ${ORIGENES_DEL_FALTANTE.join(', ')}`)
+          if (!texto(x.a_quien_se_pide)) problemas.push(`${d}: no dice a quién se pide`)
+          if (x.plano !== undefined && !(numero(x.plano) && Number.isInteger(x.plano) && x.plano >= 1)) problemas.push(`${d}: el plano no es un número de plano`)
+          if (x.reemplazo !== undefined && !texto(x.reemplazo)) problemas.push(`${d}: el reemplazo está vacío`)
+        })
     }
   }
   // una pieza grabada (o mixta) se hace con los clips del cliente: sin clips en el inventario no hay con qué grabarla
@@ -186,7 +201,7 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
     else if (c.tipo === 'actor_real' && el.persona_real !== true) avisos.push(`${c.d}: es un actor real y su referencia «${c.id}» no está marcada como persona real`)
   }
 
-  // 6 · voz y música · «con licencia» · voz clonada solo con consentimiento escrito · la más parecida va a Riesgos
+  // 6 · voz y música · «con licencia» · voz clonada solo con consentimiento escrito · la más parecida queda como aviso
   if (s.voz_y_musica !== undefined) {
     const vm = s.voz_y_musica
     if (!objeto(vm)) problemas.push('6 · la voz y la música no son un objeto')
@@ -201,7 +216,7 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
           if (!texto(l.texto)) problemas.push('6 · la locución no trae el texto que se dice')
           if (l.clonada === true && !texto(l.consentimiento_escrito)) problemas.push('6 · la voz es clonada y no dice dónde está el consentimiento escrito')
           if (l.duracion_s !== undefined && (!numero(l.duracion_s) || l.duracion_s <= 0)) problemas.push('6 · la duración de la locución no es válida')
-          if (l.la_mas_parecida === true) avisos.push('6 · no había una voz adecuada y sale la más parecida: va en Riesgos (10)')
+          if (l.la_mas_parecida === true) avisos.push('6 · no había una voz adecuada y sale la más parecida')
         }
       }
       const m = vm.musica
@@ -256,9 +271,6 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
   }
 
   // 8 · lista de planos
-  const planosConRiesgoDeCamino = new Set<number>()
-  const riesgos = objeto(s.riesgos) && Array.isArray(s.riesgos.items) ? s.riesgos.items : []
-  for (const r of riesgos) if (objeto(r) && r.origen === 'herramienta_sin_camino' && numero(r.plano)) planosConRiesgoDeCamino.add(r.plano)
   let estimado = 0
   const planosDeLaLista = new Set<number>()
   if (s.lista_de_planos !== undefined) {
@@ -283,7 +295,6 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
           // el reemplazo es un CÓDIGO que sí se puede pedir: un texto libre lo cotizaba en 0 (🟡 de CC6 a #1376/#1377)
           else if (!CODIGOS_DE_HERRAMIENTA.includes(f.reemplazo)) problemas.push(`${d}: el reemplazo «${f.reemplazo}» no es un código del Listado 1`)
           else if (sinCamino.includes(f.reemplazo)) problemas.push(`${d}: el reemplazo ${f.reemplazo} tampoco se puede pedir hoy`)
-          if (numero(f.plano) && !planosConRiesgoDeCamino.has(f.plano)) problemas.push(`${d}: la herramienta ${f.herramienta} hoy no se puede pedir y no está en Riesgos (10)`)
         }
         if (!Array.isArray(f.insumos) || f.insumos.length === 0) problemas.push(`${d}: no dice de dónde sale su insumo`)
         else f.insumos.forEach((x, j) => revisarInsumo(x, `${d} · insumo ${j + 1}`, problemas))
@@ -291,25 +302,10 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
         else for (const r of f.referencias) if (!idsDeReferencia.has(String(r))) problemas.push(`${d}: usa la referencia «${String(r)}», que no está en la sección 4`)
       })
       const guion = objeto(s.guion) && Array.isArray(s.guion.planos) ? s.guion.planos : null
-      if (guion) for (const p of guion) if (objeto(p) && numero(p.numero) && !planosDeLaLista.has(p.numero)) avisos.push(`8 · el plano ${p.numero} del guion no tiene fila`)
-    }
+      if (guion) for (const p of guion) if (objeto(p) && numero(p.numero) && !planosDeLaLista.has(p.numero)) avisos.push(`8 · el plano ${p.numero} del guion no tiene fila`)    }
   }
   if (objeto(ficha) && numero(ficha.tope_usd) && ficha.tope_usd >= 0 && estimado > ficha.tope_usd + 1e-9)
     problemas.push(`8 · lo estimado (US$ ${estimado.toFixed(2)}) pasa el tope (US$ ${ficha.tope_usd.toFixed(2)}): el director recorta antes de mostrar`)
-
-  // 9 · costo (lo calcula CC2): no puede pasar su tope
-  if (objeto(s.costo) && numero(s.costo.total_usd) && numero(s.costo.tope_usd) && s.costo.total_usd > s.costo.tope_usd + 1e-9)
-    problemas.push(`9 · el costo total (US$ ${s.costo.total_usd.toFixed(2)}) pasa el tope (US$ ${s.costo.tope_usd.toFixed(2)})`)
-
-  // 10 · riesgos
-  if (s.riesgos !== undefined) {
-    if (!objeto(s.riesgos) || !Array.isArray(s.riesgos.items)) problemas.push('10 · los riesgos no traen «items»')
-    else
-      s.riesgos.items.forEach((r, i) => {
-        if (!objeto(r) || !texto(r.que)) problemas.push(`10 · riesgo ${i + 1}: no dice qué`)
-        else if (!entre(ORIGENES_DEL_RIESGO, r.origen)) problemas.push(`10 · riesgo ${i + 1}: origen «${String(r.origen)}» no válido`)
-      })
-  }
 
   // la propuesta: lo que eligió Emilio (calidad, redes, subtítulos) · null = todavía no eligió
   const ap = (doc as { aprobacion?: unknown }).aprobacion
@@ -322,17 +318,17 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
     }
   }
 
-  // 11 · generar clips + revisión de cada clip · «pasa / se vuelve a generar (con tope de intentos) / revisión humana»
+  // 9 · generar clips + revisión de cada clip · «pasa / se vuelve a generar (con tope de intentos) / revisión humana»
   if (s.produccion !== undefined) {
     const p = s.produccion
     const fs = objeto(p) ? p.filas : undefined
-    if (!Array.isArray(fs)) problemas.push('11 · la producción no trae «filas»')
-    else fs.forEach((f, i) => { if (!objeto(f) || !entre(ESTADOS_DE_LA_FILA, f.estado)) problemas.push(`11 · fila ${i + 1}: estado no válido`) })
+    if (!Array.isArray(fs)) problemas.push('9 · la producción no trae «filas»')
+    else fs.forEach((f, i) => { if (!objeto(f) || !entre(ESTADOS_DE_LA_FILA, f.estado)) problemas.push(`9 · fila ${i + 1}: estado no válido`) })
     if (objeto(p) && p.revision_por_clip !== undefined) {
-      if (!Array.isArray(p.revision_por_clip)) problemas.push('11 · la revisión de cada clip no es una lista')
+      if (!Array.isArray(p.revision_por_clip)) problemas.push('9 · la revisión de cada clip no es una lista')
       else
         p.revision_por_clip.forEach((r, i) => {
-          const d = `11 · revisión del clip ${i + 1}`
+          const d = `9 · revisión del clip ${i + 1}`
           if (!objeto(r)) return void problemas.push(`${d}: no es un objeto`)
           if (!numero(r.plano) || !planosDeLaLista.has(r.plano)) problemas.push(`${d}: el plano ${String(r.plano)} no está en la lista de planos`)
           if (r.intento !== undefined && !(numero(r.intento) && Number.isInteger(r.intento) && r.intento >= 1)) problemas.push(`${d}: el intento no es un número desde 1`)
@@ -346,15 +342,15 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
     }
   }
 
-  // 12 · posproducción · «armar, escalar, color, sonido final, gráficos y subtítulos», en el orden de su camino
+  // 10 · posproducción · «armar, color, sonido final, gráficos y subtítulos», en el orden de su camino (23-dic: sin escalar)
   if (s.posproduccion !== undefined) {
     const p = s.posproduccion
-    if (!objeto(p) || !Array.isArray(p.pasos)) problemas.push('12 · la posproducción no trae «pasos»')
+    if (!objeto(p) || !Array.isArray(p.pasos)) problemas.push('10 · la posproducción no trae «pasos»')
     else {
-      if (p.camino !== undefined && !entre(CAMINOS_DE_LA_PIEZA, p.camino)) problemas.push(`12 · camino «${String(p.camino)}» no es ${CAMINOS_DE_LA_PIEZA.join(' ni ')}`)
+      if (p.camino !== undefined && !entre(CAMINOS_DE_LA_PIEZA, p.camino)) problemas.push(`10 · camino «${String(p.camino)}» no es ${CAMINOS_DE_LA_PIEZA.join(' ni ')}`)
       const camino = entre(CAMINOS_DE_LA_PIEZA, p.camino) ? p.camino : caminoDeLaPieza(objeto(ficha) ? ficha : undefined)
       if (p.etapas !== undefined) {
-        if (!Array.isArray(p.etapas)) problemas.push('12 · las etapas no son una lista')
+        if (!Array.isArray(p.etapas)) problemas.push('10 · las etapas no son una lista')
         else {
           const lista = ETAPAS_POR_CAMINO[camino]
           const grupoDe = new Map<string, number>(lista.map((e) => [e.clave, e.grupo]))
@@ -363,31 +359,27 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
           const vistas = new Set<string>()
           p.etapas.forEach((e, i) => {
             const g = grupoDe.get(String(e))
-            if (g === undefined) return void problemas.push(`12 · etapa ${i + 1}: «${String(e)}» no es una etapa de una pieza ${camino}`)
-            if (vistas.has(String(e))) problemas.push(`12 · etapa ${i + 1}: «${String(e)}» se repite`)
+            if (g === undefined) return void problemas.push(`10 · etapa ${i + 1}: «${String(e)}» no es una etapa de una pieza ${camino}`)
+            if (vistas.has(String(e))) problemas.push(`10 · etapa ${i + 1}: «${String(e)}» se repite`)
             vistas.add(String(e))
-            if (g < anterior) problemas.push(`12 · etapa ${i + 1}: «${String(e)}» va fuera de orden (pieza ${camino}: ${orden})`)
+            if (g < anterior) problemas.push(`10 · etapa ${i + 1}: «${String(e)}» va fuera de orden (pieza ${camino}: ${orden})`)
             anterior = Math.max(anterior, g)
           })
         }
       }
-      // escalar a la calidad que eligió Emilio en la propuesta: si la posproducción dice otra, se avisa
-      if (p.calidad !== undefined && !texto(p.calidad)) problemas.push('12 · la calidad no es un texto')
-      else if (texto(p.calidad) && objeto(ap) && texto(ap.calidad) && p.calidad !== ap.calidad)
-        avisos.push(`12 · se escala a «${p.calidad}» y Emilio eligió «${ap.calidad}» en la propuesta`)
     }
   }
 
-  // 13 · revisión de calidad · contra el tratamiento, las tres miradas una vez cada una · solo registra: no aprueba ni frena nada
+  // 11 · revisión de calidad · contra el tratamiento, las tres miradas una vez cada una · solo registra: no aprueba ni frena nada
   if (s.revision_de_calidad !== undefined) {
     const r = s.revision_de_calidad
-    if (!objeto(r) || !Array.isArray(r.miradas)) problemas.push('13 · la revisión de calidad no trae «miradas»')
+    if (!objeto(r) || !Array.isArray(r.miradas)) problemas.push('11 · la revisión de calidad no trae «miradas»')
     else {
-      if (r.contra !== 'tratamiento') problemas.push('13 · la revisión de calidad se mide contra el tratamiento')
+      if (r.contra !== 'tratamiento') problemas.push('11 · la revisión de calidad se mide contra el tratamiento')
       const claves = MIRADAS_DE_CALIDAD.map((m) => m.clave as string)
       const vistas = new Set<string>()
       r.miradas.forEach((m, i) => {
-        const d = `13 · mirada ${i + 1}`
+        const d = `11 · mirada ${i + 1}`
         if (!objeto(m)) return void problemas.push(`${d}: no es un objeto`)
         if (!claves.includes(String(m.mirada))) return void problemas.push(`${d}: «${String(m.mirada)}» no es ${claves.join(', ')}`)
         if (vistas.has(String(m.mirada))) problemas.push(`${d}: la mirada «${String(m.mirada)}» se repite`)
@@ -396,14 +388,14 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
         if (!Array.isArray(m.observaciones) || !m.observaciones.every(texto)) problemas.push(`${d}: «observaciones» no es una lista de textos`)
         else if ((m.resultado === 'con_observaciones' || m.resultado === 'no_pasa') && m.observaciones.length === 0) problemas.push(`${d}: dice «${m.resultado}» sin anotar qué`)
       })
-      for (const c of claves) if (!vistas.has(c)) problemas.push(`13 · falta la mirada «${c}»`)
+      for (const c of claves) if (!vistas.has(c)) problemas.push(`11 · falta la mirada «${c}»`)
     }
   }
 
-  // 14 · entrega · máster + derivados, cada uno con su especificación · lo que no se sabe de una red se AVISA (no se inventa)
+  // 12 · entrega · máster + derivados, cada uno con su especificación · lo que no se sabe de una red se AVISA (no se inventa)
   if (s.entrega !== undefined) {
     const e = s.entrega
-    if (!objeto(e)) problemas.push('14 · la entrega no es un objeto')
+    if (!objeto(e)) problemas.push('12 · la entrega no es un objeto')
     else {
       const revisarEspec = (x: unknown, d: string) => {
         if (!objeto(x)) return void problemas.push(`${d}: no es un objeto`)
@@ -417,24 +409,24 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
         if (!entre(FORMAS_DE_SUBTITULO, x.subtitulos)) problemas.push(`${d}: subtítulos «${String(x.subtitulos)}» no válido`)
         if (x.zona_segura !== undefined && !zonaValida(x.zona_segura)) problemas.push(`${d}: la zona segura no es válida`)
       }
-      revisarEspec(e.master, '14 · máster')
-      if (!Array.isArray(e.derivados)) problemas.push('14 · los derivados no son una lista')
+      revisarEspec(e.master, '12 · máster')
+      if (!Array.isArray(e.derivados)) problemas.push('12 · los derivados no son una lista')
       else {
-        if (e.derivados.length === 0) avisos.push('14 · la entrega no tiene derivados por red')
-        e.derivados.forEach((x, i) => revisarEspec(x, `14 · derivado ${i + 1}`))
+        if (e.derivados.length === 0) avisos.push('12 · la entrega no tiene derivados por red')
+        e.derivados.forEach((x, i) => revisarEspec(x, `12 · derivado ${i + 1}`))
         // las redes las elige Emilio en la propuesta: cada red elegida tiene su derivado
         if (objeto(ap) && Array.isArray(ap.redes)) {
           const destinos = new Set(e.derivados.map((x) => (objeto(x) && texto(x.destino) ? x.destino.trim().toLowerCase() : '')))
-          for (const red of ap.redes) if (texto(red) && !destinos.has(red.trim().toLowerCase())) problemas.push(`14 · Emilio eligió «${red}» y la entrega no tiene su derivado`)
+          for (const red of ap.redes) if (texto(red) && !destinos.has(red.trim().toLowerCase())) problemas.push(`12 · Emilio eligió «${red}» y la entrega no tiene su derivado`)
         }
       }
-      if (!texto(e.donde_queda)) avisos.push('14 · no dice dónde queda la pieza final')
+      if (!texto(e.donde_queda)) avisos.push('12 · no dice dónde queda la pieza final')
       if (e.pie !== undefined) {
         if (!objeto(e.pie) || typeof e.pie.pie_de_foto !== 'string' || !Array.isArray(e.pie.hashtags) || !e.pie.hashtags.every((h) => typeof h === 'string'))
-          problemas.push('14 · el pie no trae «pie_de_foto» y «hashtags»')
+          problemas.push('12 · el pie no trae «pie_de_foto» y «hashtags»')
       }
       // decidido por Emilio (20:47Z): no se declara que es IA
-      if (e.se_declara_que_es_ia !== false) problemas.push('14 · «se_declara_que_es_ia» tiene que ser «false»: Emilio decidió no declararlo (20:47Z)')
+      if (e.se_declara_que_es_ia !== false) problemas.push('12 · «se_declara_que_es_ia» tiene que ser «false»: Emilio decidió no declararlo (20:47Z)')
     }
   }
   return fin()

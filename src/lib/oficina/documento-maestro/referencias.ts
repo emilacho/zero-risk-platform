@@ -7,10 +7,10 @@
  *  · `falta_material`  → es algo REAL del cliente (su producto, su local, una persona) sin foto: NUNCA se inventa; se le pide al dueño;
  *  · `sin_permiso`     → una persona real cuyas fotos no tienen permiso vigente: no sale (no se clona ni se inventa a nadie);
  *  · `solo_descripcion`→ algo creado que sale en un solo plano: no necesita lámina, va por su descripción.
- * Lo que no queda `fijada` ni `por_generar` va a RIESGOS (sección 10) en palabras.
+ * Lo que no queda `fijada` ni `por_generar` queda como aviso para quien aprueba, en palabras (23-dic: ya no hay sección de Riesgos).
  * Corregir es EN LA REFERENCIA (regla del documento maestro): `corregirReferencia` cambia un elemento y devuelve SOLO los planos que lo usan.
  * APAGADO: vive dentro del documento maestro (contrato de CC1 · `documentoMaestroEncendido`, apagado); nadie llama a este paso todavía.
- * Encaja en el contrato con `fijarSeccion3`: lee la sección 3 (lo que declaró el director) y la 5 (qué planos usan cada elemento) y llena `estado` y `lamina`.
+ * Encaja en el contrato con `fijarSeccion3`: lee la sección 4 (lo que declaró el director) y la 8 (qué planos usan cada elemento) y llena `estado` y `lamina`.
  * Diseño: zr-vault raw/evidencia/2026-12-16-cc3-fijar-referencias/BOCETO.md · orden: raw/tasks/2026-12-16-SPRINT5-NOCHE-LENOVO-a-CC1-CC7-construir-documento-maestro.md
  */
 import type { ElementoFijado, FilaDePlano, ReferenciasFijadas } from './contrato'
@@ -26,7 +26,7 @@ export type TipoDeReferencia = 'personaje' | 'producto' | 'lugar'
 export type FuenteDeReferencia = 'fotos_propias' | 'material_grabado' | 'cerebro' | 'kit'
 export type EstadoDeReferencia = 'fijada' | 'por_generar' | 'falta_material' | 'sin_permiso' | 'solo_descripcion'
 
-/** lo que declara el director en la sección 3, por elemento */
+/** lo que declara el director en la sección 4, por elemento */
 export interface ElementoDeclarado {
   id: string
   nombre: string
@@ -58,7 +58,7 @@ export interface ReferenciaFijada {
   planos: number[]
   /** fotos nombradas que no existen (se declaran, no se inventan) */
   fotos_no_halladas: string[]
-  /** por qué no quedó fijada (va a Riesgos) */
+  /** por qué no quedó fijada (aviso para quien aprueba) */
   motivo?: string
   /** con persona real: los permisos que la dejan salir */
   permisos?: string[]
@@ -69,7 +69,7 @@ export interface ReferenciaFijada {
 export interface ReferenciasV1 {
   version: typeof VERSION_DE_REFERENCIAS
   elementos: ReferenciaFijada[]
-  /** lo que va a la sección 10 (Riesgos), en palabras */
+  /** los avisos para quien aprueba, en palabras */
   riesgos: string[]
 }
 
@@ -116,7 +116,7 @@ export function fijarElemento(d: ElementoDeclarado, buscarFoto: (id: string) => 
   return { ...sin, estado: 'solo_descripcion' }
 }
 
-/** la sección 3 completa · un id repetido se declara una sola vez (el primero) y el resto va a Riesgos */
+/** la sección 4 completa · un id repetido se declara una sola vez (el primero) y el resto queda como aviso */
 export function fijarReferencias(o: { declarados: ElementoDeclarado[]; buscarFoto: (id: string) => FotoHallada | null; laminas?: Record<string, string> }): ReferenciasV1 {
   const vistos = new Set<string>()
   const elementos: ReferenciaFijada[] = []
@@ -165,13 +165,13 @@ export function corregirReferencia(
   return { referencias: { version: VERSION_DE_REFERENCIAS, elementos, riesgos }, planos_a_rehacer: nuevo.planos }
 }
 
-/* ───────────── el enlace con el contrato de CC1 (secciones 3 y 5) ───────────── */
+/* ───────────── el enlace con el contrato de CC1 (secciones 4 y 8) ───────────── */
 
 /** 16-dic · #1383 (CC1): el contrato ya tiene los 5 estados; se guardan tal cual (la sala de CC4 decide qué deja pedir) */
 export const estadoDelContrato = (e: EstadoDeReferencia): NonNullable<ElementoFijado['estado']> => e
 
 /** de dónde sale, en las palabras del contrato · `creado` = no es real (lleva lámina); todo lo demás es REAL del cliente (sale de su foto)
- *  planos: los que declara el elemento (`planos`) MÁS los de las filas de la sección 5 que lo nombran · fotos: las pasadas, o las del elemento (`fotos_ids`), o su `detalle` */
+ *  planos: los que declara el elemento (`planos`) MÁS los de las filas de la sección 8 que lo nombran · fotos: las pasadas, o las del elemento (`fotos_ids`), o su `detalle` */
 export function declaradoDesdeElContrato(e: ElementoFijado, filas: Array<Pick<FilaDePlano, 'plano' | 'referencias'>>, o: { fotos_ids?: string[]; persona_real?: boolean } = {}): ElementoDeclarado {
   const real = e.origen !== 'creado'
   return {
@@ -188,7 +188,7 @@ export function declaradoDesdeElContrato(e: ElementoFijado, filas: Array<Pick<Fi
 }
 
 /**
- * fija la sección 3 de un documento: devuelve la sección con `estado` y `lamina` llenos (lo demás del director, intacto) y el detalle `referencias.v1` (imágenes, motivos, Riesgos).
+ * fija la sección 4 de un documento: devuelve la sección con `estado` y `lamina` llenos (lo demás del director, intacto) y el detalle `referencias.v1` (imágenes, motivos, avisos).
  * `fotos` y `personas_reales` (por id) se suman a lo que el elemento ya trae (`fotos_ids`, `persona_real` · #1383). `lamina` = la primera imagen fijada; `imagenes` = el resto (como dice el contrato).
  */
 export function fijarSeccion3(o: {
@@ -203,7 +203,7 @@ export function fijarSeccion3(o: {
   const detalle = fijarReferencias({ declarados, buscarFoto: o.buscarFoto, laminas: o.laminas })
   const elementos = o.referencias.elementos.map((e) => {
     const r = detalle.elementos.find((x) => x.id === e.id)
-    // un id repetido: el contrato conserva su fila, sin estado (el aviso ya va a Riesgos)
+    // un id repetido: el contrato conserva su fila, sin estado (el aviso ya queda en los avisos)
     if (!r || o.referencias.elementos.find((x) => x.id === e.id) !== e) return { ...e }
     return { ...e, estado: estadoDelContrato(r.estado), lamina: r.imagenes[0] ?? null, ...(r.imagenes.length > 1 ? { imagenes: r.imagenes.slice(1) } : {}) }
   })

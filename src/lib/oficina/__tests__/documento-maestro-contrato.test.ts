@@ -16,6 +16,7 @@ import {
   type DocumentoMaestro,
 } from '../documento-maestro/contrato'
 import { validarDocumento } from '../documento-maestro/validar'
+import { costoDelDocumento } from '../documento-maestro/costo'
 import { leerRespuestaDelDirector, objetoDelTexto, tareaDelDirector, type HerramientaParaElDirector } from '../documento-maestro/director'
 
 /** v2: el director escribe en dos turnos (visión, después planos); aquí la misma respuesta simulada entra por los dos */
@@ -80,7 +81,8 @@ const RESPUESTA = {
       },
     ],
   },
-  riesgos: { items: [{ que: 'la voz a pedido aún no se puede pedir', origen: 'herramienta_sin_camino', plano: 2, reemplazo: 'voz del dueño' }] },
+  // 23-dic · sin sección de Riesgos: lo que falta va dentro de 1 · Inventario, con a quién se pide (la herramienta sin camino ya lleva su reemplazo en la fila)
+  faltantes: [{ que: 'una toma del dueño sirviendo, de frente', origen: 'falta_material', a_quien_se_pide: 'el dueño', plano: 2 }],
 }
 
 const HERRAMIENTAS: HerramientaParaElDirector[] = [
@@ -92,10 +94,10 @@ const HERRAMIENTAS: HerramientaParaElDirector[] = [
 const conRespuesta = (cambio: (r: typeof RESPUESTA) => unknown = (r) => r) => leerLosDosTurnos(conGuion(), JSON.stringify(cambio(structuredClone(RESPUESTA))))
 
 describe('documento maestro · el contrato', () => {
-  it('v2 · 15 secciones en orden 0–14 (las acordadas con Emilio); el director escribe la 2, 4, 8 y 10; Emilio no ve la producción ni la posproducción', () => {
-    expect(SECCIONES_DEL_DOCUMENTO.map((s) => s.numero)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])
-    expect(SECCIONES_DEL_DOCUMENTO.slice(13).map((s) => s.clave)).toEqual(['revision_de_calidad', 'entrega'])
-    expect(SECCIONES_DEL_DIRECTOR).toEqual(['tratamiento', 'referencias', 'lista_de_planos', 'riesgos'])
+  it('23-dic · 13 secciones en orden 0–12 (orden de Emilio); el director escribe la 2, 4 y 8; Emilio no ve la producción ni la posproducción', () => {
+    expect(SECCIONES_DEL_DOCUMENTO.map((s) => s.numero)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+    expect(SECCIONES_DEL_DOCUMENTO.slice(11).map((s) => s.clave)).toEqual(['revision_de_calidad', 'entrega'])
+    expect(SECCIONES_DEL_DIRECTOR).toEqual(['tratamiento', 'referencias', 'lista_de_planos'])
     expect(SECCIONES_QUE_VE_EMILIO).not.toContain('produccion')
     expect(SECCIONES_QUE_VE_EMILIO).not.toContain('posproduccion')
   })
@@ -105,8 +107,8 @@ describe('documento maestro · el contrato', () => {
     expect(CODIGOS_DE_HERRAMIENTA).toContain('F5')
     expect(CODIGOS_DE_HERRAMIENTA).not.toContain('F6')
   })
-  it('Emilio ve exactamente las secciones 1–10 (con el costo y los riesgos), en ese orden', () => {
-    expect(SECCIONES_QUE_VE_EMILIO).toEqual(['inventario', 'tratamiento', 'guion', 'referencias', 'storyboard', 'voz_y_musica', 'animatic', 'lista_de_planos', 'costo', 'riesgos'])
+  it('Emilio ve exactamente las secciones 1–8, en ese orden (el costo va en la tarjeta de la propuesta, no es sección)', () => {
+    expect(SECCIONES_QUE_VE_EMILIO).toEqual(['inventario', 'tratamiento', 'guion', 'referencias', 'storyboard', 'voz_y_musica', 'animatic', 'lista_de_planos'])
   })
   it('las herramientas sin camino son las del Listado 1 del 16-dic, más F4 (jefatura, fuera del sprint)', () => {
     expect([...SIN_CAMINO_SEGUN_EL_LISTADO_1]).toEqual(['A5', 'A8', 'A10', 'A11', 'A12', 'A13', 'B12', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C9', 'D2', 'D7', 'D8', 'F4'])
@@ -123,7 +125,7 @@ describe('documento maestro · el contrato', () => {
     const d = documentoNuevo(FICHA)
     expect(d.version).toBe(VERSION_DEL_DOCUMENTO_MAESTRO)
     expect(validarDocumento(d).ok).toBe(true)
-    expect(validarDocumento(d, { exigirLasDelDirector: true }).problemas).toHaveLength(4)
+    expect(validarDocumento(d, { exigirLasDelDirector: true }).problemas).toHaveLength(3)
   })
 })
 
@@ -149,8 +151,19 @@ describe('documento maestro · la respuesta del director (simulada, caso Náufra
     expect(l.documento).toBe(d)
   })
   it('falta una sección del director → problema con su nombre', () => {
-    const l = conRespuesta((r) => ({ ...r, riesgos: undefined }))
-    expect(l.validacion.problemas).toContain('falta la sección «riesgos» (la escribe el director)')
+    const l = conRespuesta((r) => ({ ...r, lista_de_planos: undefined }))
+    expect(l.validacion.problemas).toContain('falta la sección «lista_de_planos» (la escribe el director)')
+  })
+  it('23-dic · los faltantes del director entran a 1 · Inventario sin pisar los materiales que puso el código', () => {
+    const base = conGuion()
+    const conMaterial: DocumentoMaestro = { ...base, secciones: { ...base.secciones, inventario: { materiales: [{ id: 'f1', tipo: 'foto', descripcion: 'el plato', fuente: 'cerebro' }] } } }
+    const l = leerLosDosTurnos(conMaterial, JSON.stringify(RESPUESTA))
+    expect(l.validacion.ok).toBe(true)
+    expect(l.documento.secciones.inventario?.materiales.map((m) => m.id)).toEqual(['f1'])
+    expect(l.documento.secciones.inventario?.faltantes).toEqual(RESPUESTA.faltantes)
+    expect(Object.keys(l.documento.secciones)).not.toContain('riesgos')
+    // sin inventario previo, el turno de los planos lo abre con los faltantes y sin materiales (no se inventan)
+    expect(conRespuesta().documento.secciones.inventario).toEqual({ materiales: [], faltantes: RESPUESTA.faltantes })
   })
 })
 
@@ -166,19 +179,19 @@ describe('documento maestro · las reglas de la validación', () => {
   it('un reemplazo que tampoco se puede pedir hoy → problema', () => {
     expect(problemas((r) => ((r.lista_de_planos.filas[1].reemplazo = 'C3'), r))).toMatch(/fila 2: el reemplazo C3 tampoco se puede pedir hoy/)
   })
-  it('herramienta sin camino sin su riesgo en la sección 10 → problema', () => {
-    expect(problemas((r) => ((r.riesgos.items = []), r))).toMatch(/fila 2: la herramienta C4 hoy no se puede pedir y no está en Riesgos/)
+  it('23-dic · la herramienta sin camino con su reemplazo en la fila basta (ya no hay sección de Riesgos que la repita)', () => {
+    expect(conRespuesta((r) => ({ ...r, faltantes: [] })).validacion).toEqual({ ok: true, problemas: [], avisos: [] })
   })
-  it('un riesgo del mismo plano pero de otro origen no cubre la herramienta sin camino', () => {
-    expect(problemas((r) => ((r.riesgos.items[0].origen = 'otro'), r))).toMatch(/fila 2: .*no está en Riesgos/)
-  })
-  it('el riesgo de otro plano no cubre la fila', () => {
-    expect(problemas((r) => ((r.riesgos.items[0].plano = 1), r))).toMatch(/fila 2: .*no está en Riesgos/)
+  it('23-dic · un faltante dice qué falta, de qué tipo y a quién se pide', () => {
+    expect(problemas((r) => ((r.faltantes[0].a_quien_se_pide = ' '), r))).toMatch(/1 · faltante 1: no dice a quién se pide/)
+    expect(problemas((r) => ((r.faltantes[0].que = ''), r))).toMatch(/1 · faltante 1: no dice qué falta/)
+    expect(problemas((r) => ((r.faltantes[0].plano = 0), r))).toMatch(/1 · faltante 1: el plano no es un número de plano/)
+    expect(problemas((r) => (Object.assign(r.faltantes[0], { reemplazo: '' }), r))).toMatch(/1 · faltante 1: el reemplazo está vacío/)
+    expect(problemas((r) => ({ ...r, faltantes: 'nada' }))).toMatch(/1 · los faltantes no son una lista/)
   })
   it('con el catálogo vivo que dice que C4 ya se puede pedir, no hace falta reemplazo ni riesgo', () => {
     const r = structuredClone(RESPUESTA) as typeof RESPUESTA & { lista_de_planos: { filas: Array<{ reemplazo?: string }> } }
     delete r.lista_de_planos.filas[1].reemplazo
-    r.riesgos.items = []
     expect(leerLosDosTurnos(conGuion(), JSON.stringify(r), []).validacion.ok).toBe(true)
   })
   it('insumo creado sin quién lo crea → problema', () => {
@@ -223,11 +236,11 @@ describe('documento maestro · las reglas de la validación', () => {
     expect(problemas((r) => ((r.tratamiento.idea = ''), r))).toMatch(/2 · el tratamiento no trae «idea»/)
     expect(problemas((r) => ((r.tratamiento.fuentes = []), r))).toMatch(/2 · el tratamiento no dice de dónde salió/)
   })
-  it('un riesgo con origen inventado → problema', () => {
-    expect(problemas((r) => ((r.riesgos.items[0].origen = 'mala_suerte'), r))).toMatch(/10 · riesgo 1: origen «mala_suerte»/)
+  it('un faltante con origen inventado → problema', () => {
+    expect(problemas((r) => ((r.faltantes[0].origen = 'mala_suerte'), r))).toMatch(/1 · faltante 1: origen «mala_suerte»/)
   })
   it('un plano del guion sin fila → aviso, no problema', () => {
-    const l = conRespuesta((r) => ((r.lista_de_planos.filas = [r.lista_de_planos.filas[0]]), (r.riesgos.items = []), r))
+    const l = conRespuesta((r) => ((r.lista_de_planos.filas = [r.lista_de_planos.filas[0]]), (r.faltantes = []), r))
     expect(l.validacion.ok).toBe(true)
     expect(l.validacion.avisos).toEqual(['8 · el plano 2 del guion no tiene fila'])
   })
@@ -277,13 +290,13 @@ describe('documento maestro · las reglas de la validación', () => {
   it('versión equivocada → problema', () => {
     expect(validarDocumento({ ...documentoNuevo(FICHA), version: 'documento_maestro.v0' }).problemas[0]).toMatch(/versión «documento_maestro.v0»/)
   })
-  it('el costo de la sección 9 sobre su tope → problema', () => {
-    const d = { ...documentoNuevo(FICHA), secciones: { ficha: FICHA, costo: { por_fila: [], total_usd: 7, tope_usd: 6 } } }
-    expect(validarDocumento(d).problemas).toEqual(['9 · el costo total (US$ 7.00) pasa el tope (US$ 6.00)'])
+  it('23-dic · el costo ya no es una sección, pero se sigue calculando (para la tarjeta de la propuesta) y sigue diciendo si cabe en el tope', () => {
+    expect(SECCIONES_DEL_DOCUMENTO.map((s) => s.clave as string)).not.toContain('costo')
+    expect(costoDelDocumento([{ plano: 1, herramienta: 'A6', duracion_s: 60 }], 0.01).cabe_en_el_tope).toBe(false)
   })
   it('estado de producción o de referencia inventado → problema', () => {
     const d = { ...documentoNuevo(FICHA), secciones: { ficha: FICHA, produccion: { filas: [{ plano: 1, estado: 'casi' }] } } }
-    expect(validarDocumento(d).problemas).toEqual(['11 · fila 1: estado no válido'])
+    expect(validarDocumento(d).problemas).toEqual(['9 · fila 1: estado no válido'])
     expect(problemas((r) => (Object.assign(r.referencias.elementos[0], { estado: 'lista' }), r))).toMatch(/4 · elemento 1: estado «lista» no válido/)
   })
 })
@@ -296,12 +309,14 @@ describe('documento maestro · la tarea del director', () => {
   })
   const conVision = (): DocumentoMaestro => ({ ...conGuion(), secciones: { ...conGuion().secciones, tratamiento: RESPUESTA.tratamiento as never, referencias: RESPUESTA.referencias as never } })
   const tareaPlanos = tareaDelDirector({ documento: conVision(), herramientas: HERRAMIENTAS, fuentes: [] })
-  it('v2 · pide sus 4 secciones en dos turnos y en orden: la 2 y la 4; después la 8 y la 10', () => {
+  it('pide sus 3 secciones en dos turnos y en orden: la 2 y la 4; después la 8 y los faltantes (23-dic)', () => {
     expect(tarea).toContain('la sección 2 (tratamiento) y la 4 (referencias fijas)')
     expect(tarea.indexOf('"tratamiento"')).toBeLessThan(tarea.indexOf('"referencias"'))
     expect(tarea).not.toContain('"lista_de_planos"')
-    expect(tareaPlanos).toContain('la sección 8 (lista de planos) y la 10 (riesgos y faltantes)')
-    expect(tareaPlanos.indexOf('"lista_de_planos"')).toBeLessThan(tareaPlanos.indexOf('"riesgos"'))
+    expect(tareaPlanos).toContain('la sección 8 (lista de planos) y los faltantes, que van dentro de la sección 1 (inventario): qué falta y a quién se pide')
+    expect(tareaPlanos.indexOf('"lista_de_planos"')).toBeLessThan(tareaPlanos.indexOf('"faltantes"'))
+    expect(tareaPlanos).toContain('"a_quien_se_pide"')
+    for (const t of [tarea, tareaPlanos]) expect(t).not.toMatch(/riesgo/i)
     expect(tareaPlanos).not.toContain('"tratamiento": {')
     expect(tareaPlanos).toContain('- C4 · voz a pedido · HOY NO SE PUEDE PEDIR (reemplazo: voz del dueño)')
   })
@@ -316,7 +331,7 @@ describe('documento maestro · la tarea del director', () => {
     expect(tarea).toContain('<documento fuente="el material grabado del cliente">\ntoma 1: el plato\n</documento>')
     expect(tarea).toContain(`<documento fuente="manual 'de marca'">`)
   })
-  it('lleva las reglas: orden de fuentes, no inventar, referencia y no plano, lo real de su foto, sin camino a riesgos, tope, bibliotecas', () => {
+  it('lleva las reglas: orden de fuentes, no inventar (a faltantes), referencia y no plano, lo real de su foto, sin camino con reemplazo, tope, bibliotecas', () => {
     expect(tarea).toContain('material del dueño → cerebro → manual → tendencias')
     expect(tarea).toContain('No inventes datos del negocio')
     expect(tarea).toContain('se corrige su referencia, no el plano')
@@ -324,7 +339,8 @@ describe('documento maestro · la tarea del director', () => {
     expect(tarea).toContain('Lo real sale de su foto')
     expect(tarea).toContain('bibliotecas del sistema')
     expect(tareaPlanos).toContain('No inventes datos del negocio')
-    expect(tareaPlanos).toContain('«herramienta_sin_camino»')
+    expect(tareaPlanos).toContain('va en «faltantes» (dentro del inventario, en el turno de los planos)')
+    expect(tareaPlanos).toContain('Orígenes de faltante válidos: falta_material, falta_dato, licencia, consentimiento, otro.')
     expect(tareaPlanos).toContain('«reemplazo» con el CÓDIGO de una herramienta que sí se pueda pedir')
     expect(tareaPlanos).toContain('"reemplazo"?:"código"')
     expect(tareaPlanos).toContain('no puede pasar el tope')

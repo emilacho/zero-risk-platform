@@ -1,5 +1,5 @@
 /**
- * SPRINT 5 · noche del 16-dic · CC4 · la sala del documento maestro: cada fila de la sección 5 se vuelve el pedido a su herramienta y la sección 6
+ * SPRINT 5 · noche del 16-dic · CC4 · la sala del documento maestro: cada fila de la sección 8 se vuelve el pedido a su herramienta y la sección 9
  * lleva su estado. Pruebas SIMULADAS (US$ 0): la sala es pura, no llama a nadie. Un caso de práctica escrito a mano y validado con la validación de CC1.
  */
 import { describe, expect, it } from 'vitest'
@@ -40,7 +40,6 @@ const DOC = (): DocumentoMaestro => ({
         fila({ plano: 2, herramienta: 'A8', reemplazo: 'A6', voz: 'cálida' }),
       ],
     },
-    riesgos: { items: [{ que: 'Kling o3 hoy no se puede pedir', origen: 'herramienta_sin_camino', plano: 2, reemplazo: 'A6' }] },
   },
 })
 
@@ -161,11 +160,11 @@ describe('🔴 las referencias se fijan antes de pedir', () => {
   it('si una referencia del plano está por generar, le falta material, no tiene estado o no existe: la fila espera', () => {
     const els: ElementoFijado[] = [PLATO, { ...LOCAL, estado: 'por_generar' }, { id: 'dueno', tipo: 'personaje', nombre: 'El dueño', origen: 'material_del_dueno', estado: 'falta_material' }, { id: 'mar', tipo: 'lugar', nombre: 'El mar', origen: 'material_del_dueno' }]
     const d = decidirFila(fila({ plano: 1, herramienta: 'A6', referencias: ['plato', 'local', 'dueno', 'mar', 'faro'] }), els)
-    expect(d).toEqual({ plano: 1, decision: 'espera', espera: ['local: por_generar', 'dueno: falta_material', 'mar: sin fijar', 'faro: no está en la sección 3'] })
+    expect(d).toEqual({ plano: 1, decision: 'espera', espera: ['local: por_generar', 'dueno: falta_material', 'mar: sin fijar', 'faro: no está en la sección 4'] })
   })
 })
 
-describe('🔑 abrir la sala: la sección 6', () => {
+describe('🔑 abrir la sala: la sección 9', () => {
   it('el documento de práctica pasa la validación de CC1 y la sala lo pide en orden de plano', () => {
     const doc = DOC()
     expect(validarDocumento(doc)).toMatchObject({ ok: true, problemas: [] })
@@ -199,7 +198,7 @@ describe('el interruptor de los caminos', () => {
   })
 })
 
-describe('🔑 la sección 6 solo avanza', () => {
+describe('🔑 la sección 9 solo avanza', () => {
   const abierta = () => abrirLaSala(DOC()).produccion
   it('pendiente → pedida → hecha, con el costo real y dónde quedó', () => {
     const p0 = abierta()

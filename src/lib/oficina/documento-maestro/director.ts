@@ -1,33 +1,36 @@
 /**
  * EL DOCUMENTO MAESTRO · el turno del director creativo (SPRINT 5 · noche del 16-dic). Puro: arma la tarea y lee la respuesta; NO llama al agente.
- * El director escribe SOLO sus secciones: 2 tratamiento, 4 referencias fijas, 8 lista de planos y 10 riesgos. Lo demás lo escriben la mesa, el código y la posproducción.
+ * El director escribe SOLO sus secciones: 2 tratamiento, 4 referencias fijas y 8 lista de planos, más los faltantes que van dentro de 1 · Inventario
+ * (23-dic, orden de Emilio: sin sección de Riesgos). Lo demás lo escriben la mesa, el código y la posproducción.
  * v2 (21-dic · SPRINT IMPLEMENTAR): en DOS turnos, por el orden acordado con Emilio («guion → storyboard → voz y música → animatic», paso 3, punto 7; y la
- * estructura: «8. Lista de planos (tiempos del animatic)»): el turno `vision` escribe la 2 y la 4 (antes del storyboard); el turno `planos` escribe la 8 y la 10
- * DESPUÉS del animatic, con sus tiempos a la vista.
+ * estructura: «8. Lista de planos (tiempos del animatic)»): el turno `vision` escribe la 2 y la 4 (antes del storyboard); el turno `planos` escribe la 8 y los
+ * faltantes DESPUÉS del animatic, con sus tiempos a la vista.
  *
  * APAGADO: nada de la oficina llama a esto mientras la plantilla no diga `limites.documento_maestro: true`. La llamada real al agente (vía el flujo, nunca directa)
  * la cablea la sala cuando Emilio lo encienda; hasta entonces solo corre en pruebas con respuestas simuladas (US$ 0).
- * Agnóstico: no nombra rubros ni clientes. Lo que falta del cliente va a Riesgos: el director NO inventa datos del negocio.
+ * Agnóstico: no nombra rubros ni clientes. Lo que falta del cliente va a los faltantes del inventario, con a quién se pide: el director NO inventa datos del negocio.
  */
 import {
   CODIGOS_DE_HERRAMIENTA,
   ORIGENES_DEL_INSUMO,
-  ORIGENES_DEL_RIESGO,
+  ORIGENES_DEL_FALTANTE,
+  caminoDeLaPieza,
+  produccionDeLaPieza,
   SIN_CAMINO_SEGUN_EL_LISTADO_1,
   TIPOS_DE_CASTING,
   type ClaveDeSeccion,
   type DocumentoMaestro,
+  type Faltante,
   type ListaDePlanos,
   type ReferenciasFijadas,
-  type Riesgos,
   type Tratamiento,
 } from './contrato'
 import { validarDocumento, type ResultadoDeLaValidacion } from './validar'
 
-/** los dos turnos del director y las secciones que escribe en cada uno */
+/** los dos turnos del director y las secciones que escribe en cada uno (en `planos`, además, los faltantes dentro de 1 · Inventario) */
 export const TURNOS_DEL_DIRECTOR = {
   vision: ['tratamiento', 'referencias'],
-  planos: ['lista_de_planos', 'riesgos'],
+  planos: ['lista_de_planos'],
 } as const satisfies Record<string, readonly ClaveDeSeccion[]>
 export type TurnoDelDirector = keyof typeof TURNOS_DEL_DIRECTOR
 
@@ -54,11 +57,11 @@ export interface EntradaDelDirector {
 const SEPARADOR = '\n\n'
 
 const REGLA_DE_LAS_FUENTES = `- De dónde sale cada cosa, en este orden: material del dueño → cerebro → manual → tendencias. Las bibliotecas del sistema (efectos sonoros y voces) son «biblioteca». Si no hay fuente, el origen es «creado» y dices quién lo crea, cómo y cuánto cuesta. Orígenes válidos: ${ORIGENES_DEL_INSUMO.join(', ')}.`
-const REGLA_DE_NO_INVENTAR = '- No inventes datos del negocio (qué vende, precios, horarios, nombres). Si falta algo, escríbelo en riesgos con origen «falta_dato» o «falta_material».'
+const REGLA_DE_NO_INVENTAR = '- No inventes datos del negocio (qué vende, precios, horarios, nombres). Si falta algo, va en «faltantes» (dentro del inventario, en el turno de los planos): qué falta, con origen «falta_dato» o «falta_material», y a quién se pide.'
 
 /**
  * La tarea del director, en texto, para el turno que le toca (por omisión, `turnoQueToca`).
- * `vision` = 2 tratamiento + 4 referencias fijas · `planos` = 8 lista de planos + 10 riesgos, con los tiempos del animatic.
+ * `vision` = 2 tratamiento + 4 referencias fijas · `planos` = 8 lista de planos + los faltantes (dentro de 1), con los tiempos del animatic.
  */
 export function tareaDelDirector(e: EntradaDelDirector, turno: TurnoDelDirector = turnoQueToca(e.documento)): string {
   const s = e.documento.secciones
@@ -85,7 +88,7 @@ export function tareaDelDirector(e: EntradaDelDirector, turno: TurnoDelDirector 
 
   if (turno === 'vision')
     return [
-      'Eres el director creativo. En este turno escribe SOLO la visión de la pieza: la sección 2 (tratamiento) y la 4 (referencias fijas). La lista de planos y los riesgos los escribes en otro turno, después del animatic. No escribas las demás.',
+      'Eres el director creativo. En este turno escribe SOLO la visión de la pieza: la sección 2 (tratamiento) y la 4 (referencias fijas). La lista de planos y los faltantes los escribes en otro turno, después del animatic. No escribas las demás.',
       ...comun,
       `Las herramientas (si un elemento se crea, di con qué CÓDIGO):\n${lineasHerr.join('\n')}`,
       [
@@ -106,28 +109,29 @@ export function tareaDelDirector(e: EntradaDelDirector, turno: TurnoDelDirector 
       .join(SEPARADOR)
 
   return [
-    'Eres el director creativo. En este turno escribe SOLO la sección 8 (lista de planos) y la 10 (riesgos y faltantes). El tratamiento y las referencias ya están escritos: respétalos. No escribas las demás.',
+    'Eres el director creativo. En este turno escribe SOLO la sección 8 (lista de planos) y los faltantes, que van dentro de la sección 1 (inventario): qué falta y a quién se pide. El tratamiento y las referencias ya están escritos: respétalos. No escribas las demás.',
     ...comun,
     s.tratamiento ? `Tu tratamiento (sección 2): idea «${s.tratamiento.idea}» · tono ${s.tratamiento.tono} · estilo ${s.tratamiento.estilo_visual}.` : '',
     s.referencias?.elementos?.length ? `Tus referencias fijas (sección 4), por id:\n${s.referencias.elementos.map((x) => `- ${x.id} · ${x.tipo} · ${x.nombre}`).join('\n')}` : '',
     animatic?.duraciones?.length
       ? `Los tiempos del animatic (sección 7, el corte bloqueado): la duración de cada plano es ESTA, no la cambies:\n${animatic.duraciones.map((d) => `- plano ${d.plano} · ${d.duracion_s} s`).join('\n')}`
-      : 'Todavía no hay animatic: usa las duraciones del guion y avísalo en riesgos.',
+      : 'Todavía no hay animatic: usa las duraciones del guion.',
+    `Cómo se produce esta pieza (sección 9, pieza ${caminoDeLaPieza(s.ficha)}): ${produccionDeLaPieza(s.ficha)}.`,
     `Las herramientas (usa el CÓDIGO en cada fila):\n${lineasHerr.join('\n')}`,
     [
       'Reglas:',
       REGLA_DE_LAS_FUENTES,
       REGLA_DE_NO_INVENTAR,
       '- En cada fila, «referencias» son los ids de la sección 4 que usa ese plano (las referencias que usa este plano).',
-      '- Si eliges una herramienta que HOY NO SE PUEDE PEDIR, la fila lleva «reemplazo» con el CÓDIGO de una herramienta que sí se pueda pedir (y, si quieres, «reemplazo_detalle» en palabras), y la pones en riesgos con origen «herramienta_sin_camino» y el número del plano. El costo de la fila es el de su reemplazo.',
+      '- Si eliges una herramienta que HOY NO SE PUEDE PEDIR, la fila lleva «reemplazo» con el CÓDIGO de una herramienta que sí se pueda pedir (y, si quieres, «reemplazo_detalle» en palabras). El costo de la fila es el de su reemplazo.',
       '- La suma de «costo_usd_estimado» no puede pasar el tope. Si no cabe, recorta o cambia de herramienta antes de entregar.',
       '- Efecto sonoro y voz se eligen de las bibliotecas del sistema, por nombre.',
-      `- Orígenes de riesgo válidos: ${ORIGENES_DEL_RIESGO.join(', ')}.`,
+      `- Orígenes de faltante válidos: ${ORIGENES_DEL_FALTANTE.join(', ')}.`,
     ].join('\n'),
     [
       'Responde SOLO con un objeto JSON, sin texto alrededor, con estas dos claves:',
       '{"lista_de_planos": {"filas":[{"plano","encuadre","movimiento","accion","duracion_s","cantidad"?,"dialogo_o_sonido","herramienta","insumos":[...],"referencias":[ids],"quien_ejecuta","entrega","sigue_a","si_falla","costo_usd_estimado","efecto_sonoro"?,"voz"?,"reemplazo"?:"código","reemplazo_detalle"?}]},',
-      ' "riesgos": {"items":[{"que","origen","plano"?,"reemplazo"?}]}}',
+      ' "faltantes": [{"que","origen","a_quien_se_pide","plano"?,"reemplazo"?}]}',
     ].join('\n'),
   ]
     .filter(Boolean)
@@ -172,9 +176,10 @@ export interface LecturaDelDirector {
 }
 
 /**
- * Integra la respuesta del director al documento: SOLO las dos secciones de su turno; lo que mande de más se ignora (no pisa la ficha, el guion,
- * el animatic ni las secciones del otro turno). Devuelve el documento nuevo (el original no cambia) y su validación, exigiendo las secciones del turno
- * (en el turno `planos`, las cuatro del director: así se muestra a Emilio).
+ * Integra la respuesta del director al documento: SOLO lo de su turno; lo que mande de más se ignora (no pisa la ficha, el guion,
+ * el animatic ni las secciones del otro turno). En el turno `planos`, sus faltantes entran a `inventario.faltantes` (los materiales del inventario,
+ * que llena el código, no se tocan). Devuelve el documento nuevo (el original no cambia) y su validación, exigiendo las secciones del turno
+ * (en el turno `planos`, las tres del director: así se muestra a Emilio).
  */
 export function leerRespuestaDelDirector(
   doc: DocumentoMaestro,
@@ -184,10 +189,14 @@ export function leerRespuestaDelDirector(
 ): LecturaDelDirector {
   const o = objetoDelTexto(crudo)
   if (!o) return { documento: doc, validacion: { ok: false, problemas: ['la respuesta del director no trae un objeto JSON'], avisos: [] } }
+  const faltantes = o.faltantes as Faltante[] | undefined
   const nuevas =
     turno === 'vision'
       ? { tratamiento: o.tratamiento as Tratamiento | undefined, referencias: o.referencias as ReferenciasFijadas | undefined }
-      : { lista_de_planos: o.lista_de_planos as ListaDePlanos | undefined, riesgos: o.riesgos as Riesgos | undefined }
+      : {
+          lista_de_planos: o.lista_de_planos as ListaDePlanos | undefined,
+          ...(faltantes !== undefined ? { inventario: { ...(doc.secciones.inventario ?? { materiales: [] }), faltantes } } : {}),
+        }
   const documento: DocumentoMaestro = { ...doc, secciones: { ...doc.secciones, ...nuevas } }
   const validacion = validarDocumento(documento, { sinCamino, exigirLasDelDirector: turno === 'planos' })
   if (turno === 'vision') for (const k of TURNOS_DEL_DIRECTOR.vision) if (!documento.secciones[k]) validacion.problemas.push(`falta la sección «${k}» (la escribe el director)`)

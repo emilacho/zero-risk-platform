@@ -1,5 +1,5 @@
 /**
- * EL DOCUMENTO MAESTRO · sección 7 · POSPRODUCCIÓN (SPRINT 5 · noche del 16-dic · CC5 · US$ 0 · apagado).
+ * EL DOCUMENTO MAESTRO · sección 10 · POSPRODUCCIÓN (SPRINT 5 · noche del 16-dic · CC5 · US$ 0 · apagado).
  *
  * Decide QUÉ pasos de posproducción lleva la pieza y EN QUÉ ORDEN, a partir de lo que el director ya escribió en el documento
  * (la lista de planos y el guion). No juzga el tratamiento: el tratamiento es prosa y juzgarla es de un agente; aquí solo se lee lo que es dato exacto:
@@ -13,7 +13,7 @@
  *   → composición → efectos visuales → subtítulos (los tres en el mismo render; los subtítulos transcriben la voz del video unido · `video/motor-composicion.ts`)
  *   → la mirada (mira el video terminado contra el guion).
  *
- * Herramienta sin camino (decisión de Lenovo n.º 3): el paso NO se quita ni bloquea la pieza: queda marcado y va a Riesgos con su reemplazo.
+ * Herramienta sin camino (decisión de Lenovo n.º 3): el paso NO se quita ni bloquea la pieza: queda marcado con su reemplazo y como aviso para quien aprueba.
  * Puro: sin red, sin base, sin modelo. Nada de la oficina lo llama: queda APAGADO detrás de `documentoMaestroEncendido`.
  */
 import { SIN_CAMINO_SEGUN_EL_LISTADO_1, type DocumentoMaestro, type FilaDePlano, type Posproduccion, type Riesgo } from './contrato'
@@ -54,10 +54,10 @@ export interface OpcionesDePosproduccion {
 }
 
 export interface PosproduccionDelDocumento {
-  /** lo que va en la sección 7 del contrato: las claves, en orden */
+  /** lo que va en la sección 10 del contrato: las claves, en orden */
   seccion: Posproduccion
   detalle: PasoDePosproduccion[]
-  /** lo que la sección 7 suma a la sección 10 */
+  /** los avisos para quien aprueba (23-dic: ya no hay sección de Riesgos) */
   riesgos: Riesgo[]
 }
 
