@@ -49,12 +49,12 @@ describe('el interruptor', () => {
 
 describe('el pedido del director', () => {
   const base = { planos: [{ n: 1, desde: 0, hasta: 4, se_ve: 'el reloj' }] as never, clips: [], red: 'Instagram', formato: 'reel', contrato: '{}', vuelta: 0 }
-  it('🔴 con fichas elegidas: la sección con cada ficha entera y lo que se le pide (observar, no rehacer por una ficha)', () => {
+  it('🔴 con fichas elegidas: la sección con cada ficha entera, para leer (Q2 · 23-dic: ya no juzga si está bien usada ni el porqué)', () => {
     const t = tareaDelDirector({ ...base, fichas_elegidas: [{ id: 'a', ficha: 'FICHA A ENTERA' }, { id: 'b', ficha: 'FICHA B ENTERA' }] }).task
     expect(t).toContain(SECCION)
-    expect(t).toContain('FICHA A ENTERA\n\nFICHA B ENTERA')
-    expect(t).toContain('dilo en `observaciones` con su id y el plano')
-    expect(t).toContain('Una ficha sola no es motivo para rehacer un plano')
+    expect(t).toContain('Estas son las fichas que eligió la mesa para la pieza. La ficha describe.\n\nFICHA A ENTERA\n\nFICHA B ENTERA')
+    const seccion = t.slice(t.indexOf(SECCION), t.indexOf('## Formato de tu respuesta'))
+    for (const pedido of [/bien usada/i, /dijo por qué/i, /por qué/i, /ficha por ficha/i, /observaciones/i, /rehacer/i]) expect(seccion).not.toMatch(pedido)
     expect(t.indexOf(SECCION)).toBeLessThan(t.indexOf('## Formato de tu respuesta'))
   })
   it('sin fichas elegidas, idéntico al de siempre', () => {

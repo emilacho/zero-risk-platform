@@ -262,7 +262,7 @@ export const efectosParaElDirector = (propuestos: EfectoPropuesto[], fichas: Fic
 export const directorRevisaLasFichas = (pl: Pick<Plantilla, 'limites'> | null | undefined): boolean =>
   ((pl?.limites?.video ?? {}) as { director_revisa_fichas?: unknown }).director_revisa_fichas === true
 
-/** una ficha de la biblioteca que eligió la mesa, entera (lo que el director lee para juzgar si está bien usada) */
+/** una ficha de la biblioteca que eligió la mesa, entera. 23-dic · Q2 (Emilio 07:40, cruce de Lenovo 12:03Z): el director la LEE; ya no juzga si está bien usada ni el porqué de la mesa */
 export interface FichaElegida { id: string; ficha: string }
 
 /**
@@ -356,7 +356,7 @@ export function tareaDelDirector(o: {
     // 30-nov · DALE de Emilio 20:05Z (manual del equipo de video de una marca de relojes, sección 63): criterios para OBSERVAR, no reglas; no deciden nada
     '## Lo que observas de la pieza entera (no decide nada: ni aprueba, ni rechaza, ni rehace)\nCuando aplique, dilo en `observaciones`: si la pieza cuenta con imágenes o se apoya en texto; si el estilo y el ritmo son parejos de principio a fin (si chocan, puedes sugerir partirla en dos piezas); y si la idea visual tiene una analogía o una imagen fuerte. Si nada de esto aplica, déjalo vacío.',
     ...(efectos.length ? [`## Los efectos que propuso la mesa (se dibujan ENCIMA del clip al componer; no están en los cuadros)\n${efectosTxt}${juzga.length ? `\nEn los planos ${juzga.join(', ')}, decide tú, efecto por efecto, si está bien usado para lo que cuenta ese plano según su ficha de uso, y si en el plano hay efectos de más o uno estorba a otro (no hay un número fijo: lo juzgas tú y lo explicas). Responde en \`efectos\` cada uno con \`"bien"\` o \`"quitar"\` y su motivo. Quitar un efecto NO rehace el clip: el veredicto del clip es aparte.` : ''}`] : []),
-    ...(o.fichas_elegidas?.length ? [`## Las fichas de la biblioteca que eligió la mesa (además de los efectos)\nLa mesa eligió estas fichas para la pieza y dijo por qué en su propuesta. La ficha describe, no ordena. Revisa ficha por ficha si está bien usada en los planos donde se ve. Si alguna está mal usada o no se nota, dilo en \`observaciones\` con su id y el plano. Una ficha sola no es motivo para rehacer un plano: eso lo decides por lo que cuenta el plano.\n\n${o.fichas_elegidas.map((f) => f.ficha).join('\n\n')}`] : []),
+    ...(o.fichas_elegidas?.length ? [`## Las fichas de la biblioteca que eligió la mesa (además de los efectos)\nEstas son las fichas que eligió la mesa para la pieza. La ficha describe.\n\n${o.fichas_elegidas.map((f) => f.ficha).join('\n\n')}`] : []),
     ...(o.errorDeFormato ? [`## Corrige el formato\n${o.errorDeFormato}`] : []),
     `## Formato de tu respuesta\nSolo este JSON:\n${o.contrato}`,
   ].join('\n\n')
