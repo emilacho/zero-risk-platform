@@ -62,7 +62,8 @@ export interface ListaDeCortes {
 
 /** lo que va al unidor (`POST /video/unir`): `clips` con `desde`, `encima` y `cola_s` */
 export interface PedidoDeCortes {
-  clips: Array<{ url: string; desde: number; segundos: number }>
+  /** 23-dic · conexión (d) · `audio`: la voz limpia elegida de esa toma (solo con `limites.video.limpiar_voz`); sin ella, el sonido de la toma */
+  clips: Array<{ url: string; desde: number; segundos: number; audio?: string }>
   encima: Array<{ url: string; desde: number; segundos: number; en_s: number }>
   cola_s: number
 }

@@ -2,16 +2,15 @@
  * 23-dic · SPRINT DE CONEXIÓN (Lenovo 12:03Z) · CC5 (a)+(d) · S4-14 (2) · la limpieza de voz, CONECTADA en el camino grabado.
  * Punta a punta EN SECO (proveedor falso, sin red, sin base, US$ 0), con la plantilla del grabado + el paso de CC3 (`conLaLimpiezaDeVoz`) y el interruptor encendido:
  *   limpieza_de_voz (CC3, mide) → montar: el editor VE la medida de cada toma → su respuesta: la sala LEE y verifica su elección → verificar_cortes la conserva
- *   → el corte (CC4) pone el audio elegido con `conElAudioElegido(clips, audiosParaElCorte(lista, limpieza_de_voz))`.
+ *   → el corte REAL (`cortar_y_componer`, CC4, cableado por CC5 con su visto) pone el audio elegido y el unidor lo recibe en su pedido.
  * Los tres eslabones: el agente la ve (pedido), alguien la lee (lista y corte) y está en el camino (plantilla con el paso). Más el control: apagado, nada cambia.
  */
 import { describe, expect, it } from 'vitest'
 import { armarPedidoV, ejecutarCodigoV, procesarValorV, rangoDelGrabado } from '../orquestador-video'
 import { VIDEO_GRABADO_BORRADOR } from '../plantillas/video-grabado'
 import { PASO_MONTAR } from '../video/montajista'
-import { conElAudioElegido, conLaLimpiezaDeVoz, FUNCION_LIMPIEZA_DE_VOZ } from '../video/limpieza-de-voz'
+import { conLaLimpiezaDeVoz, FUNCION_LIMPIEZA_DE_VOZ } from '../video/limpieza-de-voz'
 import { audiosParaElCorte, RAZON_SIN_ELECCION } from '../video/eleccion-de-limpieza'
-import { componerCortes, leerListaDeCortes, materialDeLosArtefactos, VERSION_DE_LA_LISTA_DE_CORTES } from '../video/cortes'
 import { ESQUEMAS, validar } from '../salida'
 import type { Puertos } from '../puertos'
 import type { Estado, Plantilla } from '../tipos'
@@ -47,8 +46,11 @@ const enc = (e: Estado, dry_run = false) => ({ id: 'enc1', client_id: 'cli1', br
 const conArtefacto = (e: Estado, nombre: string, datos: unknown): Estado => ({ ...e, artefactos: { ...e.artefactos, [nombre]: { version: 1, datos } } }) as unknown as Estado
 
 /** el proveedor falso de la limpieza (el unidor de Railway en la vida real) y el almacén falso */
-const puertos = (): Puertos => ({
+const puertos = (unidos: Array<{ clips: Array<Record<string, unknown>> }> = []): Puertos => ({
+  ahora: () => new Date('2026-12-23T12:00:00Z'),
   video: {
+    // el unidor falso: guarda el pedido que le llega (lo que de verdad saldría a Railway)
+    async unir(p: { clips: Array<Record<string, unknown>> }) { unidos.push(p); return { ok: true as const, bytes: Buffer.from('mp4') } },
     async limpiarVoz(p: { url: string }) {
       const id = p.url.split('/').pop()!.split('.')[0]
       const fondo = id === 'v1' ? -31.4 : -24.9
@@ -71,7 +73,8 @@ const ELECCION = [
 
 /** corre el camino desde la medida hasta el pedido del corte; devuelve cada tramo para mirarlo */
 async function camino(pl: Plantilla, respuesta: Record<string, unknown>, o: { dry_run?: boolean } = {}) {
-  const P = puertos()
+  const unidos: Array<{ clips: Array<Record<string, unknown>> }> = []
+  const P = puertos(unidos)
   let e = estado(pl)
   const pasoLimpieza = pl.pasos.find((p) => p.funcion === FUNCION_LIMPIEZA_DE_VOZ)
   let medida: Record<string, unknown> | undefined
@@ -87,13 +90,13 @@ async function camino(pl: Plantilla, respuesta: Record<string, unknown>, o: { dr
   e = conArtefacto(e, 'lista_de_cortes', montada)
   const v = await ejecutarCodigoV(P, enc(e), pl, pasoDe(pl, 'verificar_cortes'))
   const verificada = v.res.artefacto as Record<string, unknown>
-  // el corte (CC4): lee la lista verificada, compone y pone el audio elegido
-  const l = leerListaDeCortes({ version: VERSION_DE_LA_LISTA_DE_CORTES, ...verificada })
-  if (!l.ok) throw new Error(l.errores.join(' · '))
-  const c = componerCortes(l.lista, materialDeLosArtefactos(e.artefactos.material_grabado.datos, e.artefactos.transcripciones.datos, e.artefactos.descripciones.datos))
-  if (!c.ok) throw new Error(c.errores.join(' · '))
-  const clips = conElAudioElegido(c.composicion.pedido.clips, audiosParaElCorte(verificada, medida))
-  return { medida, pedido, montada, verificada, clips }
+  // el corte REAL (CC4): `cortar_y_componer` lee la lista verificada y la medida, compone y manda al unidor; se mira lo que le llega
+  e = conArtefacto(e, 'lista_de_cortes', verificada)
+  const k = await ejecutarCodigoV(P, enc(e), pl, pasoDe(pl, 'cortar_y_componer'))
+  expect(k.fallido).toBeUndefined()
+  expect(unidos).toHaveLength(1)
+  const clips = unidos[0].clips
+  return { medida, pedido, montada, verificada, clips, e }
 }
 
 describe('CC5 · conexión (a)+(d) · la limpieza de voz en el camino grabado, punta a punta en seco', () => {
@@ -144,12 +147,27 @@ describe('CC5 · conexión (a)+(d) · la limpieza de voz en el camino grabado, p
     expect(audiosParaElCorte(rara, r.medida)).toStrictEqual({ 'https://x.invalid/v2.mov': `${ALM}/limpieza-de-voz/enc1/v2-limpia.m4a` })
   })
 
+  it('🔴 el corte mira su propio interruptor: con la medida y la elección ya guardadas, si la plantilla está apagada al cortar, el unidor recibe el sonido de hoy', async () => {
+    const r = await camino(plConLimpieza(true), { ...LISTA, limpieza: ELECCION })
+    expect(r.clips.some((c) => 'audio' in c)).toBe(true)
+    for (const v of [false, 'true', 1, undefined]) {
+      const pl = { ...plConLimpieza(true), limites: { ...base.limites, video: { ...(base.limites.video ?? {}), limpiar_voz: v } } } as Plantilla
+      const unidos: Array<{ clips: Array<Record<string, unknown>> }> = []
+      const k = await ejecutarCodigoV(puertos(unidos), enc(r.e), pl, pasoDe(pl, 'cortar_y_componer'))
+      expect(k.fallido, String(v)).toBeUndefined()
+      expect(unidos[0].clips.some((c) => 'audio' in c), String(v)).toBe(false)
+    }
+  })
+
   it('🔴 control · apagado, en seco o sin el paso: el pedido, la lista y el corte quedan como hoy', async () => {
     const hoy = await camino(base, LISTA)
+    // apagado · en seco (sin medida): ni el pedido ni la lista cambian, y aunque el editor escriba una elección, el corte queda igual que hoy
     for (const r of [await camino(plConLimpieza(false), LISTA), await camino(plConLimpieza(true), LISTA, { dry_run: true })]) {
       expect(r.pedido.task).not.toContain('La limpieza de la voz')
       expect(r.pedido.task).toBe(hoy.pedido.task)
       expect(r.montada).not.toHaveProperty('limpieza')
+    }
+    for (const r of [await camino(plConLimpieza(false), { ...LISTA, limpieza: ELECCION }), await camino(plConLimpieza(true), { ...LISTA, limpieza: ELECCION }, { dry_run: true }), await camino(plConLimpieza(true), LISTA)]) {
       expect(r.clips).toEqual(hoy.clips)
       expect(r.clips.some((c) => 'audio' in c)).toBe(false)
     }
