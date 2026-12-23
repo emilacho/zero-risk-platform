@@ -126,3 +126,26 @@ export function audiosElegidos(medidas: ReadonlyArray<Pick<TomaParaElegir, 'toma
   }
   return out
 }
+
+/**
+ * 23-dic · SPRINT DE CONEXIÓN (a) · lo que la sala guarda junto a la lista de cortes cuando el editor respondió: la elección leída (con sus descartes).
+ * null = no había ninguna toma medida (la lista queda como siempre, sin el campo).
+ */
+export function limpiezaDeLaLista(crudo: unknown, tomas: TomasDeLaLimpieza): LecturaDeLaLimpieza | null {
+  return tomas.medidas.length ? leerLaLimpieza(crudo, tomas.medidas) : null
+}
+
+/**
+ * 23-dic · SPRINT DE CONEXIÓN (d) · para `cortar_y_componer` (CC4): `conElAudioElegido(clips, audiosParaElCorte(lista, limpiezaDeVoz))`.
+ * Las direcciones salen SIEMPRE de la medida de CC3 (`limpieza_de_voz`), nunca de la lista: de la lista solo se toma qué eligió el editor en cada toma.
+ * Sin medida, sin elección o con una forma rara: {} (el sonido de hoy).
+ */
+export function audiosParaElCorte(lista: unknown, limpiezaDeVoz: unknown): Record<string, string> {
+  const { medidas } = tomasDeLaLimpieza(limpiezaDeVoz)
+  const guardada = (lista && typeof lista === 'object' ? (lista as { limpieza?: unknown }).limpieza : null) as { por_toma?: unknown } | null
+  const por_toma = (Array.isArray(guardada?.por_toma) ? guardada.por_toma : [])
+    .map((x) => (x && typeof x === 'object' ? (x as Record<string, unknown>) : {}))
+    .map((o) => ({ toma: txt(o.toma), eleccion: txt(o.eleccion) as EleccionDeLimpieza }))
+    .filter((o) => !!o.toma && (ELECCIONES_DE_LIMPIEZA as readonly string[]).includes(o.eleccion))
+  return audiosElegidos(medidas, { por_toma: por_toma.map((o) => ({ ...o, razon: '', del_agente: true })) })
+}
