@@ -490,6 +490,11 @@ export const ESTILO_DEL_CARRUSEL = (): string[] => [
   `Estilo: ${CATALOGO_DE_ESTILOS.filter((e) => e.ilustrado === true).map((e) => e.clave).join(' | ')}   (uno solo, del catálogo)`,
   LINEA_DE_REFERENCIAS_DE_LA_HOJA,
 ]
+/** 23-dic · principio de Lenovo 05:32Z (Emilio) · la mesa VE la biblioteca de estilos ilustrados con su descripción (cómo se ve), no solo las claves; elige ella, sin reglas de uso */
+export const ESTILOS_ILUSTRADOS_EN_TEXTO = (): string => [
+  'Estilos ilustrados disponibles en la biblioteca del estudio (para «## Estilo»; elige el que mejor cuente la pieza):',
+  ...CATALOGO_DE_ESTILOS.filter((e) => e.ilustrado === true).map((e) => `- \`${e.clave}\` · ${e.nombre}: ${e.aspecto}; luz ${e.luz}; ritmo ${e.ritmo}.`),
+].join('\n')
 export const CONVENCION_DE_LA_PIEZA = (tipo: TipoDePieza, video?: ParametrosDelVideo, referenciasDeEstilo = false): string => tipo === 'brief' ? CONVENCION_DEL_BRIEF : tipo === 'concepto' ? CONVENCION_DEL_CONCEPTO : tipo === 'video' ? convencionDelGuion(video) : tipo === 'carrusel'
   ? [
       'Escribe la PIEZA COMPLETA con esta convención ligera (no es un formulario: es para que el equipo de dibujo la lea):',
@@ -516,6 +521,7 @@ export const CONVENCION_DE_LA_PIEZA = (tipo: TipoDePieza, video?: ParametrosDelV
       '```',
       'Lo que escribes en Título, Texto y Llamado es EXACTAMENTE lo que se dibuja: una sola versión final por campo, sin "Variante A/B", sin etiquetas de formato ("Titular nativo", "Texto en imagen"), sin límites entre paréntesis ni markdown. Si quieres dejar alternativas, ponlas bajo "## Alternativas" (no se dibujan). Las instrucciones para quien dibuja o publica van en "Imagen:" o en tus aportes, no dentro del texto de la lámina.',
       'El pie ("## Pie") es el texto de publicación final, sin hashtags (esos van solo en "## Etiquetas", una vez cada uno) y con la voz del manual.',
+      ...(referenciasDeEstilo ? [ESTILOS_ILUSTRADOS_EN_TEXTO()] : []),
     ].join('\n')
   : tipo === 'post' ? CONVENCION_DEL_POST
   : [

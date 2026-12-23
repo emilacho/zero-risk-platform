@@ -14,6 +14,7 @@ import type { Tarjeta } from '../mesa/tipos'
 import type { Plantilla } from '../tipos'
 import { CONVENCION_DE_LA_PIEZA, convencionConPropuestas } from '../mesa/pedidos'
 import { traducirPieza } from '../mesa/traductor'
+import { CATALOGO_DE_ESTILOS } from '../video/estilos'
 import { CLIENTE, FOTOS, PARTE, crearMemoria } from './memoria'
 import { DIRECTORIO, crearMesaEnMemoria } from './mesa-memoria'
 import { BRIEF_CARRUSEL, jugar, parteCon, pieza } from './mesa-arnes'
@@ -54,6 +55,19 @@ describe('la hoja del carrusel (puro)', () => {
     expect(c.indexOf('## Estilo')).toBeGreaterThan(c.indexOf('## Concepto'))
     expect(c.indexOf('## Estilo')).toBeLessThan(c.indexOf('## Lámina 1'))
   })
+  it('23-dic · principio de Lenovo 05:32Z · encendido: la mesa VE cada estilo ilustrado con su descripción (no solo la clave), fuera del bloque que copia; los de fotos, no', () => {
+    const c = convencionConPropuestas('carrusel', undefined, 1, true)
+    const finDelBloque = c.lastIndexOf('```')
+    for (const e of CATALOGO_DE_ESTILOS.filter((x) => x.ilustrado === true)) {
+      const linea = `- \`${e.clave}\` · ${e.nombre}: ${e.aspecto}; luz ${e.luz}; ritmo ${e.ritmo}.`
+      expect(c.split('\n').filter((l) => l === linea)).toHaveLength(1)
+      expect(c.indexOf(linea)).toBeGreaterThan(finDelBloque)
+    }
+    for (const e of CATALOGO_DE_ESTILOS.filter((x) => x.ilustrado !== true)) expect(c).not.toContain(`- \`${e.clave}\` · `)
+    expect(c).toMatch(/Estilos ilustrados disponibles en la biblioteca del estudio/)
+    expect(CONVENCION_DE_LA_PIEZA('carrusel')).not.toMatch(/Estilos ilustrados disponibles/)
+    expect(convencionConPropuestas('carrusel', undefined, 3, true)).toMatch(/Estilos ilustrados disponibles/)
+  })
   it('encendido con N propuestas: también la pide', () => {
     expect(convencionConPropuestas('carrusel', undefined, 3, true)).toMatch(/## Estilo/)
     expect(convencionConPropuestas('carrusel', undefined, 3)).not.toMatch(/## Estilo/)
@@ -77,6 +91,8 @@ describe('la hoja del carrusel (puro)', () => {
 describe('por la mesa (carrusel, en seco)', () => {
   it('🔴 encendido: la tarea del autor pide «## Estilo»; apagado, no', async () => {
     expect((await correr({ estilo: ESTILO_OK })).tareas.some((t) => t.includes('## Estilo'))).toBe(true)
+    expect((await correr({ estilo: ESTILO_OK })).tareas.some((t) => t.includes('Estilos ilustrados disponibles en la biblioteca del estudio'))).toBe(true)
+    expect((await correr({ plantilla: CARRUSEL_MESA, estilo: ESTILO_OK })).tareas.some((t) => t.includes('Estilos ilustrados disponibles'))).toBe(false)
     expect((await correr({ plantilla: CARRUSEL_MESA, estilo: ESTILO_OK })).tareas.some((t) => t.includes('## Estilo'))).toBe(false)
   })
   it('🔴 encendido, acuarela y 2 fotos propias: van DETRÁS de la foto de la lámina, y el prompt dice cuáles son de estilo', async () => {
