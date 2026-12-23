@@ -310,6 +310,13 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
     const costo = costoDelDocumento(filasParaElCosto, ficha.tope_usd)
     if (costo.total_usd > ficha.tope_usd + 1e-9)
       problemas.push(`8 · con los precios del catálogo la lista cuesta US$ ${costo.total_usd.toFixed(2)} y pasa el tope (US$ ${ficha.tope_usd.toFixed(2)}): el director recorta antes de mostrar`)
+    // 🟡 de CC7 (17:18Z): una fila sin cifra (herramienta sin precio, sin camino ni reemplazo cotizable) no suma; el tope no se da por cumplido en
+    // silencio: se nombran sus planos para quien aprueba. Aviso, no bloqueo, mientras Lenovo no decida otra cosa.
+    if (!costo.completo) {
+      const sinCifra = costo.filas.filter((x) => x.usd === null && x.estado !== 'desconocida')
+      if (sinCifra.length > 0)
+        avisos.push(`8 · el tope no se puede comprobar del todo: ${sinCifra.map((x) => `plano ${x.plano} (${x.herramienta}${x.motivo ? `: ${x.motivo}` : ''})`).join('; ')}`)
+    }
   }
 
   // la propuesta: lo que eligió Emilio (calidad, redes, subtítulos) · null = todavía no eligió

@@ -240,6 +240,18 @@ describe('documento maestro · las reglas de la validación', () => {
     expect(primeraQueNoCabe).toBeGreaterThan(1)
     expect(conRespuesta(conImagenes(primeraQueNoCabe - 1)).validacion.ok).toBe(true)
   })
+  // 🟡 de CC7 (17:18Z): una fila con herramienta sin precio (A7 Seedance 2.0) no suma; el tope no se da por cumplido en silencio
+  it('una fila sin precio en el catálogo no pasa en silencio, ni con el tope en 0,01: aviso que nombra su plano', () => {
+    const l = conRespuesta((r) => ((r.lista_de_planos.filas[0].herramienta = 'A7'), r))
+    const aviso = /8 · el tope no se puede comprobar del todo: plano 1 \(A7: el proveedor no publica precio\)/
+    expect(l.validacion.avisos.join(' | ')).toMatch(aviso)
+    const d = structuredClone(l.documento)
+    d.secciones.ficha!.tope_usd = 0.01
+    expect(validarDocumento(d).avisos.join(' | ')).toMatch(aviso)
+  })
+  it('con todas las filas con cifra no hay aviso del tope', () => {
+    expect(conRespuesta().validacion.avisos.join(' | ')).not.toMatch(/el tope no se puede comprobar/)
+  })
   it('la cifra que escriba el director en la fila ya no cuenta (ni para pasar ni para frenar)', () => {
     expect(conRespuesta((r) => (Object.assign(r.lista_de_planos.filas[0], { costo_usd_estimado: 999 }), r)).validacion.ok).toBe(true)
     expect(problemas((r) => (Object.assign(conImagenes(primeraQueNoCabe)(r).lista_de_planos.filas[0], { costo_usd_estimado: 0 }), r))).toMatch(/pasa el tope/)
