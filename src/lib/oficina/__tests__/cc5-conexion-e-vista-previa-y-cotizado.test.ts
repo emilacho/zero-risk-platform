@@ -89,6 +89,11 @@ describe('CC5 · conexión (e) · 1b · la función sola tampoco aplica con una 
     expect(fila(db, HITL).status).toBe('pending'); expect(fila(db, PREVIA).status).toBe('pending')
     expect(fila(db, PREVIA).title).toBe(`${PREFIJO_DE_LA_VISTA_PREVIA}Pieza nueva`)
   })
+  it('🔴 la acción se mira ANTES de leer la bandeja: con un id que no existe y una acción mala, 400 (no 404) (nota s19 de CC6)', async () => {
+    const { decidirVistaPrevia } = await import('../cambio-por-dentro')
+    const r = await decidirVistaPrevia(banco() as never, { hitl_id: '99999999-9999-4999-8999-999999999999', accion: 'borrar' as never, reviewer: 'emilio' })
+    expect(r.status).toBe(400)
+  })
 })
 
 describe('CC5 · conexión (e) · 2 · el cotizado avisa al dueño en el hilo de la pieza', () => {
