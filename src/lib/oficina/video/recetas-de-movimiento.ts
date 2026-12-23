@@ -166,7 +166,7 @@ export interface MovimientoDeLaPieza { animaciones: AnimacionDeCapa[]; avisos: s
  * los movimientos de la pieza: por cada plano, la primera receta de cámara que pidió (y «empuje motivado» solo una vez en la pieza), con el regreso de la
  * cámara al terminar el plano. Lo que no se dibuja se avisa con el plano y el nombre del efecto. Puro: mismos planos ⇒ mismos movimientos.
  */
-export function movimientosDeLaPieza(planos: readonly PlanoConMovimiento[], textos: readonly CapaDeTextoDibujada[]): MovimientoDeLaPieza {
+export function movimientosDeLaPieza(planos: readonly PlanoConMovimiento[], textos: readonly CapaDeTextoDibujada[], atendidos: ReadonlySet<string> = new Set()): MovimientoDeLaPieza {
   const animaciones: AnimacionDeCapa[] = []
   const avisos: string[] = []
   const dibujados: Array<{ n: number; id: string }> = []
@@ -206,7 +206,8 @@ export function movimientosDeLaPieza(planos: readonly PlanoConMovimiento[], text
     }
     // 21-dic · M4 (2) · decisión de Emilio 21:24Z: «mientras un efecto no se dibuje, avisar (nada en silencio)». Lo que el plano pidió y no tiene
     // dibujo (los de los reels, los que esperan a M12 o un nombre fuera del catálogo) se avisa una vez por plano, con su motivo.
-    avisos.push(...avisosDeLoQueNoSeDibuja(p))
+    // M4 (1) · lo que ya atendieron los efectos encima (dibujado o avisado allí) no se vuelve a avisar como «sin dibujo»
+    avisos.push(...avisosDeLoQueNoSeDibuja({ n: p.n, efectos: (p.efectos ?? []).filter((e) => !atendidos.has(`${p.n} ${efectoPorNombre(e.id)?.id ?? e.id}`)) }))
   }
   return { animaciones, avisos, dibujados }
 }

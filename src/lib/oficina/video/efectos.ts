@@ -107,6 +107,13 @@ export const esperaAM12 = (r: RecetaDeEfecto): boolean => r.necesita !== 'encima
 /** los efectos que el código ya sabe dibujar · «súmale todo» parte 2a: las recetas de cámara de Bang Motion (los 33 de los reels siguen esperando su boceto) */
 export const EFECTOS_QUE_SE_DIBUJAN: ReadonlySet<string> = new Set<string>(DE_BANG_MOTION.map((r) => r.id))
 
+/**
+ * 23-dic · M4 (1) · arreglo del camino real (CC4): los efectos que dibujan una palabra propia de la pieza (la escribe la mesa: no es un dato del material,
+ * no frena nada). Su palabra viaja en «dato:» («Palabra a lápiz · dato: casero»); antes `leerEfecto` la soltaba porque su receta no muestra un dato
+ * comprobable, y el dibujo avisaba «no dice qué palabra» aunque el guion la trajera.
+ */
+export const LLEVAN_SU_PALABRA: ReadonlySet<string> = new Set<string>(['palabra_a_lapiz', 'papel_que_se_rasga', 'comentario_que_cae'])
+
 const llave = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[`*_«»"'.]/g, '').replace(/[\s-]+/g, ' ').trim()
 const POR_NOMBRE: ReadonlyMap<string, RecetaDeEfecto> = new Map(CATALOGO_DE_EFECTOS.flatMap((r) => [[llave(r.nombre), r], [llave(r.nombre_del_reel), r], [llave(r.id), r]] as Array<[string, RecetaDeEfecto]>))
 
@@ -133,7 +140,7 @@ export function leerEfecto(n: number, crudo: string | undefined): LecturaDelEfec
   if (!r) return { efecto: null, aviso: `plano ${n}: el efecto «${nombre}» no está en el catálogo y no se adivina` }
   if (esperaAM12(r)) return { efecto: null, aviso: `plano ${n}: «${r.nombre}» necesita ${r.necesita === 'separar_persona' ? 'separar a la persona del fondo' : 'ubicar la cara'} (M12): no se dibuja todavía` }
   if (r.dato && r.dato.fuente === 'material' && !dato) return { efecto: null, aviso: `plano ${n}: «${r.nombre}» muestra ${r.dato.que} y el plano no trae el dato: no se inventa` }
-  return { efecto: { id: r.id, ...(dato && r.dato ? { dato } : {}) }, aviso: null }
+  return { efecto: { id: r.id, ...(dato && (r.dato || LLEVAN_SU_PALABRA.has(r.id)) ? { dato } : {}) }, aviso: null }
 }
 
 /** las cifras de un texto; los miles escritos con punto, coma o espacio se juntan («1.200», «1 200», «1,200» → «1200»), pero «12, 15» son dos cifras */
