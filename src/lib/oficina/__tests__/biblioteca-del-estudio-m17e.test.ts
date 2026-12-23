@@ -10,7 +10,7 @@ import {
 
 const B = bibliotecaDelEstudio()
 const ficha = (id: string, clase: FichaDelEstudio['clase']): FichaDelEstudio => ({
-  id, nombre: `Nombre ${id}`, clase, que_es: 'algo', que_logra: ['algo'], como_se_ve: ['algo'], pide: { duro: [], ayuda: [] }, riesgos: ['algo'], ejemplos: ['algo'], fuente: 'prueba',
+  id, nombre: `Nombre ${id}`, clase, que_es: 'algo', que_logra: ['algo'], como_se_ve: ['algo'], pide: { duro: [], ayuda: [] }, ejemplos: ['algo'], fuente: 'prueba',
 })
 
 describe('M17e · lo que llega siempre al turno', () => {

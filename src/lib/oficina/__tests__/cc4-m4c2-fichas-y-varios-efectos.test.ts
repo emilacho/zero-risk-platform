@@ -32,7 +32,7 @@ describe('M4c-2 · las fichas de efectos, con la forma de la biblioteca', () => 
     expect(ficha('corte_de_navaja').pide.duro).toEqual([])
   })
   it('🔴 describen, no ordenan: ninguna habla como reglamento (la misma vara de la biblioteca)', () => {
-    const conReglamento = { ...ficha('corte_de_navaja'), riesgos: ['Cuándo no: en un tema triste'] }
+    const conReglamento = { ...ficha('corte_de_navaja'), ejemplos: ['Cuándo no: en un tema triste'] }
     expect(problemasDeLaFicha(conReglamento).join(' ')).toMatch(/reglamento/)
     expect(FICHAS_DE_EFECTOS.flatMap(problemasDeLaFicha)).toEqual([])
   })
