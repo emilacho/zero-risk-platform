@@ -65,12 +65,29 @@ describe('CC5 · conexión (e) · 1 · la dirección que aplica o descarta la vi
     ['llave equivocada', { hitl_id: PREVIA, accion: 'aplicar' }, 'otra', 401],
     ['hitl_id que no es uuid', { hitl_id: 'x', accion: 'aplicar' }, 'k-int', 400],
     ['acción desconocida', { hitl_id: PREVIA, accion: 'aprobar' }, 'k-int', 400],
+    // 🟡 s15 de CC6 · otras acciones que no son las dos: ninguna aplica
+    ['acción «borrar»', { hitl_id: PREVIA, accion: 'borrar' }, 'k-int', 400],
+    ['acción con mayúscula', { hitl_id: PREVIA, accion: 'Aplicar' }, 'k-int', 400],
+    ['acción con espacio', { hitl_id: PREVIA, accion: 'aplicar ' }, 'k-int', 400],
+    ['acción vacía', { hitl_id: PREVIA, accion: '' }, 'k-int', 400],
+    ['sin acción', { hitl_id: PREVIA }, 'k-int', 400],
     ['reviewer vacío', { hitl_id: PREVIA, accion: 'aplicar', reviewer: ' ' }, 'k-int', 400],
   ])('%s → %s antes de tocar la base', async (_n, cuerpo, llave, status) => {
     const { POST } = await import('@/app/api/oficina/cambios/vista-previa/route')
     const db = banco(); mocks.db = db
     expect((await POST(peticion(cuerpo, llave))).status).toBe(status)
     expect(fila(db, HITL).status).toBe('pending'); expect(fila(db, PREVIA).status).toBe('pending')
+  })
+})
+
+describe('CC5 · conexión (e) · 1b · la función sola tampoco aplica con una acción desconocida (🟡 s15 de CC6)', () => {
+  it.each(['borrar', 'aprobar', 'Aplicar', 'aplicar ', '', undefined, 1])('«%s» → 400 y la bandeja sin tocar (ni se lee)', async (accion) => {
+    const { decidirVistaPrevia } = await import('../cambio-por-dentro')
+    const db = banco()
+    const r = await decidirVistaPrevia(db as never, { hitl_id: PREVIA, accion: accion as never, reviewer: 'emilio' })
+    expect(r.status).toBe(400)
+    expect(fila(db, HITL).status).toBe('pending'); expect(fila(db, PREVIA).status).toBe('pending')
+    expect(fila(db, PREVIA).title).toBe(`${PREFIJO_DE_LA_VISTA_PREVIA}Pieza nueva`)
   })
 })
 
