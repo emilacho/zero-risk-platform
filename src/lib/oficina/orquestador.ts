@@ -31,7 +31,7 @@ import { armarPedidoV, cabeLaVuelta, contextoDeRevisorV, costoDeVolver, ejecutar
 import { PASO_DIRIGIR_PLANOS } from './video/director'
 import { PASO_REVISAR_CADA_CLIP, PASO_REVISAR_LOS_REPETIDOS } from './video/cada-clip'
 import { PASO_SUBTITULAR } from './video/subtitulado'
-import { vistaPreviaDelCambio } from './video/cambio'
+import { avisoDeLaCotizacion, vistaPreviaDelCambio } from './video/cambio'
 import { FUNCION_BORRADOR_VIDEO } from './video/borradores'
 import { alLlegarAlPaso, decidir, FUNCION_APROBAR_PROPUESTAS, metadataDeAvisosDeConcepto, TURNO_DEL_DUENO, type DecisionDelDueno } from './video/aprobacion'
 import { PASO_MIRAR_VIDEO } from './video/mirada'
@@ -275,6 +275,9 @@ export async function avanzar(P: Puertos, encargoId: string): Promise<Respuesta>
         if (out.cotizado) {
           enc = await aplicar(P, enc, pl, sig.indice, out.res, { vuelta: sig.vuelta, turno: { paso: paso.clave, tipo: 'codigo', agente: null, dispatch_key: null, cost_usd: 0 } })
           await P.almacen.guardar({ encargo_id: enc.id, estado_del_motor: enc.estado_del_motor, gasto_usd: enc.gasto_usd, estado: 'cotizado' })
+          // 23-dic · conexión (e) · el dueño se entera en el hilo de la pieza (no es alarma: es una decisión suya)
+          const aviso = avisoDeLaCotizacion((out.res.artefacto as { cotizacion?: unknown } | undefined)?.cotizacion)
+          if (aviso) await P.avisar({ canal: 'hilo', encargo_id: enc.id, texto: aviso, dry_run: enc.dry_run })
           return r(200, { accion: 'cerrado', estado: 'cotizado', motivo: out.cotizado, gasto_usd: enc.gasto_usd, simulado: enc.dry_run, sala_ref: enc.sala_ref })
         }
         enc = await aplicar(P, enc, pl, sig.indice, out.res, { vuelta: sig.vuelta, turno: { paso: paso.clave, tipo: 'codigo', agente: null, dispatch_key: null, cost_usd: out.res.costo_usd }, gastos: out.gastos, usos: out.usos, imagen_generada: out.imagen_generada })

@@ -313,6 +313,27 @@ export const PREFIJO_DE_LA_VISTA_PREVIA = '👁️ VISTA PREVIA DEL CAMBIO · '
 
 /** lo que queda en un encargo `cotizado`: el editor propone un encargo o una mesa; nada se gasta hasta el «Dale» del dueño. El tope es el de la familia (no es un estimado) */
 export interface CambioCotizado { camino: 'encargo' | 'mesa'; que_hace: string[]; encargo?: { que: string; para_que: string }; motivo?: string; tope_usd: number; pedido: string; desde_hitl: string | null }
+/**
+ * 23-dic · conexión (e) · lo que le llega al dueño en el hilo de la pieza cuando su cambio queda cotizado: qué propone el editor, el tope y que nada se gasta sin él.
+ * Puro. Sin cotización legible, null (no se avisa nada inventado).
+ */
+export function avisoDeLaCotizacion(c: unknown): string | null {
+  if (!c || typeof c !== 'object') return null
+  const k = c as Partial<CambioCotizado>
+  if (k.camino !== 'encargo' && k.camino !== 'mesa') return null
+  const txt = (x: unknown) => (typeof x === 'string' ? x.trim() : '')
+  const que = k.camino === 'encargo'
+    ? `grabar o generar algo que no existe: ${txt(k.encargo?.que) || '(sin detalle)'}${txt(k.encargo?.para_que) ? ` (para ${txt(k.encargo?.para_que)})` : ''}`
+    : `volver a la mesa creativa: ${txt(k.motivo) || '(sin motivo)'}`
+  const hace = (Array.isArray(k.que_hace) ? k.que_hace : []).map(txt).filter(Boolean)
+  const tope = Number(k.tope_usd)
+  return [
+    `💬 Tu cambio «${txt(k.pedido)}» no se puede hacer con lo que ya está pagado. El editor propone ${que}.`,
+    ...(hace.length ? [`Lo que haría: ${hace.join(' · ')}.`] : []),
+    `Tope de gasto: US$ ${Number.isFinite(tope) ? tope.toFixed(2) : '?'}. La pieza de hoy sigue pendiente en la bandeja y no se gasta nada hasta que lo decidas.`,
+  ].join('\n')
+}
+
 export function cotizacionDelCambio(c: CambioLeido, s: CambioPedido, tope_usd: number): CambioCotizado | null {
   if (!c.ok || c.camino === 'montaje') return null
   return { camino: c.camino, que_hace: c.que_hace, ...(c.camino === 'encargo' ? { encargo: c.encargo } : { motivo: c.motivo }), tope_usd, pedido: s.pedido, desde_hitl: s.desde_hitl ?? null }

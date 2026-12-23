@@ -100,7 +100,8 @@ describe('pedir cambios por dentro · la ruta de verdad', () => {
     const cambio = (n.estado_del_motor as { artefactos: Record<string, { datos: Record<string, unknown> }> }).artefactos[ARTEFACTO_CAMBIO].datos
     expect(cambio).toMatchObject({ aplicado: 'cotizado', cotizacion: { camino: 'encargo', encargo: { que: 'el chef sirviendo', para_que: 'el plato primero' }, tope_usd: ENCENDIDA.limites.tope_encargo_usd, desde_hitl: HITL } })
     expect(db.tablas['hitl_queue'][0]).toMatchObject({ status: 'pending' })
-    expect(avisos).toEqual([]) // no es un fallo: ninguna alarma
+    // no es un fallo: ninguna alarma; 23-dic · conexión (e): el dueño se entera en el hilo de la pieza
+    expect(avisos).toEqual([expect.objectContaining({ canal: 'hilo', encargo_id: n.id })])
     // el cotizado no ocupa el lugar de la pieza: el dueño puede volver a pedir, en la MISMA ronda
     const r2 = await pedirCambios(db as never, P, { ...pedido, comentario: 'Mejor solo el plato primero' })
     expect(r2.status, JSON.stringify(r2.cuerpo)).toBe(200)
