@@ -23,16 +23,15 @@ export function fichaDeVoz(v: VozDeLaBiblioteca): FichaDelEstudio {
     clase: 'voz',
     que_es: v.descripcion,
     que_logra: v.estilos.length ? v.estilos.map((e) => `suena ${e}`) : ['una locución'],
-    como_se_ve: [`${v.genero === 'hombre' ? 'hombre' : 'mujer'}, voz ${EDAD[v.edad]}`, `acento: ${v.acento}`, `proveedor: ${v.proveedor} · ${precio}`],
+    como_se_ve: [`${v.genero === 'hombre' ? 'hombre' : 'mujer'}, voz ${EDAD[v.edad]}`, `acento: ${v.acento}`, `proveedor: ${v.proveedor} · ${precio}`,
+      // 23-dic · Q1 · lo medido y la nota de la voz son datos, no riesgos: van en «cómo se ve» (el aviso de uso se fue con el campo)
+      ...(typeof v.claridad === 'number' ? [`claridad medida: ${Math.round(v.claridad * 100)} % de palabras mal oídas en el estudio (30-nov)`] : ['claridad sin medir todavía']),
+      ...(v.nota ? [v.nota] : []),
+    ],
     pide: {
       duro: v.motor ? [] : ['⛔ todavía no está conectada a ningún servicio: se puede nombrar, no se puede usar'],
       ayuda: ['el texto de la locución, escrito para decirse en voz alta'],
     },
-    riesgos: [
-      ...(typeof v.claridad === 'number' ? [`claridad medida: ${Math.round(v.claridad * 100)} % de palabras mal oídas en el estudio (30-nov)`] : ['claridad sin medir todavía']),
-      ...(v.nota ? [v.nota] : []),
-      'una voz que no va con el manual del cliente lo hace sonar ajeno',
-    ],
     ejemplos: [`la locución de un reel en voz «${v.nombre}»`],
     fuente: `biblioteca de voces (src/lib/voz/biblioteca.ts · \`${v.id}\`)`,
   }

@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { escribirHoja } from '@/lib/cadena/hoja'
 import { BIBLIOTECA_DE_VOCES, OPENAI_TTS_USD_POR_MINUTO, type VozDeLaBiblioteca } from '../../voz/biblioteca'
-import { bibliotecaDelEstudio, fichaDeVoz, fichasDeVoces, idDeLaFichaDeVoz, problemasDeLaBiblioteca, problemasDeLaFicha, seccionDeLaBibliotecaDelEstudio } from '../biblioteca-del-estudio'
+import { bibliotecaDelEstudio, fichaDeVoz, fichaLegible, fichasDeVoces, idDeLaFichaDeVoz, problemasDeLaBiblioteca, problemasDeLaFicha, seccionDeLaBibliotecaDelEstudio } from '../biblioteca-del-estudio'
 import { registrarHerramienta } from '../mesa/herramienta'
 import { abrirEncargo } from '../orquestador'
 import { VIDEO_MESA } from '../plantillas/video-mesa'
@@ -52,45 +52,47 @@ describe('cada voz es una ficha con la forma de la biblioteca', () => {
 describe('🔴 la ficha entera de voces reales (lo que lee la mesa)', () => {
   const voz = (id: string) => fichaDeVoz(BIBLIOTECA_DE_VOCES.find((v) => v.id === id)!)
   const COMUN = { clase: 'voz', pide: { duro: [] as string[], ayuda: ['el texto de la locución, escrito para decirse en voz alta'] } }
-  const AJENO = 'una voz que no va con el manual del cliente lo hace sonar ajeno'
   const SIN_SERVICIO = '⛔ todavía no está conectada a ningún servicio: se puede nombrar, no se puede usar'
   it('gratis, hombre, madura, con claridad medida (Santa · Kokoro)', () => {
     expect(voz('em_santa')).toEqual({
       ...COMUN, id: 'voz_em_santa', nombre: 'Voz · Santa', que_es: 'Hombre, voz grave y cálida.', que_logra: ['suena locutor', 'suena cálida'],
-      como_se_ve: ['hombre, voz madura', 'acento: latino neutro', 'proveedor: Kokoro (gratis) · gratis (corre en nuestra máquina)'],
-      riesgos: ['claridad medida: 1 % de palabras mal oídas en el estudio (30-nov)', AJENO],
+      como_se_ve: ['hombre, voz madura', 'acento: latino neutro', 'proveedor: Kokoro (gratis) · gratis (corre en nuestra máquina)', 'claridad medida: 1 % de palabras mal oídas en el estudio (30-nov)'],
       ejemplos: ['la locución de un reel en voz «Santa»'], fuente: 'biblioteca de voces (src/lib/voz/biblioteca.ts · `em_santa`)',
     })
   })
   it('mujer, con acento propio, claridad medida y SIN servicio (Daniela · Piper): ⛔', () => {
     expect(voz('piper-daniela')).toEqual({
       ...COMUN, id: 'voz_piper_daniela', nombre: 'Voz · Daniela (Argentina)', que_es: 'Mujer, con acento rioplatense (dice «recibilo»).', que_logra: ['suena narración'],
-      como_se_ve: ['mujer, voz adulta', 'acento: Argentina', 'proveedor: Piper (gratis) · gratis (corre en nuestra máquina)'],
+      como_se_ve: ['mujer, voz adulta', 'acento: Argentina', 'proveedor: Piper (gratis) · gratis (corre en nuestra máquina)', 'claridad medida: 17 % de palabras mal oídas en el estudio (30-nov)'],
       pide: { ...COMUN.pide, duro: [SIN_SERVICIO] },
-      riesgos: ['claridad medida: 17 % de palabras mal oídas en el estudio (30-nov)', AJENO],
       ejemplos: ['la locución de un reel en voz «Daniela (Argentina)»'], fuente: 'biblioteca de voces (src/lib/voz/biblioteca.ts · `piper-daniela`)',
     })
   })
   it('de pago por uso, sin claridad medida (Cedar · OpenAI)', () => {
     expect(voz('oa_cedar')).toEqual({
       ...COMUN, id: 'voz_oa_cedar', nombre: 'Voz · Cedar (OpenAI)', que_es: 'Hombre, voz natural de conversación.', que_logra: ['suena narración', 'suena cercana'],
-      como_se_ve: ['hombre, voz adulta', 'acento: neutro', `proveedor: OpenAI (de pago por uso) · de pago por uso: ≈ US$ ${OPENAI_TTS_USD_POR_MINUTO} por minuto de audio`],
-      riesgos: ['claridad sin medir todavía', AJENO],
+      como_se_ve: ['hombre, voz adulta', 'acento: neutro', `proveedor: OpenAI (de pago por uso) · de pago por uso: ≈ US$ ${OPENAI_TTS_USD_POR_MINUTO} por minuto de audio`, 'claridad sin medir todavía'],
       ejemplos: ['la locución de un reel en voz «Cedar (OpenAI)»'], fuente: 'biblioteca de voces (src/lib/voz/biblioteca.ts · `oa_cedar`)',
     })
   })
   it('con nota, de pago sin precio cargado (Azure): no se dice «gratis»', () => {
     expect(voz('azure-ec')).toEqual({
       ...COMUN, id: 'voz_azure_ec', nombre: 'Voz · Voces de Ecuador', que_es: 'Azure tiene voces con acento ecuatoriano (hombre y mujer).', que_logra: ['suena narración', 'suena locutor'],
-      como_se_ve: ['mujer, voz adulta', 'acento: Ecuador', 'proveedor: Azure (de pago) · de pago (precio sin cargar todavía)'],
+      como_se_ve: ['mujer, voz adulta', 'acento: Ecuador', 'proveedor: Azure (de pago) · de pago (precio sin cargar todavía)', 'claridad sin medir todavía', 'Sin probar: necesita cuenta y otro dale.'],
       pide: { ...COMUN.pide, duro: [SIN_SERVICIO] },
-      riesgos: ['claridad sin medir todavía', 'Sin probar: necesita cuenta y otro dale.', AJENO],
       ejemplos: ['la locución de un reel en voz «Voces de Ecuador»'], fuente: 'biblioteca de voces (src/lib/voz/biblioteca.ts · `azure-ec`)',
     })
   })
   it('una voz sin estilos dice «una locución»; ninguna voz de pago dice «gratis»', () => {
     expect(fichaDeVoz({ ...BIBLIOTECA_DE_VOCES[0], estilos: [] }).que_logra).toEqual(['una locución'])
     for (const v of BIBLIOTECA_DE_VOCES.filter((x) => x.grupo === 'de_pago')) expect(fichaDeVoz(v).como_se_ve.join(' '), v.id).not.toContain('gratis (corre')
+  })
+  it('🔴 Q1 · ninguna voz trae «riesgos»: lo medido y la nota van en «cómo se ve», y la ficha legible no muestra «Riesgos»', () => {
+    for (const f of fichasDeVoces()) {
+      expect('riesgos' in f, f.id).toBe(false)
+      expect(f.como_se_ve.some((x) => /^claridad (medida|sin medir)/.test(x)), f.id).toBe(true)
+      expect(fichaLegible(f), f.id).not.toMatch(/riesgos/i)
+    }
   })
   it('🔴 las fichas salen en el orden de la biblioteca de voces', () => {
     expect(fichasDeVoces().map((f) => f.id)).toEqual(BIBLIOTECA_DE_VOCES.map((v) => idDeLaFichaDeVoz(v.id)))
