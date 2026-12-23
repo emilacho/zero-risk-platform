@@ -346,7 +346,6 @@ export interface FilaDePlano {
   entrega: string
   sigue_a: string
   si_falla: string
-  costo_usd_estimado: number
   /** el efecto elegido de la biblioteca de efectos sonoros (opcional) */
   efecto_sonoro?: string
   /** la voz elegida de las voces del sistema (opcional) */
@@ -366,6 +365,8 @@ export interface ListaDePlanos {
 /**
  * Las columnas de la lista de planos con su nombre a la vista (21-dic). La columna «referencias que usa este plano» ya existía como `referencias`
  * (ids de la sección 4, validados contra ella); aquí queda nombrada explícitamente, que es lo que pidió la investigación.
+ * 23-dic (Lenovo 17:05Z): sale la columna «Costo estimado». Emilio quitó Costo del documento; el costo lo calcula el código (`costo.ts`)
+ * con los precios del catálogo y va en la tarjeta de la propuesta.
  */
 export const COLUMNAS_DE_LA_LISTA_DE_PLANOS: ReadonlyArray<{ clave: keyof FilaDePlano; titulo: string }> = [
   { clave: 'plano', titulo: 'Plano' },
@@ -381,7 +382,6 @@ export const COLUMNAS_DE_LA_LISTA_DE_PLANOS: ReadonlyArray<{ clave: keyof FilaDe
   { clave: 'entrega', titulo: 'Qué entrega' },
   { clave: 'sigue_a', titulo: 'Adónde sigue' },
   { clave: 'si_falla', titulo: 'Si falla' },
-  { clave: 'costo_usd_estimado', titulo: 'Costo estimado (US$)' },
 ]
 
 /**

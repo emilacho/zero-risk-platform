@@ -152,7 +152,7 @@ export function precioEnPalabras(p: PrecioDeLaHerramienta): string {
  */
 export function catalogoParaElDirector(): string {
   const lineas = CATALOGO_DE_HERRAMIENTAS.filter((h) => 'ABCD'.includes(h.grupo)).map((h) => {
-    const camino = h.camino === 'si' ? 'se puede pedir' : h.camino === 'apagado' ? 'apagada (se puede pedir si Emilio la enciende)' : `NO se puede pedir hoy${h.reemplazo ? ` → reemplazo ${h.reemplazo}` : ' → va a Riesgos'}`
+    const camino = h.camino === 'si' ? 'se puede pedir' : h.camino === 'apagado' ? 'apagada (se puede pedir si Emilio la enciende)' : `NO se puede pedir hoy${h.reemplazo ? ` → reemplazo ${h.reemplazo}` : ' → va como faltante en el inventario'}`
     return `${h.codigo} · ${h.nombre}: ${h.que_hace} · ${camino} · ${precioEnPalabras(h.precio)}`
   })
   return ['Herramientas (código · nombre: qué hace · si se puede pedir · costo):', ...lineas].join('\n')

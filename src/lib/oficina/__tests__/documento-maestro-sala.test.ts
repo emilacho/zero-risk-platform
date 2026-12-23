@@ -23,7 +23,7 @@ const LOCAL: ElementoFijado = { id: 'local', tipo: 'lugar', nombre: 'El local', 
 const fila = (x: Partial<FilaDePlano> & Pick<FilaDePlano, 'plano' | 'herramienta'>): FilaDePlano => ({
   encuadre: 'plano detalle', movimiento: 'paneo lento', accion: 'el plato llega', duracion_s: 4, dialogo_o_sonido: 'olas',
   insumos: [{ que: 'toma del plato', origen: 'material_del_dueno', detalle: 'clip del 10-dic' }], referencias: ['plato'],
-  quien_ejecuta: 'el editor', entrega: 'clip 9:16 en la carpeta de la pieza', sigue_a: 'unir (B1)', si_falla: 'imagen clave animada', costo_usd_estimado: 0.1,
+  quien_ejecuta: 'el editor', entrega: 'clip 9:16 en la carpeta de la pieza', sigue_a: 'unir (B1)', si_falla: 'imagen clave animada',
   ...x,
 })
 
@@ -71,7 +71,7 @@ describe('🔑 una fila se vuelve el pedido a su herramienta', () => {
         instruccion: 'plano detalle · paneo lento · el plato llega · olas', segundos: 4, cantidad: 2,
         referencias: [{ id: 'plato', nombre: 'El plato de la casa', lamina: 'https://almacen.test/plato.png', imagenes: [], solo_descripcion: false }, { id: 'local', nombre: 'El local', lamina: null, imagenes: [], solo_descripcion: false }],
         insumos: [{ que: 'toma del plato', origen: 'material_del_dueno', detalle: 'clip del 10-dic' }],
-        efecto_sonoro: 'olas suaves', voz: null, entrega: 'clip 9:16 en la carpeta de la pieza', sigue_a: 'unir (B1)', si_falla: 'imagen clave animada', costo_usd_estimado: 0.1,
+        efecto_sonoro: 'olas suaves', voz: null, entrega: 'clip 9:16 en la carpeta de la pieza', sigue_a: 'unir (B1)', si_falla: 'imagen clave animada',
       },
     })
   })

@@ -30,7 +30,7 @@ export const PASOS_DE_POSPRODUCCION: ReadonlyArray<{ clave: ClaveDePosproduccion
   { clave: 'composicion', titulo: 'Composición (textos de cada plano y cierre con la marca)', codigos: ['B2'], necesita: 'el video unido y los textos del guion', reemplazo: 'se entrega el video unido sin textos encima' },
   { clave: 'efectos_visuales', titulo: 'Efectos visuales por plano', codigos: ['B3'], necesita: 'el efecto elegido por plano', reemplazo: 'los planos salen sin ese efecto' },
   { clave: 'subtitulos', titulo: 'Subtítulos palabra por palabra', codigos: ['B4'], necesita: 'la voz del video unido', reemplazo: 'la pieza sale sin subtítulos' },
-  { clave: 'mirada', titulo: 'La mirada del video contra el guion', codigos: ['B8'], necesita: 'el video terminado y el guion', reemplazo: 'la pieza sale sin la mirada automática y queda marcada en Riesgos' },
+  { clave: 'mirada', titulo: 'La mirada del video contra el guion', codigos: ['B8'], necesita: 'el video terminado y el guion', reemplazo: 'la pieza sale sin la mirada automática y con un aviso para quien aprueba' },
 ]
 
 export interface PasoDePosproduccion {

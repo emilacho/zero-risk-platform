@@ -7,7 +7,8 @@
  *   - una fila con herramienta sin camino NO bloquea: exige su `reemplazo` en la misma fila (decisión de Lenovo n.º 3, provisional);
  *   - lo que falta va dentro de 1 · Inventario, con a quién se pide (orden de Emilio, 23-dic);
  *   - un insumo «creado» exige quién lo crea (ADENDA de Emilio 18:54Z: «si no hay fuente, quién lo crea»);
- *   - lo estimado no puede pasar el tope: el director recorta antes de mostrar (diseño, recorrido paso 6).
+ *   - lo que cuesta la lista no puede pasar el tope: el director recorta antes de mostrar (diseño, recorrido paso 6). 23-dic (Lenovo 17:05Z):
+ *     sale la columna «Costo estimado»; la cuenta la hace el código con los precios del catálogo (`costo.ts`), no la cifra del director.
  */
 import {
   CODIGOS_DE_HERRAMIENTA,
@@ -33,6 +34,7 @@ import {
   type DocumentoMaestro,
   type Insumo,
 } from './contrato'
+import { costoDelDocumento, type FilaParaElCosto } from './costo'
 
 export interface ResultadoDeLaValidacion {
   ok: boolean
@@ -271,7 +273,7 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
   }
 
   // 8 · lista de planos
-  let estimado = 0
+  const filasParaElCosto: FilaParaElCosto[] = []
   const planosDeLaLista = new Set<number>()
   if (s.lista_de_planos !== undefined) {
     const filas = objeto(s.lista_de_planos) ? s.lista_de_planos.filas : undefined
@@ -287,8 +289,6 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
           if (!texto(f[k])) problemas.push(`${d}: no dice «${k}»`)
         if (!numero(f.duracion_s) || f.duracion_s <= 0) problemas.push(`${d}: duración no válida`)
         if (f.cantidad !== undefined && (!numero(f.cantidad) || !Number.isInteger(f.cantidad) || f.cantidad < 1)) problemas.push(`${d}: cantidad no válida`)
-        if (!numero(f.costo_usd_estimado) || f.costo_usd_estimado < 0) problemas.push(`${d}: costo estimado no válido`)
-        else estimado += f.costo_usd_estimado
         if (!CODIGOS_DE_HERRAMIENTA.includes(String(f.herramienta))) problemas.push(`${d}: herramienta «${String(f.herramienta)}» no está en el Listado 1`)
         else if (sinCamino.includes(String(f.herramienta))) {
           if (!texto(f.reemplazo)) problemas.push(`${d}: la herramienta ${f.herramienta} hoy no se puede pedir y la fila no dice su reemplazo`)
@@ -296,6 +296,8 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
           else if (!CODIGOS_DE_HERRAMIENTA.includes(f.reemplazo)) problemas.push(`${d}: el reemplazo «${f.reemplazo}» no es un código del Listado 1`)
           else if (sinCamino.includes(f.reemplazo)) problemas.push(`${d}: el reemplazo ${f.reemplazo} tampoco se puede pedir hoy`)
         }
+        if (numero(f.plano) && numero(f.duracion_s) && typeof f.herramienta === 'string')
+          filasParaElCosto.push({ plano: f.plano, herramienta: f.herramienta, duracion_s: f.duracion_s, ...(numero(f.cantidad) ? { cantidad: f.cantidad } : {}), ...(typeof f.reemplazo === 'string' ? { reemplazo: f.reemplazo } : {}) })
         if (!Array.isArray(f.insumos) || f.insumos.length === 0) problemas.push(`${d}: no dice de dónde sale su insumo`)
         else f.insumos.forEach((x, j) => revisarInsumo(x, `${d} · insumo ${j + 1}`, problemas))
         if (!Array.isArray(f.referencias)) problemas.push(`${d}: «referencias» no es una lista`)
@@ -304,8 +306,11 @@ export function validarDocumento(doc: unknown, opciones: OpcionesDeLaValidacion 
       const guion = objeto(s.guion) && Array.isArray(s.guion.planos) ? s.guion.planos : null
       if (guion) for (const p of guion) if (objeto(p) && numero(p.numero) && !planosDeLaLista.has(p.numero)) avisos.push(`8 · el plano ${p.numero} del guion no tiene fila`)    }
   }
-  if (objeto(ficha) && numero(ficha.tope_usd) && ficha.tope_usd >= 0 && estimado > ficha.tope_usd + 1e-9)
-    problemas.push(`8 · lo estimado (US$ ${estimado.toFixed(2)}) pasa el tope (US$ ${ficha.tope_usd.toFixed(2)}): el director recorta antes de mostrar`)
+  if (objeto(ficha) && numero(ficha.tope_usd) && ficha.tope_usd >= 0 && filasParaElCosto.length > 0) {
+    const costo = costoDelDocumento(filasParaElCosto, ficha.tope_usd)
+    if (costo.total_usd > ficha.tope_usd + 1e-9)
+      problemas.push(`8 · con los precios del catálogo la lista cuesta US$ ${costo.total_usd.toFixed(2)} y pasa el tope (US$ ${ficha.tope_usd.toFixed(2)}): el director recorta antes de mostrar`)
+  }
 
   // la propuesta: lo que eligió Emilio (calidad, redes, subtítulos) · null = todavía no eligió
   const ap = (doc as { aprobacion?: unknown }).aprobacion

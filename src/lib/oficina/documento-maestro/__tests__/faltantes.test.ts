@@ -38,7 +38,7 @@ const FICHA: FichaDelEncargo = { tipo_de_pieza: 'reel', grabada_o_generada: 'gen
 
 const FILA = (plano: number, referencias: string[]) => ({
   plano, encuadre: 'plano medio', movimiento: 'fijo', accion: 'pasa algo', duracion_s: 4, dialogo_o_sonido: 'ambiente', herramienta: 'D3',
-  insumos: [{ que: 'la toma', origen: 'material_del_dueno' as const }], referencias, quien_ejecuta: 'el editor', entrega: 'clip', sigue_a: 'unir', si_falla: 'otra toma', costo_usd_estimado: 0.1,
+  insumos: [{ que: 'la toma', origen: 'material_del_dueno' as const }], referencias, quien_ejecuta: 'el editor', entrega: 'clip', sigue_a: 'unir', si_falla: 'otra toma',
 })
 
 /** un documento completo y válido con todo lo nuevo (pieza generada) */

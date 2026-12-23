@@ -7,7 +7,7 @@ import { validarDocumento } from '../validar'
 
 const fila = (plano: number, herramienta: string, extra: Partial<FilaDePlano> = {}): FilaDePlano => ({
   plano, encuadre: 'plano medio', movimiento: 'fijo', accion: 'el plato llega a la mesa', duracion_s: 3, dialogo_o_sonido: '', herramienta, insumos: [], referencias: [],
-  quien_ejecuta: 'sala', entrega: 'mp4', sigue_a: 'unir', si_falla: 'reintento gratis', costo_usd_estimado: 0, ...extra,
+  quien_ejecuta: 'sala', entrega: 'mp4', sigue_a: 'unir', si_falla: 'reintento gratis', ...extra,
 })
 const doc = (filas: FilaDePlano[], dichos: Array<string | undefined> = []): DocumentoMaestro => {
   const d = documentoNuevo({ tipo_de_pieza: 'video', red: 'instagram', formato: '9:16', duracion_s: 15, idioma: 'es-EC', tope_usd: 45 })
@@ -161,5 +161,12 @@ describe('sección 8 · pie de foto y hashtags', () => {
     expect(faltasDelPie({ pie_de_foto: '  ', hashtags: [] })).toHaveLength(1)
     expect(faltasDelPie({ pie_de_foto: 'hola', hashtags: ['#ok', '#mal escrito'] })).toEqual([{ que: 'hashtags con espacios: «#mal escrito»', origen: 'otro', reemplazo: 'escribirlos en una sola palabra' }])
     expect(faltasDelPie({ pie_de_foto: 'hola', hashtags: ['#ok'] })).toEqual([])
+  })
+})
+
+describe('23-dic (Lenovo 17:05Z) · ya no hay sección de Riesgos', () => {
+  it('ningún paso de la posproducción manda su reemplazo a «Riesgos»; la mirada que falta deja un aviso para quien aprueba', () => {
+    for (const p of PASOS_DE_POSPRODUCCION) expect(p.reemplazo).not.toMatch(/riesgo/i)
+    expect(PASOS_DE_POSPRODUCCION.find((p) => p.clave === 'mirada')?.reemplazo).toBe('la pieza sale sin la mirada automática y con un aviso para quien aprueba')
   })
 })

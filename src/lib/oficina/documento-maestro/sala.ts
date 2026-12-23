@@ -175,7 +175,6 @@ export interface PedidoDeLaSala {
   entrega: string
   sigue_a: string
   si_falla: string
-  costo_usd_estimado: number
   detalle?: DetalleDelCamino
 }
 
@@ -248,7 +247,6 @@ export function decidirFila(f: FilaDePlano, elementos: readonly ElementoFijado[]
     entrega: f.entrega,
     sigue_a: f.sigue_a,
     si_falla: f.si_falla,
-    costo_usd_estimado: f.costo_usd_estimado,
     ...(detalle ? { detalle } : {}),
   }
   return { plano: f.plano, decision: 'pedir', pedido }

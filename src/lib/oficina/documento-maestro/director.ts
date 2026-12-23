@@ -124,13 +124,13 @@ export function tareaDelDirector(e: EntradaDelDirector, turno: TurnoDelDirector 
       REGLA_DE_NO_INVENTAR,
       '- En cada fila, «referencias» son los ids de la sección 4 que usa ese plano (las referencias que usa este plano).',
       '- Si eliges una herramienta que HOY NO SE PUEDE PEDIR, la fila lleva «reemplazo» con el CÓDIGO de una herramienta que sí se pueda pedir (y, si quieres, «reemplazo_detalle» en palabras). El costo de la fila es el de su reemplazo.',
-      '- La suma de «costo_usd_estimado» no puede pasar el tope. Si no cabe, recorta o cambia de herramienta antes de entregar.',
+      '- El costo NO va en la fila: lo calcula el código con los precios de las herramientas. Si la lista no cabe en el tope, recorta o cambia de herramienta antes de entregar.',
       '- Efecto sonoro y voz se eligen de las bibliotecas del sistema, por nombre.',
       `- Orígenes de faltante válidos: ${ORIGENES_DEL_FALTANTE.join(', ')}.`,
     ].join('\n'),
     [
       'Responde SOLO con un objeto JSON, sin texto alrededor, con estas dos claves:',
-      '{"lista_de_planos": {"filas":[{"plano","encuadre","movimiento","accion","duracion_s","cantidad"?,"dialogo_o_sonido","herramienta","insumos":[...],"referencias":[ids],"quien_ejecuta","entrega","sigue_a","si_falla","costo_usd_estimado","efecto_sonoro"?,"voz"?,"reemplazo"?:"código","reemplazo_detalle"?}]},',
+      '{"lista_de_planos": {"filas":[{"plano","encuadre","movimiento","accion","duracion_s","cantidad"?,"dialogo_o_sonido","herramienta","insumos":[...],"referencias":[ids],"quien_ejecuta","entrega","sigue_a","si_falla","efecto_sonoro"?,"voz"?,"reemplazo"?:"código","reemplazo_detalle"?}]},',
       ' "faltantes": [{"que","origen","a_quien_se_pide","plano"?,"reemplazo"?}]}',
     ].join('\n'),
   ]

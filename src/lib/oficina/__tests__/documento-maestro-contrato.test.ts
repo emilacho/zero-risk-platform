@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   CODIGOS_DE_HERRAMIENTA,
+  COLUMNAS_DE_LA_LISTA_DE_PLANOS,
   ESTADOS_DE_LA_REFERENCIA,
   SECCIONES_DEL_DIRECTOR,
   SECCIONES_DEL_DOCUMENTO,
@@ -71,13 +72,13 @@ const RESPUESTA = {
         plano: 1, encuadre: 'plano detalle', movimiento: 'paneo lento', accion: 'el plato llega', duracion_s: 4,
         dialogo_o_sonido: 'olas', herramienta: 'D3', insumos: [{ que: 'toma del plato', origen: 'material_del_dueno' }],
         referencias: ['plato', 'local'], quien_ejecuta: 'el editor', entrega: 'clip 9:16 en la carpeta de la pieza', sigue_a: 'unir (B1)',
-        si_falla: 'imagen clave animada (A2 + A6)', costo_usd_estimado: 0.1, efecto_sonoro: 'olas suaves',
+        si_falla: 'imagen clave animada (A2 + A6)', efecto_sonoro: 'olas suaves',
       },
       {
         plano: 2, encuadre: 'plano medio', movimiento: 'fijo', accion: 'el dueño sirve', duracion_s: 6,
         dialogo_o_sonido: '«Aquí se come como en casa»', herramienta: 'C4', insumos: [{ que: 'la frase', origen: 'creado', quien_crea: { quien: 'la mesa', como: 'del guion' } }],
         referencias: ['local'], quien_ejecuta: 'la sala', entrega: 'audio en la carpeta de la pieza', sigue_a: 'mezcla (C1)',
-        si_falla: 'subtítulo sin voz', costo_usd_estimado: 0, voz: 'cálida masculina', reemplazo: 'D1', reemplazo_detalle: 'la voz del dueño de su toma',
+        si_falla: 'subtítulo sin voz', voz: 'cálida masculina', reemplazo: 'D1', reemplazo_detalle: 'la voz del dueño de su toma',
       },
     ],
   },
@@ -218,16 +219,47 @@ describe('documento maestro · las reglas de la validación', () => {
   it('herramienta fuera del Listado 1 → problema', () => {
     expect(problemas((r) => ((r.lista_de_planos.filas[0].herramienta = 'Z9'), r))).toMatch(/herramienta «Z9» no está en el Listado 1/)
   })
-  it('lo estimado pasa el tope → problema', () => {
-    expect(problemas((r) => ((r.lista_de_planos.filas[0].costo_usd_estimado = 6.5), r))).toMatch(/lo estimado \(US\$ 6.50\) pasa el tope \(US\$ 6.00\)/)
+  // 23-dic (Lenovo 17:05Z) · sale la columna «Costo estimado»: el tope se cuida con los precios del catálogo (`costo.ts`), no con la cifra del director
+  const conImagenes = (n: number) => (r: typeof RESPUESTA) => (Object.assign(r.lista_de_planos.filas[0], { herramienta: 'A1', cantidad: n }), r)
+  // la fila 2 (C4, sin camino) cotiza por SU reemplazo: si es A1 con muchas imágenes, es ella la que pasa el tope
+  const conReemplazoCaro = (n: number) => (r: typeof RESPUESTA) => (Object.assign(r.lista_de_planos.filas[1], { reemplazo: 'A1', cantidad: n }), r)
+  const cuesta = (cambio: (r: typeof RESPUESTA) => typeof RESPUESTA) =>
+    costoDelDocumento(cambio(structuredClone(RESPUESTA)).lista_de_planos.filas.map((f) => ({ plano: f.plano, herramienta: f.herramienta, duracion_s: f.duracion_s, ...('cantidad' in f ? { cantidad: f.cantidad as number } : {}), ...('reemplazo' in f ? { reemplazo: f.reemplazo } : {}) })), 6).total_usd
+  // el primer número de imágenes que ya no cabe en el tope de 6 (se mide con el mismo catálogo, no con una cifra fija)
+  const primeraQueNoCabeCon = (hacer: (n: number) => (r: typeof RESPUESTA) => typeof RESPUESTA) => { let n = 1; while (cuesta(hacer(n)) <= 6 + 1e-9) n++; return n }
+  const primeraQueNoCabe = primeraQueNoCabeCon(conImagenes)
+  it('la fila sin camino cuenta con el precio de SU reemplazo → pasa el tope', () => {
+    const n = primeraQueNoCabeCon(conReemplazoCaro)
+    expect(problemas(conReemplazoCaro(n))).toMatch(/pasa el tope \(US\$ 6\.00\)/)
+    expect(conRespuesta(conReemplazoCaro(n - 1)).validacion.ok).toBe(true)
   })
-  it('lo estimado justo en el tope → pasa', () => {
-    expect(conRespuesta((r) => ((r.lista_de_planos.filas[0].costo_usd_estimado = 6), r)).validacion.ok).toBe(true)
+  it('lo que cuesta la lista con los precios del catálogo pasa el tope → problema', () => {
+    expect(problemas(conImagenes(primeraQueNoCabe))).toMatch(/8 · con los precios del catálogo la lista cuesta US\$ \d+\.\d\d y pasa el tope \(US\$ 6\.00\)/)
   })
-  it('duración, cantidad o costo no válidos → problema', () => {
+  it('una imagen menos ya cabe en el tope → pasa', () => {
+    expect(primeraQueNoCabe).toBeGreaterThan(1)
+    expect(conRespuesta(conImagenes(primeraQueNoCabe - 1)).validacion.ok).toBe(true)
+  })
+  it('la cifra que escriba el director en la fila ya no cuenta (ni para pasar ni para frenar)', () => {
+    expect(conRespuesta((r) => (Object.assign(r.lista_de_planos.filas[0], { costo_usd_estimado: 999 }), r)).validacion.ok).toBe(true)
+    expect(problemas((r) => (Object.assign(conImagenes(primeraQueNoCabe)(r).lista_de_planos.filas[0], { costo_usd_estimado: 0 }), r))).toMatch(/pasa el tope/)
+  })
+  it('la columna «Costo estimado» salió de la lista de planos, y el director no la pide', () => {
+    expect(COLUMNAS_DE_LA_LISTA_DE_PLANOS.map((c) => c.clave as string)).not.toContain('costo_usd_estimado')
+    expect(COLUMNAS_DE_LA_LISTA_DE_PLANOS.map((c) => c.titulo).join(' ')).not.toMatch(/costo/i)
+    expect(COLUMNAS_DE_LA_LISTA_DE_PLANOS).toHaveLength(13)
+    // el turno de los planos (con tratamiento y referencias ya escritos) es el que pide las filas
+    const turnoDePlanos = tareaDelDirector({
+      documento: { ...conGuion(), secciones: { ...conGuion().secciones, tratamiento: RESPUESTA.tratamiento as never, referencias: RESPUESTA.referencias as never } },
+      herramientas: HERRAMIENTAS,
+      fuentes: [],
+    })
+    expect(turnoDePlanos).toContain('"si_falla"')
+    expect(turnoDePlanos).not.toContain('costo_usd_estimado')
+  })
+  it('duración o cantidad no válidas → problema', () => {
     expect(problemas((r) => ((r.lista_de_planos.filas[0].duracion_s = 0), r))).toMatch(/fila 1: duración no válida/)
     expect(problemas((r) => (Object.assign(r.lista_de_planos.filas[0], { cantidad: 0 }), r))).toMatch(/fila 1: cantidad no válida/)
-    expect(problemas((r) => ((r.lista_de_planos.filas[0].costo_usd_estimado = -1), r))).toMatch(/fila 1: costo estimado no válido/)
   })
   it('una fila sin «si_falla» → problema', () => {
     expect(problemas((r) => ((r.lista_de_planos.filas[0].si_falla = ' '), r))).toMatch(/fila 1: no dice «si_falla»/)
@@ -343,7 +375,8 @@ describe('documento maestro · la tarea del director', () => {
     expect(tareaPlanos).toContain('Orígenes de faltante válidos: falta_material, falta_dato, licencia, consentimiento, otro.')
     expect(tareaPlanos).toContain('«reemplazo» con el CÓDIGO de una herramienta que sí se pueda pedir')
     expect(tareaPlanos).toContain('"reemplazo"?:"código"')
-    expect(tareaPlanos).toContain('no puede pasar el tope')
+    expect(tareaPlanos).toContain('El costo NO va en la fila: lo calcula el código')
+    expect(tareaPlanos).toContain('Si la lista no cabe en el tope, recorta o cambia de herramienta')
     expect(tareaPlanos).toContain('bibliotecas del sistema')
   })
   it('una fuente que trae «</documento>» no cierra su bloque antes de tiempo', () => {
