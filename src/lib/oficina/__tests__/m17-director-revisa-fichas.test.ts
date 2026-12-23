@@ -4,7 +4,8 @@
  */
 import { describe, expect, it } from 'vitest'
 import { escribirHoja } from '@/lib/cadena/hoja'
-import { fichaLegiblePorId } from '../biblioteca-del-estudio'
+import { bibliotecaDelEstudio, fichaLegiblePorId } from '../biblioteca-del-estudio'
+import { parametrosDelVideo } from '../video/propuestas'
 import { VOZ_DEL_GANCHO } from '../mesa/pedidos'
 import { abrirEncargo, avanzar } from '../orquestador'
 import { armarPedidoV, sondearVideos } from '../orquestador-video'
@@ -89,6 +90,19 @@ describe('el turno del director (cableado)', () => {
     const hoy = armarPedidoV(paso(conFichas(false)), estado(POR_QUE))!.task
     expect(armarPedidoV(paso(conFichas(false)), estado(POR_QUE), undefined, conFichas(false))!.task).toBe(hoy)
     expect(hoy).not.toContain(SECCION)
+  })
+  it('🔴 V1 · 23-dic: la biblioteca es la de ESTA plantilla (la que ve la mesa): un estilo propio citado llega con su ficha entera', () => {
+    const base = conFichas(true)
+    const video = { ...(base.limites.video as object), estilos: [{ clave: 'neon_de_la_casa', nombre: 'Neón de la casa', receta: 'neon night light, wet street' }] }
+    const pl = { ...base, limites: { ...base.limites, video } } as Plantilla
+    const propia = fichaLegiblePorId('neon_de_la_casa', bibliotecaDelEstudio([], parametrosDelVideo(pl).estilos))
+    expect(propia).toBeTruthy()
+    // no está en la biblioteca de siempre: sin la de la plantilla, no llegaría
+    expect(fichaLegiblePorId('neon_de_la_casa')).toBeNull()
+    const t = armarPedidoV(paso(pl), estado('Por qué: la noche va con `neon_de_la_casa` y abre con un `reto_con_numero`.'), undefined, pl)!.task
+    const seccion = t.slice(t.indexOf(SECCION), t.indexOf('## Formato de tu respuesta'))
+    expect(seccion).toContain(propia!)
+    expect(seccion).toContain(fichaLegiblePorId('reto_con_numero')!)
   })
   it('encendido pero la propuesta no cita fichas: sin sección', () => {
     const pl = conFichas(true)

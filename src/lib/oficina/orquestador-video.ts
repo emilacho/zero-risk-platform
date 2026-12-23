@@ -45,7 +45,8 @@ import { fotoPorId } from './id-de-foto'
 import { armarKitEnPiezas, configDelKit,elementosConKit, kitDe, kitsDeLaHoja, promptDelKit, promptDelKitFinal, tipoDe, type KitDelElemento } from './video/kit'
 import { avisoDeLaRevisionALaMesa, calidadDeLaFase, faseDeProduccion, imagenesClaveVigentes, leerRevisionDeImagenesClave, pedidosDeImagenClave, PASO_IMAGENES_CLAVE, PASO_REVISAR_IMAGENES_CLAVE, SEGUNDOS_PARA_DOS_CUADROS, tareaDeLaRevisionDeImagenesClave, type ImagenClaveDelPlano, type ImagenesClave, type PlanoDeLaHoja } from './video/imagen-clave'
 import { aprobacionDe, propuestasDe } from './video/aprobacion'
-import { esCalidadDelVideo, sonFormatosDeLaPieza } from './video/propuestas'
+import { esCalidadDelVideo, parametrosDelVideo, sonFormatosDeLaPieza } from './video/propuestas'
+import { bibliotecaDelEstudio, fichaLegiblePorId, fichasCitadas } from './biblioteca-del-estudio'
 import { ARTEFACTO_PEDIDO_BORRADOR, avisoDeBorradorIncompleto, borradorActivo, borradoresOmitidos, OMITIDO_APAGADO, FUNCION_BORRADOR_VIDEO, pedidosDeLosBorradores, RESOLUCION_DEL_BORRADOR_POR_OMISION, resolucionDelBorrador, type BorradorDeLaPropuesta, type BorradoresDeVideo } from './video/borradores'
 import { pedidosPorPlano, type PedidoDePlano } from './video/planos'
 import { cotizarElFinal, type CotizacionFinal } from './video/cotizacion-final'
@@ -949,7 +950,9 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string, /**
     // 01-dic · LENOVO 08:33Z (opción A) · los efectos que pidió la mesa, con su ficha entera y los frenos que no necesitan los hechos del cliente
     const ef = efectosDeLosPlanos(g?.planos ?? [])
     // 21-dic · M17 · Emilio 21:38Z: con el interruptor, también las demás fichas que eligió la mesa (las que cita en el texto de la propuesta aprobada)
-    const fe = directorRevisaLasFichas(pl) ? fichasElegidasDeLaPieza(String(g?.texto ?? ''), ef.propuestos.map((x) => x.id)) : []
+    // 23-dic · V1 (cruce de Lenovo 12:03Z) · la biblioteca de ESTA plantilla (sus estilos), la misma que ve la mesa: un estilo propio citado también llega
+    const bib = directorRevisaLasFichas(pl) && pl ? bibliotecaDelEstudio([], parametrosDelVideo(pl).estilos) : []
+    const fe = bib.length ? fichasElegidasDeLaPieza(String(g?.texto ?? ''), ef.propuestos.map((x) => x.id), { citadas: (t) => fichasCitadas(t, bib), fichaPorId: (id) => fichaLegiblePorId(id, bib) }) : []
     const t = tareaDelDirector({ planos: g?.planos ?? [], clips: arr<ClipParaElDirector>(datos(e, PASO_CUADROS_DE_LOS_CLIPS)?.clips), red: b.brief.red, formato: b.brief.formato, contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', vuelta: 0, ...(ef.propuestos.length ? { efectos: ef.propuestos, fichas_de_efectos: ef.fichas } : {}), ...(fe.length ? { fichas_elegidas: fe } : {}), ...(errorDeFormato ? { errorDeFormato } : {}) })
     return { ...t, esquema }
   }
