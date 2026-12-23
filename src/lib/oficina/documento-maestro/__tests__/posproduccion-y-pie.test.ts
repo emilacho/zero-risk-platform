@@ -1,16 +1,16 @@
 // CC5 · documento maestro · secciones 7 (posproducción) y 8 (pie) · US$ 0, respuestas simuladas
 import { describe, expect, it } from 'vitest'
-import { documentoNuevo, type DocumentoMaestro, type FilaDePlano } from '../contrato'
+import { documentoNuevo, ORIGENES_DEL_RIESGO, type DocumentoMaestro, type FilaDePlano } from '../contrato'
 import { CLAVES_DE_POSPRODUCCION, PASOS_DE_POSPRODUCCION, posproduccionDelDocumento } from '../posproduccion'
 import { copyVideoDesdeElPie, faltasDelPie, pieDesdeLaMesa } from '../pie'
 import { validarDocumento } from '../validar'
 
 const fila = (plano: number, herramienta: string, extra: Partial<FilaDePlano> = {}): FilaDePlano => ({
   plano, encuadre: 'plano medio', movimiento: 'fijo', accion: 'el plato llega a la mesa', duracion_s: 3, dialogo_o_sonido: '', herramienta, insumos: [], referencias: [],
-  quien_ejecuta: 'sala', entrega: 'mp4', sigue_a: 'unir', si_falla: 'reintento gratis', costo_usd_estimado: 0, ...extra,
+  quien_ejecuta: 'sala', entrega: 'mp4', sigue_a: 'unir', si_falla: 'reintento gratis', ...extra,
 })
 const doc = (filas: FilaDePlano[], dichos: Array<string | undefined> = []): DocumentoMaestro => {
-  const d = documentoNuevo({ tipo_de_pieza: 'video', red: 'instagram-reel', formato: '9:16', duracion_s: 15, idioma: 'es-EC', tope_usd: 45 })
+  const d = documentoNuevo({ tipo_de_pieza: 'video', red: 'instagram', formato: '9:16', duracion_s: 15, idioma: 'es-EC', tope_usd: 45 })
   d.secciones.lista_de_planos = { filas }
   d.secciones.guion = { planos: filas.map((f, i) => ({ numero: f.plano, que_pasa: f.accion, duracion_s: f.duracion_s, ...(dichos[i] ? { se_dice: dichos[i] } : {}) })) }
   return d
@@ -115,14 +115,19 @@ describe('sección 7 · posproducción', () => {
 })
 
 describe('las secciones 7 y 8 contra la validación del contrato (CC1)', () => {
-  it('los riesgos que suman la 7 y la 8 cumplen la sección 10 del contrato', () => {
+  // 23-dic · ya no hay sección de Riesgos (orden de Emilio): lo que suman la posproducción y el pie son avisos para quien aprueba, fuera del documento
+  it('los avisos que suman la posproducción y el pie traen qué y un origen válido, y el documento valida sin ellos', () => {
     const d = doc([fila(1, 'C4', { voz: 'locutor grave' }), fila(2, 'C2')])
     const pos = posproduccionDelDocumento(d)
     expect(pos.riesgos.length).toBe(2)
     d.secciones.posproduccion = pos.seccion
-    d.secciones.riesgos = { items: [...pos.riesgos, ...faltasDelPie(null), ...faltasDelPie({ pie_de_foto: 'x', hashtags: ['#a b'] })] }
+    for (const a of [...pos.riesgos, ...faltasDelPie(null), ...faltasDelPie({ pie_de_foto: 'x', hashtags: ['#a b'] })]) {
+      expect(a.que.trim().length).toBeGreaterThan(0)
+      expect(ORIGENES_DEL_RIESGO).toContain(a.origen)
+    }
     const r = validarDocumento(d)
     expect(r.problemas.filter((x: string) => x.startsWith('10 ·'))).toEqual([])
+    expect(Object.keys(d.secciones)).not.toContain('riesgos')
   })
 })
 
@@ -156,5 +161,12 @@ describe('sección 8 · pie de foto y hashtags', () => {
     expect(faltasDelPie({ pie_de_foto: '  ', hashtags: [] })).toHaveLength(1)
     expect(faltasDelPie({ pie_de_foto: 'hola', hashtags: ['#ok', '#mal escrito'] })).toEqual([{ que: 'hashtags con espacios: «#mal escrito»', origen: 'otro', reemplazo: 'escribirlos en una sola palabra' }])
     expect(faltasDelPie({ pie_de_foto: 'hola', hashtags: ['#ok'] })).toEqual([])
+  })
+})
+
+describe('23-dic (Lenovo 17:05Z) · ya no hay sección de Riesgos', () => {
+  it('ningún paso de la posproducción manda su reemplazo a «Riesgos»; la mirada que falta deja un aviso para quien aprueba', () => {
+    for (const p of PASOS_DE_POSPRODUCCION) expect(p.reemplazo).not.toMatch(/riesgo/i)
+    expect(PASOS_DE_POSPRODUCCION.find((p) => p.clave === 'mirada')?.reemplazo).toBe('la pieza sale sin la mirada automática y con un aviso para quien aprueba')
   })
 })
