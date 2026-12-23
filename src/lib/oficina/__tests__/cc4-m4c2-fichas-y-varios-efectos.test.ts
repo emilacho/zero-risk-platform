@@ -134,6 +134,9 @@ describe('M4c-2 · el texto exacto de los ⛔ y lo que la ficha describe (🟡 d
       ['tipeo', ['letra_por_letra']],
       ['resaltar_la_palabra', ['palabra_gigante', 'contador']],
       ['contador', ['resaltar_la_palabra']],
+      ['glitch_en_el_corte', ['destello_blanco', 'texto_con_glitch']],
+      ['destello_blanco', ['glitch_en_el_corte']],
+      ['texto_con_glitch', ['glitch_en_el_corte']],
     ])
   })
   it('🔴 d7 · cada ficha trae lo que AYUDA (no solo los ⛔): ninguna llega vacía', () => {

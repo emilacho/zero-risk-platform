@@ -17,9 +17,9 @@ import { disenoDeAnuncio } from '../composicion'
 const plano = (n: number, desde: number, hasta: number, ...ids: string[]): PlanoConMovimiento => ({ n, desde, hasta, efectos: ids.map((id) => ({ id })) })
 
 describe('M4 (2) · nada en silencio: lo que no se dibuja se avisa', () => {
-  it('🔴 cada efecto del catálogo sin dibujo deja su aviso con el motivo correcto (los 33 de los reels)', () => {
+  it('🔴 cada efecto del catálogo sin dibujo deja su aviso con el motivo correcto (los 33 de los reels y, mientras el dibujo encima esté apagado, los 4 del registro · S4-18 (1))', () => {
     const sinDibujo = CATALOGO_DE_EFECTOS.filter((r) => !EFECTOS_QUE_SE_DIBUJAN.has(r.id))
-    expect(sinDibujo).toHaveLength(33)
+    expect(sinDibujo).toHaveLength(37)
     for (const r of sinDibujo) {
       const a = avisosDeLoQueNoSeDibuja({ n: 4, efectos: [{ id: r.id }] })
       expect(a).toHaveLength(1)

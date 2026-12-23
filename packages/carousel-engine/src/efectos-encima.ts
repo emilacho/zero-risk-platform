@@ -15,8 +15,19 @@
  */
 import { escaparHtml, limpio } from './anuncio-html'
 
-export const EFECTOS_ENCIMA = ['palabra_a_lapiz', 'corte_de_navaja', 'papel_que_se_rasga', 'billete', 'comentario_que_cae'] as const
+/**
+ * 23-dic · S4-18 (1) · visto de Emilio (Lenovo 05:26Z / 05:30Z) a los 4 del boceto `evidencia/2026-12-22-cc4-s4-18-1-glitch-y-registro/`: glitch en el corte,
+ * destello blanco, texto con glitch y brillo que cruza. Recetas del registro de HyperFrames (Apache-2.0) REESCRITAS: ni su código ni sus nombres.
+ * El «azar» del glitch es fijo por cuadro (`hz`): el mismo segundo da siempre el mismo dibujo.
+ */
+export const EFECTOS_ENCIMA = ['palabra_a_lapiz', 'corte_de_navaja', 'papel_que_se_rasga', 'billete', 'comentario_que_cae', 'glitch_en_el_corte', 'destello_blanco', 'texto_con_glitch', 'brillo_que_cruza'] as const
 export type IdDeEfectoEncima = (typeof EFECTOS_ENCIMA)[number]
+/** los que parten o tiñen el VIDEO (necesitan una pieza con video, como el corte de navaja) */
+export const EFECTOS_SOBRE_EL_VIDEO: ReadonlySet<IdDeEfectoEncima> = new Set<IdDeEfectoEncima>(['corte_de_navaja', 'glitch_en_el_corte'])
+/** los que no llevan texto */
+export const EFECTOS_SIN_TEXTO: ReadonlySet<IdDeEfectoEncima> = new Set<IdDeEfectoEncima>(['corte_de_navaja', 'glitch_en_el_corte', 'destello_blanco', 'brillo_que_cruza'])
+/** las bandas del glitch: cada una es una copia del video recortada en una franja */
+export const BANDAS_DEL_GLITCH = 6
 
 /**
  * un efecto encima, en segundos del video. `texto`: la palabra (lápiz, papel), el comentario o la cifra del billete; `bajada`: lo que acompaña
@@ -25,11 +36,14 @@ export type IdDeEfectoEncima = (typeof EFECTOS_ENCIMA)[number]
 export interface EfectoEncima { id: IdDeEfectoEncima; desde: number; hasta: number; texto?: string; bajada?: string }
 
 /** lo que dura cada efecto (el del boceto); si el plano es más corto, dura lo que dura el plano */
-export const SEGUNDOS_DEL_EFECTO: Record<IdDeEfectoEncima, number> = { palabra_a_lapiz: 2.2, corte_de_navaja: 2, papel_que_se_rasga: 1.4, billete: 2, comentario_que_cae: 2.5 }
+export const SEGUNDOS_DEL_EFECTO: Record<IdDeEfectoEncima, number> = { palabra_a_lapiz: 2.2, corte_de_navaja: 2, papel_que_se_rasga: 1.4, billete: 2, comentario_que_cae: 2.5, glitch_en_el_corte: 0.4, destello_blanco: 0.42, texto_con_glitch: 1.5, brillo_que_cruza: 1 }
 /** un efecto más corto que esto no alcanza a leerse */
 export const SEGUNDOS_MINIMOS_DEL_EFECTO = 0.6
+/** los del corte son un golpe: duran menos que eso a propósito (el glitch 0,4 s; el destello sube en 0,12 s y baja en 0,3 s) */
+export const SEGUNDOS_MINIMOS_DEL_GOLPE = 0.3
+export type IdConTexto = Exclude<IdDeEfectoEncima, 'corte_de_navaja' | 'glitch_en_el_corte' | 'destello_blanco' | 'brillo_que_cruza'>
 /** el texto más largo que cabe en una línea, por efecto (no se recorta: si no cabe, no va) */
-export const LETRAS_MAXIMAS: Record<Exclude<IdDeEfectoEncima, 'corte_de_navaja'>, number> = { palabra_a_lapiz: 16, papel_que_se_rasga: 18, billete: 8, comentario_que_cae: 18 }
+export const LETRAS_MAXIMAS: Record<IdConTexto, number> = { palabra_a_lapiz: 16, papel_que_se_rasga: 18, billete: 8, comentario_que_cae: 18, texto_con_glitch: 18 }
 export const LETRAS_MAXIMAS_DE_LA_BAJADA = 28
 
 const finito = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
@@ -38,9 +52,10 @@ const letras = (s: string): string[] => Array.from(s)
 
 /** el texto que pide el efecto, limpio y en una línea · null = falta o no cabe */
 export function textoDelEfecto(id: IdDeEfectoEncima, texto: unknown): string | null {
-  if (id === 'corte_de_navaja') return null
+  if (EFECTOS_SIN_TEXTO.has(id)) return null
+  const conTexto = id as IdConTexto
   const t = limpio(typeof texto === 'string' ? texto : '')
-  if (!t || letras(t).length > LETRAS_MAXIMAS[id]) return null
+  if (!t || letras(t).length > LETRAS_MAXIMAS[conTexto]) return null
   if (id === 'billete' && !/\d/.test(t)) return null
   return t
 }
@@ -60,9 +75,10 @@ export function efectosEncimaValidos(lista: unknown, segundos: number, conVideo:
     if (!id || !finito(o.desde) || !finito(o.hasta)) continue
     const desde = r4(Math.max(0, o.desde))
     const hasta = r4(Math.min(segundos, o.hasta))
-    if (hasta - desde < SEGUNDOS_MINIMOS_DEL_EFECTO) continue
-    if (id === 'corte_de_navaja') {
-      if (!conVideo) continue
+    const golpe = id === 'glitch_en_el_corte' || id === 'destello_blanco'
+    if (hasta - desde < (golpe ? SEGUNDOS_MINIMOS_DEL_GOLPE : SEGUNDOS_MINIMOS_DEL_EFECTO)) continue
+    if (EFECTOS_SIN_TEXTO.has(id)) {
+      if (EFECTOS_SOBRE_EL_VIDEO.has(id) && !conVideo) continue
       buenos.push({ id, desde, hasta })
       continue
     }
@@ -110,7 +126,18 @@ for(var i=0;i<f.n;i++){var v=cl((s-0.2-paso*i)/0.55),y,g;
 if(v<0.8){var w=v/0.8;w=w*w;y=-760*ky*(1-w)+8*ky*w;g=-20+23*w}else{var w2=(v-0.8)/0.2;y=8*ky*(1-w2);g=3*(1-w2)}
 op(p+'-l-'+(i+1),v>0?1:0);tf(p+'-l-'+(i+1),'translateY('+r4(y)+'px) rotate('+r4(g)+'deg)')}
 op(p+'-c',Math.floor(s/0.25)%2===0?1:0)}
-var dib={palabra_a_lapiz:lapiz,corte_de_navaja:navaja,papel_que_se_rasga:papel,billete:billete,comentario_que_cae:comentario};
+function hz(a,b){var v=Math.sin(a*127.1+b*311.7)*43758.5453;return v-Math.floor(v)}
+function glitch(f,u,dentro,s){var p='ef'+f.k;var n=Math.floor((f.desde+s)*30+1e-6);var fu=dentro?1-Math.abs(2*u-1):0;
+for(var i=1;i<=f.n;i++){var q=p+'-g-'+i;op(q,dentro?1:0);if(!dentro)continue;
+var y=r4(hz(n,i)*90),a=r4(4+hz(n,i+50)*14);st(q,'clipPath','inset('+y+'% 0 '+r4(Math.max(0,100-y-a))+'% 0)');
+tf(q,'translateX('+r4((hz(n,i+99)-0.5)*90*kx*fu)+'px)');var c=r4(10*kx*fu);st(q,'filter','drop-shadow('+c+'px 0 0 rgba(255,42,42,.75)) drop-shadow('+(-c)+'px 0 0 rgba(32,224,255,.75))')}}
+function destello(f,u,dentro){var p='ef'+f.k;var c=0.12/0.42;op(p,dentro?(u<c?suave(u/c):1-suave((u-c)/(1-c))):0)}
+function textoGlitch(f,u,dentro,s){var p='ef'+f.k;op(p,dentro?1:0);if(!dentro)return;var n=Math.floor((f.desde+s)*30+1e-6);var g=u>=0.3&&u<0.57;
+op(p+'-r',g?1:0);op(p+'-c',g?1:0);
+tf(p+'-r','translate('+r4((hz(n,1)-0.5)*16*kx)+'px,'+r4((hz(n,2)-0.5)*6*ky)+'px)');tf(p+'-c','translate('+r4((hz(n,3)-0.5)*16*kx)+'px,'+r4((hz(n,4)-0.5)*6*ky)+'px)');
+tf(p+'-t','translateX('+r4(g?(hz(n,5)-0.5)*6*kx:0)+'px)')}
+function brillo(f,u,dentro){var p='ef'+f.k;op(p,dentro?1:0);if(!dentro)return;tf(p+'-b','translateX('+r4((-0.6+suave(u)*2.2)*Z.ancho)+'px) rotate(15deg)')}
+var dib={palabra_a_lapiz:lapiz,corte_de_navaja:navaja,papel_que_se_rasga:papel,billete:billete,comentario_que_cae:comentario,glitch_en_el_corte:glitch,destello_blanco:destello,texto_con_glitch:textoGlitch,brillo_que_cruza:brillo};
 function pintar(t){for(var i=0;i<Z.efectos.length;i++){var f=Z.efectos[i];var dentro=t>=f.desde&&t<f.hasta;var u=cl((t-f.desde)/(f.hasta-f.desde));dib[f.id](f,u,dentro,t-f.desde)}}
 window.__zrAlSeek=(window.__zrAlSeek||[]).concat([pintar]);
 })();`
@@ -144,6 +171,16 @@ export function htmlDeLosEfectos(efectos: readonly EfectoEncima[], l: LienzoDeLo
     `.ef-caja{position:absolute;left:${px(40 * kx)};right:${px(40 * kx)};bottom:${px(280 * ky)};height:${px(120 * kx)};border-radius:${px(60 * kx)};background:rgba(255,255,255,.95);box-shadow:0 10px 30px rgba(0,0,0,.35);display:flex;align-items:center;padding:0 ${px(34 * kx)};gap:4px;font-size:${px(52 * kx)};font-weight:700;color:#111111;overflow:hidden}`,
     `.ef-caja .l{display:inline-block;white-space:pre;opacity:0}`,
     `.ef-caja .cursor{width:4px;height:${px(58 * kx)};background:#111111;margin-left:4px}`,
+    // S4-18 (1) · los 4 del boceto del 22-dic
+    `.ef-banda{position:absolute;top:0;left:0;width:${W}px;height:${H}px;overflow:hidden;opacity:0}`,
+    `.ef-banda video{position:absolute;top:0;left:0;width:${W}px;height:${H}px;object-fit:cover}`,
+    `.ef-destello{background:#ffffff}`,
+    `.ef-glitch span{position:absolute;left:0;width:${W}px;top:${px(H * 0.72 - 24 * kx)};text-align:center;font-family:'${l.titular}',sans-serif;font-weight:900;font-size:${px(68 * kx)};letter-spacing:1px;white-space:nowrap;line-height:1}`,
+    `.ef-glitch .r{color:#ff2a2a;mix-blend-mode:screen;opacity:0}`,
+    `.ef-glitch .c{color:#20e0ff;mix-blend-mode:screen;opacity:0}`,
+    `.ef-glitch .t{color:#ffffff;text-shadow:0 2px ${px(8 * kx)} rgba(0,0,0,.45)}`,
+    `.ef-brillo{overflow:hidden}`,
+    `.ef-brillo i{position:absolute;top:${px(-0.3 * H)};left:${px(-0.25 * W)};width:${px(0.5 * W)};height:${px(1.6 * H)};background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.55),rgba(255,255,255,0));mix-blend-mode:screen}`,
   ].join('\n')
   const bajo: string[] = []
   const encima: string[] = []
@@ -158,7 +195,31 @@ export function htmlDeLosEfectos(efectos: readonly EfectoEncima[], l: LienzoDeLo
       datos.push({ id: e.id, k, desde: e.desde, hasta: e.hasta, n: 0 })
       return
     }
+    if (e.id === 'glitch_en_el_corte') {
+      // cada banda, una copia del video con id y pista propios (como las mitades del corte de navaja)
+      const bandas = Array.from({ length: BANDAS_DEL_GLITCH }, (_, j) =>
+        `<div id="${p}-g-${j + 1}" class="ef-banda"><video id="${p}-g-${j + 1}-video" class="clip" src="${l.video}" data-start="0" data-duration="${s(l.segundos)}" data-track-index="${100 + BANDAS_DEL_GLITCH * i + j}" muted playsinline></video></div>`).join('')
+      bajo.push(bandas)
+      datos.push({ id: e.id, k, desde: e.desde, hasta: e.hasta, n: BANDAS_DEL_GLITCH })
+      return
+    }
+    if (e.id === 'destello_blanco') {
+      encima.push(`<div id="${p}" class="ef-capa ef-destello"></div>`)
+      datos.push({ id: e.id, k, desde: e.desde, hasta: e.hasta, n: 0 })
+      return
+    }
+    if (e.id === 'brillo_que_cruza') {
+      encima.push(`<div id="${p}" class="ef-capa ef-brillo"><i id="${p}-b"></i></div>`)
+      datos.push({ id: e.id, k, desde: e.desde, hasta: e.hasta, n: 0 })
+      return
+    }
     const t = e.texto ?? ''
+    if (e.id === 'texto_con_glitch') {
+      const x = escaparHtml(t)
+      encima.push(`<div id="${p}" class="ef-capa ef-glitch"><span id="${p}-r" class="r">${x}</span><span id="${p}-c" class="c">${x}</span><span id="${p}-t" class="t">${x}</span></div>`)
+      datos.push({ id: e.id, k, desde: e.desde, hasta: e.hasta, n: 0 })
+      return
+    }
     if (e.id === 'palabra_a_lapiz') {
       const tam = Math.round(Math.min(150 * kx, (W * 0.86) / Math.max(1, letras(t).length * 0.55)))
       const largo = Math.round(letras(t).length * tam * 3)

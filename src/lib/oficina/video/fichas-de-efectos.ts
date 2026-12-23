@@ -310,6 +310,42 @@ const DESCRIPCIONES: Record<string, DescripcionDelEfecto> = {
     ejemplos: ['«1.200 clientes atendidos»', '«35% menos de espera»'],
     parientes: ['resaltar_la_palabra'],
   },
+  // 23-dic · S4-18 (1) · los 4 del registro de HyperFrames (visto de Emilio, Lenovo 05:26Z/05:30Z): una buena descripción de lo que hace, sin reglas de uso
+  glitch_en_el_corte: {
+    que_logra: ['un golpe digital entre dos planos: el cambio se siente, no pasa de largo', 'energía y algo de nervio, de pantalla que falla a propósito'],
+    ritmo: 'dura 0,4 s, con el corte justo al medio: lo más fuerte cae en el corte',
+    como_se_ve: ['seis franjas horizontales del cuadro se corren de lado, cada cuadro distinto', 'el color se separa en rojo y cian en los bordes de las franjas', 'el corte pasa entre las franjas: primero se ve el final de un plano y, al instante, el comienzo del siguiente'],
+    ayuda: ['un corte entre dos planos (va en el corte con el plano siguiente)', 'una pieza con video'],
+    riesgos: ['repetido en muchos cortes deja de sorprender y cansa', 'en una pieza de tono calmo o delicado se siente brusco'],
+    ejemplos: ['el paso del «antes» al «después»', 'entrar a la parte de la oferta', 'un cambio de tema en un video rápido'],
+    parientes: ['destello_blanco', 'texto_con_glitch'],
+  },
+  destello_blanco: {
+    que_logra: ['un cambio luminoso y limpio: el plano siguiente se revela', 'sensación de recuerdo, de foto o de revelación'],
+    ritmo: 'sube a blanco en 0,12 s antes del corte y se abre al plano siguiente en 0,3 s',
+    como_se_ve: ['todo el cuadro se llena de blanco un instante', 'el blanco se desvanece y aparece el plano siguiente'],
+    ayuda: ['un corte entre dos planos (va en el corte con el plano siguiente)'],
+    riesgos: ['muy seguido se vuelve un parpadeo molesto', 'entre dos planos muy claros casi no se nota'],
+    ejemplos: ['de la vitrina al plato servido', 'abrir el recuerdo de cómo empezó el negocio', 'pasar a la foto del resultado'],
+    parientes: ['glitch_en_el_corte'],
+  },
+  texto_con_glitch: {
+    que_logra: ['una palabra que llama la atención con un temblor digital', 'tono de tecnología, de novedad o de urgencia'],
+    ritmo: 'el texto dura 1,5 s al empezar el plano; tiembla unos 0,4 s a mitad y vuelve limpio',
+    como_se_ve: ['un texto corto en blanco, grueso, en el tercio de abajo', 'por un momento aparecen copias roja y cian corridas que tiemblan', 'la palabra va en la línea del efecto: «Texto con glitch · dato: OFERTA DE HOY» (hasta 18 letras)'],
+    ayuda: ['un texto corto, de una a tres palabras'],
+    riesgos: ['un texto largo no cabe en una línea y no va', 'con el texto en pantalla del plano a la vez, se pisan dos textos'],
+    ejemplos: ['«OFERTA DE HOY»', '«NUEVO»', '«ÚLTIMOS CUPOS»'],
+    parientes: ['glitch_en_el_corte'],
+  },
+  brillo_que_cruza: {
+    que_logra: ['hace que algo brille: se ve nuevo, pulido, deseable', 'lleva la mirada de un lado al otro del cuadro'],
+    ritmo: 'cruza una vez en 1 s, a mitad del plano; arranca y frena suave',
+    como_se_ve: ['una franja diagonal de luz blanca cruza el cuadro de izquierda a derecha', 'aclara lo que tiene debajo, sin taparlo'],
+    ayuda: ['un plano quieto o lento, con algo que pueda brillar: un producto, un empaque, un vidrio, un metal'],
+    riesgos: ['sobre una cara o un plano oscuro se ve como un reflejo raro', 'repetido en varios planos pierde el efecto de lujo'],
+    ejemplos: ['una botella sobre la mesa', 'la tarjeta de un servicio', 'el auto recién lavado'],
+  },
 }
 
 const DE_DONDE: Record<FuenteDelDato, string> = {
@@ -326,7 +362,7 @@ function durosDe(r: RecetaDeEfecto): string[] {
   ]
 }
 
-const FUENTE_DEL_EFECTO: Record<RecetaDeEfecto['reel'], string> = { '17': 'reel 17, portada de diario', '08': 'reel 08, índice «In this video»', motion: 'recetas de cámara y de texto de Bang Motion (MIT, reescritas)' }
+const FUENTE_DEL_EFECTO: Record<RecetaDeEfecto['reel'], string> = { '17': 'reel 17, portada de diario', '08': 'reel 08, índice «In this video»', motion: 'recetas de cámara y de texto de Bang Motion (MIT, reescritas)', hyperframes: 'registro de HyperFrames (Apache-2.0, recetas reescritas)' }
 
 /** la ficha de un efecto del catálogo, con la forma de la biblioteca del estudio */
 export function fichaDelEfecto(r: RecetaDeEfecto): FichaDelEstudio {

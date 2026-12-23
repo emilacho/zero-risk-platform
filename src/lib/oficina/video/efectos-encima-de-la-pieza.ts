@@ -21,6 +21,11 @@ import type { PlanoConMovimiento } from './recetas-de-movimiento'
 /** el papel empieza a taparlo antes del corte y termina de rasgarse ya en el plano siguiente (como el boceto: 0,6 s antes y 0,8 s después) */
 export const PAPEL_ANTES_DEL_CORTE = 0.6
 export const PAPEL_DESPUES_DEL_CORTE = 0.8
+/** S4-18 (1) · el glitch dura 0,4 s con el corte al medio; el destello sube 0,12 s antes del corte y baja en 0,3 s (los segundos del boceto del 22-dic) */
+export const GLITCH_ANTES_DEL_CORTE = 0.2
+export const GLITCH_DESPUES_DEL_CORTE = 0.2
+export const DESTELLO_ANTES_DEL_CORTE = 0.12
+export const DESTELLO_DESPUES_DEL_CORTE = 0.3
 
 const r4 = (n: number) => Math.round(n * 10000) / 10000
 const esEncima = (id: string): id is IdDeEfectoEncima => (EFECTOS_ENCIMA as readonly string[]).includes(id)
@@ -52,6 +57,21 @@ export function efectosEncimaDeLaPieza(planos: readonly PlanoConMovimiento[], se
       const no = (motivo: string) => avisos.push(`plano ${p.n}: «${r.nombre}» no se dibuja: ${motivo}`)
       const dato = (e.dato ?? '').trim()
       const id = r.id
+      // S4-18 (1) · los dos golpes del corte: centrados en el corte con el plano siguiente (en el último plano no hay corte)
+      if (id === 'glitch_en_el_corte' || id === 'destello_blanco') {
+        if (i === planos.length - 1) { no('va en el corte con el plano siguiente y este es el último plano'); continue }
+        if (id === 'glitch_en_el_corte' && !conVideo) { no('mezcla las dos tomas del corte y esta pieza no tiene video'); continue }
+        const [antes, despues] = id === 'glitch_en_el_corte' ? [GLITCH_ANTES_DEL_CORTE, GLITCH_DESPUES_DEL_CORTE] : [DESTELLO_ANTES_DEL_CORTE, DESTELLO_DESPUES_DEL_CORTE]
+        if (largo < antes) { no('el plano dura demasiado poco'); continue }
+        efectos.push({ id, desde: r4(p.hasta - antes), hasta: r4(Math.min(segundos, p.hasta + despues)) })
+        continue
+      }
+      if (id === 'brillo_que_cruza') {
+        if (largo < SEGUNDOS_MINIMOS_DEL_EFECTO) { no('el plano dura demasiado poco'); continue }
+        const d = Math.min(SEGUNDOS_DEL_EFECTO[id], largo)
+        efectos.push({ id, desde: r4(p.desde + (largo - d) / 2), hasta: r4(p.desde + (largo - d) / 2 + d) })
+        continue
+      }
       if (id === 'papel_que_se_rasga') {
         if (i === planos.length - 1) { no('va en el corte con el plano siguiente y este es el último plano'); continue }
         if (largo < PAPEL_ANTES_DEL_CORTE) { no('el plano dura demasiado poco'); continue }

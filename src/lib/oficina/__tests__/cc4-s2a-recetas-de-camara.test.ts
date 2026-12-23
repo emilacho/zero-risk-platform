@@ -6,7 +6,7 @@
  *  · lo que no se dibuja se avisa. Sin recetas, el pedido queda igual que siempre. Dos clientes de rubros distintos (panadería, taller).
  */
 import { describe, expect, it } from 'vitest'
-import { CATALOGO_DE_EFECTOS, DE_BANG_MOTION, EFECTOS_QUE_SE_DIBUJAN, efectoPorNombre, leerEfecto } from '../video/efectos'
+import { CATALOGO_DE_EFECTOS, DE_BANG_MOTION, DE_HYPERFRAMES, EFECTOS_QUE_SE_DIBUJAN, efectoPorNombre, leerEfecto } from '../video/efectos'
 import { FICHAS_DE_EFECTOS } from '../video/fichas-de-efectos'
 import { movimientosDeLaPieza, SEGUNDOS_DEL_REGRESO, textoDelPlano, VALORES_DE_LAS_RECETAS, type PlanoConMovimiento } from '../video/recetas-de-movimiento'
 import { armarVideoCompuesto, type EntradaDelVideoCompuesto } from '../video/composicion-del-video'
@@ -25,8 +25,9 @@ describe('«súmale todo» 2a · las cinco recetas en el catálogo', () => {
   it('🔴 cinco de cámara (y desde 2b, cuatro de texto), de Bang Motion, al final del catálogo, con nombre propio y el del original; son las únicas que se dibujan', () => {
     expect(DE_BANG_MOTION.slice(0, 5).map((r) => [r.id, r.nombre_del_reel])).toEqual([['respira', 'Breathe'], ['empuje_motivado', 'Cam through'], ['abierto_medio_cerrado', 'Shot'], ['camara_que_sigue', 'Cam to'], ['palabra_gigante', 'Giant word']])
     expect(DE_BANG_MOTION.slice(0, 5).every((r) => r.reel === 'motion' && r.necesita === 'encima' && r.dato === null)).toBe(true)
-    expect(CATALOGO_DE_EFECTOS.slice(-DE_BANG_MOTION.length)).toEqual(DE_BANG_MOTION)
-    expect(CATALOGO_DE_EFECTOS).toHaveLength(42)
+    // 23-dic · S4-18 (1): detrás de Bang Motion van los 4 del registro de HyperFrames
+    expect(CATALOGO_DE_EFECTOS.slice(-DE_BANG_MOTION.length - DE_HYPERFRAMES.length, -DE_HYPERFRAMES.length)).toEqual(DE_BANG_MOTION)
+    expect(CATALOGO_DE_EFECTOS).toHaveLength(46)
     expect([...EFECTOS_QUE_SE_DIBUJAN]).toEqual(DE_BANG_MOTION.map((r) => r.id))
   })
   it('🔴 el guion las pide por cualquiera de sus nombres', () => {
