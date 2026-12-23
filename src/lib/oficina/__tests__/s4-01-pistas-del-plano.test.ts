@@ -157,7 +157,8 @@ describe('S4-01 · la convención de la hoja', () => {
       expect(on, String(propuestas)).toContain(guiaDeCurvasEnTexto())
       expect(on.split('### Curvas de movimiento según la intención').length - 1).toBe(1)
       expect(on.indexOf(guiaDeCurvasEnTexto())).toBeGreaterThan(on.lastIndexOf('```'))
-      for (const c of CURVAS_POR_INTENCION) expect(on).toContain(`**${c.intencion}** · curva \`${c.curva}\``)
+      // 23-dic · principio de Lenovo 05:32Z · el director ve cada curva CON su descripción (cómo se ve), no solo el nombre
+      for (const c of CURVAS_POR_INTENCION) expect(on).toContain(`- **${c.intencion}** · curva \`${c.curva}\`: ${c.como_se_ve}.`)
       expect(convencionDelGuion(v({ propuestas })).includes('Curvas de movimiento')).toBe(false)
     }
   })
