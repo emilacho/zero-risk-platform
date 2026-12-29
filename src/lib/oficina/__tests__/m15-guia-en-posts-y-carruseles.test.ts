@@ -10,8 +10,8 @@ import { describe, expect, it } from 'vitest'
 import { abrirEncargo, recibirResultado } from '../orquestador'
 import { guiaDeLaPiezaDeImagen } from '../mesa/orquestador'
 import { reglaDeLaGuiaEnImagen } from '../mesa/pedidos'
-import { POST_MESA } from '../plantillas/mesa'
-import { POST_IMG_CON_JEFATURA } from '../plantillas/con-jefatura'
+import { CARRUSEL_MESA, POST_MESA } from '../plantillas/mesa'
+import { CARRUSEL_IG_CON_JEFATURA, POST_IMG_CON_JEFATURA } from '../plantillas/con-jefatura'
 import { POST_MESA_CON_PROPUESTAS } from '../plantillas/imagen-propuestas'
 import { ARTEFACTO_PROPUESTAS_IMAGEN } from '../mesa/propuestas-imagen'
 import { bloqueFijoDeLaGuia, conLaGuiaDeLaCampana, guiaEnImagenEncendida, type GuiaDeLaCampana } from '../video/estilos'
@@ -158,6 +158,71 @@ describe('M15 · un post por la puerta y la mesa reales (en seco)', () => {
     const x = await correr({ interruptor: true, conGuia: false })
     expect(x.tareas.integrar).not.toContain('GUÍA DE ESTILO DE LA CAMPAÑA')
     expect(x.prompt).toBe(h.prompt)
+  })
+})
+
+// 29-dic · vara de 3 eslabones (Emilio 07:23): el CAMINO del carrusel, de punta a punta, como el del post. Entra por la puerta de la cadena (`carrusel_ig_v1` →
+// `carrusel_mesa`), la dirección integra dos láminas, el ingeniero deja un pedido por lámina y el generador recibe los dos. Las refs salen de los títulos («hook», «cierre»).
+const BRIEF_CARRUSEL = (conGuia: boolean) => [
+  '### BRF-0100 · Instagram · carrusel',
+  '- QUÉ ES: Carrusel de 2 láminas sobre el ceviche',
+  '- PROTAGONISTA: El ceviche. UNO.',
+  '- MENSAJE (uno): Ven a probarlo.',
+  '- LÍMITES: 4:5.',
+  '- LLAMADO A LA ACCIÓN: Escríbenos',
+  '- APRUEBA Y PARA CUÁNDO: Antes del 14 de octubre de 2026.',
+  ...(conGuia ? ['- LO DECIDIDO:', ...LO_DECIDIDO.map((l) => `  - ${l}`)] : []),
+].join('\n')
+const PARTE_CARRUSEL = (conGuia: boolean) => `# PARTE DE TRABAJO\nPlan de origen: 29d6daeb-a95a-4328-9c10-cf3cddc236f7 · Manual: versión 1\n\n## Entregables\n\n${BRIEF_CARRUSEL(conGuia)}\n\n### BRF-9999 · Instagram · imagen\n- QUÉ ES: otro\n`
+const CARRUSEL = (citas: string) => ['## Objetivo', 'Que vengan a probar el ceviche · Escríbenos', '## Lámina 1 · Hook', 'Título: El ceviche de hoy', 'Texto: recién servido', 'Qué se ve: el ceviche sobre la mesa de madera', 'Imagen: generar: el ceviche servido sobre madera', '## Lámina 2 · Cierre', 'Título: Escríbenos', 'Qué se ve: la mesa servida desde arriba', 'Imagen: generar: la mesa servida vista desde arriba', '## Pie', 'Hoy te espera el ceviche', '## Citas', citas].join('\n')
+// el ingeniero escribe una sección `## <ref>` por imagen (`mesa/prompts.ts`, `leerPromptsDelIngeniero`)
+const INGENIERO_DEL_CARRUSEL = `## hook\n${PROMPT_DEL_INGENIERO}\n\n## cierre\nthe served table seen from above, soft morning light`
+
+async function correrCarrusel(o: { interruptor?: unknown; conGuia: boolean }) {
+  const M = crearMemoria({ plantilla: CARRUSEL_IG_CON_JEFATURA, config: { familias_activas: ['carrusel_ig_v1', 'carrusel_mesa'] }, parte: PARTE_CARRUSEL(o.conGuia) })
+  const mesa = JSON.parse(JSON.stringify(CARRUSEL_MESA)) as Plantilla
+  if (o.interruptor !== undefined) (mesa.limites as unknown as Record<string, unknown>).guia_de_la_campana = o.interruptor
+  const plantillas: Record<string, { plantilla: Plantilla; activo: boolean }> = { carrusel_ig_v1: { plantilla: JSON.parse(JSON.stringify(CARRUSEL_IG_CON_JEFATURA)), activo: true }, carrusel_mesa: { plantilla: mesa, activo: true } }
+  M.P.almacen.leerPlantilla = async (f) => plantillas[f] ?? null
+  const MS = crearMesaEnMemoria(DIRECTORIO)
+  M.P.mesa = { ...MS }
+  let r = await abrirEncargo(M.P, { cuerpo: { parte_id: PARTE, brief_id: 'BRF-0100', dry_run: true, familia: 'carrusel_ig_v1' }, client_id: CLIENTE, target_step_id: TARGET_STEP_PRODUCIR })
+  const id = String(r.cuerpo.encargo_id)
+  const tareas: Record<string, string> = {}
+  for (let i = 0; i < 20 && r.cuerpo.accion === 'esperar'; i++) {
+    const t = r.cuerpo.turno as { n: number; paso: string; agente: string; pedido?: { task?: string } }
+    if (!t.paso.startsWith('mesa:')) break
+    const tipo = t.paso.split(':')[1]
+    tareas[tipo] = String(t.pedido?.task ?? '')
+    let texto = `(${t.agente}) aporte breve`
+    const citas = MS.filas.filter((f) => f.encargo_id === id && f.tipo === 'aporta').map((f) => `A${f.n} usé: la luz de la mañana sobre la madera`).join('\n')
+    if (tipo === 'integrar') texto = CARRUSEL(citas)
+    if (tipo === 'redactar_prompts') texto = INGENIERO_DEL_CARRUSEL
+    r = await recibirResultado(M.P, id, t.n, { texto, costo_usd: 0, workflow_execution_id: `t-${t.n}` })
+  }
+  const enc = M.encargos.get(id)!
+  const porRef = (datos(enc.estado_del_motor, 'prompts_validos')?.por_ref ?? {}) as Record<string, { prompts: Array<{ prompt: string }> }>
+  const prompts = Object.fromEntries(Object.entries(porRef).map(([ref, v]) => [ref, v.prompts[0]?.prompt]))
+  return { tareas, prompts, familia: enc.familia, imagenes: M.llamadas.imagen }
+}
+
+describe('M15 · un carrusel por la puerta y la mesa reales (en seco)', () => {
+  it('🔴 encendido y con guía: la dirección la recibe al integrar y CADA lámina llega al generador con su pedido de hoy + el mismo bloque fijo', async () => {
+    const h = await correrCarrusel({ conGuia: false })
+    const x = await correrCarrusel({ interruptor: true, conGuia: true })
+    expect(x.familia).toBe('carrusel_mesa')
+    expect(Object.keys(h.prompts).sort()).toEqual(['cierre', 'hook'])
+    expect(h.prompts.hook).toContain(PROMPT_DEL_INGENIERO)
+    expect(h.prompts.cierre).toContain('the served table seen from above')
+    expect(x.tareas.integrar).toContain(reglaDeLaGuiaEnImagen(GUIA))
+    expect(x.prompts).toEqual({ hook: `${h.prompts.hook}\n\n${BLOQUE}`, cierre: `${h.prompts.cierre}\n\n${BLOQUE}` })
+    expect(x.imagenes).toBe(2)
+  })
+  it('🔴 apagado, con la misma guía en el brief: la tarea y los pedidos de cada lámina son los de hoy', async () => {
+    const h = await correrCarrusel({ conGuia: false })
+    const x = await correrCarrusel({ conGuia: true })
+    expect(x.tareas.integrar).not.toContain('GUÍA DE ESTILO DE LA CAMPAÑA')
+    expect(x.prompts).toEqual(h.prompts)
   })
 })
 
