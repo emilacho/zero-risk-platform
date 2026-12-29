@@ -13,7 +13,8 @@ const BASE = 'https://generativelanguage.googleapis.com/v1beta/models'
 export const ESPERA_MS = 120_000
 
 type Fetch = typeof fetch
-export type ResultadoDeLaEscucha = { ok: true; respuesta: unknown; costo_usd: number; modelo: string } | { ok: false; motivo: string }
+/** `cobrado`: Gemini respondió 200 (y cobró) pero sin texto o sin JSON; `costo_usd` es el real si vino el conteo, si no 0 (el que llama usa su cota) */
+export type ResultadoDeLaEscucha = { ok: true; respuesta: unknown; costo_usd: number; modelo: string } | { ok: false; motivo: string; cobrado?: true; costo_usd?: number }
 
 /** el costo real con las fichas que devolvió el proveedor; sin conteo, null (el que llama usa su estimado) */
 export function costoReal(uso: unknown): number | null {
@@ -55,9 +56,9 @@ export async function escucharConGemini(
   if (!r.ok) return { ok: false, motivo: `Gemini respondió ${r.status}${typeof (j.error as { status?: unknown })?.status === 'string' ? ` (${(j.error as { status: string }).status})` : ''}` }
   const cand = (Array.isArray(j.candidates) ? j.candidates[0] : null) as { content?: { parts?: Array<{ text?: unknown }> }; finishReason?: unknown } | null
   const texto = (cand?.content?.parts ?? []).map((x) => (typeof x.text === 'string' ? x.text : '')).join('')
-  if (!texto) return { ok: false, motivo: `Gemini no devolvió texto${typeof cand?.finishReason === 'string' ? ` (${cand.finishReason})` : ''}` }
-  const respuesta = jsonDeLaRespuesta(texto)
-  if (respuesta === null) return { ok: false, motivo: 'la respuesta de Gemini no es JSON' }
   const costo = costoReal(j.usageMetadata)
+  if (!texto) return { ok: false, motivo: `Gemini no devolvió texto${typeof cand?.finishReason === 'string' ? ` (${cand.finishReason})` : ''}`, cobrado: true, costo_usd: costo ?? 0 }
+  const respuesta = jsonDeLaRespuesta(texto)
+  if (respuesta === null) return { ok: false, motivo: 'la respuesta de Gemini no es JSON', cobrado: true, costo_usd: costo ?? 0 }
   return { ok: true, respuesta, costo_usd: costo ?? 0, modelo: typeof j.modelVersion === 'string' ? j.modelVersion : modelo }
 }

@@ -736,10 +736,11 @@ async function escucharElVideo(P: Puertos, enc: Encargo, pl: Plantilla, paso: Pa
   const b = baseV(e)
   const tarea = tareaDeLaEscucha({ planos: g?.planos ?? [], segundos: g?.segundos ?? segundos, red: b.brief.red, formato: b.brief.formato, contrato: CONTRATO_DE_LA_ESCUCHA, locucion: locucionDelVideo(v, g), audio_de_la_hoja: g?.audio ?? null, medidas: ((cv?.senales ?? null) as SenalesDelVideo | null)?.medidas ?? null })
   const r = await P.escuchar({ video: bytes, tipo: 'video/mp4', tarea, tope_usd: tope })
-  if (!r.ok) return sin(r.motivo)
-  // lo cobrado entra al libro de la oficina: el real si el proveedor contó las fichas; si no, la cota (nunca 0 por no saber)
-  const costo = r.costo_usd > 0 ? r.costo_usd : estimado
-  const gastos: Cambios['gastos'] = [{ concepto: 'modelo', ref_tabla: null, ref_id: null, cost_usd: costo, base: r.costo_usd > 0 ? 'usage' : 'estimado' }]
+  // lo cobrado entra al libro de la oficina: el real si el proveedor contó las fichas; si no, la cota (nunca 0 por no saber).
+  // 29-dic · 🟡 CC7: también cuando respondió (y cobró) pero sin texto o sin JSON
+  const cobro = (real: number): { costo: number; gastos: Cambios['gastos'] } => { const costo = real > 0 ? real : estimado; return { costo, gastos: [{ concepto: 'modelo', ref_tabla: null, ref_id: null, cost_usd: costo, base: real > 0 ? 'usage' : 'estimado' }] } }
+  if (!r.ok) { if (!r.cobrado) return sin(r.motivo); const c = cobro(Number(r.costo_usd) || 0); const s = sin(r.motivo); return { ...s, res: { ...s.res, costo_usd: c.costo }, gastos: c.gastos } }
+  const { costo, gastos } = cobro(r.costo_usd)
   const l = leerEscucha(r.respuesta)
   if (!l.ok) { const s = sin(l.motivo); return { ...s, res: { ...s.res, costo_usd: costo }, gastos } }
   const ficha = fichaNueva(`escucha-${n}`, 'chequeo', 'escucha', 'sugerencia', escuchaLegible(l.escucha), 'el sonido del video terminado, escuchado entero', 'lo decide el director; no frena')

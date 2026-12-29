@@ -144,8 +144,11 @@ describe('el adaptador de Gemini (fetch falso, sin red)', () => {
     expect(llamadas).toBe(0)
     expect(await escucharConGemini(p, { llave: 'k' }, (async () => { throw new Error('caída') }) as unknown as typeof fetch)).toEqual({ ok: false, motivo: 'Gemini no respondió: Error' })
     expect(await escucharConGemini(p, { llave: 'k' }, resp(429, { error: { status: 'RESOURCE_EXHAUSTED', message: 'repite el pedido entero' } }))).toEqual({ ok: false, motivo: 'Gemini respondió 429 (RESOURCE_EXHAUSTED)' })
-    expect(await escucharConGemini(p, { llave: 'k' }, resp(200, { candidates: [{ finishReason: 'SAFETY' }] }))).toEqual({ ok: false, motivo: 'Gemini no devolvió texto (SAFETY)' })
-    expect(await escucharConGemini(p, { llave: 'k' }, resp(200, { candidates: [{ content: { parts: [{ text: 'hola' }] } }] }))).toEqual({ ok: false, motivo: 'la respuesta de Gemini no es JSON' })
+    // respondió 200 (y cobró) pero no sirve: lo dice con lo que contó el proveedor, para el libro
+    expect(await escucharConGemini(p, { llave: 'k' }, resp(200, { candidates: [{ finishReason: 'SAFETY' }], usageMetadata: { promptTokenCount: 4000, candidatesTokenCount: 0 } }))).toEqual({ ok: false, motivo: 'Gemini no devolvió texto (SAFETY)', cobrado: true, costo_usd: costoReal({ promptTokenCount: 4000, candidatesTokenCount: 0 }) })
+    expect(await escucharConGemini(p, { llave: 'k' }, resp(200, { candidates: [{ content: { parts: [{ text: 'hola' }] } }] }))).toEqual({ ok: false, motivo: 'la respuesta de Gemini no es JSON', cobrado: true, costo_usd: 0 })
+    // un error HTTP no se marca como cobrado
+    expect('cobrado' in (await escucharConGemini(p, { llave: 'k' }, resp(500, {})))).toBe(false)
     // sin conteo de fichas: costo 0 (el orquestador usa su cota)
     expect(await escucharConGemini(p, { llave: 'k' }, resp(200, { candidates: [{ content: { parts: [{ text: '{"observaciones":[]}' }] } }] }))).toEqual({ ok: true, respuesta: { observaciones: [] }, costo_usd: 0, modelo: 'gemini-flash-latest' })
     expect(jsonDeLaRespuesta('```\n{"a":1}\n```')).toEqual({ a: 1 })
@@ -154,7 +157,7 @@ describe('el adaptador de Gemini (fetch falso, sin red)', () => {
 
 describe('el paso en ensayo y apagado (directo, sin motor)', () => {
   const paso: Paso = { ...pasoDeLaEscucha(), tope_usd: 0.1 }
-  const enc = (dry_run: boolean, video?: Record<string, unknown>) => ({ dry_run, estado_del_motor: { pasos_ejecutados: 7, gasto_usd: 0, fichas: [], vueltas: {}, artefactos: video ? { video: { version: 1, datos: video } } : {} } }) as unknown as Encargo
+  const enc = (dry_run: boolean, video?: Record<string, unknown>, mas: Record<string, unknown> = {}, gasto_usd = 0) => ({ dry_run, estado_del_motor: { pasos_ejecutados: 7, gasto_usd, fichas: [], vueltas: {}, artefactos: { encargo: { version: 1, datos: { brief: { texto: '', red: 'instagram', formato: 'reel' }, F: {} } }, ...(video ? { video: { version: 1, datos: video } } : {}), ...mas } } }) as unknown as Encargo
   const encendida = { ...VIDEO_MESA, limites: { ...VIDEO_MESA.limites, video: { ...(VIDEO_MESA.limites.video ?? {}), escucha: true } } } as Plantilla
   let llamadas = 0
   const P = { escuchar: async () => { llamadas++; return { ok: false as const, motivo: 'no' } }, descargar: async () => { llamadas++; return Buffer.from('x') } } as unknown as Puertos
@@ -165,12 +168,47 @@ describe('el paso en ensayo y apagado (directo, sin motor)', () => {
     expect(s.res.artefacto).toEqual({ hay_escucha: false, simulado: true })
     expect(llamadas).toBe(0)
   })
+  it('🔴 (🟡 CC7 e3) la cota de la pieza pasa el tope del PASO: no llama, ficha con la cuenta', async () => {
+    const antes = llamadas
+    const P2 = { ...P, escuchar: async () => { llamadas++; return { ok: true as const, respuesta: { observaciones: [] }, costo_usd: 0.001, modelo: 'm' } } } as unknown as Puertos
+    const corto = { ...paso, tope_usd: costoEstimadoDeLaEscucha(12) - 0.0001 }
+    const r = await ejecutarCodigoV(P2, enc(false, { video_url: 'https://v/1.mp4' }, { cuadros_video: { version: 1, datos: { hay_cuadros: true, duracion_s: 12 } } }), encendida, corto)
+    expect(llamadas).toBe(antes)
+    expect(r.res.costo_usd).toBe(0)
+    expect(r.res.fichas?.[0].que).toContain(`escuchar 12 s cuesta hasta US$ ${costoEstimadoDeLaEscucha(12)} y el paso admite US$ ${corto.tope_usd}`)
+    // con un centavo de sobra, sí llama
+    const r2 = await ejecutarCodigoV(P2, enc(false, { video_url: 'https://v/1.mp4' }, { cuadros_video: { version: 1, datos: { hay_cuadros: true, duracion_s: 12 } } }), encendida, { ...paso, tope_usd: costoEstimadoDeLaEscucha(12) + 0.01 })
+    expect(llamadas).toBe(antes + 2) // descargar + escuchar
+    expect((r2.res.artefacto as { hay_escucha: boolean }).hay_escucha).toBe(true)
+  })
+  it('🔴 (🟡 CC7 e4) el ENCARGO casi gastado: cuenta lo que le queda, no solo el tope del paso; no llama', async () => {
+    const antes = llamadas
+    const tope = Number(encendida.limites.tope_encargo_usd)
+    const casi = enc(false, { video_url: 'https://v/1.mp4' }, { cuadros_video: { version: 1, datos: { hay_cuadros: true, duracion_s: 12 } } }, tope - 0.01)
+    const r = await ejecutarCodigoV(P, casi, encendida, { ...paso, tope_usd: 5 })
+    expect(llamadas).toBe(antes)
+    expect(r.res.fichas?.[0].que).toContain('y el paso admite US$ 0.01')
+  })
+  it('🔴 (🟡 CC7 libro) Gemini cobró pero respondió sin texto o sin JSON: el gasto entra al libro (el real o la cota); un fallo sin cobro, no', async () => {
+    const datos = { cuadros_video: { version: 1, datos: { hay_cuadros: true, duracion_s: 12 } } }
+    const conCobro = (costo_usd: number) => ({ escuchar: async () => ({ ok: false as const, motivo: 'Gemini no devolvió texto (SAFETY)', cobrado: true as const, costo_usd }), descargar: async () => Buffer.from('x') }) as unknown as Puertos
+    const real = await ejecutarCodigoV(conCobro(0.006), enc(false, { video_url: 'https://v/1.mp4' }, datos), encendida, paso)
+    expect(real.gastos).toEqual([{ concepto: 'modelo', ref_tabla: null, ref_id: null, cost_usd: 0.006, base: 'usage' }])
+    expect(real.res.costo_usd).toBe(0.006)
+    expect(real.res.fichas?.[0]).toMatchObject({ gravedad: 'sugerencia' })
+    const cota = await ejecutarCodigoV(conCobro(0), enc(false, { video_url: 'https://v/1.mp4' }, datos), encendida, paso)
+    expect(cota.gastos).toEqual([{ concepto: 'modelo', ref_tabla: null, ref_id: null, cost_usd: costoEstimadoDeLaEscucha(12), base: 'estimado' }])
+    const sinCobro = await ejecutarCodigoV({ escuchar: async () => ({ ok: false as const, motivo: 'Gemini respondió 500' }), descargar: async () => Buffer.from('x') } as unknown as Puertos, enc(false, { video_url: 'https://v/1.mp4' }, datos), encendida, paso)
+    expect(sinCobro.gastos).toBeUndefined()
+    expect(sinCobro.res.costo_usd).toBe(0)
+  })
   it('🔴 apagada (sin `escucha: true`) no llama, no gasta y no deja ficha', async () => {
+    const antes = llamadas
     const r = await ejecutarCodigoV(P, enc(false, { video_url: 'https://v/1.mp4' }), VIDEO_MESA, paso)
     expect(r.res.costo_usd).toBe(0)
     expect(r.res.fichas).toBeUndefined()
     expect((r.res.artefacto as { hay_escucha: boolean }).hay_escucha).toBe(false)
-    expect(llamadas).toBe(0)
+    expect(llamadas).toBe(antes)
   })
 })
 

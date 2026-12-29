@@ -324,7 +324,7 @@ export interface Puertos {
   sacarCuadros?(bytes: Buffer, planos: Plano[]): Promise<{ duracion_s: number | null; cuadros: Array<{ plano: number; segundo: number; parte?: import('./video/mirada').ParteDelPlano; bytes: Buffer }>; senales?: import('./video/mirada').SenalesDelVideo | null; /** 28-nov · las fotos del guion gráfico de la pieza (aparte de los cuadros de la mirada) */ guion_grafico?: import('./video/cuadros').CuadroDelGuionSacado[]; causa?: string }>
   /** 29-dic · ORDEN de Emilio (CC3) · un modelo que ESCUCHA y mira el video entero (Gemini): recibe el mp4 dentro del pedido y devuelve su respuesta JSON, sin juzgar nada aquí.
    *  Opcional: sin él, la pieza sigue sin escucha y con una ficha de sugerencia. Nunca lanza (`video/escucha.ts`) */
-  escuchar?(p: { video: Buffer; tipo: 'video/mp4'; tarea: string; tope_usd: number }): Promise<{ ok: true; respuesta: unknown; costo_usd: number; modelo: string } | { ok: false; motivo: string }>
+  escuchar?(p: { video: Buffer; tipo: 'video/mp4'; tarea: string; tope_usd: number }): Promise<{ ok: true; respuesta: unknown; costo_usd: number; modelo: string } | { ok: false; motivo: string; /** el proveedor respondió (y cobró) pero la respuesta no sirve: lo facturado va al libro */ cobrado?: true; costo_usd?: number }>
   guardarArchivos(ruta: string, archivos: Array<{ nombre: string; bytes: Buffer; tipo: string }>): Promise<{ ok: true; urls: Record<string, string> } | { ok: false; error: string }>
   /** 29-nov · Sprint 3 · M5 · la voz APROBADA del cliente (`oficina_perfiles_de_voz`, fuera del cerebro); null = no tiene. Opcional: sin él, la pieza sale sin locución */
   perfilDeVoz?(clientId: string): Promise<import('./video/locucion').PerfilDeVoz | null | { error: string }>
