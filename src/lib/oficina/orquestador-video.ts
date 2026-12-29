@@ -133,6 +133,8 @@ interface EnvioGuardado { request_id: string; status: string; costo_estimado_usd
 export const componerEncendido = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { componer?: unknown }).componer === true
 /** 16-dic · OBSERVACIÓN de Emilio (muestra 06) · cada texto de plano entra (sube y aparece); se enciende por la plantilla (`limites.video.entrada_del_texto: true`) */
 export const entradaDelTextoEncendida = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { entrada_del_texto?: unknown }).entrada_del_texto === true
+/** 21-dic · M4 (1) · los efectos con nombre se dibujan encima del video; se enciende por la plantilla (`limites.video.efectos_encima: true`, solo el booleano) */
+export const efectosEncimaEncendidos = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { efectos_encima?: unknown }).efectos_encima === true
 /**
  * 30-nov · decisión de Emilio («no se enciende para todos: una opción a elegir en cada propuesta») · ¿se compone ESTA pieza?
  * Manda lo que el dueño eligió al aprobar (`texto_animado`); sin elección guardada (aprobaciones de antes, o un solo guion sin propuestas), manda la plantilla.
@@ -1412,6 +1414,12 @@ async function seguirComponiendo(P: Puertos, enc: Encargo, c: ComposicionGuardad
       const leida = await P.almacen.leerPlantilla(enc.familia)
       const pl = leida?.plantilla
       return !!pl && entradaDelTextoEncendida(pl)
+    },
+    // 21-dic · M4 (1) · el interruptor de los efectos encima vive en la plantilla; se lee solo al pedir el render (apagado si no se puede leer)
+    async efectosEncima() {
+      const leida = await P.almacen.leerPlantilla(enc.familia)
+      const pl = leida?.plantilla
+      return !!pl && efectosEncimaEncendidos(pl)
     },
   }
   const p = await pasoDeComposicion(P, enc, c, ctx, ahora)

@@ -15,6 +15,7 @@ import type { DisenoDeAnuncio, TextoDeAnuncio } from '../../../../packages/carou
 import { avisoDeDiseno, leerTextoEnPantalla } from './texto-en-pantalla'
 import type { EfectoDelPlano } from './efectos'
 import { avisoDeEfectosQueNoSalen, entradasDeLosTextos, movimientosDeLaPieza } from './recetas-de-movimiento'
+import { efectosEncimaDeLaPieza } from './efectos-encima-de-la-pieza'
 
 /** el lado corto del video según su resolución (el mismo que usa el unidor) */
 export const LADO_CORTO: Record<string, number> = { '480p': 480, '720p': 720, '1080p': 1080 }
@@ -46,6 +47,8 @@ export interface ClipParaComponer { n: number; cortar_a_s: number }
 export interface EntradaDelVideoCompuesto {
   /** 16-dic · OBSERVACIÓN de Emilio (muestra 06) · interruptor: cada texto de plano ENTRA (sube y aparece). Apagado = como siempre */
   entrada_del_texto?: boolean
+  /** 21-dic · M4 (1) · interruptor de la plantilla (`limites.video.efectos_encima`): los efectos encima se dibujan. Apagado = como siempre */
+  efectos_encima?: boolean
   planos: PlanoParaComponer[]
   /** los clips TAL COMO SE UNIERON (en ese orden, con su corte) */
   clips: ClipParaComponer[]
@@ -88,10 +91,13 @@ function conMovimientos(pedido: PedidoDeVideoCompuesto, x: EntradaDelVideoCompue
   let t = 0
   const planos = clips.map((c) => { const desde = redondo(t); t += c.cortar_a_s; return { n: c.n, desde, hasta: redondo(t), efectos: efectos.get(c.n) ?? [] } })
   const capas = capasDeTexto(pedido)
-  const m = movimientosDeLaPieza(planos, capas)
-  avisos.push(...m.avisos)
+  // M4 (1) · con el interruptor, los efectos encima (los del boceto del 30-nov); apagado, ni se calculan (el pedido queda como siempre)
+  const enc = x.efectos_encima === true ? efectosEncimaDeLaPieza(planos, pedido.segundos, pedido.video !== '') : null
+  const m = movimientosDeLaPieza(planos, capas, enc?.atendidos)
+  avisos.push(...(enc?.avisos ?? []), ...m.avisos)
   const animaciones = [...m.animaciones, ...(x.entrada_del_texto === true ? entradasDeLosTextos(planos, capas, m.dibujados) : [])]
-  return animaciones.length ? { ...pedido, animaciones } : pedido
+  const conEfectos = enc?.efectos.length ? { ...pedido, efectos_encima: enc.efectos } : pedido
+  return animaciones.length ? { ...conEfectos, animaciones } : conEfectos
 }
 
 /** arma el pedido de `htmlDeVideo` · sin diseño de marca no se compone (el video unido sale como está) */
