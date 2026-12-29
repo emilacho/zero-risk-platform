@@ -10,6 +10,7 @@ import crypto from 'node:crypto'
 import { datos, fichaNueva } from './ayudas'
 import { formasDeIA, frasesDeIA, frasesEncontradas } from './frases-de-ia'
 import { fichasDeLasMedidas } from './video/medidas'
+import { ARTEFACTO_DE_LA_ESCUCHA, CONTRATO_DE_LA_ESCUCHA, type EscuchaDelVideo, costoEstimadoDeLaEscucha, escuchaDelArtefacto, escuchaEncendida, escuchaLegible, leerEscucha, PASO_ESCUCHAR_VIDEO, tareaDeLaEscucha } from './video/escucha'
 import { fechaLimiteDelBrief, parsearBrief, planDeOrigen, proporcionDelBrief, type BriefLeido } from './brief'
 import { briefEsDelEncargo, claseDeLaFamilia } from './familia-del-brief'
 import { claseDe } from './clase'
@@ -68,6 +69,8 @@ export const TOPE_POR_VIDEO = 'tope por video'
 export const ROTULO_DEL_VIDEO_GENERADO = '⚠️ El video es GENERADO por un modelo (Seedance), no una grabación real; su audio también es generado.'
 
 /** para la jefatura: qué es el contexto «lo que vio el agente» */
+/** 29-dic · (CC3) la función de la escucha para la jefatura */
+export const FUNCION_DE_LA_ESCUCHA = 'lo que un modelo que recibió el video ENTERO, con su sonido, oyó segundo a segundo; es dato, no un veredicto: el sonido del video terminado'
 export const FUNCION_DE_LA_MIRADA = 'lo que un agente con visión vio en los cuadros del video terminado (uno por plano), comparado con el guion y la fila; la imagen manda si no coinciden'
 
 export type FamiliaDeVideo = 'video'
@@ -163,6 +166,8 @@ export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, p
     case 'pedido_de_video': return pedido(P, enc, pl, enc.estado_del_motor)
     case 'chequeos_video': return chequeos(enc.estado_del_motor, pl, enc)
     case 'cuadros_video': return cuadrosDelVideo(P, enc)
+    // 29-dic · ORDEN de Emilio (CC3) · un modelo escucha la pieza terminada (Gemini, por el puerto `escuchar`); apagado por `limites.video.escucha`
+    case PASO_ESCUCHAR_VIDEO: return escucharElVideo(P, enc, pl, paso)
     case PASO_CUADROS_DE_LOS_CLIPS: return cuadrosDeLosClips(P, enc)
     case 'imagenes_clave': return imagenesClave(P, enc, pl, paso)
     case 'empaquetar_entrega_video': return empaquetar(P, enc)
@@ -703,6 +708,44 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
 
 // ───────────────────────── un agente mira el video antes de la bandeja (GO Lenovo 11-nov 16:43 · ver `video/mirada.ts`)
 /** los cuadros de cada plano del guion (S2-7: inicio, medio y final) y las señales que midió ffmpeg, guardados en la carpeta del encargo. Sin cuadros (sin ffmpeg, mp4 ilegible…) no hay mirada: ficha QUE BLOQUEA, nunca pasa callado. En ensayo no corre */
+/**
+ * 29-dic · ORDEN de Emilio (CC3) · UN MODELO ESCUCHA LA PIEZA TERMINADA (`video/escucha.ts`). Lo que oye es DATO: nunca frena.
+ * Si no escucha (apagado, ensayo, sin puerto, sin llave, sin tope, video grande, fallo), la pieza sigue igual que hoy: sin ficha si está apagada o en ensayo,
+ * y con una ficha de SUGERENCIA con su causa en los demás casos. Si escucha, deja el artefacto (lo leen la mirada, la mesa o el editor, y la jefatura)
+ * y una ficha de SUGERENCIA `escucha-<n>` con lo que oyó, para la jefatura y la bandeja cuando la pieza no vuelve (diseño v2 §1, 🟢 CC6).
+ */
+async function escucharElVideo(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso): Promise<SalidaCodigoV> {
+  const e = enc.estado_del_motor
+  const n = e.pasos_ejecutados
+  const reemplazar = { origen: 'chequeo' as const, donde: 'escucha' }
+  const sin = (causa: string, ficha = true): SalidaCodigoV => ({ res: { costo_usd: 0, artefacto: { hay_escucha: false, causa }, reemplazar_fichas: reemplazar, ...(ficha ? { fichas: [fichaNueva(`escucha-${n}`, 'chequeo', 'escucha', 'sugerencia', `nadie escuchó la pieza terminada: ${causa}`, 'el sonido del video contra el guion', 'queda declarado; la pieza sigue')] } : {}) } })
+  if (!escuchaEncendida(pl)) return sin('la escucha está apagada (limites.video.escucha)', false)
+  const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
+  if (enc.dry_run || v?.simulado) return { res: { costo_usd: 0, artefacto: { hay_escucha: false, simulado: true } } }
+  const g = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
+  const cv = datos(e, 'cuadros_video')
+  if (!v?.video_url) return sin('el brazo no entregó un video')
+  if (!P.escuchar) return sin('el modelo que escucha no está conectado en este entorno')
+  const segundos = Number(cv?.duracion_s) > 0 ? Number(cv?.duracion_s) : Number(g?.segundos) || 0
+  const queda = Math.max(0, +((Number(pl.limites?.tope_encargo_usd) || 0) - (Number(e.gasto_usd) || 0)).toFixed(4))
+  const tope = Math.min(Number(paso.tope_usd) || 0, queda)
+  const estimado = costoEstimadoDeLaEscucha(segundos)
+  if (!(tope > 0) || estimado > tope) return sin(`escuchar ${segundos} s cuesta hasta US$ ${estimado} y el paso admite US$ ${tope}`)
+  const bytes = await P.descargar(v.video_url)
+  if (!bytes) return sin('no se pudo descargar el video')
+  const b = baseV(e)
+  const tarea = tareaDeLaEscucha({ planos: g?.planos ?? [], segundos: g?.segundos ?? segundos, red: b.brief.red, formato: b.brief.formato, contrato: CONTRATO_DE_LA_ESCUCHA, locucion: locucionDelVideo(v, g), audio_de_la_hoja: g?.audio ?? null, medidas: ((cv?.senales ?? null) as SenalesDelVideo | null)?.medidas ?? null })
+  const r = await P.escuchar({ video: bytes, tipo: 'video/mp4', tarea, tope_usd: tope })
+  if (!r.ok) return sin(r.motivo)
+  // lo cobrado entra al libro de la oficina: el real si el proveedor contó las fichas; si no, la cota (nunca 0 por no saber)
+  const costo = r.costo_usd > 0 ? r.costo_usd : estimado
+  const gastos: Cambios['gastos'] = [{ concepto: 'modelo', ref_tabla: null, ref_id: null, cost_usd: costo, base: r.costo_usd > 0 ? 'usage' : 'estimado' }]
+  const l = leerEscucha(r.respuesta)
+  if (!l.ok) { const s = sin(l.motivo); return { ...s, res: { ...s.res, costo_usd: costo }, gastos } }
+  const ficha = fichaNueva(`escucha-${n}`, 'chequeo', 'escucha', 'sugerencia', escuchaLegible(l.escucha), 'el sonido del video terminado, escuchado entero', 'lo decide el director; no frena')
+  return { res: { costo_usd: costo, artefacto: { hay_escucha: true, escucha: l.escucha as unknown as Record<string, unknown>, modelo: r.modelo, costo_usd: costo, del_video: v.video_url }, fichas: [ficha], reemplazar_fichas: reemplazar }, gastos }
+}
+
 async function cuadrosDelVideo(P: Puertos, enc: Encargo): Promise<SalidaCodigoV> {
   const e = enc.estado_del_motor
   const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
@@ -796,7 +839,7 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string): { 
   const imagenes_clave = arr<{ n: number; url: string }>(imagenesClaveVigentes(e)?.planos)
   const senales = (cv?.senales ?? null) as SenalesDelVideo | null
   const esquema = paso.salida?.esquema ?? 'mirada_video.v1'
-  const t = tareaDeLaMirada({ cuadros, planos: g?.planos ?? [], segundos: g?.segundos ?? 0, brief_texto: b.brief.texto, red: b.brief.red, formato: b.brief.formato, contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', imagenes_clave, senales, manual_texto: b.F.manual_texto, plan_texto: b.F.plan_texto, ...(errorDeFormato ? { errorDeFormato } : {}) })
+  const t = tareaDeLaMirada({ cuadros, planos: g?.planos ?? [], segundos: g?.segundos ?? 0, brief_texto: b.brief.texto, red: b.brief.red, formato: b.brief.formato, contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', imagenes_clave, senales, manual_texto: b.F.manual_texto, plan_texto: b.F.plan_texto, escucha_texto: escuchaLegible(escuchaVigente(e)), ...(errorDeFormato ? { errorDeFormato } : {}) })
   return { ...t, esquema }
 }
 
@@ -831,7 +874,7 @@ export function procesarValorV(paso: Paso, v: Record<string, unknown>, e: Estado
   const queda = !m.coincide && quedaVueltaDelPaso(paso, e)
   const costo = queda ? costoDeVolver(pl, paso) : 0
   const cabe = queda && cabeLaVuelta(pl, e, costo)
-  if (cabe) return { res: { costo_usd: 0, artefacto: { ...m, vuelve_a_la_mesa: true, aviso_a_la_mesa: avisoDeLaMiradaALaMesa(m) } as unknown as Record<string, unknown>, reemplazar_fichas: { origen: 'chequeo' as const, donde: 'mirada' } } }
+  if (cabe) return { res: { costo_usd: 0, artefacto: { ...m, vuelve_a_la_mesa: true, aviso_a_la_mesa: avisoDeLaMiradaALaMesa(m, escuchaLegible(escuchaVigente(e))) } as unknown as Record<string, unknown>, reemplazar_fichas: { origen: 'chequeo' as const, donde: 'mirada' } } }
   const sinTope = queda ? ` · no se rehízo solo: volver a la mesa y filmar otro video (reserva US$ ${costo.toFixed(2)}) pasa el tope del encargo (US$ ${pl.limites.tope_encargo_usd}; van US$ ${e.gasto_usd.toFixed(2)})` : ''
   const fichas: Ficha[] = m.coincide ? [] : [fichaNueva(`video-no-coincide-${e.pasos_ejecutados}`, 'chequeo', 'mirada', 'bloquea', `el agente que miró el video dice que no cuenta lo que pide el guion: ${detalle}`.slice(0, 700) + sinTope, 'los cuadros del video contra el guion y la fila', m.para_la_mesa || 'rehacer el video con lo que faltó')]
   return { res: { costo_usd: 0, artefacto: { ...m, vuelve_a_la_mesa: false } as unknown as Record<string, unknown>, fichas, reemplazar_fichas: { origen: 'chequeo' as const, donde: 'mirada' } } }
@@ -1082,6 +1125,13 @@ async function enviarComponerSubtitulos(P: Puertos, enc: Encargo, paso: Paso): P
 /** 13-dic · Sprint 4 · la Locución con que E2 corrige: la del grabado (lo que dice cada corte, en el `video`) o, si no, la del guion */
 export function locucionDelVideo(v: Pick<VideoDelEncargo, 'locucion'> | undefined, g: Pick<GuionDeLaMesa, 'planos'> | undefined): string | null {
   return v && v.locucion !== undefined ? v.locucion : locucionDeLaPieza(g?.planos)
+}
+
+/** 29-dic · (CC3) la escucha, solo si es de ESTE video (la de una pasada anterior, después de volver, no vale) */
+export function escuchaVigente(e: Estado): EscuchaDelVideo | null {
+  const a = datos(e, ARTEFACTO_DE_LA_ESCUCHA)
+  const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
+  return a && v?.video_url && a.del_video === v.video_url ? escuchaDelArtefacto(a) : null
 }
 
 /** M14 · el dictamen del director, solo si es de ESTOS clips (el de una pasada anterior, después de volver a la mesa, no vale) */
@@ -1509,6 +1559,7 @@ export function contextoDeRevisorV(pl: Plantilla, e: Estado): { pieza: string; i
     ...(hechos.length ? [{ titulo: 'Material del portero', funcion: FUNCION_DEL_PORTERO, texto: hechos.map((h) => `- ${h.texto}${h.fuente ? ` (fuente: ${h.fuente})` : ''}`).join('\n') }] : []),
     ...(tablero ? [{ titulo: 'Tablero de la mesa', funcion: FUNCION_DEL_TABLERO, texto: tablero }] : []),
     ...(mirada && !mirada.sin_lectura ? [{ titulo: 'Lo que vio el agente que miró el video', funcion: FUNCION_DE_LA_MIRADA, texto: miradaLegible(mirada) }] : []),
+    ...(escuchaVigente(e) ? [{ titulo: 'Lo que oyó el modelo que escuchó el video', funcion: FUNCION_DE_LA_ESCUCHA, texto: escuchaLegible(escuchaVigente(e)) }] : []),
   ]
   return { pieza, imagenes, contexto }
 }
