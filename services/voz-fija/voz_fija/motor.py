@@ -2,7 +2,7 @@
 en el Dockerfile) y las muestras de las 4 voces en `/app/muestras`. Se carga UNA vez al arrancar; no baja nada al correr (HF_HUB_OFFLINE=1).
 
 Mismos ajustes que el estudio del 30-nov (`gen_chatterbox.py`): español, exaggeration 0,5, cfg_weight 0,5 y semilla fija por locución,
-así el mismo texto con la misma voz suena igual. La marca de agua inaudible de Resemble (`perth`) va PUESTA: si no carga, el motor no arranca.
+así el mismo texto con la misma voz suena igual. 22-dic · S4-16 (b): el idioma y la exaggeration vienen del pedido (por omisión, esos mismos). La marca de agua inaudible de Resemble (`perth`) va PUESTA: si no carga, el motor no arranca.
 """
 from __future__ import annotations
 
@@ -41,9 +41,9 @@ def cargar_motor():
         if not Path(ruta).is_file():
             raise FileNotFoundError(f'falta la muestra horneada de {v}')
 
-    def hablar(texto: str, voz: str) -> Sequence[float]:
+    def hablar(texto: str, voz: str, idioma: str = IDIOMA, exaggeration: float = 0.5) -> Sequence[float]:
         torch.manual_seed(SEMILLA)
-        wav = modelo.generate(texto, language_id=IDIOMA, audio_prompt_path=muestras[voz], exaggeration=0.5, cfg_weight=0.5)
+        wav = modelo.generate(texto, language_id=idioma, audio_prompt_path=muestras[voz], exaggeration=exaggeration, cfg_weight=0.5)
         return wav.squeeze(0).numpy().tolist()
 
     return hablar

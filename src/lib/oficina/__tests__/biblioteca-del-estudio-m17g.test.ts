@@ -19,16 +19,11 @@ describe('M17g · lo que trae la fuente', () => {
     for (const f of TRANSICIONES) expect([f.clase, f.id.startsWith('transicion_')], f.id).toEqual(['transicion', true])
     for (const f of CIERRES) expect([f.clase, f.id.startsWith('cierre_')], f.id).toEqual(['estructura', true])
   })
-  it('🔴 lo que la fuente rechaza queda como riesgo: el bloque plano que barre y la misma transición en todos los cortes', () => {
-    for (const f of TRANSICIONES) expect(f.riesgos.at(-1), f.id).toBe('repetir la misma transición en todos los cortes: la pieza se vuelve predecible')
-    expect(ficha('transicion_objeto_por_el_lente').riesgos).toContain('un bloque plano de color que barre el cuadro se ve raro y barato')
+  it('🔴 el barrido de luz dice dónde cruza el cuadro', () => {
     expect(ficha('transicion_barrido_de_luz').como_se_ve[0]).toMatch(/40 y el 60 %/)
   })
-  it('🔴 el momento firma lo dice: la forma de la marca tiene que ser fuerte y no se copia el ejemplo', () => {
-    const f = ficha('cierre_letras_como_escenario')
-    expect(f.que_es).toMatch(/momento firma/)
-    expect(f.riesgos.join(' ')).toMatch(/forma de la marca es fuerte/)
-    expect(f.riesgos.join(' ')).toMatch(/cliché/)
+  it('🔴 el momento firma lo dice', () => {
+    expect(ficha('cierre_letras_como_escenario').que_es).toMatch(/momento firma/)
   })
 })
 

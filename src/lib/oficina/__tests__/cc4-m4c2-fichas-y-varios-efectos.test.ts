@@ -32,7 +32,7 @@ describe('M4c-2 · las fichas de efectos, con la forma de la biblioteca', () => 
     expect(ficha('corte_de_navaja').pide.duro).toEqual([])
   })
   it('🔴 describen, no ordenan: ninguna habla como reglamento (la misma vara de la biblioteca)', () => {
-    const conReglamento = { ...ficha('corte_de_navaja'), riesgos: ['Cuándo no: en un tema triste'] }
+    const conReglamento = { ...ficha('corte_de_navaja'), ejemplos: ['Cuándo no: en un tema triste'] }
     expect(problemasDeLaFicha(conReglamento).join(' ')).toMatch(/reglamento/)
     expect(FICHAS_DE_EFECTOS.flatMap(problemasDeLaFicha)).toEqual([])
   })
@@ -87,7 +87,8 @@ describe('M4c-2 · los frenos exactos para el director (CC1 · M14): solo «dato
       { n: 1, efectos: [{ id: 'billete', dato: '35 años' }] },
       { n: 2, efectos: [{ id: 'billete', dato: '40 años' }] },
       { n: 3, efectos: [{ id: 'billete' }] },
-      { n: 4, efectos: [{ id: 'teclas_que_predicen', dato: '1.200 clientes' }] },
+      // 29-dic · M4 (2b) · las teclas llevan lo que se escribe y tres sugerencias; cada sugerencia está en un hecho
+      { n: 4, efectos: [{ id: 'teclas_que_predicen', dato: 'clientes / 1.200 clientes / 35 años de cocina / desde 1990' }] },
     ], material)
     expect(f).toEqual([
       { plano: 2, efecto: 'billete', regla: 'dato_no_real', motivo: '«Billete»: «40 años» no está en el material del cliente' },
@@ -134,6 +135,9 @@ describe('M4c-2 · el texto exacto de los ⛔ y lo que la ficha describe (🟡 d
       ['tipeo', ['letra_por_letra']],
       ['resaltar_la_palabra', ['palabra_gigante', 'contador']],
       ['contador', ['resaltar_la_palabra']],
+      ['glitch_en_el_corte', ['destello_blanco', 'texto_con_glitch']],
+      ['destello_blanco', ['glitch_en_el_corte']],
+      ['texto_con_glitch', ['glitch_en_el_corte']],
     ])
   })
   it('🔴 d7 · cada ficha trae lo que AYUDA (no solo los ⛔): ninguna llega vacía', () => {
