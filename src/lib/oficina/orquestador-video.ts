@@ -48,6 +48,7 @@ import { aprobacionDe, propuestasDe } from './video/aprobacion'
 import { esCalidadDelVideo, sonFormatosDeLaPieza } from './video/propuestas'
 import { ARTEFACTO_PEDIDO_BORRADOR, avisoDeBorradorIncompleto, borradorActivo, borradoresOmitidos, OMITIDO_APAGADO, FUNCION_BORRADOR_VIDEO, pedidosDeLosBorradores, RESOLUCION_DEL_BORRADOR_POR_OMISION, resolucionDelBorrador, type BorradorDeLaPropuesta, type BorradoresDeVideo } from './video/borradores'
 import { conPrimerCuadro, pedidoComoElVideoEncendido, pedidosPorPlano, type PedidoDePlano } from './video/planos'
+import { corridaUnicaEncendida, tramosDeLosClips } from './video/corrida'
 import { avisoDeNoEspera, clipAnteriorDe, eslabonesDeLaCadena, esperaEnLaCadena, plazoDeLaCadena, queHacerConElEslabon, respaldoDelEslabon, ultimoCuadroContinuaEncendido, type PrimerCuadroDeLaCadena } from './video/continuidad'
 import { cotizarElFinal, type CotizacionFinal } from './video/cotizacion-final'
 import { FUNCION_LOCUCION, pasoDeLocucion } from './video/locucion'
@@ -501,9 +502,11 @@ async function pedido(P: Puertos, enc: Encargo, pl: Plantilla, e: Estado): Promi
     const ic = imagenesClaveVigentes(e)
     // 01-dic · M16 C2 · los ensayos dibujados viajan solo si el dueño eligió «ensayo 3D» al aprobar
     const ensayos = ensayosParaElClip(e)
-    const pp = pedidosPorPlano({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...(ensayos ? { ensayos } : {}), ...((r) => (r ? { resolucion: r } : {}))(calidadDeLaPieza(pl, e)), ...(pedidoComoElVideoEncendido(pl) ? { pedido_como_el_video: true } : {}), ...(ic?.planos?.length ? { imagenesClave: ic.planos.map((x) => ({ n: x.n, url: x.url })) } : {}), ...kitsDeLaHoja(ic?.kits, null), ...mp, ...(ultimoCuadroContinuaEncendido(pl.limites) ? { continuidad: { cierres: (ic?.planos ?? []).flatMap((x) => (x.imagenes && x.imagenes.length > 1 && x.imagenes[1] ? [{ n: x.n, url: x.imagenes[1] }] : [])) } } : {}) })
+    const pp = pedidosPorPlano({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...(ensayos ? { ensayos } : {}), ...((r) => (r ? { resolucion: r } : {}))(calidadDeLaPieza(pl, e)), ...(pedidoComoElVideoEncendido(pl) ? { pedido_como_el_video: true } : {}), ...(ic?.planos?.length ? { imagenesClave: ic.planos.map((x) => ({ n: x.n, url: x.url })) } : {}), ...kitsDeLaHoja(ic?.kits, null), ...mp, ...(corridaUnicaEncendida(pl.limites) ? { corridaUnica: true } : {}), ...(ultimoCuadroContinuaEncendido(pl.limites) ? { continuidad: { cierres: (ic?.planos ?? []).flatMap((x) => (x.imagenes && x.imagenes.length > 1 && x.imagenes[1] ? [{ n: x.n, url: x.imagenes[1] }] : [])) } } : {}) })
     if (!pp.ok) return { res: { costo_usd: 0 }, fallido: `los pedidos por plano no son válidos: ${pp.errores.join(' · ')}` }
     planos = pp.pedidos
+    // 22-dic · M10 (a) · lo que la corrida dejó sin usar (la imagen propia de un plano de adentro) va como chequeo: nunca en silencio
+    for (const [i, av] of (pp.avisos ?? []).entries()) fichas.push(fichaNueva(`video-corrida-${e.pasos_ejecutados}-${i}`, 'chequeo', 'video', 'sugerencia', av, 'una sola corrida (M10 a)', 'mirar que el plano siga bien sin su imagen propia'))
   }
   return { res: { costo_usd: 0, artefacto: { pedido: a.pedido, clave, fotos_no_halladas: a.pedido.fotos_no_halladas, avisos_del_guion: g.avisos ?? [], vuelve_a_la_mesa: false, ...(planos ? { planos } : {}), ...(duracionNueva ?? {}) }, ...(fichas.length ? { fichas } : {}) } }
 }
@@ -1673,6 +1676,8 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   const enSeco = l.clips.every((c) => c.video_url.startsWith(PREFIJO_DRY))
   const pl = enSeco ? null : await plantillaDe(P, enc).catch(() => null)
   const g = datos(enc.estado_del_motor, 'guion') as unknown as GuionDeLaMesa | undefined
+  // 22-dic · M10 (a) · el clip de una corrida se reparte en sus planos para los textos y los efectos (el archivo sigue siendo uno); en el rearmado la composición sale de la línea del dueño, la mezcla sí se reparte
+  const porPlano = tramosDeLosClips(l.clips, (datos(enc.estado_del_motor, 'pedido_video')?.planos as Array<{ n: number; corrida?: number[] }> | undefined) ?? [], g?.planos ?? [])
   const video = P.video
   // 21-dic · M5 · con la locución encendida, la voz de la pieza entra como pista propia (apagada = como hoy: la voz que trae cada clip)
   // 🟡 de CC6 (nada en silencio): encendida y la pieza no trajo el artefacto de la locución → se dice (los clips se pidieron sin voz)
@@ -1680,8 +1685,9 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   // (en seco `pl` es null: la plantilla no se lee y la locución cuenta como apagada; sin aviso)
   const vz: { voz: Array<{ url: string; en_s: number }>; aviso?: string; avisos: string[] } = !locucionEncendida(pl) ? { voz: [], avisos: [] }
     : locu === undefined ? { voz: [], aviso: AVISO_LOCUCION_SIN_ARTEFACTO, avisos: [] }
-    : vozDeLaPieza(locu, l.clips)
-  const sonEfectos = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: !!pl && musicaPropiaEncendida(pl), refuerzo: refuerzoDeLosEfectos(pl), efectos_despues: efectosVanDespues(pl, sonidoEncendido(pl)), planos: g?.planos ?? [], clips: l.clips, voz: vz.voz, ...(video?.kitSonoro ? { kit: () => video.kitSonoro!(enc.client_id) } : {}) })
+    // 29-dic · M10 (a) · pedido de CC7 · por plano (`porPlano`): en una corrida, la voz de cada plano de adentro cae en el inicio de SU plano dentro del clip
+    : vozDeLaPieza(locu, porPlano)
+  const sonEfectos = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: !!pl && musicaPropiaEncendida(pl), refuerzo: refuerzoDeLosEfectos(pl), efectos_despues: efectosVanDespues(pl, sonidoEncendido(pl)), planos: g?.planos ?? [], clips: porPlano, voz: vz.voz, ...(video?.kitSonoro ? { kit: () => video.kitSonoro!(enc.client_id) } : {}) })
   // lo de la voz va en el aviso de la pieza (la lista `avisos` es de los efectos de la hoja)
   const avisoDeVoz = [vz.aviso, ...vz.avisos].filter(Boolean).join(' · ')
   const son = avisoDeVoz ? { ...sonEfectos, aviso: [sonEfectos.aviso, avisoDeVoz].filter(Boolean).join(' · ') } : sonEfectos
@@ -1709,7 +1715,7 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
     const u1 = sinEfectos(unido, 'el servicio de render no está configurado')
     return { ...u1, aviso: [u1.aviso, 'el video sale sin textos ni cierre de marca: el servicio de render no está configurado'].filter(Boolean).join(' · '), compuesto: { compuesto: false, motivo: 'el servicio de render no está configurado', pedidos_de_render: 0, avisos: [] } }
   }
-  const c = rea ? empezarRearmado(unido, rea, conSub, ahora) : empezarComposicion(unido, l.clips, conSub, ahora)
+  const c = rea ? empezarRearmado(unido, rea, conSub, ahora) : empezarComposicion(unido, porPlano, conSub, ahora)
   const c1 = conTexto ? c : { ...c, solo_subtitulos: true as const }
   // 10-dic · E2 · subtitulado encendido: el borrador del oído va al agente (`subtitular`) y se rinde en `componer_subtitulos`. El rearmado no (sigue sin agentes: decisión de Emilio 29-nov)
   return seguirComponiendo(P, enc, !rea && c1.fase === 'analizando' && subtituladoEncendido(pl) ? { ...c1, para_el_agente: true } : c1, ahora)
