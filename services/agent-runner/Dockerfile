@@ -32,6 +32,14 @@ RUN apt-get update \
 # libegl1 + libgles2: el ojo (mediapipe) abre libEGL.so.1 y libGLESv2.so.2 al cargar el segmentador, aunque corra en CPU.
 # Son las únicas librerías del sistema que piden los .so del venv del ojo y que la imagen slim no trae (revisado por DT_NEEDED).
 
+# ─── DeepFilterNet (S4-14 (2) · Emilio 18:09Z, vía Lenovo 22-dic 18:24Z) ───
+# Limpia la voz de las tomas que graba el cliente (`src/lib/video-limpiar-voz.ts`, POST /video/limpiar-voz). MIT/Apache (código y pesos), sin GPU.
+# Versión fijada por su huella: si el archivo publicado cambiara, la construcción falla aquí, y el código la vuelve a comprobar antes de cada uso.
+RUN curl -fsSL -o /usr/local/bin/deep-filter https://github.com/Rikorose/DeepFilterNet/releases/download/v0.5.6/deep-filter-0.5.6-x86_64-unknown-linux-musl \
+    && echo "70775e251eee44c0f2451a1e833326cf8bcbbe304d3e7cd12851e6fce72ef7da  /usr/local/bin/deep-filter" | sha256sum -c - \
+    && chmod 755 /usr/local/bin/deep-filter \
+    && /usr/local/bin/deep-filter --version
+
 # Astral `uv` for fast Python tool installs (used by meta-ads-mcp).
 RUN curl -LsSf https://astral.sh/uv/install.sh | sh \
     && mv /root/.local/bin/uv /usr/local/bin/uv

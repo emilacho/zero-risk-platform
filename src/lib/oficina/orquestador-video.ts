@@ -55,6 +55,8 @@ import { cortarYComponer, FUNCION_CORTAR_Y_COMPONER } from './video/paso-grabado
 import { ensayoEncendido, ensayosParaElClip, FUNCION_ENSAYO_3D, FUNCION_ENSAYO_3D_PROPUESTAS, pasoDelEnsayo3d, pasoDelEnsayo3dDeLasPropuestas } from './video/ensayo-del-plano'
 import { FUNCION_DESCRIBIR_CLIPS, pasoDescribirClips } from './video/descripciones-del-material'
 import { FUNCION_LEER_TRANSCRIPCIONES, pasoLeerTranscripciones } from './video/transcripciones-del-material'
+import { ARTEFACTO_LIMPIEZA_DE_VOZ, FUNCION_LIMPIEZA_DE_VOZ, pasoDeLimpiezaDeVoz } from './video/limpieza-de-voz'
+import { limpiezaDeLaLista, tomasDeLaLimpieza } from './video/eleccion-de-limpieza'
 import { musicaPropiaEncendida } from './video/audio-del-clip'
 import { cuadroExactoEncendido } from './video/cuadro-exacto'
 import { mezclaDeLaPieza, refuerzoDeLosEfectos, sonidoEncendido, type ClipEnOrden, type MezclaDelUnidor, type PlanoConSonido } from './video/mezcla'
@@ -224,6 +226,8 @@ export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, p
     case FUNCION_CORTAR_Y_COMPONER: return cortarYComponer(P, enc, pl)
     // 13-dic · Sprint 4 (CC3) · las transcripciones de los clips del material grabado (solo lee lo vigente; US$ 0)
     case FUNCION_LEER_TRANSCRIPCIONES: return pasoLeerTranscripciones(P, enc)
+    // 22-dic · S4-14 (2) (CC3) · la limpieza de voz de las tomas: la medida y las versiones suave y limpia (apagada; el agente elige)
+    case FUNCION_LIMPIEZA_DE_VOZ: return pasoDeLimpiezaDeVoz(P, enc, pl)
     default: return { res: { costo_usd: 0 }, fallido: `función de código «${paso.funcion}» sin implementar` }
   }
 }
@@ -958,7 +962,9 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string, pl?
     const previa = datos(e, ARTEFACTO_LISTA) as { verificada?: boolean; devolucion?: string } | undefined
     // 16-dic · DECISIÓN de Emilio 18:06Z · el editor monta SEGÚN el guion de la mesa (si la plantilla tiene mesa antes de montar); sin guion, como antes
     const guion = (datos(e, 'guion') as { texto?: unknown } | undefined)?.texto
-    const task = tareaDelMontajista({ brief_texto: b?.brief?.texto ?? '', red: b?.brief?.red ?? '', formato: b?.brief?.formato ?? 'reel', segundos: rangoGuardado(e), material: materialDelEncargo(e), contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', ...(typeof guion === 'string' && guion.trim() ? { guion_texto: guion } : {}), ...(pl && guiaDeCorteEncendida(pl) ? { guia_de_corte: true } : {}), ...(reglasDelEditorEncendidas(pl) ? { reglas: { marcas: marcasLegibles, seccion: SECCION_DE_LAS_REGLAS } } : {}),...(previa?.verificada === false && previa.devolucion ? { devolucion: previa.devolucion } : {}), ...(errorDeFormato ? { errorDeFormato } : {}) })
+    // 23-dic · SPRINT DE CONEXIÓN (a) · S4-14 (2) · la medida de la limpieza de voz de cada toma (CC3); sin medida, la tarea queda como siempre
+    const limpieza = tomasDeLaLimpieza(datos(e, ARTEFACTO_LIMPIEZA_DE_VOZ))
+    const task = tareaDelMontajista({ brief_texto: b?.brief?.texto ?? '', red: b?.brief?.red ?? '', formato: b?.brief?.formato ?? 'reel', segundos: rangoGuardado(e), material: materialDelEncargo(e), contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', ...(typeof guion === 'string' && guion.trim() ? { guion_texto: guion } : {}), ...(pl && guiaDeCorteEncendida(pl) ? { guia_de_corte: true } : {}), ...(reglasDelEditorEncendidas(pl) ? { reglas: { marcas: marcasLegibles, seccion: SECCION_DE_LAS_REGLAS } } : {}),...(previa?.verificada === false && previa.devolucion ? { devolucion: previa.devolucion } : {}), ...(limpieza.medidas.length ? { limpieza } : {}), ...(errorDeFormato ? { errorDeFormato } : {}) })
     return { task, images: [], esquema }
   }
   // 10-dic · E2 · el agente corrige los subtítulos: el borrador del oído, la Locución del guion y las palabras de la marca
@@ -1014,7 +1020,11 @@ export function procesarValorV(paso: Paso, v: Record<string, unknown>, e: Estado
     return { res: { costo_usd: 0, artefacto: { ...d, ...efectos, legible: dictamenLegible(d, 0), del_video: String(cc?.del_video ?? '') } as unknown as Record<string, unknown> } }
   }
   // 13-dic · S4 · la lista del montajista, leída sin corregir nada; la verifica el paso siguiente (`verificar_cortes`)
-  if (paso.clave === PASO_MONTAR) return { res: { costo_usd: 0, artefacto: { ...leerListaDeCortes(v), verificada: false } as unknown as Record<string, unknown> } }
+  // 23-dic · SPRINT DE CONEXIÓN (a) · con la lista va la elección de la limpieza de voz, leída y verificada (la usa `cortar_y_componer` con `audiosParaElCorte`)
+  if (paso.clave === PASO_MONTAR) {
+    const limpieza = limpiezaDeLaLista(v.limpieza, tomasDeLaLimpieza(datos(e, ARTEFACTO_LIMPIEZA_DE_VOZ)))
+    return { res: { costo_usd: 0, artefacto: { ...leerListaDeCortes(v), ...(limpieza ? { limpieza } : {}), verificada: false } as unknown as Record<string, unknown> } }
+  }
   // 10-dic · E2 · la respuesta del agente se guarda TAL CUAL con el video que corrigió; la valida `componer_subtitulos` contra el oído de ESE video
   if (paso.clave === PASO_SUBTITULAR) {
     const vid = datos(e, 'video') as unknown as VideoDelEncargo | undefined
