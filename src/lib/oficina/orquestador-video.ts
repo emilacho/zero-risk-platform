@@ -39,7 +39,7 @@ import { CONTRATOS_EN_TEXTO } from './pedidos'
 import { fotosDeReferencia, type FotoDeReferencia } from './foto-de-referencia'
 import { fotoPorId } from './id-de-foto'
 import { configDelKit,elementosConKit, kitDe, kitsDeLaHoja, promptDelKit, promptDelKitFinal, tipoDe, type KitDelElemento } from './video/kit'
-import { avisoDeLaRevisionALaMesa, calidadDeLaFase, criticaDuraEncendida, faseDeProduccion, hayCriticaGrave, imagenesClaveVigentes, leerRevisionDeImagenesClave, pedidosDeImagenClave, PASO_IMAGENES_CLAVE, PASO_REVISAR_IMAGENES_CLAVE, SEGUNDOS_PARA_DOS_CUADROS, tareaDeLaRevisionDeImagenesClave, type ImagenClaveDelPlano, type ImagenesClave, type PlanoDeLaHoja } from './video/imagen-clave'
+import { avisoDeLaRevisionALaMesa, calidadDeLaFase, criticaDuraEncendida, faseDeProduccion, hayCritica, lineaDeLaCritica, imagenesClaveVigentes, leerRevisionDeImagenesClave, pedidosDeImagenClave, PASO_IMAGENES_CLAVE, PASO_REVISAR_IMAGENES_CLAVE, SEGUNDOS_PARA_DOS_CUADROS, tareaDeLaRevisionDeImagenesClave, type ImagenClaveDelPlano, type ImagenesClave, type PlanoDeLaHoja } from './video/imagen-clave'
 import { aprobacionDe, propuestasDe } from './video/aprobacion'
 import { ARTEFACTO_PEDIDO_BORRADOR, avisoDeBorradorIncompleto, borradorActivo, borradoresOmitidos, OMITIDO_APAGADO, FUNCION_BORRADOR_VIDEO, pedidosDeLosBorradores, RESOLUCION_DEL_BORRADOR_POR_OMISION, resolucionDelBorrador, type BorradorDeLaPropuesta, type BorradoresDeVideo } from './video/borradores'
 import { pedidosPorPlano, type PedidoDePlano } from './video/planos'
@@ -847,18 +847,18 @@ function procesarRevisionDeImagenesClave(paso: Paso, v: Record<string, unknown>,
   const conCritica = criticaDuraEncendida(pl.limites as unknown as Record<string, unknown>)
   const rv = conCritica ? leida : { coincide: leida.coincide, por_plano: leida.por_plano, para_la_mesa: leida.para_la_mesa }
   const reemplazar = { origen: 'chequeo' as const, donde: 'revision_imagen_clave' }
-  // un punto grave de la crítica devuelve a la mesa igual que un plano que no coincide: la MISMA vuelta (max 1) y el MISMO tope; la mesa decide qué toma (D9)
-  const queda = (!rv.coincide || hayCriticaGrave(rv)) && quedaVueltaDelPaso(paso, e)
+  // Lenovo 29-dic 07:15Z (D9): TODA crítica llega al director, como un plano que no coincide: la MISMA vuelta (max 1) y el MISMO tope; el director decide qué toma
+  const queda = (!rv.coincide || hayCritica(rv)) && quedaVueltaDelPaso(paso, e)
   const costo = queda ? costoDeVolver(pl, paso) : 0
   if (queda && cabeLaVuelta(pl, e, costo)) return { res: { costo_usd: 0, artefacto: { ...rv, vuelve_a_la_mesa: true, aviso_a_la_mesa: avisoDeLaRevisionALaMesa(rv) } as unknown as Record<string, unknown>, reemplazar_fichas: reemplazar } }
   const detalle = rv.por_plano.filter((p) => !p.coincide).map((p) => `plano ${p.plano}: ${p.correccion || 'no coincide'}`).join(' · ') || rv.para_la_mesa || 'sin detalle'
   const porque = queda ? ' · no volvió a la mesa: rehacer la hoja y sus imágenes no cabe en el tope del encargo' : (e.vueltas?.[paso.clave] ?? 0) > 0 ? ' · ya volvió una vez a la mesa' : ''
   const fichas: Ficha[] = rv.coincide ? [] : [fichaNueva(`imagen-clave-no-coincide-${e.pasos_ejecutados}`, 'chequeo', 'revision_imagen_clave', 'sugerencia', `el agente que revisó las imágenes clave dice que no todas cuentan lo que pide la hoja: ${detalle}`.slice(0, 700) + porque, 'las imágenes clave contra la hoja de planos', rv.para_la_mesa || 'mirar esos planos en el video')]
-  // la crítica que no volvió a la mesa (leve, sin vuelta o sin tope) viaja como SUGERENCIA a quien sigue: nunca bloquea
+  // la crítica que no pudo volver a la mesa (ya volvió o no cabe en el tope) viaja como SUGERENCIA a la jefatura: nunca bloquea
   if (rv.critica?.length) {
-    const puntos = rv.critica.map((p) => `${p.plano > 0 ? `plano ${p.plano}` : 'la pieza entera'}${p.grave ? ' (grave)' : ''}: ${p.problema}${p.que_hacer ? ` → ${p.que_hacer}` : ''}`).join(' · ')
+    const puntos = rv.critica.map((p) => lineaDeLaCritica(p).slice(2)).join(' · ')
     // sin recorte: la jefatura lee la crítica entera; el largo ya lo acota el esquema (12 puntos, 600 caracteres por campo)
-    fichas.push(fichaNueva(`imagen-clave-critica-${e.pasos_ejecutados}`, 'chequeo', 'revision_imagen_clave', 'sugerencia', `la crítica dura antes de pagar los clips: ${puntos}` + (hayCriticaGrave(rv) ? porque : ''), 'la secuencia de imágenes clave antes de filmar', 'mirar esos puntos en el video'))
+    fichas.push(fichaNueva(`imagen-clave-critica-${e.pasos_ejecutados}`, 'chequeo', 'revision_imagen_clave', 'sugerencia', `la crítica dura antes de pagar los clips: ${puntos}` + porque, 'la secuencia de imágenes clave antes de filmar', 'mirar esos puntos en el video'))
   }
   return { res: { costo_usd: 0, artefacto: { ...rv, vuelve_a_la_mesa: false } as unknown as Record<string, unknown>, fichas, reemplazar_fichas: reemplazar } }
 }

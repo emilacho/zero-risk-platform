@@ -293,8 +293,8 @@ export interface RevisionDeImagenesClave {
  * 29-dic · M9 «antes» · LA CRÍTICA DURA ANTES DE PAGAR (decisión de Emilio 21-dic 21:29Z · orden 29-dic 07:20 «manda a hacer todo eso»).
  * Sobre el material barato (las imágenes clave finales, antes de pedir los clips pagados) el mismo revisor mira además la pieza ENTERA como un
  * director exigente: el arranque, si las tomas aburren, si se ve plástico, y lo que él vea. JUZGA EL AGENTE; el código solo arma el pedido y lee.
- * Lo que dice va a la mesa (donde trabaja el director), que decide (D9): un punto `grave` puede devolverla UNA vez, con la misma vuelta y el mismo
- * tope de la revisión de siempre; lo leve viaja como dato. Nada frena. Apagado (`limites.video.critica_dura` ≠ true) el pedido y el camino son los de hoy.
+ * Lo que dice va a la mesa (donde trabaja el director), que decide (D9): cualquier punto, leve o grave, la devuelve UNA vez (Lenovo 29-dic 07:15Z), con
+ * la misma vuelta y el mismo tope de la revisión de siempre; `grave` es solo la etiqueta que sugiere el revisor. Nada frena. Apagado (`limites.video.critica_dura` ≠ true) el pedido y el camino son los de hoy.
  * 0 = la pieza entera (el ritmo, el arranque); n = el plano n.
  */
 export interface PuntoDeLaCritica { plano: number; problema: string; que_hacer: string; grave: boolean }
@@ -320,10 +320,10 @@ export function leerRevisionDeImagenesClave(v: Record<string, unknown>): Revisio
   return { coincide: v.coincide === true, por_plano, para_la_mesa: txt(v.para_la_mesa), ...(critica.length ? { critica } : {}) }
 }
 
-/** ¿la crítica trae algo que el agente juzgó grave? (lo único que puede devolver a la mesa sin que falle la coincidencia) */
-export const hayCriticaGrave = (r: RevisionDeImagenesClave): boolean => (r.critica ?? []).some((p) => p.grave)
+/** ¿la crítica trae algún punto? Lenovo 29-dic 07:15Z (D9): TODA observación llega al director, también la leve; `grave` es solo la etiqueta que sugiere el revisor, no una puerta */
+export const hayCritica = (r: RevisionDeImagenesClave): boolean => (r.critica ?? []).length > 0
 
-const lineaDeLaCritica = (p: PuntoDeLaCritica): string => `- ${p.plano > 0 ? `plano ${p.plano}` : 'la pieza entera'}${p.grave ? ' (grave)' : ''}: ${p.problema}${p.que_hacer ? ` → ${p.que_hacer}` : ''}`
+export const lineaDeLaCritica = (p: PuntoDeLaCritica): string => `- ${p.plano > 0 ? `plano ${p.plano}` : 'la pieza entera'}${p.grave ? ' (grave, según el revisor)' : ''}: ${p.problema}${p.que_hacer ? ` → ${p.que_hacer}` : ''}`
 
 const lineaDelPlano = (p: PlanoDeLaHoja): string => {
   const campos = [
@@ -376,7 +376,7 @@ export function tareaDeLaRevisionDeImagenesClave(o: { imagenes: ImagenClaveDelPl
 }
 
 /** M9 antes · lo que se le suma al revisor con la crítica encendida: mirar la pieza entera antes de pagar. Los ejemplos son de Emilio (reel 20) y no son una lista */
-export const SECCION_DE_LA_CRITICA_DURA = '## La crítica dura, antes de pagar\nEstas imágenes son baratas; los clips que vienen después, no. Antes de que se paguen, mira la secuencia ENTERA como un director exigente que no quiere pagar por algo flojo. Por ejemplo: un arranque flojo que no engancha en el primer segundo, tomas aburridas (el mismo encuadre una y otra vez, nada que cambie), algo que se ve plástico o falso. Son ejemplos, no una lista: lo que tú veas, con tu criterio. Por cada punto di el plano (0 si es la pieza entera), qué falla, qué haría la mesa y si es grave. Tus puntos van a la mesa, que decide. Si la pieza está bien, deja la crítica vacía: no inventes defectos para cumplir.'
+export const SECCION_DE_LA_CRITICA_DURA = '## La crítica dura, antes de pagar\nEstas imágenes son baratas; los clips que vienen después, no. Antes de que se paguen, mira la secuencia ENTERA como un director exigente que no quiere pagar por algo flojo. Por ejemplo: un arranque flojo que no engancha en el primer segundo, tomas aburridas (el mismo encuadre una y otra vez, nada que cambie), algo que se ve plástico o falso. Son ejemplos, no una lista: lo que tú veas, con tu criterio. Por cada punto di el plano (0 si es la pieza entera), qué falla, qué haría la mesa y si te parece grave. Todos tus puntos van al director, que decide. Si la pieza está bien, deja la crítica vacía: no inventes defectos para cumplir.'
 
 /** lo que la mesa recibe cuando las imágenes clave vuelven (la dirección lo lee como devolución). Puro */
 export function avisoDeLaRevisionALaMesa(r: RevisionDeImagenesClave): string {
@@ -385,7 +385,7 @@ export function avisoDeLaRevisionALaMesa(r: RevisionDeImagenesClave): string {
   return [
     ...(malos.length || !critica.length ? ['Un agente revisó las imágenes clave (el storyboard) ANTES de filmar y no todas cuentan lo que pide la hoja. Corrijan la hoja de esos planos y vuelvan a integrarla completa:'] : []),
     ...malos.map((p) => `- plano ${p.plano}: ${p.correccion || 'no coincide con la hoja'}`),
-    ...(critica.length ? [`La crítica dura antes de pagar los clips (la mesa decide qué toma; lo leve es sugerencia, no orden; si cambian la hoja, vuelvan a integrarla completa):`, ...critica.map(lineaDeLaCritica)] : []),
+    ...(critica.length ? [`La crítica dura antes de pagar los clips (llegan todos los puntos; «grave» es la etiqueta del revisor: el director decide qué toma; si cambian la hoja, vuelvan a integrarla completa):`, ...critica.map(lineaDeLaCritica)] : []),
     ...(r.para_la_mesa ? [`Lo que pide el agente: ${r.para_la_mesa}`] : []),
   ].join('\n').slice(0, 3000)
 }

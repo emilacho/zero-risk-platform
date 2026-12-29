@@ -3,7 +3,8 @@
  * Sin red y a US$ 0, por el CAMINO REAL (abrir → mesa → imagenes_clave → revisar_imagenes_clave → pedido → brazo → cuadros → mirada → jefatura),
  * con dos clientes de rubros distintos. La vara de 3 eslabones:
  *  · LO VE: con `limites.video.critica_dura` el revisor recibe la sección y el contrato de la crítica (por el llamador real, `orquestador.ts`);
- *  · LO LEE: un punto grave devuelve a la mesa UNA vez con la crítica en su aviso; lo leve llega como ficha de sugerencia a la jefatura;
+ *  · LO LEE: TODA crítica, leve o grave, llega al director (Lenovo 29-dic 07:15Z · D9): devuelve a la mesa UNA vez con la crítica en su aviso;
+ *    `grave` es solo la etiqueta del revisor; si ya volvió o no cabe, la crítica llega como ficha de sugerencia a la jefatura;
  *  · CADA CAMINO: apagada (como nace) el pedido y el camino son los de hoy, aunque el agente diga de más.
  */
 import { describe, expect, it } from 'vitest'
@@ -14,13 +15,13 @@ import { leerBriefCreativo } from '@/lib/cadena/brief-creativo'
 import { leerConcepto, type InsumosDelConcepto } from '@/lib/cadena/conceptos'
 import type { FormatosPorRed } from '@/lib/cadena/tipos'
 import { abrirEncargo } from '../orquestador'
-import { procesarValorV, recibirVideo } from '../orquestador-video'
-import { VIDEO_MESA, VIDEO_MESA_ENCENDIDA } from '../plantillas/video-mesa'
+import { costoDeVolver, procesarValorV, recibirVideo } from '../orquestador-video'
+import { TOPE_DE_VIDEO_MESA_USD, VIDEO_MESA, VIDEO_MESA_ENCENDIDA } from '../plantillas/video-mesa'
 import type { PuertoDeVideo } from '../puertos'
 import { TARGET_STEP_PRODUCIR } from '../sobre'
 import { instantesPorPlano, PASO_MIRAR_VIDEO, senalesDeLaSalida } from '../video/mirada'
 import {
-  avisoDeLaRevisionALaMesa, CONTRATO_DE_LA_CRITICA, criticaDuraEncendida, hayCriticaGrave, leerRevisionDeImagenesClave, PASO_REVISAR_IMAGENES_CLAVE, revisionLegible,
+  avisoDeLaRevisionALaMesa, CONTRATO_DE_LA_CRITICA, criticaDuraEncendida, hayCritica, leerRevisionDeImagenesClave, PASO_REVISAR_IMAGENES_CLAVE, revisionLegible,
   SECCION_DE_LA_CRITICA_DURA, tareaDeLaRevisionDeImagenesClave,
 } from '../video/imagen-clave'
 import { procesarSalida } from '../salida'
@@ -61,8 +62,9 @@ describe('M9 antes · las piezas', () => {
       { plano: 0, problema: 'arranque flojo: el primer segundo es una fachada quieta', que_hacer: 'abrir con las manos en movimiento', grave: true },
       { plano: 2, problema: 'se ve plástico', que_hacer: 'textura real en la piel', grave: false },
     ])
-    expect(hayCriticaGrave(r)).toBe(true)
-    expect(hayCriticaGrave(leerRevisionDeImagenesClave(JSON.parse(LEVE)))).toBe(false)
+    expect(hayCritica(r)).toBe(true)
+    expect(hayCritica(leerRevisionDeImagenesClave(JSON.parse(LEVE)))).toBe(true)
+    expect(hayCritica(leerRevisionDeImagenesClave(JSON.parse(LIMPIA)))).toBe(false)
     expect('critica' in leerRevisionDeImagenesClave(JSON.parse(LIMPIA))).toBe(false)
     expect(leerRevisionDeImagenesClave({ coincide: true, por_plano: [], critica: [{ plano: 'x', problema: 'a' }, { plano: 1, problema: '  ' }, 'basura'] })).toEqual({ coincide: true, por_plano: [], para_la_mesa: '' })
   })
@@ -70,8 +72,8 @@ describe('M9 antes · las piezas', () => {
     const r = leerRevisionDeImagenesClave(JSON.parse(GRAVE))
     const aviso = avisoDeLaRevisionALaMesa(r)
     expect(aviso).not.toContain('no todas cuentan lo que pide la hoja')
-    expect(aviso).toContain('La crítica dura antes de pagar los clips (la mesa decide qué toma')
-    expect(aviso).toContain('- la pieza entera (grave): arranque flojo: el primer segundo es una fachada quieta → abrir con las manos en movimiento')
+    expect(aviso).toContain('La crítica dura antes de pagar los clips (llegan todos los puntos; «grave» es la etiqueta del revisor: el director decide qué toma')
+    expect(aviso).toContain('- la pieza entera (grave, según el revisor): arranque flojo: el primer segundo es una fachada quieta → abrir con las manos en movimiento')
     expect(aviso).toContain('- plano 2: se ve plástico → textura real en la piel')
     expect(revisionLegible(r)).toContain('La crítica dura antes de pagar:')
     // con un plano que no coincide, el aviso de siempre sigue arriba
@@ -107,19 +109,23 @@ describe('M9 antes · lo que hace la sala con la crítica', () => {
   it('🔴 ENCENDIDA y grave: vuelve a la mesa con la crítica en el aviso; sin vuelta o sin tope sigue con una ficha de SUGERENCIA que dice por qué', () => {
     const vuelve = procesarValorV(revisar, JSON.parse(GRAVE), estado(3), CON_CRITICA)!
     expect(vuelve.res.artefacto).toMatchObject({ vuelve_a_la_mesa: true })
-    expect(String((vuelve.res.artefacto as { aviso_a_la_mesa: string }).aviso_a_la_mesa)).toContain('- la pieza entera (grave): arranque flojo')
+    expect(String((vuelve.res.artefacto as { aviso_a_la_mesa: string }).aviso_a_la_mesa)).toContain('- la pieza entera (grave, según el revisor): arranque flojo')
     const yaVolvio = procesarValorV(revisar, JSON.parse(GRAVE), estado(3, { [PASO_REVISAR_IMAGENES_CLAVE]: 1 }), CON_CRITICA)!
     expect(yaVolvio.res.artefacto).toMatchObject({ vuelve_a_la_mesa: false })
     expect(yaVolvio.res.fichas).toHaveLength(1)
     expect(yaVolvio.res.fichas![0]).toMatchObject({ gravedad: 'sugerencia', donde: 'revision_imagen_clave' })
-    expect(yaVolvio.res.fichas![0].que).toContain('la crítica dura antes de pagar los clips: la pieza entera (grave): arranque flojo')
+    expect(yaVolvio.res.fichas![0].que).toContain('la crítica dura antes de pagar los clips: la pieza entera (grave, según el revisor): arranque flojo')
     expect(yaVolvio.res.fichas![0].que).toContain('ya volvió una vez a la mesa')
   })
-  it('🔴 ENCENDIDA y leve: no vuelve (no se paga otra vuelta por lo leve) y la crítica sigue como ficha de SUGERENCIA', () => {
+  it('🔴 ENCENDIDA y leve: TAMBIÉN vuelve al director (D9, la etiqueta no es puerta); sin tope sigue con la ficha de SUGERENCIA que dice por qué', () => {
     const r = procesarValorV(revisar, JSON.parse(LEVE), estado(3), CON_CRITICA)!
-    expect(r.res.artefacto).toMatchObject({ vuelve_a_la_mesa: false, critica: [{ plano: 2, problema: 'toma un poco larga', que_hacer: 'cortar medio segundo', grave: false }] })
-    expect(r.res.fichas).toHaveLength(1)
-    expect(r.res.fichas![0].que).toBe('la crítica dura antes de pagar los clips: plano 2: toma un poco larga → cortar medio segundo')
+    expect(r.res.artefacto).toMatchObject({ vuelve_a_la_mesa: true, critica: [{ plano: 2, problema: 'toma un poco larga', que_hacer: 'cortar medio segundo', grave: false }] })
+    expect(String((r.res.artefacto as { aviso_a_la_mesa: string }).aviso_a_la_mesa)).toContain('- plano 2: toma un poco larga → cortar medio segundo')
+    expect(r.res.fichas ?? []).toHaveLength(0)
+    const sinLugar = procesarValorV(revisar, JSON.parse(LEVE), estado(TOPE_DE_VIDEO_MESA_USD - costoDeVolver(VIDEO_MESA, revisar) + 0.01), CON_CRITICA)!
+    expect(sinLugar.res.artefacto).toMatchObject({ vuelve_a_la_mesa: false })
+    expect(sinLugar.res.fichas).toHaveLength(1)
+    expect(sinLugar.res.fichas![0].que).toBe('la crítica dura antes de pagar los clips: plano 2: toma un poco larga → cortar medio segundo · no volvió a la mesa: rehacer la hoja y sus imágenes no cabe en el tope del encargo')
   })
   it('🔴 ENCENDIDA y limpia: igual que hoy (sigue, sin fichas)', () => {
     const r = procesarValorV(revisar, JSON.parse(LIMPIA), estado(3), CON_CRITICA)!
@@ -212,7 +218,7 @@ describe.each(CLIENTES)('%s · M9 antes por el camino real', (_n, C) => {
     expect(tareaDe(r.revisiones[0])).toContain(SECCION_DE_LA_CRITICA_DURA)
     expect(tareaDe(r.revisiones[0])).toContain(CONTRATO_DE_LA_CRITICA)
     expect(r.avisos).toHaveLength(1)
-    expect(r.avisos[0].texto).toContain('- la pieza entera (grave): arranque flojo: el primer segundo es una fachada quieta → abrir con las manos en movimiento')
+    expect(r.avisos[0].texto).toContain('- la pieza entera (grave, según el revisor): arranque flojo: el primer segundo es una fachada quieta → abrir con las manos en movimiento')
     expect(r.revisiones).toHaveLength(2)
     expect(r.enc.estado_del_motor.artefactos['guion'].version).toBe(2)
     expect(r.enc.estado_del_motor.vueltas[PASO_REVISAR_IMAGENES_CLAVE]).toBe(1)
@@ -231,14 +237,14 @@ describe.each(CLIENTES)('%s · M9 antes por el camino real', (_n, C) => {
     expect(f[0].que).toContain('ya volvió una vez a la mesa')
     expect(r.fin.cuerpo.accion).toBe('esperar_jefatura')
   })
-  it('🔴 ENCENDIDA y leve: no se paga otra vuelta; la crítica llega a la jefatura como ficha de SUGERENCIA', async () => {
-    const r = await recorrer(C, CON_CRITICA, () => LEVE)
-    expect(r.revisiones).toHaveLength(1)
-    expect(r.avisos).toHaveLength(0)
+  it('🔴 ENCENDIDA y leve: el director TAMBIÉN la lee antes de pagar (D9); la etiqueta no cambia el camino: vuelve una vez y se filma UNA vez', async () => {
+    const r = await recorrer(C, CON_CRITICA, (k) => (k === 0 ? LEVE : LIMPIA))
+    expect(r.revisiones).toHaveLength(2)
+    expect(r.avisos).toHaveLength(1)
+    expect(r.avisos[0].texto).toContain('- plano 2: toma un poco larga → cortar medio segundo')
+    expect(r.avisos[0].texto).not.toContain('según el revisor')
     expect(r.enviados).toHaveLength(1)
-    const f = fichasDe(r.enc, 'revision_imagen_clave')
-    expect(f).toHaveLength(1)
-    expect(f[0].que).toContain('plano 2: toma un poco larga → cortar medio segundo')
+    expect(fichasDe(r.enc, 'revision_imagen_clave')).toHaveLength(0)
     expect(r.fin.cuerpo.accion).toBe('esperar_jefatura')
   })
 })
