@@ -269,6 +269,25 @@ describe('M2 en 4 piezas · el paso imagenes_clave por el camino real', () => {
     expect(s.gastos?.length).toBe(7)
     expect(s.res.costo_usd).toBeCloseTo(0.098, 6)
   })
+  it('🔴 CC7 #1390 k9 · por el orquestador: Ana «creación nueva» con foto propia → la cara se pide con ESA foto como imagen 1 y «only a STYLE base»; el cuerpo ya va sobre la cara', async () => {
+    const M = crearMemoria({})
+    const e = encargo()
+    const g = (e.estado_del_motor as unknown as { artefactos: { guion: { datos: { personajes: PersonajeDeLaHoja[] } } } }).artefactos.guion.datos
+    g.personajes = [{ ...ANA, creacion_nueva: true, fotos_ids: [FOTOS[1].id] }, MUELLE]
+    const s = await ejecutarCodigoV(M.P, e as never, conKit({ encendido: true, cuatro_piezas: true }), paso)
+    expect(M.llamadas.imagenFotos[0]).toBe(FOTOS[1].id)
+    expect(M.llamadas.imagenCalidades[0].prompt).toContain('Face reference of «Ana»')
+    expect(M.llamadas.imagenCalidades[0].prompt).toContain('only a STYLE base')
+    expect(M.llamadas.imagenFotos[1]).toBe('kit-ana-cara')
+    expect(M.llamadas.imagenCalidades[1].prompt).not.toContain('only a STYLE base')
+    const a = s.res.artefacto as { kits: KitDelElemento[] }
+    expect(a.kits.find((k) => k.id === 'ana')?.piezas?.cara).toBe('https://img.test/1.png')
+    // control: la misma Ana SIN foto propia no lleva base de estilo (la cara sale sin imagen)
+    const M2 = crearMemoria({})
+    await ejecutarCodigoV(M2.P, encargo() as never, conKit({ encendido: true, cuatro_piezas: true }), paso)
+    expect(M2.llamadas.imagenFotos[0]).toBeNull()
+    expect(M2.llamadas.imagenCalidades[0].prompt).not.toContain('only a STYLE base')
+  })
   it('🔴 piezas encendidas y el generador no usa la foto del muelle: no hay placa inventada, queda la ficha y el lugar sale de su foto', async () => {
     const M = crearMemoria({})
     M.referenciaNoUsada = (n) => (n === 4 ? 'la ruta no la usó' : null)
