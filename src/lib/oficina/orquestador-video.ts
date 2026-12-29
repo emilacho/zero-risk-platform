@@ -12,6 +12,10 @@ import crypto from 'node:crypto'
 import { datos, fichaNueva } from './ayudas'
 import { formasDeIA, frasesDeIA, frasesEncontradas } from './frases-de-ia'
 import { fichasDeLasMedidas } from './video/medidas'
+import { ARTEFACTO_DE_LA_ESCUCHA, CONTRATO_DE_LA_ESCUCHA, type EscuchaDelVideo, costoEstimadoDeLaEscucha, escuchaDelArtefacto, escuchaEncendida, escuchaLegible, leerEscucha, PASO_ESCUCHAR_VIDEO, tareaDeLaEscucha } from './video/escucha'
+import { bloquesEnLaRevisionEncendido, estructuraParaLaRevision, fichasDeLosBloques } from './video/bloques'
+import { ARTEFACTO_REVISION_DE_CLIPS, clipsRepetidos, dictamenConLaRevision, ESQUEMA_REVISION_DE_CLIPS, fichasDeLaRevisionDeClips, leerRevisionDeClips, PASO_CUADROS_DE_LOS_REPETIDOS, PASO_REVISAR_CADA_CLIP, PASO_REVISAR_LOS_REPETIDOS, revisionDeCadaClipEncendida, revisionLegible, tareaDeLaRevisionDeClips, type ClipParaRevisar, type RondaDeRevision } from './video/cada-clip'
+import { marcasLegibles, reglasDelEditorEncendidas, reglasQueNoSeCumplen, SECCION_DE_LAS_REGLAS } from './video/reglas-del-editor'
 import { fechaLimiteDelBrief, parsearBrief, planDeOrigen, proporcionDelBrief, type BriefLeido } from './brief'
 import { briefEsDelEncargo, claseDeLaFamilia } from './familia-del-brief'
 import { claseDe } from './clase'
@@ -31,7 +35,7 @@ import { CATALOGO_POR_OMISION, RELACIONES_PERMITIDAS, RELACION_POR_FORMATO, RESO
 import { sessionIdDeVideo } from '../video/libro'
 import { guionLegible, type PersonajeDeLaHoja, type Plano, type TraduccionDeGuion } from './video/guion'
 import { LISTA_DE_FOTOS } from './mesa/pedidos'
-import { aplicarTopesPorDuracion, costoDeVolver } from './topes-por-duracion'
+import { aplicarTopesPorDuracion, conResolucion, costoDeVolver } from './topes-por-duracion'
 import { CLAVE_DE_LA_DURACION, duracionAbierta } from './video/duracion-de-la-pieza'
 import { armarPedidoDeLaOficina, buscarFotoPropia, formatoDeEntrega, formatoDeVideo, fotosPropiasConDireccion, pedidosParaCotizar, type PedidoDeVideoDeLaOficina } from './video/pedido'
 import { avisoDeLaMiradaALaMesa, leerMirada, lineaDeLaDevolucion, miradaLegible, nombreDelCuadro, PASO_MIRAR_VIDEO, tareaDeLaMirada, type CuadroDelVideo, type MiradaDelVideo, type SenalesDelVideo } from './video/mirada'
@@ -40,28 +44,35 @@ import type { CuadroDelGuionSacado } from './video/cuadros'
 import { CONTRATOS_EN_TEXTO } from './pedidos'
 import { fotosDeReferencia, type FotoDeReferencia } from './foto-de-referencia'
 import { fotoPorId } from './id-de-foto'
-import { configDelKit,elementosConKit, kitDe, kitsDeLaHoja, promptDelKit, promptDelKitFinal, tipoDe, type KitDelElemento } from './video/kit'
+import { armarKitEnPiezas, configDelKit,elementosConKit, kitDe, kitsDeLaHoja, promptDelKit, promptDelKitFinal, tipoDe, type KitDelElemento } from './video/kit'
 import { avisoDeLaRevisionALaMesa, calidadDeLaFase, faseDeProduccion, imagenesClaveVigentes, leerRevisionDeImagenesClave, pedidosDeImagenClave, PASO_IMAGENES_CLAVE, PASO_REVISAR_IMAGENES_CLAVE, SEGUNDOS_PARA_DOS_CUADROS, tareaDeLaRevisionDeImagenesClave, type ImagenClaveDelPlano, type ImagenesClave, type PlanoDeLaHoja } from './video/imagen-clave'
 import { aprobacionDe, propuestasDe } from './video/aprobacion'
+import { esCalidadDelVideo, sonFormatosDeLaPieza } from './video/propuestas'
 import { ARTEFACTO_PEDIDO_BORRADOR, avisoDeBorradorIncompleto, borradorActivo, borradoresOmitidos, OMITIDO_APAGADO, FUNCION_BORRADOR_VIDEO, pedidosDeLosBorradores, RESOLUCION_DEL_BORRADOR_POR_OMISION, resolucionDelBorrador, type BorradorDeLaPropuesta, type BorradoresDeVideo } from './video/borradores'
-import { pedidosPorPlano, type PedidoDePlano } from './video/planos'
+import { pedidoComoElVideoEncendido, pedidosPorPlano, type PedidoDePlano } from './video/planos'
 import { cotizarElFinal, type CotizacionFinal } from './video/cotizacion-final'
 import { FUNCION_LOCUCION, pasoDeLocucion } from './video/locucion'
 import { planosParaLosCuadros, ponerZonas, type CaraEnPantalla } from './video/cortes'
 import { cortarYComponer, FUNCION_CORTAR_Y_COMPONER } from './video/paso-grabado'
-import { ensayoEncendido, ensayosParaElClip, FUNCION_ENSAYO_3D, pasoDelEnsayo3d } from './video/ensayo-del-plano'
+import { ensayoEncendido, ensayosParaElClip, FUNCION_ENSAYO_3D, FUNCION_ENSAYO_3D_PROPUESTAS, pasoDelEnsayo3d, pasoDelEnsayo3dDeLasPropuestas } from './video/ensayo-del-plano'
 import { FUNCION_DESCRIBIR_CLIPS, pasoDescribirClips } from './video/descripciones-del-material'
 import { FUNCION_LEER_TRANSCRIPCIONES, pasoLeerTranscripciones } from './video/transcripciones-del-material'
 import { musicaPropiaEncendida } from './video/audio-del-clip'
-import { mezclaDeLaPieza, refuerzoDeLosEfectos, sonidoEncendido } from './video/mezcla'
+import { cuadroExactoEncendido } from './video/cuadro-exacto'
+import { mezclaDeLaPieza, refuerzoDeLosEfectos, sonidoEncendido, type ClipEnOrden, type MezclaDelUnidor, type PlanoConSonido } from './video/mezcla'
+import { artefactoDeColocar, colocacionLegible, CONTRATO_DE_LA_COLOCACION, efectosAColocar, efectosQueSuenan, efectosVanDespues, ESQUEMA_COLOCACION, leerColocacion, loteDelPaso, lotesDeLasTiras, mezclaDeLosColocados, PASO_PONER_EFECTOS, PASO_TIRAS_DE_EFECTOS, tareaDeLaColocacion, type ColocacionJunta, type EfectoAColocar, type ImagenDeLaTira, type LoteDeLaTira } from './video/efectos-mirando'
+import { leerListaDeCortes as leerLaListaDeCortes, sonidoDeLaLista, VERSION_DE_LA_LISTA_DE_CORTES } from './video/cortes'
 import { cotizarYEnviar, encuadrarFotos, leerPlanos, separarPagados, textoDeLoCobrado, unirClips, type ClipCobrado, type PlanoEnviado } from './video/motor-planos'
-import { ARTEFACTO_REARMADO } from './video/linea-editada'
+import { ARTEFACTO_REARMADO, revisarLineaEditada } from './video/linea-editada'
+import { aplicarElCambio, ARTEFACTO_CAMBIO, ARTEFACTO_CAMBIO_PEDIDO, cotizacionDelCambio, ESQUEMA_CAMBIO, leerCambio, PASO_APLICAR_CAMBIO, PASO_INTERPRETAR_CAMBIO, tareaDelCambio, type CambioLeido, type CambioPedido } from './video/cambio'
 import { ARTEFACTO_DEL_DIRECTOR, dictamenLegible, directorEncendido, efectosDeLosPlanos, efectosParaElDirector, efectosQueQuedan, ESQUEMA_DIRECTOR, instantesDelClip, leerDirector, PASO_CUADROS_DE_LOS_CLIPS, PASO_DIRIGIR_PLANOS, PASO_UNIR_DIRIGIDO, planosDirigidos, tareaDelDirector, type ClipParaElDirector, type DictamenDelDirector } from './video/director'
 import { componerConPalabras, empezarComposicion, empezarRearmado, pasoDeComposicion, type LineaDeLaPieza, type ComposicionGuardada, type ContextoDeComposicion, type InfoDelCompuesto, type VideoUnido } from './video/motor-composicion'
 import { ARTEFACTO_SUBTITULADO, ESQUEMA_SUBTITULADO, locucionDeLaPieza, palabrasParaComponer, PASO_COMPONER_SUBTITULOS, PASO_SUBTITULAR, subtituladoEncendido, tareaDelSubtitulado, vocabularioDeLaMarca, type OidoDeLaPieza, type SubtituladoGuardado } from './video/subtitulado'
 import type { PlanoParaComponer } from './video/composicion-del-video'
+import { avisoDeEfectosQueNoSalen } from './video/avisos-de-efectos'
 import { devolucionDeLaRevision, ESQUEMA_MONTAJE, leerListaDeCortes, leerMaterialGrabado, materialParaElMontajista, PASO_MONTAR, tareaDelMontajista, verificarLista, type ListaDeCortes, type MaterialGrabado } from './video/montajista'
 import { comoDataUri, disenoDeAnuncio } from './composicion'
+import { guiaDeCorteEncendida } from './video/guia-de-corte'
 
 /** 17-nov · DECISIÓN de Emilio: el rótulo de la entrega dice que el video y su audio son GENERADOS; ya no afirma «sin voces» (la voz la decide la mesa) */
 /** revisión 2 · pregunta 4 · el rótulo de la ficha del gasto sobre el tope por video: no bloquea; el cierre lo convierte en UNA alarma de gasto */
@@ -70,6 +81,9 @@ export const TOPE_POR_VIDEO = 'tope por video'
 export const ROTULO_DEL_VIDEO_GENERADO = '⚠️ El video es GENERADO por un modelo (Seedance), no una grabación real; su audio también es generado.'
 
 /** para la jefatura: qué es el contexto «lo que vio el agente» */
+/** 29-dic · (CC3) la función de la escucha para la jefatura */
+export const FUNCION_DE_LA_ESCUCHA = 'lo que un modelo que recibió el video ENTERO, con su sonido, oyó segundo a segundo; es dato, no un veredicto: el sonido del video terminado'
+export const FUNCION_DE_LA_COLOCACION = 'dónde suena cada efecto de sonido del video terminado: lo que movió, dejó o quitó el agente que miró las tiras de cuadros; es dato, no un veredicto'
 export const FUNCION_DE_LA_MIRADA = 'lo que un agente con visión vio en los cuadros del video terminado (uno por plano), comparado con el guion y la fila; la imagen manda si no coinciden'
 
 export type FamiliaDeVideo = 'video'
@@ -134,6 +148,8 @@ interface EnvioGuardado { request_id: string; status: string; costo_estimado_usd
 export const componerEncendido = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { componer?: unknown }).componer === true
 /** 16-dic · OBSERVACIÓN de Emilio (muestra 06) · cada texto de plano entra (sube y aparece); se enciende por la plantilla (`limites.video.entrada_del_texto: true`) */
 export const entradaDelTextoEncendida = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { entrada_del_texto?: unknown }).entrada_del_texto === true
+/** 21-dic · M4 (1) · los efectos con nombre se dibujan encima del video; se enciende por la plantilla (`limites.video.efectos_encima: true`, solo el booleano) */
+export const efectosEncimaEncendidos = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { efectos_encima?: unknown }).efectos_encima === true
 /**
  * 30-nov · decisión de Emilio («no se enciende para todos: una opción a elegir en cada propuesta») · ¿se compone ESTA pieza?
  * Manda lo que el dueño eligió al aprobar (`texto_animado`); sin elección guardada (aprobaciones de antes, o un solo guion sin propuestas), manda la plantilla.
@@ -153,10 +169,30 @@ export function subtitulosDeLaPieza(e: Pick<Estado, 'artefactos'>, g: Pick<Guion
   return componer && !!g?.subtitulos
 }
 
+/**
+ * 21-dic · (c) calidad y redes en la propuesta (boceto aprobado por Emilio 20:52Z) · APAGADO salvo `limites.video.calidad_en_la_propuesta: true`.
+ * Apagado, la pieza se filma como hoy (la resolución de la plantilla) y en la proporción del encargo, elija lo que elija el dueño.
+ * Los topes de cada paso siguen a la calidad elegida (Lenovo 00:12Z/00:32Z): al abrir, lo de hoy; al aprobar, la elegida (`plantillaDe`); si no alcanza, 409 (`calidadesQueNoAlcanzan`).
+ */
+export const calidadEnLaPropuestaEncendida = (pl: Pick<Plantilla, 'limites'>): boolean => ((pl.limites.video ?? {}) as { calidad_en_la_propuesta?: unknown }).calidad_en_la_propuesta === true
+/** la resolución con que se filma ESTA pieza: la que eligió el dueño (con el interruptor), si no la de la plantilla; sin ninguna, undefined (la de siempre del brazo) */
+export function calidadDeLaPieza(pl: Pick<Plantilla, 'limites'>, e: Pick<Estado, 'artefactos'>): string | undefined {
+  const a = aprobacionDe(e)
+  if (calidadEnLaPropuestaEncendida(pl) && a?.estado === 'aprobada' && esCalidadDelVideo(a.calidad)) return a.calidad
+  const r = ((pl.limites.video ?? {}) as { resolucion?: unknown }).resolucion
+  return typeof r === 'string' && r ? r : undefined
+}
+/** las redes de ESTA pieza (las lee el recorte de CC4, S4-14 e): las que eligió el dueño (con el interruptor); si no, solo la proporción del encargo */
+export function formatosDeLaPieza(pl: Pick<Plantilla, 'limites'>, e: Pick<Estado, 'artefactos'>, proporcion: string): string[] {
+  const a = aprobacionDe(e)
+  if (calidadEnLaPropuestaEncendida(pl) && a?.estado === 'aprobada' && sonFormatosDeLaPieza(a.formatos)) return [...a.formatos]
+  return [proporcion]
+}
+
 /** 11-nov · camino B (GO Lenovo 16:43) · se enciende por la plantilla (`limites.video.plano_por_plano: true`); apagado => camino A (una toma), como hoy */
 export const planoPorPlanoEncendido = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { plano_por_plano?: unknown }).plano_por_plano === true
 
-type SalidaCodigoV = { res: ResultadoDePaso; gastos?: Cambios['gastos']; fallido?: string }
+type SalidaCodigoV = { res: ResultadoDePaso; gastos?: Cambios['gastos']; fallido?: string; /** 22-dic M11 · el encargo cierra `cotizado` (no es fallo): el dueño decide antes de gastar */ cotizado?: string }
 
 // ───────────────────────── funciones de código
 export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso): Promise<SalidaCodigoV> {
@@ -164,16 +200,26 @@ export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, p
     case 'abrir_video': return abrir(P, enc, pl)
     case 'pedido_de_video': return pedido(P, enc, pl, enc.estado_del_motor)
     case 'chequeos_video': return chequeos(enc.estado_del_motor, pl, enc)
-    case 'cuadros_video': return cuadrosDelVideo(P, enc)
-    case PASO_CUADROS_DE_LOS_CLIPS: return cuadrosDeLosClips(P, enc)
+    case 'cuadros_video': return cuadrosDelVideo(P, enc, pl)
+    // 29-dic · ORDEN de Emilio (CC3) · un modelo escucha la pieza terminada (Gemini, por el puerto `escuchar`); apagado por `limites.video.escucha`
+    case PASO_ESCUCHAR_VIDEO: return escucharElVideo(P, enc, pl, paso)
+    case PASO_CUADROS_DE_LOS_CLIPS: return cuadrosDeLosClips(P, enc, pl)
+    // 21-dic · CC5 · revisión de cada clip · después de unir, los cuadros SOLO de los clips que se volvieron a generar (para la segunda ronda)
+    case PASO_CUADROS_DE_LOS_REPETIDOS: return cuadrosDeLosClips(P, enc, pl, clipsRepetidos(datos(enc.estado_del_motor, 'video') as never))
+    // 29-dic · M6 A (CC3) · cada efecto en su cuadro, mirando el video terminado; apagado por `limites.video.efectos_mirando`
+    case PASO_TIRAS_DE_EFECTOS: return tirasDeEfectos(P, enc, pl)
+    case PASO_PONER_EFECTOS: return ponerEfectos(P, enc, pl)
     case 'imagenes_clave': return imagenesClave(P, enc, pl, paso)
     case 'empaquetar_entrega_video': return empaquetar(P, enc)
     // 01-dic · 🟡 (a) de CC6 a #1335 · la voz de pago no pasa del tope del paso ni de lo que queda del encargo (como los cuadros)
     case FUNCION_LOCUCION: return pasoDeLocucion(P, enc, Date.now, Math.max(0, Math.min(Number(paso.tope_usd) || 0, +((Number(pl.limites?.tope_encargo_usd) || 0) - (Number(enc.estado_del_motor.gasto_usd) || 0)).toFixed(4))))
     case FUNCION_ENSAYO_3D: return pasoDelEnsayo3d(P, enc)
+    case FUNCION_ENSAYO_3D_PROPUESTAS: return pasoDelEnsayo3dDeLasPropuestas(P, enc, pl.limites as Record<string, unknown>)
     // 13-dic · S4 (CC1) · el material grabado y la verificación de lo exacto de la lista del montajista
     case 'leer_material_grabado': return leerMaterialDelEncargo(P, enc, pl)
-    case 'verificar_cortes': return verificarCortes(enc)
+    case 'verificar_cortes': return verificarCortes(enc, pl, paso)
+    // 21-dic · M11 (CC5) · «Pedir cambios» por dentro: lo exacto de lo que propuso el editor (US$ 0)
+    case PASO_APLICAR_CAMBIO: return aplicarCambio(enc, paso, pl)
     // 13-dic · Sprint 4 (CC2) · las descripciones de los clips del material grabado (solo lee lo vigente; US$ 0)
     case FUNCION_DESCRIBIR_CLIPS: return pasoDescribirClips(P, enc)
     // 13-dic · Sprint 4 · el material grabado: la lista del montajista → el unidor → el video listo para los subtítulos de E2
@@ -221,14 +267,54 @@ async function leerMaterialDelEncargo(P: Puertos, enc: Encargo, pl: Plantilla): 
  * lo EXACTO de la lista del montajista (`verificarLista`): pasa → `verificada: true` y sigue a los cortes; no pasa → `verificada: false` con la devolución
  * que lee el montajista en su vuelta (UNA, la de la plantilla) y una ficha que BLOQUEA (si a la vuelta pasa, la ficha se reemplaza y desaparece). Nunca se arregla aquí.
  */
-function verificarCortes(enc: Encargo): SalidaCodigoV {
+/**
+ * 21-dic · M11 (CC5) · lo que propuso el editor para el pedido del dueño. Montaje que pasa lo exacto → `rearmado` (el motor salta agentes y jefatura y vuelve
+ * a componer con lo ya pagado, US$ 0); en el grabado, además, la lista nueva (la verifica `verificar_cortes` y la corta `cortar_y_componer`).
+ * No pasa y queda vuelta → vuelve UNA vez al editor con los errores. Sin vuelta → falla visible. Encargo o mesa → falla con la propuesta (su salida espera la decisión de Lenovo).
+ */
+function aplicarCambio(enc: Encargo, paso: Paso, pl?: Plantilla): SalidaCodigoV {
+  const e = enc.estado_del_motor
+  const s = datos(e, ARTEFACTO_CAMBIO_PEDIDO) as unknown as CambioPedido | undefined
+  if (!s?.hay) return { res: { costo_usd: 0 }, fallido: 'no hay pedido de cambio que aplicar' }
+  const c = ((datos(e, ARTEFACTO_CAMBIO) as { leido?: CambioLeido } | undefined)?.leido) ?? { ok: false as const, error: 'no llegó la respuesta del editor' }
+  const a = aplicarElCambio(c, s, {
+    revisar: (o, ed) => revisarLineaEditada(o, ed) as ReturnType<Parameters<typeof aplicarElCambio>[2]['revisar']>,
+    verificar: (l) => {
+      const ex = verificarLista(l, materialDelEncargo(e), rangoGuardado(e))
+      // 23-dic · conexión (c)+(f) · M12 dentro del cambio: lo que queda dentro de un tramo vuelve UNA vez al editor del cambio (después, aviso)
+      const reglas = reglasDelEditorEncendidas(pl) ? reglasQueNoSeCumplen(l.linea ?? [], materialDelEncargo(e)) : []
+      const vuelve = quedaVueltaDelPaso(paso, e)
+      return { errores: [...ex.errores, ...(vuelve ? reglas : [])], avisos: [...ex.avisos, ...(vuelve ? [] : reglas)] }
+    },
+  })
+  const reemplazar = { origen: 'chequeo' as const, donde: 'cambio' }
+  if (a.aplicado) {
+    const avisos = a.avisos.length ? [fichaNueva(`cambio-avisos-${e.pasos_ejecutados}`, 'chequeo', 'cambio', 'sugerencia', a.avisos.join(' · '), 'el cambio pedido', 'mirar el video cambiado')] : []
+    const otros: Record<string, Record<string, unknown>> = { [ARTEFACTO_REARMADO]: a.rearmado }
+    if (a.lista) otros[ARTEFACTO_LISTA] = a.lista as unknown as Record<string, unknown>
+    return { res: { costo_usd: 0, artefacto: { leido: c, aplicado: true, que_hace: a.que_hace, que_cambio: a.que_cambio, avisos: a.avisos }, otros_artefactos: otros, fichas: avisos, reemplazar_fichas: reemplazar } }
+  }
+  // Lenovo 22-dic 01:15Z (2) ✅ · encargo o mesa: el encargo cierra `cotizado` (no es fallo) con la propuesta y el tope; la pieza de hoy sigue pendiente; el «Dale» abre la versión de siempre
+  const coti = a.camino ? cotizacionDelCambio(c, s, Number(pl?.limites?.tope_encargo_usd) || 0) : null
+  if (coti) return { res: { costo_usd: 0, artefacto: { leido: c, aplicado: 'cotizado', cotizacion: coti as unknown as Record<string, unknown> } }, cotizado: `el editor propone ${coti.camino === 'encargo' ? 'un encargo' : 'una mesa'}: el dueño decide antes de gastar` }
+  if (!quedaVueltaDelPaso(paso, e)) return { res: { costo_usd: 0, artefacto: { leido: c, aplicado: false, errores: a.errores } }, fallido: `el cambio pedido no se pudo aplicar: ${a.errores.join(' · ')}` }
+  const fichas = [fichaNueva(`cambio-${e.pasos_ejecutados}`, 'chequeo', 'cambio', 'bloquea', `el cambio propuesto no se puede aplicar: ${a.errores.join(' · ')}`, 'el cambio pedido', 'el editor corrige su propuesta')]
+  return { res: { costo_usd: 0, artefacto: { leido: c, aplicado: false, errores: a.errores, devolucion: devolucionDeLaRevision({ errores: a.errores, avisos: [] }) }, fichas, reemplazar_fichas: reemplazar } }
+}
+
+function verificarCortes(enc: Encargo, pl?: Plantilla, paso?: Paso): SalidaCodigoV {
   const e = enc.estado_del_motor
   const reemplazar = { origen: 'chequeo' as const, donde: 'montaje' }
   const crudo = datos(e, ARTEFACTO_LISTA) as Record<string, unknown> | undefined
   if (!crudo) return { res: { costo_usd: 0, artefacto: { linea: [], encima: [], gancho: null, cierre: null, notas: [], faltantes: [], duracion_s: null, verificada: false, devolucion: 'no llegó ninguna lista de cortes' }, fichas: [fichaNueva(`montaje-${e.pasos_ejecutados}`, 'chequeo', 'montaje', 'bloquea', 'el montajista no entregó una lista de cortes', 'lista de cortes', 'revisar el turno del montajista')], reemplazar_fichas: reemplazar } }
   const { verificada: _v, devolucion: _d, errores: _e, avisos: _a, ...resto } = crudo
   const lista = resto as unknown as ListaDeCortes
-  const r = verificarLista(lista, materialDelEncargo(e), rangoGuardado(e))
+  const exacto = verificarLista(lista, materialDelEncargo(e), rangoGuardado(e))
+  // 21-dic · M12 (CC5) · con `reglas_del_editor`: las pausas > 0,8 s y las muletillas que quedaron DENTRO de un tramo vuelven una vez al editor; sin vuelta, quedan de aviso
+  const reglas = reglasDelEditorEncendidas(pl) ? reglasQueNoSeCumplen(lista.linea, materialDelEncargo(e)) : []
+  // 23-dic · conexión (c)+(f) · tras un cambio aplicado (rearmado) la vuelta iría a `montar`, que el motor salta: las reglas ya las midió `aplicar_cambio`, aquí son aviso
+  const vuelve = !!paso && !datos(e, ARTEFACTO_REARMADO) && quedaVueltaDelPaso(paso, e)
+  const r = { errores: [...exacto.errores, ...(vuelve ? reglas : [])], avisos: [...exacto.avisos, ...(vuelve ? [] : reglas)] }
   const avisos = r.avisos.length ? [fichaNueva(`montaje-avisos-${e.pasos_ejecutados}`, 'chequeo', 'montaje', 'sugerencia', r.avisos.join(' · '), 'lista de cortes', 'mirar el corte en el video')] : []
   if (!r.errores.length) return { res: { costo_usd: 0, artefacto: { ...resto, verificada: true, avisos: r.avisos }, fichas: avisos, reemplazar_fichas: reemplazar } }
   const fichas = [fichaNueva(`montaje-${e.pasos_ejecutados}`, 'chequeo', 'montaje', 'bloquea', `la lista de cortes no se puede ejecutar: ${r.errores.join(' · ')}`, 'lista de cortes', 'el montajista corrige su lista'), ...avisos]
@@ -371,7 +457,9 @@ async function pedido(P: Puertos, enc: Encargo, pl: Plantilla, e: Estado): Promi
   if (abierta !== null && Number.isFinite(g.segundos) && g.segundos > abierta) {
     const leida = await P.almacen.leerPlantilla(enc.familia)
     const cruda = leida?.cruda ?? leida?.plantilla
-    const nueva = cruda ? aplicarTopesPorDuracion(cruda, g.segundos).plantilla : null
+    // 22-dic · (c) · el recálculo por duración usa también la calidad elegida (con el interruptor)
+    const crudaR = cruda && calidadEnLaPropuestaEncendida(cruda) ? ((r) => (r ? conResolucion(cruda, r) : cruda))(calidadDeLaPieza(cruda, e)) : cruda
+    const nueva = crudaR ? aplicarTopesPorDuracion(crudaR, g.segundos).plantilla : null
     const segundos = Math.round(g.segundos)
     if (nueva && nueva.limites.tope_encargo_usd <= enc.tope_usd + 1e-9) {
       duracionNueva = { duracion_s: segundos, aviso_duracion: `el guion dura ${segundos} s y la pieza se abrió con ${abierta} s: los topes se recalcularon para ${segundos} s (encargo hasta US$ ${nueva.limites.tope_encargo_usd}), dentro del tope de la campaña (US$ ${enc.tope_usd})` }
@@ -384,7 +472,7 @@ async function pedido(P: Puertos, enc: Encargo, pl: Plantilla, e: Estado): Promi
   const lim = (pl.limites.video ?? {}) as { resolucion?: string }
   const clave = `${enc.id}:${enc.brief_id}:v${e.artefactos['guion']?.version ?? 1}`
   const mp = musicaPropiaEncendida(pl) ? { musica_propia: true } : {}
-  const a = armarPedidoDeLaOficina({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...(lim.resolucion ? { resolucion: lim.resolucion } : {}), ...mp })
+  const a = armarPedidoDeLaOficina({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...((r) => (r ? { resolucion: r } : {}))(calidadDeLaPieza(pl, e)), ...mp })
   if (!a.ok) return { res: { costo_usd: 0 }, fallido: `el pedido al brazo de video no es válido: ${a.errores.join(' · ')}` }
   const fichas: Ficha[] = []
   // 11-nov · GO Lenovo 16:34 · si el guion nombra fotos que no existen (o un nombre corto que coincide con varias), el pedido VUELVE UNA SOLA VEZ a la mesa con el aviso de cuáles;
@@ -403,7 +491,7 @@ async function pedido(P: Puertos, enc: Encargo, pl: Plantilla, e: Estado): Promi
     const ic = imagenesClaveVigentes(e)
     // 01-dic · M16 C2 · los ensayos dibujados viajan solo si el dueño eligió «ensayo 3D» al aprobar
     const ensayos = ensayosParaElClip(e)
-    const pp = pedidosPorPlano({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...(ensayos ? { ensayos } : {}), ...(lim.resolucion ? { resolucion: lim.resolucion } : {}), ...(ic?.planos?.length ? { imagenesClave: ic.planos.map((x) => ({ n: x.n, url: x.url })) } : {}), ...kitsDeLaHoja(ic?.kits, null), ...mp })
+    const pp = pedidosPorPlano({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...(ensayos ? { ensayos } : {}), ...((r) => (r ? { resolucion: r } : {}))(calidadDeLaPieza(pl, e)), ...(pedidoComoElVideoEncendido(pl) ? { pedido_como_el_video: true } : {}), ...(ic?.planos?.length ? { imagenesClave: ic.planos.map((x) => ({ n: x.n, url: x.url })) } : {}), ...kitsDeLaHoja(ic?.kits, null), ...mp })
     if (!pp.ok) return { res: { costo_usd: 0 }, fallido: `los pedidos por plano no son válidos: ${pp.errores.join(' · ')}` }
     planos = pp.pedidos
   }
@@ -645,7 +733,23 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
   for (const x of prep) for (const [i, av] of x.estiloRefs.avisos.entries()) fichas.push(fichaNueva(clave(x.h.id, `referencias-de-estilo-${i}`), 'chequeo', 'imagen_clave', 'sugerencia', av, 'referencias de estilo de la hoja (S4-09)', 'las láminas e imágenes clave siguen el estilo escrito en la hoja'))
   if (kitCfg.encendido) {
     for (const x of prep) {
-      for (const c of elementosConKit({ personajes: x.personajes, planos: x.planos, tieneFotoReal: (id) => !!fotoPorId(propiasRef, id), min_planos: kitCfg.min_planos })) {
+      for (const c of elementosConKit({ personajes: x.personajes, planos: x.planos, tieneFotoReal: (id) => !!fotoPorId(propiasRef, id), min_planos: kitCfg.min_planos, lugares_reales: kitCfg.cuatro_piezas })) {
+        // 21-dic · IMPLEMENTAR M2 · con `cuatro_piezas` (APAGADO por omisión): cara en gris → cuerpo vestido → hoja de 6 ángulos; placa del lugar real desde su foto.
+        //   En final con propuesta aprobada se sigue el camino de siempre (se redibuja la hoja que el dueño vio) y la cara aprobada viaja tal cual.
+        const previoP = fase === 'final' && aprobada ? kitDe(previa?.kits, c.id, aprobada) : undefined
+        if (kitCfg.cuatro_piezas && !previoP) {
+          const estiloP = c.creacion_nueva ? c.fotos_ids.map((id) => fotoPorId(propiasRef, id)).find((f): f is FotoDeReferencia => !!f) ?? null : null
+          const realP = c.fotos_ids.map((id) => fotoPorId(propiasRef, id)).find((f): f is FotoDeReferencia => !!f) ?? null
+          const a = await armarKitEnPiezas(c, { pedir: (pr, f, ot, sz) => pedir(pr, f, ot, sz), cabe, estilo: estiloP, fotoReal: realP, size: kitCfg.size, simulado: !!enc.dry_run })
+          if (!a.ok) {
+            const que = { cara: 'la cara', cuerpo: 'el cuerpo vestido', angulos: 'la hoja de 6 ángulos', placa: 'la placa del lugar' }[a.pieza]
+            const por = a.motivo === 'tope' ? `no cabía otra imagen en el tope del paso (US$ ${tope.toFixed(2)})` : a.motivo === 'sin_foto_real' ? `el generador no usó su foto real (${a.error}): una placa inventada no vale` : a.motivo === 'sin_referencia' ? `el generador no usó su referencia (${a.error}): saldría otra persona` : `el generador falló: ${a.error}`
+            fichas.push(fichaNueva(clave(x.h.id, `kit-${a.pieza}-${c.id}`), 'chequeo', 'imagen_clave', 'sugerencia', `«${c.nombre}»${deLa(x.h.id)} quedó sin kit en ${que}: ${por}`, a.motivo === 'tope' ? 'tope del paso' : 'generador de imágenes', a.motivo === 'sin_foto_real' ? 'el lugar sale de su foto real, como hoy' : 'se dibuja desde su descripción en cada plano'))
+            continue
+          }
+          kits.push({ id: c.id, nombre: c.nombre, tipo: tipoDe(c), url: a.url, propuesta: x.h.id, costo_usd: a.costo_usd, generation_id: a.generation_id, ...(a.piezas ? { piezas: a.piezas } : {}) })
+          continue
+        }
         if (!cabe()) { fichas.push(fichaNueva(clave(x.h.id, `tope-kit-${c.id}`), 'chequeo', 'imagen_clave', 'sugerencia', `«${c.nombre}»${deLa(x.h.id)} quedó sin lámina: no cabía otra imagen en el tope del paso (US$ ${tope.toFixed(2)})`, 'tope del paso', 'se dibuja desde su descripción en cada plano')); continue }
         const previo = fase === 'final' && aprobada ? kitDe(previa?.kits, c.id, aprobada) : undefined
         const estilo = !previo && c.creacion_nueva ? c.fotos_ids.map((id) => fotoPorId(propiasRef, id)).find((f): f is FotoDeReferencia => !!f) ?? null : null
@@ -653,14 +757,14 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
         const conE = conReferenciasDeEstilo(previo ? promptDelKitFinal(c) : promptDelKit(c, { con_base_de_estilo: !!estilo }), foto, undefined, x.estiloRefs.fotos)
         const r = await pedir(conE.prompt, conE.foto, conE.otras, kitCfg.size)
         if (!r.ok) { fichas.push(fichaNueva(clave(x.h.id, `falla-kit-${c.id}`), 'chequeo', 'imagen_clave', 'sugerencia', `el generador no devolvió la lámina de «${c.nombre}»${deLa(x.h.id)}: ${r.error}`, 'generador de imágenes', 'se dibuja desde su descripción en cada plano')); continue }
-        kits.push({ id: c.id, nombre: c.nombre, tipo: tipoDe(c), url: r.url, propuesta: x.h.id, costo_usd: r.costo_usd, generation_id: r.generation_id })
+        kits.push({ id: c.id, nombre: c.nombre, tipo: tipoDe(c), url: r.url, propuesta: x.h.id, costo_usd: r.costo_usd, generation_id: r.generation_id, ...(previo?.piezas ? { piezas: previo.piezas } : {}) })
       }
     }
   }
   const tandas = prep.map(({ h, planos, personajes, estiloRefs }) => {
     const nombradas = planos.flatMap((x) => (x.foto_id ? [{ id: x.foto_id }] : []))
     const aptas: FotoDeReferencia[] = fotosDeReferencia(propias, Array.isArray(cands) ? [...nombradas.filter((n) => cands.some((c) => c.id === n.id && !c.cercana)), ...cands] : nombradas)
-    const { pedidos, no_aptas } = pedidosDeImagenClave({ planos, aptas, proporcion: b.proporcion, rotar: Array.isArray(cands), personajes, propias: propiasRef, no_cambia: h.no_cambia, ...kitsDeLaHoja(kits, h.id) })
+    const { pedidos, no_aptas } = pedidosDeImagenClave({ ...(pedidoComoElVideoEncendido(pl) ? { pedido_como_el_video: true } : {}), planos, aptas, proporcion: b.proporcion, rotar: Array.isArray(cands), personajes, propias: propiasRef, no_cambia: h.no_cambia, ...kitsDeLaHoja(kits, h.id) })
     for (const q of pedidos) if (q.personajes_sin_foto?.length) fichas.push(fichaNueva(clave(h.id, `personaje-sin-foto-${q.n}`), 'chequeo', 'imagen_clave', 'sugerencia', `el plano ${q.n}${deLa(h.id)} muestra a ${q.personajes_sin_foto.map((x) => `«${x}»`).join(', ')} sin foto ni marca de creación nueva: se dibuja nuevo desde su descripción, no como uno que ya existe`, 'hoja de planos de la mesa', 'la mesa puede nombrar su foto o marcarlo «creación nueva»'))
     for (const x of no_aptas) {
       const otra = pedidos.find((q) => q.n === x.n)?.foto
@@ -717,7 +821,46 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
 
 // ───────────────────────── un agente mira el video antes de la bandeja (GO Lenovo 11-nov 16:43 · ver `video/mirada.ts`)
 /** los cuadros de cada plano del guion (S2-7: inicio, medio y final) y las señales que midió ffmpeg, guardados en la carpeta del encargo. Sin cuadros (sin ffmpeg, mp4 ilegible…) no hay mirada: ficha QUE BLOQUEA, nunca pasa callado. En ensayo no corre */
-async function cuadrosDelVideo(P: Puertos, enc: Encargo): Promise<SalidaCodigoV> {
+/**
+ * 29-dic · ORDEN de Emilio (CC3) · UN MODELO ESCUCHA LA PIEZA TERMINADA (`video/escucha.ts`). Lo que oye es DATO: nunca frena.
+ * Si no escucha (apagado, ensayo, sin puerto, sin llave, sin tope, video grande, fallo), la pieza sigue igual que hoy: sin ficha si está apagada o en ensayo,
+ * y con una ficha de SUGERENCIA con su causa en los demás casos. Si escucha, deja el artefacto (lo leen la mirada, la mesa o el editor, y la jefatura)
+ * y una ficha de SUGERENCIA `escucha-<n>` con lo que oyó, para la jefatura y la bandeja cuando la pieza no vuelve (diseño v2 §1, 🟢 CC6).
+ */
+async function escucharElVideo(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso): Promise<SalidaCodigoV> {
+  const e = enc.estado_del_motor
+  const n = e.pasos_ejecutados
+  const reemplazar = { origen: 'chequeo' as const, donde: 'escucha' }
+  const sin = (causa: string, ficha = true): SalidaCodigoV => ({ res: { costo_usd: 0, artefacto: { hay_escucha: false, causa }, reemplazar_fichas: reemplazar, ...(ficha ? { fichas: [fichaNueva(`escucha-${n}`, 'chequeo', 'escucha', 'sugerencia', `nadie escuchó la pieza terminada: ${causa}`, 'el sonido del video contra el guion', 'queda declarado; la pieza sigue')] } : {}) } })
+  if (!escuchaEncendida(pl)) return sin('la escucha está apagada (limites.video.escucha)', false)
+  const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
+  if (enc.dry_run || v?.simulado) return { res: { costo_usd: 0, artefacto: { hay_escucha: false, simulado: true } } }
+  const g = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
+  const cv = datos(e, 'cuadros_video')
+  if (!v?.video_url) return sin('el brazo no entregó un video')
+  if (!P.escuchar) return sin('el modelo que escucha no está conectado en este entorno')
+  const segundos = Number(cv?.duracion_s) > 0 ? Number(cv?.duracion_s) : Number(g?.segundos) || 0
+  const queda = Math.max(0, +((Number(pl.limites?.tope_encargo_usd) || 0) - (Number(e.gasto_usd) || 0)).toFixed(4))
+  const tope = Math.min(Number(paso.tope_usd) || 0, queda)
+  const estimado = costoEstimadoDeLaEscucha(segundos)
+  if (!(tope > 0) || estimado > tope) return sin(`escuchar ${segundos} s cuesta hasta US$ ${estimado} y el paso admite US$ ${tope}`)
+  const bytes = await P.descargar(v.video_url)
+  if (!bytes) return sin('no se pudo descargar el video')
+  const b = baseV(e)
+  const tarea = tareaDeLaEscucha({ planos: g?.planos ?? [], segundos: g?.segundos ?? segundos, red: b.brief.red, formato: b.brief.formato, contrato: CONTRATO_DE_LA_ESCUCHA, locucion: locucionDelVideo(v, g), audio_de_la_hoja: g?.audio ?? null, medidas: ((cv?.senales ?? null) as SenalesDelVideo | null)?.medidas ?? null })
+  const r = await P.escuchar({ video: bytes, tipo: 'video/mp4', tarea, tope_usd: tope })
+  // lo cobrado entra al libro de la oficina: el real si el proveedor contó las fichas; si no, la cota (nunca 0 por no saber).
+  // 29-dic · 🟡 CC7: también cuando respondió (y cobró) pero sin texto o sin JSON
+  const cobro = (real: number): { costo: number; gastos: Cambios['gastos'] } => { const costo = real > 0 ? real : estimado; return { costo, gastos: [{ concepto: 'modelo', ref_tabla: null, ref_id: null, cost_usd: costo, base: real > 0 ? 'usage' : 'estimado' }] } }
+  if (!r.ok) { if (!r.cobrado) return sin(r.motivo); const c = cobro(Number(r.costo_usd) || 0); const s = sin(r.motivo); return { ...s, res: { ...s.res, costo_usd: c.costo }, gastos: c.gastos } }
+  const { costo, gastos } = cobro(r.costo_usd)
+  const l = leerEscucha(r.respuesta)
+  if (!l.ok) { const s = sin(l.motivo); return { ...s, res: { ...s.res, costo_usd: costo }, gastos } }
+  const ficha = fichaNueva(`escucha-${n}`, 'chequeo', 'escucha', 'sugerencia', escuchaLegible(l.escucha), 'el sonido del video terminado, escuchado entero', 'lo decide el director; no frena')
+  return { res: { costo_usd: costo, artefacto: { hay_escucha: true, escucha: l.escucha as unknown as Record<string, unknown>, modelo: r.modelo, costo_usd: costo, del_video: v.video_url }, fichas: [ficha], reemplazar_fichas: reemplazar }, gastos }
+}
+
+async function cuadrosDelVideo(P: Puertos, enc: Encargo, pl?: Plantilla): Promise<SalidaCodigoV> {
   const e = enc.estado_del_motor
   const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
   const g = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
@@ -741,8 +884,10 @@ async function cuadrosDelVideo(P: Puertos, enc: Encargo): Promise<SalidaCodigoV>
   // 29-nov · Sprint 3 · M9 · lo exacto que midió el código (cuadro 0, saltos, audio, promesa de movimiento): fichas de SUGERENCIA, nunca frenan
   const medidas = fichasDeLasMedidas({ medidas: c.senales?.medidas ?? null, planos: porCorte.planos, audio_de_la_hoja: g.audio ?? '', congelado_por_plano: c.senales?.por_plano ?? [] })
   const fichas = medidas.map((x, i) => fichaNueva(`medida-${e.pasos_ejecutados}-${i}`, 'chequeo', 'medidas', 'sugerencia', x.que, x.contra, x.propuesta))
+  // 21-dic · M8 (CC5) · con `bloques_en_la_revision` encendido, la «## Estructura» de la mesa viaja con los cuadros a la mirada (apagado o sin estructura: nada cambia)
+  const estructura = pl && bloquesEnLaRevisionEncendido(pl) ? estructuraParaLaRevision(g.estructura) : null
   // cada pasada reemplaza las fichas de la mirada y de las medidas anteriores (la de una vuelta a la mesa no arrastra la ficha vieja)
-  return { res: { costo_usd: 0, artefacto: { cuadros, hay_cuadros: true, duracion_s: c.duracion_s, senales: c.senales ?? null, ...(faltan.length ? { planos_sin_cuadro: faltan } : {}), ...(porCorte.movidos.length ? { planos_con_tiempo_del_corte: porCorte.movidos } : {}), ...(porCorte.fuera_del_guion.length ? { planos_fuera_del_guion: porCorte.fuera_del_guion } : {}), ...(guion_grafico.length ? { guion_grafico, fotos_por_escena: fotosPorEscena(c.duracion_s ?? g.segundos) } : {}) }, ...(fichas.length ? { fichas } : {}), reemplazar_fichas: { origen: 'chequeo' as const, donde: ['mirada', 'medidas'] } } }
+  return { res: { costo_usd: 0, artefacto: { cuadros, hay_cuadros: true, duracion_s: c.duracion_s, senales: c.senales ?? null, ...(estructura ? { bloques_del_guion: estructura } : {}), ...(faltan.length ? { planos_sin_cuadro: faltan } : {}), ...(porCorte.movidos.length ? { planos_con_tiempo_del_corte: porCorte.movidos } : {}), ...(porCorte.fuera_del_guion.length ? { planos_fuera_del_guion: porCorte.fuera_del_guion } : {}), ...(guion_grafico.length ? { guion_grafico, fotos_por_escena: fotosPorEscena(c.duracion_s ?? g.segundos) } : {}) }, ...(fichas.length ? { fichas } : {}), reemplazar_fichas: { origen: 'chequeo' as const, donde: ['mirada', 'medidas'] } } }
 }
 
 /**
@@ -763,7 +908,17 @@ async function fotosDelGuionGrafico(P: Puertos, enc: Encargo, fotos: CuadroDelGu
 }
 
 /** el pedido del agente que mira (solo el paso `mirar_video`; null = no es un paso de video con pedido propio) */
-export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string): { task: string; images: string[]; esquema: string } | null {
+export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string, pl?: Plantilla): { task: string; images: string[]; esquema: string } | null {
+  // 29-dic · M6 A · el lote de ESTE paso (`colocar_efectos_k`), de las tiras de ESTA pasada
+  const i = loteDelPaso(paso.clave)
+  if (i !== null) {
+    const t = tirasDeLaPasada(e)
+    const lote = t?.lotes[i]
+    if (!t || !lote) return null
+    const b = baseV(e)
+    const task = tareaDeLaColocacion({ lote, n_lote: i + 1, de_lotes: t.lotes.length, efectos: t.efectos, red: b.brief.red, formato: b.brief.formato, contrato: CONTRATO_DE_LA_COLOCACION, segundos: t.duracion_s, ...(errorDeFormato ? { errorDeFormato } : {}) })
+    return { task, images: lote.imagenes.map((im) => im.url), esquema: paso.salida?.esquema ?? ESQUEMA_COLOCACION }
+  }
   if (paso.clave === PASO_REVISAR_IMAGENES_CLAVE) {
     const bv = baseV(e)
     const gv = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
@@ -772,6 +927,33 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string): { 
     const fotos = fotosPropiasConDireccion(bv.F.fotos).map((f) => ({ id: f.id, url: f.url }))
     const t = tareaDeLaRevisionDeImagenesClave({ imagenes: ic?.planos ?? [], planos: (gv?.planos ?? []) as PlanoDeLaHoja[], fotos, brief_texto: bv.brief.texto, red: bv.brief.red, contrato: CONTRATOS_EN_TEXTO[esq] ?? '', ...(errorDeFormato ? { errorDeFormato } : {}) })
     return { ...t, esquema: esq }
+  }
+  // 21-dic · CC5 · la revisión de cada clip (la mirada): todos los clips del lote en la primera ronda; en la segunda, solo los que se volvieron a generar
+  if (paso.clave === PASO_REVISAR_CADA_CLIP || paso.clave === PASO_REVISAR_LOS_REPETIDOS) {
+    const b = baseV(e)
+    const g = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
+    const esquema = paso.salida?.esquema ?? ESQUEMA_REVISION_DE_CLIPS
+    const segunda = paso.clave === PASO_REVISAR_LOS_REPETIDOS
+    const clips = arr<ClipParaRevisar>(datos(e, segunda ? PASO_CUADROS_DE_LOS_REPETIDOS : PASO_CUADROS_DE_LOS_CLIPS)?.clips)
+    const t = tareaDeLaRevisionDeClips({ planos: g?.planos ?? [], clips, red: b.brief.red, formato: b.brief.formato, contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', intento: segunda ? 1 : 0, ...(errorDeFormato ? { errorDeFormato } : {}) })
+    return { ...t, esquema }
+  }
+  // 21-dic · M11 (CC5) · el editor lee el pedido del dueño tal cual y la línea (o la lista) vigente; en su vuelta, los errores de `aplicar_cambio`
+  if (paso.clave === PASO_INTERPRETAR_CAMBIO) {
+    const s = datos(e, ARTEFACTO_CAMBIO_PEDIDO) as unknown as CambioPedido | undefined
+    if (!s?.hay) return null
+    const b = baseV(e)
+    const esquema = paso.salida?.esquema ?? ESQUEMA_CAMBIO
+    const previo = datos(e, ARTEFACTO_CAMBIO) as { aplicado?: unknown; devolucion?: unknown } | undefined
+    const task = tareaDelCambio({
+      pedido: s.pedido, red: b?.brief?.red ?? '', formato: b?.brief?.formato ?? 'reel', contrato: CONTRATOS_EN_TEXTO[esquema] ?? '',
+      ...(s.tipo === 'grabado' ? { lista: s.lista_vigente, material: materialDelEncargo(e) } : { linea: s.linea_vigente }),
+      // 23-dic · conexión (c)+(f) · M12 también dentro del cambio grabado
+      ...(s.tipo === 'grabado' && reglasDelEditorEncendidas(pl) ? { reglas: { marcas: marcasLegibles, seccion: SECCION_DE_LAS_REGLAS } } : {}),
+      ...(previo?.aplicado === false && typeof previo.devolucion === 'string' ? { devolucion: previo.devolucion } : {}),
+      ...(errorDeFormato ? { errorDeFormato } : {}),
+    })
+    return { task, images: [], esquema }
   }
   // M14 · el director mira cada clip suelto contra su plano y su lámina, en el orden del guion
   if (paso.clave === PASO_DIRIGIR_PLANOS) {
@@ -790,7 +972,7 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string): { 
     const previa = datos(e, ARTEFACTO_LISTA) as { verificada?: boolean; devolucion?: string } | undefined
     // 16-dic · DECISIÓN de Emilio 18:06Z · el editor monta SEGÚN el guion de la mesa (si la plantilla tiene mesa antes de montar); sin guion, como antes
     const guion = (datos(e, 'guion') as { texto?: unknown } | undefined)?.texto
-    const task = tareaDelMontajista({ brief_texto: b?.brief?.texto ?? '', red: b?.brief?.red ?? '', formato: b?.brief?.formato ?? 'reel', segundos: rangoGuardado(e), material: materialDelEncargo(e), contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', ...(typeof guion === 'string' && guion.trim() ? { guion_texto: guion } : {}),...(previa?.verificada === false && previa.devolucion ? { devolucion: previa.devolucion } : {}), ...(errorDeFormato ? { errorDeFormato } : {}) })
+    const task = tareaDelMontajista({ brief_texto: b?.brief?.texto ?? '', red: b?.brief?.red ?? '', formato: b?.brief?.formato ?? 'reel', segundos: rangoGuardado(e), material: materialDelEncargo(e), contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', ...(typeof guion === 'string' && guion.trim() ? { guion_texto: guion } : {}), ...(pl && guiaDeCorteEncendida(pl) ? { guia_de_corte: true } : {}), ...(reglasDelEditorEncendidas(pl) ? { reglas: { marcas: marcasLegibles, seccion: SECCION_DE_LAS_REGLAS } } : {}),...(previa?.verificada === false && previa.devolucion ? { devolucion: previa.devolucion } : {}), ...(errorDeFormato ? { errorDeFormato } : {}) })
     return { task, images: [], esquema }
   }
   // 10-dic · E2 · el agente corrige los subtítulos: el borrador del oído, la Locución del guion y las palabras de la marca
@@ -810,13 +992,31 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string): { 
   const imagenes_clave = arr<{ n: number; url: string }>(imagenesClaveVigentes(e)?.planos)
   const senales = (cv?.senales ?? null) as SenalesDelVideo | null
   const esquema = paso.salida?.esquema ?? 'mirada_video.v1'
-  const t = tareaDeLaMirada({ cuadros, planos: g?.planos ?? [], segundos: g?.segundos ?? 0, brief_texto: b.brief.texto, red: b.brief.red, formato: b.brief.formato, contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', imagenes_clave, senales, manual_texto: b.F.manual_texto, plan_texto: b.F.plan_texto, ...(errorDeFormato ? { errorDeFormato } : {}) })
+  // 21-dic · M8 (CC5) · los bloques solo si `cuadros_video` los trajo (la llave se leyó allí, con la plantilla)
+  const estructura = typeof cv?.bloques_del_guion === 'string' ? cv.bloques_del_guion : null
+  const t = tareaDeLaMirada({ cuadros, planos: g?.planos ?? [], segundos: g?.segundos ?? 0, brief_texto: b.brief.texto, red: b.brief.red, formato: b.brief.formato, contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', imagenes_clave, senales, manual_texto: b.F.manual_texto, plan_texto: b.F.plan_texto, escucha_texto: escuchaLegible(escuchaVigente(e)), ...(estructura ? { estructura } : {}), ...(errorDeFormato ? { errorDeFormato } : {}) })
   return { ...t, esquema }
 }
 
 /** lo que el agente vio → el artefacto; si NO coincide queda una ficha que bloquea con lo que faltó (la vuelta a la mesa, si la plantilla la tiene, lee `coincide`) */
 export function procesarValorV(paso: Paso, v: Record<string, unknown>, e: Estado, pl: Plantilla): { res: ResultadoDePaso } | null {
+  // 29-dic · M6 A · la respuesta se guarda TAL CUAL, con la pasada y el lote; la lee (y verifica) `juntar_colocacion`
+  const lote = loteDelPaso(paso.clave)
+  if (lote !== null) return { res: { costo_usd: 0, artefacto: { respuesta: v, de_tiras: tirasDeLaPasada(e)?.pasada ?? -1, del_video: tirasDeLaPasada(e)?.del_video ?? null, lote } } }
   if (paso.clave === PASO_REVISAR_IMAGENES_CLAVE) return procesarRevisionDeImagenesClave(paso, v, e, pl)
+  // 21-dic · M11 (CC5) · lo que respondió el editor, leído (lo exacto lo hace `aplicar_cambio`, que lee `leido`)
+  if (paso.clave === PASO_INTERPRETAR_CAMBIO) {
+    const s = datos(e, ARTEFACTO_CAMBIO_PEDIDO) as unknown as CambioPedido | undefined
+    return { res: { costo_usd: 0, artefacto: { leido: leerCambio(v, s?.tipo ?? 'generado') } } }
+  }
+  // 21-dic · CC5 · la ronda, solo sobre los clips que se revisaron; lo que queda para una persona BLOQUEA en la bandeja (sin parada nueva, Lenovo 22:05Z resp. 4)
+  if (paso.clave === PASO_REVISAR_CADA_CLIP || paso.clave === PASO_REVISAR_LOS_REPETIDOS) {
+    const segunda = paso.clave === PASO_REVISAR_LOS_REPETIDOS
+    const cc = datos(e, segunda ? PASO_CUADROS_DE_LOS_REPETIDOS : PASO_CUADROS_DE_LOS_CLIPS)
+    const r = leerRevisionDeClips(v, arr<ClipParaRevisar>(cc?.clips).map((c) => c.n), segunda ? 1 : 0)
+    const fichas = fichasDeLaRevisionDeClips(r).map((x, i) => fichaNueva(`clip-${e.pasos_ejecutados}-${i}`, 'chequeo', 'revision_de_clips', x.gravedad, x.que, x.contra, x.propuesta))
+    return { res: { costo_usd: 0, artefacto: { ...r, hay_repetidos: r.volver_a_generar.length > 0, legible: revisionLegible(r), del_video: String(cc?.del_video ?? '') } as unknown as Record<string, unknown>, fichas } }
+  }
   // M14 · el dictamen, solo sobre los clips que el director vio; lo lee `unir_dirigido` (si es de estos clips)
   if (paso.clave === PASO_DIRIGIR_PLANOS) {
     const cc = datos(e, PASO_CUADROS_DE_LOS_CLIPS)
@@ -837,18 +1037,23 @@ export function procesarValorV(paso: Paso, v: Record<string, unknown>, e: Estado
   }
   if (paso.clave !== PASO_MIRAR_VIDEO) return null
   const m = leerMirada(v)
+  // 21-dic · M8 (CC5) · los bloques mandan: cada bloque que el agente marcó «no se cumple» bloquea; pedidos y sin respuesta, una sugerencia (nunca en silencio)
+  const sePidieronBloques = typeof datos(e, 'cuadros_video')?.bloques_del_guion === 'string'
+  const deLosBloques = fichasDeLosBloques(m.por_bloque ?? [], sePidieronBloques).map((x, i) => fichaNueva(`bloque-${e.pasos_ejecutados}-${i}`, 'chequeo', 'mirada', x.gravedad, x.que, x.contra, x.propuesta))
   const detalle = m.faltantes.map((f) => lineaDeLaDevolucion(f).slice(2)).join(' · ') || m.para_la_mesa || 'sin detalle'
   // 11-nov · ADENDA Emilio 16:43 «no se trata de yo mandarlo a corregir»: si no coincide y al paso le queda su vuelta (`vuelve_a` de la plantilla), el video vuelve SOLO
   //   a la mesa con lo que faltó (mecanismo de #1047); sin vuelta, la ficha que bloquea. Nunca un lazo: la vuelta se cuenta al cerrar la mesa y a la segunda sigue de largo
   // 11-nov · CC7 🟡: volver SOLO si además CABE lo que cuesta volver (filmar otro video, mirarlo…); si no, el encargo se cerraría por tope ANTES de la jefatura y el video
   //   ya pagado se perdería: peor que no mirar. Sin espacio sigue a la jefatura con la ficha que bloquea, que dice que no se rehízo por tope
-  const queda = !m.coincide && quedaVueltaDelPaso(paso, e)
+  // 21-dic · M8 (CC5) · un bloque que no se cumple cuenta como «no coincide»: el video vuelve solo a la mesa (si cabe) con el bloque en el aviso; si no cabe, su ficha bloquea
+  const bloqueRoto = sePidieronBloques && (m.por_bloque ?? []).some((x) => !x.cumple)
+  const queda = (!m.coincide || bloqueRoto) && quedaVueltaDelPaso(paso, e)
   const costo = queda ? costoDeVolver(pl, paso) : 0
   const cabe = queda && cabeLaVuelta(pl, e, costo)
-  if (cabe) return { res: { costo_usd: 0, artefacto: { ...m, vuelve_a_la_mesa: true, aviso_a_la_mesa: avisoDeLaMiradaALaMesa(m) } as unknown as Record<string, unknown>, reemplazar_fichas: { origen: 'chequeo' as const, donde: 'mirada' } } }
+  if (cabe) return { res: { costo_usd: 0, artefacto: { ...m, vuelve_a_la_mesa: true, aviso_a_la_mesa: avisoDeLaMiradaALaMesa(m, escuchaLegible(escuchaVigente(e))) } as unknown as Record<string, unknown>, reemplazar_fichas: { origen: 'chequeo' as const, donde: 'mirada' } } }
   const sinTope = queda ? ` · no se rehízo solo: volver a la mesa y filmar otro video (reserva US$ ${costo.toFixed(2)}) pasa el tope del encargo (US$ ${pl.limites.tope_encargo_usd}; van US$ ${e.gasto_usd.toFixed(2)})` : ''
   const fichas: Ficha[] = m.coincide ? [] : [fichaNueva(`video-no-coincide-${e.pasos_ejecutados}`, 'chequeo', 'mirada', 'bloquea', `el agente que miró el video dice que no cuenta lo que pide el guion: ${detalle}`.slice(0, 700) + sinTope, 'los cuadros del video contra el guion y la fila', m.para_la_mesa || 'rehacer el video con lo que faltó')]
-  return { res: { costo_usd: 0, artefacto: { ...m, vuelve_a_la_mesa: false } as unknown as Record<string, unknown>, fichas, reemplazar_fichas: { origen: 'chequeo' as const, donde: 'mirada' } } }
+  return { res: { costo_usd: 0, artefacto: { ...m, vuelve_a_la_mesa: false } as unknown as Record<string, unknown>, fichas: [...fichas, ...deLosBloques], reemplazar_fichas: { origen: 'chequeo' as const, donde: 'mirada' } } }
 }
 
 /**
@@ -916,6 +1121,11 @@ export function sinLecturaDelDirectorV(errores: string[]): ResultadoDePaso {
 }
 
 /** el agente contestó (con su reintento) pero no se pudo LEER: el video sigue SIN juzgar y una ficha que bloquea pide que una persona lo mire */
+/** 29-dic · M6 A · el agente que coloca no respondió, o su respuesta no se pudo leer tras el reintento: ese lote queda en la hoja (nunca se cae el encargo por esto) */
+export function sinColocacionV(e: Estado, clave: string, motivo: string): ResultadoDePaso {
+  return { costo_usd: 0, artefacto: { respuesta: null, sin_respuesta: motivo, de_tiras: tirasDeLaPasada(e)?.pasada ?? -1, del_video: tirasDeLaPasada(e)?.del_video ?? null, lote: loteDelPaso(clave) ?? -1 } }
+}
+
 export function sinLecturaDeMirarV(e: Estado, errores: string[]): ResultadoDePaso {
   return {
     costo_usd: 0,
@@ -997,7 +1207,7 @@ async function enviarBorradores(P: Puertos, enc: Encargo, pl: Plantilla, paso: P
   if (!propuestasDe(e)?.propuestas?.length) return pasa('sin_propuestas')
   if (faseDeProduccion(e) !== 'borrador') return pasa('propuesta_aprobada')
   const b = baseV(e)
-  const arm = pedidosDeLosBorradores({ e, enc, brief: b.brief, fotos: b.F.fotos, relacion: b.proporcion, resolucion, catalogo: catalogoDelEncargo(b), ...(musicaPropiaEncendida(pl) ? { musica_propia: true } : {}) })
+  const arm = pedidosDeLosBorradores({ e, enc, brief: b.brief, fotos: b.F.fotos, relacion: b.proporcion, resolucion, catalogo: catalogoDelEncargo(b), ...(musicaPropiaEncendida(pl) ? { musica_propia: true } : {}), ...(pedidoComoElVideoEncendido(pl) ? { pedido_como_el_video: true } : {}) })
   if (!arm.pedidos.length) return { res: { costo_usd: 0, artefacto: { fase: 'borrador', resolucion, costo_usd: 0, propuestas: arm.ids.map((id) => ({ id, url: null, costo_usd: 0, planos: 0, error: arm.errores.find((x) => x.id === id)?.error ?? 'sin planos' })) } satisfies BorradoresDeVideo as unknown as Record<string, unknown> } }
   if (!P.video) return { fallido: 'el puerto del brazo de video no está configurado' }
   const tope = Math.max(0, Math.min(paso.tope_usd, +(pl.limites.tope_encargo_usd - e.gasto_usd).toFixed(4)))
@@ -1098,7 +1308,21 @@ export function locucionDelVideo(v: Pick<VideoDelEncargo, 'locucion'> | undefine
   return v && v.locucion !== undefined ? v.locucion : locucionDeLaPieza(g?.planos)
 }
 
+/** 29-dic · (CC3) la escucha, solo si es de ESTE video (la de una pasada anterior, después de volver, no vale) */
+export function escuchaVigente(e: Estado): EscuchaDelVideo | null {
+  const a = datos(e, ARTEFACTO_DE_LA_ESCUCHA)
+  const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
+  return a && v?.video_url && a.del_video === v.video_url ? escuchaDelArtefacto(a) : null
+}
+
 /** M14 · el dictamen del director, solo si es de ESTOS clips (el de una pasada anterior, después de volver a la mesa, no vale) */
+/** 21-dic · CC5 · la primera ronda de la revisión de cada clip, si es de ESTOS clips sueltos (como el dictamen del director) */
+export function revisionVigente(e: Estado): RondaDeRevision | null {
+  const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
+  const r = datos(e, ARTEFACTO_REVISION_DE_CLIPS) as unknown as (RondaDeRevision & { del_video?: string }) | undefined
+  return v?.request_id && r && r.del_video === v.request_id && Array.isArray(r.por_clip) ? r : null
+}
+
 export function dictamenVigente(e: Estado): DictamenDelDirector | null {
   const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
   const d = datos(e, ARTEFACTO_DEL_DIRECTOR) as unknown as (DictamenDelDirector & { del_video?: string }) | undefined
@@ -1116,7 +1340,8 @@ async function enviarUnirDirigido(P: Puertos, enc: Encargo, pl: Plantilla, paso:
   const planos = arr<PedidoDePlano>(datos(e, 'pedido_video')?.planos)
   if (!v?.por_unir || !Array.isArray(v.planos) || !v.planos.length) return { fallido: 'no hay clips sueltos que unir' }
   if (!P.video) return { fallido: 'el puerto del brazo de video no está configurado' }
-  const d = dictamenVigente(e)
+  // 21-dic · CC5 · con la revisión de cada clip, QUÉ clip se repite lo decide la revisión (con su motivo); los efectos siguen siendo del director
+  const d = revisionDeCadaClipEncendida(pl) ? dictamenConLaRevision(dictamenVigente(e), revisionVigente(e)) : dictamenVigente(e)
   const tope = Math.max(0, Math.min(paso.tope_usd, +(pl.limites.tope_encargo_usd - e.gasto_usd).toFixed(4)))
   const dir = planosDirigidos(planos, d, 0, tope > 0)
   const hecho = (c: NonNullable<VideoDelEncargo['planos']>[number]): PlanoEnviado => {
@@ -1135,17 +1360,24 @@ async function enviarUnirDirigido(P: Puertos, enc: Encargo, pl: Plantilla, paso:
  * M14 · los cuadros de CADA clip suelto (inicio, medio y final de 0 a lo que dura), para el director. Sin cuadros no hay director: se une igual (el paso `unir_dirigido`
  * no depende de él) y la mirada de siempre juzga el video unido. En ensayo no corre. US$ 0
  */
-async function cuadrosDeLosClips(P: Puertos, enc: Encargo): Promise<SalidaCodigoV> {
+async function cuadrosDeLosClips(P: Puertos, enc: Encargo, pl?: Plantilla, /** 21-dic · CC5 · solo estos clips (la segunda ronda de la revisión) */ solo?: number[]): Promise<SalidaCodigoV> {
   const e = enc.estado_del_motor
   const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
   const planos = arr<PedidoDePlano>(datos(e, 'pedido_video')?.planos)
-  const sin = (causa: string): SalidaCodigoV => ({ res: { costo_usd: 0, artefacto: { clips: [], hay_cuadros: false, causa } } })
+  const sinNada = (causa: string): SalidaCodigoV => ({ res: { costo_usd: 0, artefacto: { clips: [], hay_cuadros: false, causa } } })
+  // 21-dic · CC5 · en la segunda ronda, que no haya cuadros de un clip repetido no pasa en silencio: ese clip queda sin la segunda mirada, con su aviso
+  const sin = (causa: string): SalidaCodigoV => (solo?.length ? { res: { ...sinNada(causa).res, fichas: [fichaNueva(`repetidos-sin-cuadros-${e.pasos_ejecutados}`, 'chequeo', 'revision_de_clips', 'sugerencia', `no se pudo revisar otra vez ${solo.length > 1 ? 'los clips' : 'el clip'} ${solo.join(', ')} después de volver a generar${solo.length > 1 ? 'los' : 'lo'}: ${causa}`, 'el clip vuelto a generar', 'mirar ese clip en el video antes de aprobar')] } } : sinNada(causa))
   if (enc.dry_run || v?.simulado) return { res: { costo_usd: 0, artefacto: { clips: [], hay_cuadros: false, simulado: true } } }
-  if (!v?.por_unir || !Array.isArray(v.planos) || !v.planos.length) return sin('no hay clips sueltos')
+  if (solo && (!Array.isArray(v?.planos) || !solo.length)) return sin('no se volvió a generar ningún clip')
+  if (!solo && (!v?.por_unir || !Array.isArray(v.planos) || !v.planos.length)) return sin('no hay clips sueltos')
+  if (!v || !Array.isArray(v.planos)) return sin('no hay clips')
   if (!P.sacarCuadros) return sin('el sacador de cuadros no está conectado en este entorno')
   const laminas = arr<{ n: number; url: string }>(imagenesClaveVigentes(e)?.planos)
+  // 21-dic · CC5 · revisión de cada clip (parte 1) · con la llave encendida, las medidas de M9 de cada clip se guardan (antes se tiraban); apagada, nada cambia
+  const conMedidas = revisionDeCadaClipEncendida(pl)
   const clips: ClipParaElDirector[] = []
   for (const c of v.planos) {
+    if (solo && !solo.includes(c.n)) continue
     const dura = planos.find((p) => p.n === c.n)?.segundos ?? 0
     const bytes = dura > 0 ? await P.descargar(c.video_url) : null
     if (!bytes) continue
@@ -1155,7 +1387,7 @@ async function cuadrosDeLosClips(P: Puertos, enc: Encargo): Promise<SalidaCodigo
     if (!gu.ok) continue
     const inst = instantesDelClip(c.n, dura)
     const cuadros = s.cuadros.map((x, i) => ({ parte: x.parte ?? inst[i]?.parte ?? 'medio', segundo: x.segundo, url: gu.urls[nombreDelCuadro(x)] })).filter((x) => !!x.url)
-    if (cuadros.length) clips.push({ n: c.n, cuadros, lamina: laminas.find((l) => l.n === c.n)?.url ?? null })
+    if (cuadros.length) clips.push({ n: c.n, cuadros, lamina: laminas.find((l) => l.n === c.n)?.url ?? null, ...(conMedidas ? { medidas: s.senales?.medidas ?? null } : {}) })
   }
   if (!clips.length) return sin('no salió ningún cuadro de ningún clip')
   return { res: { costo_usd: 0, artefacto: { clips, hay_cuadros: true, del_video: v.request_id, ...(clips.length < v.planos.length ? { clips_sin_cuadros: v.planos.filter((c) => !clips.some((x) => x.n === c.n)).map((c) => c.n) } : {}) } } }
@@ -1283,7 +1515,7 @@ export async function sondearVideos(P: Puertos, turnos: Array<{ encargo_id: stri
   const cierres: Array<{ encargo_id: string; resultado_para_la_sala: string; sala_ref: Record<string, unknown> | null; client_id: string; brief_id: string }> = []
   for (const t of turnos) {
     const enc = await P.almacen.leerEncargo(t.encargo_id)
-    if (!enc || ['cerrado', 'cerrado_por_tope', 'fallido', 'aprobada'].includes(enc.estado)) continue
+    if (!enc || ['cerrado', 'cerrado_por_tope', 'fallido', 'aprobada', 'cotizado'].includes(enc.estado)) continue
     const envio = envioDe(enc.estado_del_motor)
     let res: ResultadoDelBrazo | ResultadoDeLosBorradores | null
     if (!envio?.request_id) res = { ok: false, status: 'sin_request_id', error: 'el turno del brazo no tiene pedido registrado' }
@@ -1340,8 +1572,8 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   const pl = enSeco ? null : await plantillaDe(P, enc).catch(() => null)
   const g = datos(enc.estado_del_motor, 'guion') as unknown as GuionDeLaMesa | undefined
   const video = P.video
-  const son = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: !!pl && musicaPropiaEncendida(pl), refuerzo: refuerzoDeLosEfectos(pl), planos: g?.planos ?? [], clips: l.clips, ...(video?.kitSonoro ? { kit: () => video.kitSonoro!(enc.client_id) } : {}) })
-  const u = await unirClips(P, enc, l.clips, rea?.relacion ?? ped?.relacion ?? '9:16', rea?.resolucion ?? ped?.resolucion ?? '720p', ahora.getTime(), 'video-unido', son.mezcla)
+  const son = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: !!pl && musicaPropiaEncendida(pl), refuerzo: refuerzoDeLosEfectos(pl), efectos_despues: efectosVanDespues(pl, sonidoEncendido(pl)), planos: g?.planos ?? [], clips: l.clips, ...(video?.kitSonoro ? { kit: () => video.kitSonoro!(enc.client_id) } : {}) })
+  const u = await unirClips(P, enc, l.clips, rea?.relacion ?? ped?.relacion ?? '9:16', rea?.resolucion ?? ped?.resolucion ?? '720p', ahora.getTime(), 'video-unido', son.mezcla, cuadroExactoEncendido(pl))
   if (!u.ok) return { ok: false, status: 'no_se_unio', error: u.error, cobrado: cobradosDe(l.clips) }
   const avisoDeSonido = avisoDelSonido(son, u.aviso_de_sonido)
   const costo = +l.clips.reduce((s, c) => s + c.costo_usd, 0).toFixed(4)
@@ -1349,14 +1581,22 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   const unido: VideoUnido = { ok: true, status: 'completed', video_url: u.video_url, url_proveedor: null, costo_usd: costo, expires_at: vence, copia: 'bucket', aviso: avisoDeSonido, planos: l.clips.map((c) => ({ n: c.n, request_id: c.request_id, costo_usd: c.costo_usd, video_url: c.video_url })) }
   // 18-nov · T5 tramo 3 · con `componer` encendido el unido pasa por el servicio de render (en seco, nunca: no hay video real)
   if (unido.video_url.startsWith(PREFIJO_DRY)) return unido
+  // 21-dic · M4 (2) · 🟡 de CC6/CC7 en #1388 · si la pieza no se compone, los efectos pedidos no salen: se avisa (nada en silencio)
+  const sinEfectos = (u0: VideoUnido, motivo: string): VideoUnido => {
+    const a = avisoDeEfectosQueNoSalen(planosParaComponer(g, datos(enc.estado_del_motor, ARTEFACTO_DEL_DIRECTOR)), motivo)
+    return a ? { ...u0, aviso: [u0.aviso, a].filter(Boolean).join(' · ') } : u0
+  }
   // la plantilla ya se leyó al abrir; si ahora no se puede leer, el unido sale como hoy (nunca se pierde el video por esto)
-  if (!pl) return unido
+  if (!pl) return sinEfectos(unido, 'no se pudo leer la plantilla: la pieza no se compone')
   // 10-dic · botón «Subtítulos» · se compone si el dueño eligió texto animado o subtítulos; solo subtítulos = sin textos ni cierre
   const conTexto = componerLaPieza(pl, enc.estado_del_motor)
   const conSub = subtitulosDeLaPieza(enc.estado_del_motor, g, conTexto)
-  if (!conTexto && !conSub) return unido
+  if (!conTexto && !conSub) return sinEfectos(unido, 'la pieza no se compone: no lleva texto animado ni subtítulos')
   // M6d · el aviso del sonido no se pierde si además no se compone
-  if (!P.componerVideo) return { ...unido, aviso: [unido.aviso, 'el video sale sin textos ni cierre de marca: el servicio de render no está configurado'].filter(Boolean).join(' · '), compuesto: { compuesto: false, motivo: 'el servicio de render no está configurado', pedidos_de_render: 0, avisos: [] } }
+  if (!P.componerVideo) {
+    const u1 = sinEfectos(unido, 'el servicio de render no está configurado')
+    return { ...u1, aviso: [u1.aviso, 'el video sale sin textos ni cierre de marca: el servicio de render no está configurado'].filter(Boolean).join(' · '), compuesto: { compuesto: false, motivo: 'el servicio de render no está configurado', pedidos_de_render: 0, avisos: [] } }
+  }
   const c = rea ? empezarRearmado(unido, rea, conSub, ahora) : empezarComposicion(unido, l.clips, conSub, ahora)
   const c1 = conTexto ? c : { ...c, solo_subtitulos: true as const }
   // 10-dic · E2 · subtitulado encendido: el borrador del oído va al agente (`subtitular`) y se rinde en `componer_subtitulos`. El rearmado no (sigue sin agentes: decisión de Emilio 29-nov)
@@ -1418,6 +1658,12 @@ async function seguirComponiendo(P: Puertos, enc: Encargo, c: ComposicionGuardad
       const pl = leida?.plantilla
       return !!pl && entradaDelTextoEncendida(pl)
     },
+    // 21-dic · M4 (1) · el interruptor de los efectos encima vive en la plantilla; se lee solo al pedir el render (apagado si no se puede leer)
+    async efectosEncima() {
+      const leida = await P.almacen.leerPlantilla(enc.familia)
+      const pl = leida?.plantilla
+      return !!pl && efectosEncimaEncendidos(pl)
+    },
   }
   const p = await pasoDeComposicion(P, enc, c, ctx, ahora)
   if ('fin' in p) {
@@ -1446,6 +1692,7 @@ async function sondearBorradores(P: Puertos, enc: Encargo, enviados: PlanoEnviad
   const incompleto = d?.envio?.lote_incompleto
   const relacion = d?.planos?.[0]?.relacion ?? '9:16'
   const resolucion = d?.resolucion ?? RESOLUCION_DEL_BORRADOR_POR_OMISION
+  let cx: boolean | null = null
   const hechos: BorradorDeLaPropuesta[] = []
   const planos: ResultadoDeLosBorradores['planos'] = []
   for (const { id, l } of lecturas) {
@@ -1458,7 +1705,9 @@ async function sondearBorradores(P: Puertos, enc: Encargo, enviados: PlanoEnviad
     for (const c of l.clips) if (c.costo_usd > 0) planos.push({ n: c.n, request_id: c.request_id, costo_usd: c.costo_usd, video_url: c.video_url })
     const costo = +l.clips.reduce((s, c) => s + c.costo_usd, 0).toFixed(4)
     if (incompleto) { hechos.push({ id, url: null, costo_usd: costo, planos: l.clips.length, error: `lote_incompleto: ${incompleto}` }); continue }
-    const u = await unirClips(P, enc, l.clips, relacion, resolucion, ahora.getTime(), `borrador-${id}`)
+    // 22-dic · cuadro exacto: la plantilla se lee una sola vez y solo si hay algo real que unir (en seco, nada cambia)
+    if (cx === null) cx = l.clips.some((c) => !c.video_url.startsWith(PREFIJO_DRY)) && cuadroExactoEncendido(await plantillaDe(P, enc).catch(() => null))
+    const u = await unirClips(P, enc, l.clips, relacion, resolucion, ahora.getTime(), `borrador-${id}`, undefined, cx)
     hechos.push(u.ok ? { id, url: u.video_url, costo_usd: costo, planos: l.clips.length } : { id, url: null, costo_usd: costo, planos: l.clips.length, error: `no_se_unio: ${u.error}` })
   }
   return { ok: true, status: 'borradores', borradores: hechos, planos, costo_usd: +planos.reduce((s, c) => s + c.costo_usd, 0).toFixed(4) }
@@ -1523,6 +1772,8 @@ export function contextoDeRevisorV(pl: Plantilla, e: Estado): { pieza: string; i
     ...(hechos.length ? [{ titulo: 'Material del portero', funcion: FUNCION_DEL_PORTERO, texto: hechos.map((h) => `- ${h.texto}${h.fuente ? ` (fuente: ${h.fuente})` : ''}`).join('\n') }] : []),
     ...(tablero ? [{ titulo: 'Tablero de la mesa', funcion: FUNCION_DEL_TABLERO, texto: tablero }] : []),
     ...(mirada && !mirada.sin_lectura ? [{ titulo: 'Lo que vio el agente que miró el video', funcion: FUNCION_DE_LA_MIRADA, texto: miradaLegible(mirada) }] : []),
+    ...(escuchaVigente(e) ? [{ titulo: 'Lo que oyó el modelo que escuchó el video', funcion: FUNCION_DE_LA_ESCUCHA, texto: escuchaLegible(escuchaVigente(e)) }] : []),
+    ...(efectosColocadosLegible(e) ? [{ titulo: 'Dónde quedó cada efecto de sonido', funcion: FUNCION_DE_LA_COLOCACION, texto: efectosColocadosLegible(e) }] : []),
   ]
   return { pieza, imagenes, contexto }
 }
@@ -1559,4 +1810,131 @@ export function queQuedoImperfecto(fichas: Ficha[] | undefined): string {
   if (!abiertas.length) return ''
   const lineas = [...abiertas].sort((a, b) => Number(a.gravedad === 'sugerencia') - Number(b.gravedad === 'sugerencia')).map((f) => `- [${f.gravedad}] ${f.donde}: ${f.que!.trim()}`)
   return ['## Qué quedó imperfecto', ...lineas].join('\n')
+}
+
+// ───────────────────────── 29-dic · M6 A (CC3) · CADA EFECTO EN SU CUADRO, MIRANDO EL VIDEO TERMINADO (ver `video/efectos-mirando.ts`)
+/** las tiras de ESTA pasada (`pasada` = el número de paso en que se sacaron) */
+interface TirasDeLaPasada { hay_tiras: true; pasada: number; del_video: string; duracion_s: number; efectos: EfectoAColocar[]; lotes: Array<Omit<LoteDeLaTira, 'imagenes'> & { imagenes: Array<ImagenDeLaTira & { url: string }> }>; avisos: string[] }
+export function tirasDeLaPasada(e: Estado): TirasDeLaPasada | null {
+  const t = datos(e, PASO_TIRAS_DE_EFECTOS) as unknown as TirasDeLaPasada | undefined
+  return t && t.hay_tiras === true && Array.isArray(t.lotes) ? t : null
+}
+/**
+ * lo juntado de los lotes de ESTA pasada: la respuesta de cada `colocar_efectos_k`, verificada por `leerColocacion`. La de otra pasada no vale (sus tiras
+ * eran de otro video): ese lote cuenta como sin respuesta y sus efectos quedan en la hoja.
+ */
+export function juntarLaColocacion(e: Estado, t: TirasDeLaPasada): ColocacionJunta {
+  const j: ColocacionJunta = { decisiones: [], rechazados: [], fallidos: [] }
+  t.lotes.forEach((lote, k) => {
+    const c = datos(e, artefactoDeColocar(k)) as { respuesta?: unknown; sin_respuesta?: unknown; de_tiras?: unknown; del_video?: unknown; lote?: unknown } | undefined
+    // la llave: la pasada Y el video (el número de pasada solo podría repetirse en otro encargo; el video, no)
+    if (!c || c.de_tiras !== t.pasada || c.del_video !== t.del_video || c.lote !== k) { j.fallidos.push({ lote: k + 1, motivo: 'el agente no respondió este pedido' }); return }
+    if (typeof c.sin_respuesta === 'string') { j.fallidos.push({ lote: k + 1, motivo: c.sin_respuesta }); return }
+    const l = leerColocacion(c.respuesta, lote, t.efectos, t.duracion_s)
+    j.decisiones.push(...l.decisiones)
+    j.rechazados.push(...l.rechazados)
+  })
+  return j
+}
+/** dónde quedó cada efecto, si el video vigente los tiene puestos por esta mejora */
+export function efectosColocadosLegible(e: Estado): string {
+  const v = datos(e, 'video') as { efectos_colocados?: { legible?: unknown; en_video?: unknown }; video_url?: unknown } | undefined
+  return v?.efectos_colocados && v.efectos_colocados.en_video === v.video_url && typeof v.efectos_colocados.legible === 'string' ? v.efectos_colocados.legible : ''
+}
+/** los planos con su sonido y los clips en el orden de la pieza: la MISMA entrada que la mezcla de hoy (el grabado, de su lista; la mesa, del guion y de lo enviado) */
+export function entradaDeLosEfectos(e: Estado): { planos: PlanoConSonido[]; clips: ClipEnOrden[] } {
+  const crudo = datos(e, ARTEFACTO_LISTA)
+  if (crudo && crudo.verificada === true) {
+    const l = leerLaListaDeCortes({ version: VERSION_DE_LA_LISTA_DE_CORTES, ...crudo })
+    if (l.ok) { const s = sonidoDeLaLista(l.lista); return { planos: s.planos, clips: s.clips } }
+  }
+  const g = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
+  const rea = lineaRearmada(e)
+  const clips = rea ? rea.clips.map((c) => ({ n: c.n, cortar_a_s: c.cortar_a_s })) : [...(envioDe(e)?.planos ?? [])].sort((a, b) => a.n - b.n).map((p) => ({ n: p.n, cortar_a_s: p.cortar_a_s }))
+  return { planos: (g?.planos ?? []) as PlanoConSonido[], clips }
+}
+const fichaDeLosEfectos = (n: number, que: string) => fichaNueva(`efectos-${n}`, 'chequeo', 'efectos', 'sugerencia', que, 'dónde suena cada efecto de sonido', 'lo decide el director; no frena')
+
+/** 1 · las tiras del video terminado, por lotes · sin tiras, los efectos van en el segundo de la hoja (lo pone `poner_efectos` igual) */
+async function tirasDeEfectos(P: Puertos, enc: Encargo, pl: Plantilla): Promise<SalidaCodigoV> {
+  const e = enc.estado_del_motor
+  const n = e.pasos_ejecutados
+  const reemplazar = { origen: 'chequeo' as const, donde: 'efectos' }
+  const sin = (causa: string, ficha = true): SalidaCodigoV => ({ res: { costo_usd: 0, artefacto: { hay_tiras: false, causa }, reemplazar_fichas: reemplazar, ...(ficha ? { fichas: [fichaDeLosEfectos(n, `los efectos van en el segundo de la hoja: ${causa}`)] } : {}) } })
+  if (!efectosVanDespues(pl, sonidoEncendido(pl))) return sin('la colocación está apagada (limites.video.efectos_mirando)', false)
+  const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
+  if (enc.dry_run || v?.simulado) return { res: { costo_usd: 0, artefacto: { hay_tiras: false, simulado: true } } }
+  if (!v?.video_url) return sin('el brazo no entregó un video')
+  const ent = entradaDeLosEfectos(e)
+  const total0 = +ent.clips.reduce((s, c) => s + c.cortar_a_s, 0).toFixed(3)
+  const a = efectosAColocar(ent.planos, ent.clips, total0)
+  if (!a.efectos.length) return sin('la hoja no trae efectos que colocar', false)
+  const lt = lotesDeLasTiras(a.ventanas)
+  if (!lt.lotes.length) return sin(lt.avisos.join(' · ') || 'ningún plano cabe en un pedido')
+  if (!P.sacarTiras) return sin('el sacador de tiras no está conectado en este entorno')
+  const bytes = await P.descargar(v.video_url)
+  if (!bytes) return sin('no se pudo descargar el video')
+  const pedidas = lt.lotes.flatMap((l) => l.imagenes)
+  const s = await P.sacarTiras(bytes, pedidas.map((im) => ({ plano: im.plano, k: im.k, desde: im.desde, hasta: im.hasta, cuadros: im.cuadros.length })))
+  if (!s.tiras.length) return sin(s.causa ?? 'no salió ninguna tira')
+  const nombre = (x: { plano: number; k: number }) => `tira-p${x.plano}-i${x.k}.jpg`
+  const gu = await P.guardarArchivos(`oficina/${enc.client_id}/${enc.id}/tiras-${n}`, s.tiras.map((x) => ({ nombre: nombre(x), bytes: x.bytes, tipo: 'image/jpeg' })))
+  if (!gu.ok) return sin(`no se pudieron guardar las tiras: ${gu.error}`)
+  // un plano entra solo con TODAS sus imágenes (el agente no coloca a medias); el que pierde alguna queda en la hoja, con su aviso
+  const avisos = [...lt.avisos]
+  const lotes = lt.lotes.map((l) => {
+    const completos = l.planos.filter((p) => l.imagenes.filter((im) => im.plano === p).every((im) => !!gu.urls[nombre(im)]))
+    for (const p of l.planos.filter((x) => !completos.includes(x))) avisos.push(`plano ${p}: no salió su tira completa; sus efectos quedan en el segundo de la hoja`)
+    return { planos: completos, imagenes: l.imagenes.filter((im) => completos.includes(im.plano)).map((im) => ({ ...im, url: gu.urls[nombre(im)] })) }
+  }).filter((l) => l.planos.length)
+  if (!lotes.length) return sin(avisos.join(' · ') || 'no salió ninguna tira completa')
+  const duracion_s = Number(s.duracion_s) > 0 ? Number(s.duracion_s) : total0
+  const t: TirasDeLaPasada = { hay_tiras: true, pasada: n, del_video: v.video_url, duracion_s, efectos: a.efectos.filter((x) => lotes.some((l) => l.planos.includes(x.plano))), lotes, avisos }
+  // la condición de cada `colocar_efectos_k`
+  const marcas = Object.fromEntries(lotes.map((_, k) => [`lote_${k + 1}`, true]))
+  return { res: { costo_usd: 0, artefacto: { ...t, ...marcas } as unknown as Record<string, unknown>, reemplazar_fichas: reemplazar } }
+}
+
+/**
+ * 3 · junta lo de los lotes y pone los efectos UNA vez sobre el video terminado (modo «solo sonido»: la imagen se copia). Corre SIEMPRE que los efectos van al final, haya
+ * o no tiras: lo que no se colocó suena en el segundo de la hoja (nunca menos efectos que hoy). Si el unidor falla, queda el video sin efectos y la ficha
+ * lo dice (lo mismo que hoy cuando falla la mezcla). En ensayo, nada.
+ */
+async function ponerEfectos(P: Puertos, enc: Encargo, pl: Plantilla): Promise<SalidaCodigoV> {
+  const e = enc.estado_del_motor
+  const n = e.pasos_ejecutados
+  const reemplazar = { origen: 'chequeo' as const, donde: 'efectos' }
+  const nada: SalidaCodigoV = { res: { costo_usd: 0 } }
+  if (!efectosVanDespues(pl, sonidoEncendido(pl))) return nada
+  const v = datos(e, 'video') as unknown as (VideoDelEncargo & Record<string, unknown>) | undefined
+  if (enc.dry_run || v?.simulado || !v?.video_url) return nada
+  const con = (que: string): SalidaCodigoV => ({ res: { costo_usd: 0, fichas: [fichaDeLosEfectos(n, que)], reemplazar_fichas: reemplazar } })
+  const t = tirasDeLaPasada(e)
+  const vigentes = t && t.del_video === v.video_url ? t : null
+  const ent = entradaDeLosEfectos(e)
+  const total = vigentes?.duracion_s ?? +ent.clips.reduce((s, c) => s + c.cortar_a_s, 0).toFixed(3)
+  const a = efectosAColocar(ent.planos, ent.clips, total)
+  if (!a.efectos.length) return nada
+  const j = vigentes ? juntarLaColocacion(e, vigentes) : null
+  const fallidos = j?.fallidos ?? []
+  const kit = P.video?.kitSonoro ? await P.video.kitSonoro(enc.client_id).catch((x: unknown) => ({ ok: false as const, error: x instanceof Error ? x.message : String(x) })) : null
+  if (!kit) return con('el video sale sin los efectos: la biblioteca de efectos sonoros no está conectada')
+  if (!kit.ok) return con(`el video sale sin los efectos: no hay biblioteca de efectos sonoros (${kit.error})`)
+  const q = efectosQueSuenan(a.efectos, j?.decisiones ?? [], kit.lock, total)
+  const mz = mezclaDeLosColocados(q.colocados, kit.lock, (archivo) => kit.urls[archivo])
+  const avisos = [...(vigentes?.avisos ?? []), ...q.avisos, ...mz.avisos]
+  if (!mz.efectos.length) return con(`el video sale sin los efectos: ninguno entró en la mezcla${avisos.length ? ` (${avisos.join(' · ')})` : ''}`)
+  if (!P.video?.unir) return con('el video sale sin los efectos: el unidor de video no está conectado')
+  const refuerzo = refuerzoDeLosEfectos(pl)
+  const mezcla: MezclaDelUnidor = { voz: [], musica: null, efectos: mz.efectos, ...(typeof refuerzo === 'number' ? { efectos_sin_bajar: { refuerzo_db: refuerzo } } : {}) }
+  const ped = datos(e, 'pedido_video')?.pedido as PedidoDeVideoDeLaOficina | undefined
+  const rea = lineaRearmada(e)
+  const u = await P.video.unir({ clips: [{ url: v.video_url, segundos: total }], relacion: rea?.relacion ?? ped?.relacion ?? '9:16', resolucion: rea?.resolucion ?? ped?.resolucion ?? '720p', mezcla, solo_sonido: true })
+  if (!u.ok) return con(`el video sale sin los efectos: no se pudieron poner sobre el video terminado (${u.error})`)
+  const nombre = `con-efectos-${P.ahora().getTime()}.mp4`
+  const g = await P.guardarArchivos(`oficina/${enc.client_id}/${enc.id}`, [{ nombre, bytes: u.bytes, tipo: 'video/mp4' }])
+  if (!g.ok || !g.urls[nombre]) return con(`el video sale sin los efectos: no se pudo guardar el video con efectos (${g.ok ? 'sin dirección' : g.error})`)
+  const legible = colocacionLegible({ colocados: q.colocados, quitados: q.quitados, avisos, rechazados: j?.rechazados ?? [], fallidos, llave: typeof refuerzo === 'number' ? 'sin_bajar' : 'video' })
+  const efectos_colocados = { en_video: g.urls[nombre], de_video: v.video_url, colocados: q.colocados, quitados: q.quitados, avisos, legible }
+  return { res: { costo_usd: 0, artefacto: { ...v, video_url: g.urls[nombre], efectos_colocados }, fichas: [fichaDeLosEfectos(n, legible)], reemplazar_fichas: reemplazar } }
 }

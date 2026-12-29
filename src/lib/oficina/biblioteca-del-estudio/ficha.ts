@@ -2,7 +2,7 @@
  * SPRINT 3 · M17a · LA BIBLIOTECA DEL ESTUDIO: UNA FICHA POR RECURSO, CON UNA SOLA FORMA (30-nov · GO Lenovo a CC2 · Emilio 17:26Z y su corrección de 17:30Z).
  *
  * La biblioteca es una PALETA PARA CREAR, no un menú ni un reglamento:
- *  - la ficha DESCRIBE, no ordena: qué es, qué logra en quien lo ve, cómo se ve, qué pide, qué riesgos tiene y ejemplos que son INSPIRACIÓN, no condiciones;
+ *  - la ficha DESCRIBE, no ordena: qué es, qué logra en quien lo ve, cómo se ve, qué pide y ejemplos que son INSPIRACIÓN, no condiciones;
  *  - no hay campo «cuándo sí / cuándo no» ni elección por reglas: el agente lee el pedido y el manual, mira la paleta y razona libre
  *    (puede combinar, adaptar o proponer algo que no esté aquí) y lo justifica en su «Por qué»;
  *  - solo dos límites duros (⛔, en `pide.duro`): lo físicamente necesario (sin producto o sin cifra real no se puede) y la regla de la casa de no inventar.
@@ -46,8 +46,6 @@ export interface FichaDelEstudio {
     /** materia que ayuda, nunca condición */
     ayuda: string[]
   }
-  /** qué pasa si se usa mal */
-  riesgos: string[]
   /** inspiración, no condiciones */
   ejemplos: string[]
   /** de dónde sale (reel, documento, catálogo) */
@@ -68,11 +66,11 @@ export function problemasDeLaFicha(f: FichaDelEstudio): string[] {
   if (!f.nombre?.trim()) p.push(`«${nombre}»: falta el nombre`)
   if (!(CLASES_DE_FICHA as readonly string[]).includes(f.clase)) p.push(`«${nombre}»: la clase «${String(f.clase)}» no existe`)
   if (!f.que_es?.trim()) p.push(`«${nombre}»: falta qué es`)
-  for (const [campo, lista] of [['qué logra', f.que_logra], ['cómo se ve', f.como_se_ve], ['riesgos', f.riesgos], ['ejemplos', f.ejemplos]] as const)
+  for (const [campo, lista] of [['qué logra', f.que_logra], ['cómo se ve', f.como_se_ve], ['ejemplos', f.ejemplos]] as const)
     if (!Array.isArray(lista) || !lista.some((x) => typeof x === 'string' && x.trim())) p.push(`«${nombre}»: falta ${campo}`)
   if (!f.pide || !Array.isArray(f.pide.duro) || !Array.isArray(f.pide.ayuda)) p.push(`«${nombre}»: «qué pide» va con duro y ayuda (pueden ir vacíos)`)
   if (!f.fuente?.trim()) p.push(`«${nombre}»: falta la fuente`)
-  const texto = [f.que_es, ...(f.que_logra ?? []), f.ritmo ?? '', ...(f.como_se_ve ?? []), ...(f.pide?.duro ?? []), ...(f.pide?.ayuda ?? []), ...(f.riesgos ?? []), ...(f.ejemplos ?? [])].join('\n')
+  const texto = [f.que_es, ...(f.que_logra ?? []), f.ritmo ?? '', ...(f.como_se_ve ?? []), ...(f.pide?.duro ?? []), ...(f.pide?.ayuda ?? []), ...(f.ejemplos ?? [])].join('\n')
   if (RE_REGLAMENTO.test(texto)) p.push(`«${nombre}»: habla como reglamento («cuándo sí / cuándo no», «solo se usa», «obligatorio»); la ficha describe, no ordena`)
   return p
 }
@@ -101,7 +99,6 @@ export function fichaLegible(f: FichaDelEstudio): string {
     '- **Cómo se ve:**', ...vinetas(f.como_se_ve),
     '- **Qué pide:**', ...vinetas(f.pide.duro.map((x) => `⛔ ${x}`)), ...vinetas(f.pide.ayuda.map((x) => `ayuda: ${x}`)),
     ...(f.pide.duro.length || f.pide.ayuda.length ? [] : ['  - nada en particular']),
-    '- **Riesgos si se usa mal:**', ...vinetas(f.riesgos),
     '- **Ejemplos (inspiración, no condiciones):**', ...vinetas(f.ejemplos),
     `- **Fuente:** ${f.fuente.trim()}`,
     ...(f.parientes?.length ? [`- **Parientes:** ${f.parientes.map((x) => `\`${x}\``).join(', ')}`] : []),

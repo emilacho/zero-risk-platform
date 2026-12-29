@@ -6,9 +6,9 @@
  *
  *  · Los precios que ya viven en el código se IMPORTAN de su módulo (imagen, varias referencias, 3D, Seedance, voz OpenAI, topes de las miradas):
  *    si cambia el precio allá, cambia aquí. Los que no viven en el código son estimados medidos, con su fuente.
- *  · `usd` es el TECHO estimado (conservador): la sección 9 compara contra el tope con el número alto.
+ *  · `usd` es el TECHO estimado (conservador): el costo (`costo.ts`, que va en la tarjeta de la propuesta) compara contra el tope con el número alto.
  *  · Un turno sin medir es `sin_precio`: no se inventa un número.
- *  · `camino`: `si` = la oficina lo pide hoy · `apagado` = el camino existe detrás de un interruptor · `no` = va a Riesgos con su reemplazo
+ *  · `camino`: `si` = la oficina lo pide hoy · `apagado` = el camino existe detrás de un interruptor · `no` = la fila lleva su reemplazo
  *    (decisión de Lenovo n.º 3). Coincide con `SIN_CAMINO_SEGUN_EL_LISTADO_1` del contrato de CC1.
  */
 import { ANIMAR, COSTO_IMAGEN_SIN_FOTO_USD, MODELOS_3D, VARIAS, costoDeImagen } from '../../estudio/catalogo'
@@ -131,7 +131,7 @@ const POR_CODIGO: ReadonlyMap<string, HerramientaDelCatalogo> = new Map(CATALOGO
 /** la ficha de un código, o null si no está en el catálogo */
 export const herramientaDelCatalogo = (codigo: string): HerramientaDelCatalogo | null => POR_CODIGO.get(codigo) ?? null
 
-/** los códigos que hoy NO tienen camino (van a Riesgos con su reemplazo) */
+/** los códigos que hoy NO tienen camino (la fila lleva su reemplazo) */
 export const codigosSinCamino = (): string[] => CATALOGO_DE_HERRAMIENTAS.filter((h) => h.camino === 'no').map((h) => h.codigo)
 
 const usdEs = (n: number) => `US$ ${String(r4(n)).replace('.', ',')}`
@@ -148,11 +148,11 @@ export function precioEnPalabras(p: PrecioDeLaHerramienta): string {
 
 /**
  * el texto que lee el director al escribir la lista de planos: una línea por herramienta de A, B, C y D (las de E y F no se piden por fila).
- * Lo que no tiene camino dice su reemplazo, para que la fila vaya a Riesgos con él.
+ * Lo que no tiene camino dice su reemplazo, para que la fila lo lleve.
  */
 export function catalogoParaElDirector(): string {
   const lineas = CATALOGO_DE_HERRAMIENTAS.filter((h) => 'ABCD'.includes(h.grupo)).map((h) => {
-    const camino = h.camino === 'si' ? 'se puede pedir' : h.camino === 'apagado' ? 'apagada (se puede pedir si Emilio la enciende)' : `NO se puede pedir hoy${h.reemplazo ? ` → reemplazo ${h.reemplazo}` : ' → va a Riesgos'}`
+    const camino = h.camino === 'si' ? 'se puede pedir' : h.camino === 'apagado' ? 'apagada (se puede pedir si Emilio la enciende)' : `NO se puede pedir hoy${h.reemplazo ? ` → reemplazo ${h.reemplazo}` : ' → va como faltante en el inventario'}`
     return `${h.codigo} · ${h.nombre}: ${h.que_hace} · ${camino} · ${precioEnPalabras(h.precio)}`
   })
   return ['Herramientas (código · nombre: qué hace · si se puede pedir · costo):', ...lineas].join('\n')
