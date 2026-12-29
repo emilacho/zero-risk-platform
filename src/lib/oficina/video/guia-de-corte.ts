@@ -10,9 +10,11 @@
  */
 import type { Plantilla } from '../tipos'
 import type { MaterialDelClip } from './montajista'
+import { esPausaLarga, PAUSA_LARGA_S } from './reglas-del-editor'
 
-/** un hueco entre dos palabras de MÁS de este largo es un silencio que se puede cortar (s) · el número de Emilio para M12 (21-dic 21:35Z: «pausas > 0,8 s», estrictamente más) */
-export const SILENCIO_QUE_SE_CORTA_S = 0.8
+/** un hueco entre dos palabras de MÁS de este largo es un silencio que se puede cortar (s) · el número de Emilio para M12 (21-dic 21:35Z: «pausas > 0,8 s», estrictamente más).
+ *  29-dic (aviso de CC5, CC7 14:50Z): es la MISMA medida que las pausas de las reglas del editor, así que no tiene número propio: lee el de M12 y un cambio allí mueve los dos. */
+export const SILENCIO_QUE_SE_CORTA_S = PAUSA_LARGA_S
 /** la pausa que se deja al cortar un silencio, para que la frase respire (s) */
 export const PAUSA_QUE_SE_DEJA_S = 0.3
 
@@ -28,10 +30,10 @@ export function silenciosDelClip(m: Pick<MaterialDelClip, 'duracion_s' | 'palabr
   const huecos: Array<{ desde: number; hasta: number }> = []
   let fin = 0
   for (const p of ps) {
-    if (p.desde - fin > SILENCIO_QUE_SE_CORTA_S) huecos.push({ desde: r1(fin), hasta: r1(p.desde) })
+    if (esPausaLarga(p.desde - fin)) huecos.push({ desde: r1(fin), hasta: r1(p.desde) })
     fin = Math.max(fin, p.hasta)
   }
-  if (ok(m.duracion_s) && m.duracion_s - fin > SILENCIO_QUE_SE_CORTA_S) huecos.push({ desde: r1(fin), hasta: r1(m.duracion_s) })
+  if (ok(m.duracion_s) && esPausaLarga(m.duracion_s - fin)) huecos.push({ desde: r1(fin), hasta: r1(m.duracion_s) })
   return huecos
 }
 

@@ -28,13 +28,17 @@ const r2 = (x: number) => Math.round(x * 100) / 100
 /** la palabra sin mayúsculas, tildes ni signos: «¡Este,» → «este» */
 const limpia = (s: string): string => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}]+/gu, '')
 
+/** 29-dic · LA medida de una pausa larga, la misma para las reglas del editor y la guía de corte: el hueco redondeado a centésimas, de MÁS de 0,8 s
+ *  (redondear primero: 3,7 − 2,9 da 0,8000000000000003 y no es «más de 0,8») */
+export const esPausaLarga = (segundos: number): boolean => r2(segundos) > PAUSA_LARGA_S
+
 /** lo que mide el código en un clip, con sus palabras en orden: los silencios de más de 0,8 s entre dos palabras y cada muletilla (de una o varias palabras) */
 export function medirElHabla(palabras: TramoConTiempo[] | undefined): MarcasDelClip {
   const ps = [...(palabras ?? [])].filter((p) => Number.isFinite(p.desde) && Number.isFinite(p.hasta)).sort((a, b) => a.desde - b.desde)
   const pausas: Pausa[] = []
   for (let i = 1; i < ps.length; i++) {
     const dura = r2(ps[i].desde - ps[i - 1].hasta)
-    if (dura > PAUSA_LARGA_S) pausas.push({ desde: ps[i - 1].hasta, hasta: ps[i].desde, dura })
+    if (esPausaLarga(dura)) pausas.push({ desde: ps[i - 1].hasta, hasta: ps[i].desde, dura })
   }
   const limpias = ps.map((p) => limpia(p.texto))
   const muletillas: Muletilla[] = []
