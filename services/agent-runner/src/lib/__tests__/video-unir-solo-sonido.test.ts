@@ -1,0 +1,142 @@
+/**
+ * 29-dic · M6 A (CC3 · diseño v4, 🟢 CC6 08:28Z) · el modo «solo sonido» del unidor: los efectos se ponen UNA vez sobre el video YA TERMINADO.
+ * La imagen se copia (`-c:v copy`), el sonido del video no recibe otro apagado y hay un solo `loudnorm`. `voz_como_llave` solo marca cuándo bajan los
+ * efectos: la voz nunca se suma a la salida (ya está en el video). Donde haya ffmpeg, una pasada REAL: la imagen sale idéntica (misma huella) y el efecto se oye.
+ */
+import { describe, expect, it } from 'vitest'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, mkdtempSync, rmSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { argumentosDeSoloSonido, atenderUnir, ejecutar, leerInforme, validarUnir, VOLUMEN, type Mezcla } from '../video-unir.js'
+
+const ALMACEN = 'abcd.supabase.co'
+const url = (n: string) => `https://${ALMACEN}/storage/v1/object/public/oficina/${n}`
+const final = { url: url('videos/final.mp4'), segundos: 12 }
+const efecto = (en_s: number) => ({ url: url('kit/golpe.wav'), en_s, volumen_db: -6 })
+const pedido = (extra: Record<string, unknown> = {}) => ({ clips: [final], relacion: '9:16', mezcla: { voz: [], musica: null, efectos: [efecto(2.3)] }, solo_sonido: true, ...extra })
+const errores = (b: Record<string, unknown>) => { const v = validarUnir(b, ALMACEN); return v.ok ? [] : v.errores }
+
+describe('solo sonido · validación', () => {
+  it('un clip entero + efectos → válido, con el modo y sin llave de voz', () => {
+    const v = validarUnir(pedido(), ALMACEN)
+    expect(v.ok).toBe(true)
+    if (v.ok) expect(v.solo_sonido).toEqual({ voz_como_llave: false })
+  })
+  it('sin `solo_sonido` → el modo de siempre (null)', () => {
+    const v = validarUnir({ clips: [final], relacion: '9:16' }, ALMACEN)
+    expect(v.ok && v.solo_sonido).toBeNull()
+  })
+  it('🔴 dos clips → error', () => { expect(errores(pedido({ clips: [final, final] })).join(' ')).toContain('UN solo clip') })
+  it('🔴 un corte (`desde`) → error', () => { expect(errores(pedido({ clips: [{ ...final, desde: 1 }] })).join(' ')).toContain('no corta el clip') })
+  it('🔴 tomas encima o cola → error', () => {
+    expect(errores(pedido({ cola_s: 1 })).join(' ')).toContain('ni cola')
+    expect(errores(pedido({ encima: [{ url: url('videos/apoyo.mp4'), desde: 0, segundos: 1, en_s: 1 }] })).join(' ')).toContain('tomas encima')
+  })
+  it('🔴 con música → error', () => { expect(errores(pedido({ mezcla: { voz: [], musica: { url: url('m.mp3') }, efectos: [efecto(1)] } })).join(' ')).toContain('no lleva música') })
+  it('🔴 sin efectos → error', () => { expect(errores(pedido({ mezcla: { voz: [], musica: null, efectos: [] } })).join(' ')).toContain('falta al menos uno') })
+  it('🔴 voz sin `voz_como_llave` → error (se sumaría dos veces)', () => {
+    expect(errores(pedido({ mezcla: { voz: [{ url: url('voz.mp3'), en_s: 0 }], musica: null, efectos: [efecto(1)] } })).join(' ')).toContain('solo con `voz_como_llave`')
+  })
+  it('🔴 `voz_como_llave` sin tramos, o fuera del modo → error', () => {
+    expect(errores(pedido({ voz_como_llave: true })).join(' ')).toContain('pide los tramos')
+    expect(errores({ clips: [final], relacion: '9:16', voz_como_llave: true }).join(' ')).toContain('va solo con `solo_sonido`')
+  })
+  it('🔴 `solo_sonido` que no es true → error', () => { expect(errores(pedido({ solo_sonido: 'true' })).join(' ')).toContain('es true o no va') })
+  it('🔴 un efecto en o después del final → error (quien pide ya lo avisó y no lo manda)', () => { expect(errores(pedido({ mezcla: { voz: [], musica: null, efectos: [efecto(12)] } })).join(' ')).toContain('de 0 a menos de 12') })
+})
+
+const z = (m: Partial<Mezcla> = {}): { m: Mezcla; voz: string[]; efectos: string[] } => {
+  const mm: Mezcla = { voz: [], musica: null, efectos: [efecto(2.3), efecto(5)], ...m }
+  return { m: mm, voz: mm.voz.map((_, i) => `voz${i}`), efectos: mm.efectos.map((_, i) => `fx${i}`) }
+}
+const filtro = (a: string[]) => a[a.indexOf('-filter_complex') + 1]
+
+describe('solo sonido · los argumentos exactos', () => {
+  const a = argumentosDeSoloSonido('final.mp4', 12, true, 'sal.mp4', z(), { voz_como_llave: false })
+  it('la imagen se COPIA: -map 0:v -c:v copy; sin libx264, sin fps, sin escala, sin recorte', () => {
+    expect(a.join(' ')).toContain('-map 0:v -map [a] -c:v copy')
+    expect(a.join(' ')).not.toMatch(/libx264|fps=|scale=|crop=|-crf|-r /)
+  })
+  it('sin un apagado nuevo y UN solo loudnorm, al final', () => {
+    expect(filtro(a)).not.toContain('afade')
+    expect(filtro(a).split('loudnorm').length - 1).toBe(1)
+    expect(filtro(a)).toContain(`[mezcla]${VOLUMEN},atrim=duration=12[a]`)
+  })
+  it('dura lo que el video; cada efecto en su segundo y con su volumen', () => {
+    expect(a.slice(a.indexOf('-t'), a.indexOf('-t') + 2)).toEqual(['-t', '12'])
+    expect(filtro(a)).toContain('volume=-6dB,aformat=sample_rates=48000:channel_layouts=stereo,adelay=2300|2300')
+    expect(filtro(a)).toContain('adelay=5000|5000')
+  })
+  it('sin voz: la llave es el sonido del video en la banda de la voz', () => {
+    expect(filtro(a)).toContain('[fondo]asplit=2[amb][llave_video]')
+    expect(filtro(a)).toContain('[efectos_plenos][llave_fx]sidechaincompress')
+  })
+  it('🔴 con `voz_como_llave`: la voz va SOLO a la llave; nunca a la salida', () => {
+    const b = argumentosDeSoloSonido('final.mp4', 12, true, 'sal.mp4', z({ voz: [{ url: url('voz.mp3'), en_s: 1 }] }), { voz_como_llave: true })
+    const fc = filtro(b)
+    expect(b).toContain('voz0')
+    expect(fc).toContain('[vz0]anull[llave_fx]')
+    // la suma final lleva SOLO el sonido del video y los efectos
+    expect(fc).toContain('[amb][efectos]amix=inputs=2')
+    expect(fc).not.toMatch(/\[voz_a\]|\[vz0\]amix|\[vz0\]\[amb\]|\[amb\]\[vz0\]/)
+    expect(fc.match(/\[vz0\]/g)?.length).toBe(2) // la que se crea y la que va a la llave
+  })
+  it('con `efectos_sin_bajar`: sin llave, subidos', () => {
+    const fc = filtro(argumentosDeSoloSonido('final.mp4', 12, true, 'sal.mp4', z({ efectos_sin_bajar: { refuerzo_db: 6 } }), { voz_como_llave: false }))
+    expect(fc).toContain('[efectos_plenos]volume=6dB[efectos]')
+    expect(fc).not.toContain('sidechaincompress')
+  })
+  it('un video sin sonido: el fondo es silencio del largo del video', () => {
+    const b = argumentosDeSoloSonido('final.mp4', 12, false, 'sal.mp4', z(), { voz_como_llave: false })
+    expect(b.join(' ')).toContain('-f lavfi -t 12 -i anullsrc=r=48000:cl=stereo')
+    expect(filtro(b)).toContain('[1:a]aformat')
+  })
+})
+
+describe('solo sonido · la ruta', () => {
+  it('pasa el modo al unidor; sin él, el unidor recibe null (lo de siempre)', async () => {
+    const vistos: unknown[] = []
+    const hacer = (async (...x: unknown[]) => { vistos.push(x[6]); return Buffer.from('mp4') }) as never
+    expect((await atenderUnir(pedido(), ALMACEN, hacer)).codigo).toBe(200)
+    expect((await atenderUnir({ clips: [final], relacion: '9:16' }, ALMACEN, hacer)).codigo).toBe(200)
+    expect(vistos).toEqual([{ voz_como_llave: false }, null])
+  })
+})
+
+// ── pasada REAL (como la de `video-unir.test.ts`) ──
+function hallarFfmpeg(): string | null {
+  if (spawnSync('ffmpeg', ['-version']).status === 0) return 'ffmpeg'
+  try {
+    const ruta = (createRequire(join(process.cwd(), 'package.json'))('@ffmpeg-installer/ffmpeg') as { path?: string }).path
+    if (!ruta) return null
+    if (spawnSync(ruta, ['-version']).status !== 0) { try { chmodSync(ruta, 0o755) } catch { /* sin permiso */ } }
+    return spawnSync(ruta, ['-version']).status === 0 ? ruta : null
+  } catch { return null }
+}
+const FF = hallarFfmpeg()
+describe.skipIf(!FF)('solo sonido · pasada real con ffmpeg', () => {
+  it('la imagen sale idéntica (misma huella) y el efecto entra en su segundo', async () => {
+    const ff = FF as string
+    const dir = mkdtempSync(join(tmpdir(), 'solo-sonido-'))
+    try {
+      const video = join(dir, 'final.mp4'), golpe = join(dir, 'golpe.wav'), salida = join(dir, 'con-efectos.mp4')
+      expect(spawnSync(ff, ['-hide_banner', '-y', '-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30:duration=3', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', '3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', video]).status).toBe(0)
+      expect(spawnSync(ff, ['-hide_banner', '-y', '-f', 'lavfi', '-i', 'sine=frequency=1000:duration=0.3', golpe]).status).toBe(0)
+      const m: Mezcla = { voz: [], musica: null, efectos: [{ url: 'x', en_s: 1.5, volumen_db: 0 }] }
+      const r = await ejecutar(ff, argumentosDeSoloSonido(video, 3, true, salida, { m, voz: [], efectos: [golpe] }, { voz_como_llave: false }), 120)
+      expect(r.codigo, r.err).toBe(0)
+      const huella = (f: string) => String(spawnSync(ff, ['-hide_banner', '-i', f, '-map', '0:v', '-c', 'copy', '-f', 'md5', '-']).stdout).trim()
+      expect(huella(salida)).toBe(huella(video))
+      const inf = leerInforme(String(spawnSync(ff, ['-hide_banner', '-i', salida]).stderr))
+      expect(inf.audio).toBe(true)
+      expect(Math.abs((inf.segundos ?? 0) - 3)).toBeLessThan(0.1)
+      // el golpe: antes de 1,5 s hay silencio y después suena (el fondo del video es silencio)
+      const vol = (desde: number) => String(spawnSync(ff, ['-hide_banner', '-ss', String(desde), '-t', '0.25', '-i', salida, '-af', 'volumedetect', '-f', 'null', '-']).stderr)
+      const max = (t: string) => Number(/max_volume: (-?[\d.]+|-inf) dB/.exec(t)?.[1] ?? -999)
+      expect(max(vol(0.5))).toBeLessThan(-50)
+      expect(max(vol(1.55))).toBeGreaterThan(-30)
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  }, 120_000)
+})

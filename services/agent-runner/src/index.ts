@@ -108,6 +108,7 @@ app.get('/health', (_req, res) => {
 // POST /video/encuadrar { url, relacion, corto? } → image/jpeg · la foto propia recortada al centro a la proporción de la red
 // POST /video/unir { clips: [{ url, segundos }], relacion, corto? } → video/mp4 · los clips en orden, cada uno cortado a su plano, con el sonido fundido entre planos
 //   30-nov · M6c · mezcla? { voz: [{ url, en_s }], musica?: { url, volumen_db? }, efectos: [{ url, en_s, volumen_db? }] } · sin ella, lo de siempre
+//   29-dic · M6 A · solo_sonido?: true (+ voz_como_llave?) · UN clip = el video terminado: la imagen se copia y solo se ponen los efectos
 // Solo bajan de nuestro almacén; uno a la vez; sin base ni gasto.
 app.post('/video/encuadrar', async (req: Request, res: Response) => {
   if (!isAuthed(req)) { res.status(401).json({ error: 'unauthorized' }); return }
