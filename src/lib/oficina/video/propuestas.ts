@@ -79,7 +79,7 @@ export function parametrosDelVideo(pl: Pick<Plantilla, 'limites'>): ParametrosDe
   const min = Math.min(TECHO_DE_LA_PIEZA_S, ent(v.segundos_min) ?? VIDEO_POR_OMISION.segundos_min)
   // 19-nov · G5 · nunca más que el techo de la pieza (lo que aguanta la cadena), aunque la base diga otra cosa
   const max = Math.min(TECHO_DE_LA_PIEZA_S, Math.max(min, ent(v.segundos_max) ?? VIDEO_POR_OMISION.segundos_max))
-  return { segundos_min: min, segundos_max: max, propuestas: ent(v.propuestas) ?? VIDEO_POR_OMISION.propuestas, ...(v.componer === true ? { componer: true } : {}), ...(v.locucion === true ? { locucion: true } : {}), ...(v.sonido === true ? { sonido: true } : {}), ...(v.ensayo_3d === true ? { ensayo_3d: true } : {}), ...(v.material_grabado === true ? { material_grabado: true } : {}), ...(v.serie_por_etapas === true ? { serie_por_etapas: true } : {}),...(Array.isArray(v.estilos) ? { estilos: catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>) } : {}) }
+  return { segundos_min: min, segundos_max: max, propuestas: ent(v.propuestas) ?? VIDEO_POR_OMISION.propuestas, ...(v.componer === true ? { componer: true } : {}), ...(v.locucion === true ? { locucion: true } : {}), ...(v.sonido === true ? { sonido: true } : {}), ...(v.ensayo_3d === true ? { ensayo_3d: true } : {}), ...(v.voces_en_la_biblioteca === true ? { voces_en_la_biblioteca: true } : {}), ...(v.material_grabado === true ? { material_grabado: true } : {}), ...(v.pedido_como_el_video === true ? { pedido_como_el_video: true } : {}), ...(v.serie_por_etapas === true ? { serie_por_etapas: true } : {}),...(Array.isArray(v.estilos) ? { estilos: catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>) } : {}) }
 }
 
 const esTituloDePropuesta = (l: string) => /^\s{0,3}#{1,3}\s*(propuesta|opci[oó]n|camino)\s*\d*\b/i.test(l)
@@ -161,12 +161,12 @@ export const nombreDeLaPropuesta = (titulo: string, id: string): string => limpi
  * La integración de la mesa → las propuestas. `objetivo` = cuántas pidió la plantilla. Si la dirección no escribió títulos de propuesta, el texto entero es UNA
  * propuesta (con aviso si se pedían más). Una propuesta cuyo guion no se entiende se descarta con su motivo; si ninguna se entiende, `ok: false`.
  */
-export function traducirPropuestas(md: string, o: { objetivo: number; /** 10-dic · #12 · lo que cuesta DE MÁS por segundo el clip con video de referencia (para el aviso del ensayo) */ extraEnsayoUsdS?: number | null; segundosMin?: number; segundosMax?: number; ronda?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente (cada propuesta trae su «## Estilo») */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña */ estiloDeLaCampana?: string; /** 22-dic · M10 (b) · la serie por etapas */ seriePorEtapas?: boolean }): { ok: true; resultado: PropuestasDelVideo } | { ok: false; motivo: string; avisos: string[] } {
+export function traducirPropuestas(md: string, o: { objetivo: number; /** 21-dic · M1 · `limites.video.pedido_como_el_video`: papel de cada foto y «## Lo que no cambia» obligatorios */ pedidoComoElVideo?: boolean; /** 10-dic · #12 · lo que cuesta DE MÁS por segundo el clip con video de referencia (para el aviso del ensayo) */ extraEnsayoUsdS?: number | null; segundosMin?: number; segundosMax?: number; ronda?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente (cada propuesta trae su «## Estilo») */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña */ estiloDeLaCampana?: string; /** 22-dic · M10 (b) · la serie por etapas */ seriePorEtapas?: boolean }): { ok: true; resultado: PropuestasDelVideo } | { ok: false; motivo: string; avisos: string[] } {
   const { bloques, citas, avisos } = partirEnPropuestas(md, o.objetivo)
   const propuestas: PropuestaDeVideo[] = []
   const descartadas: string[] = []
   for (const b of bloques) {
-    const g = traducirGuion(b.lineas.join('\n'), { maxPreguntas: 0, ...(o.segundosMin ? { segundosMin: o.segundosMin } : {}), ...(o.segundosMax ? { segundosMax: o.segundosMax } : {}), ...(o.estilos ? { estilos: o.estilos } : {}), ...(o.estiloDeLaCampana ? { estiloDeLaCampana: o.estiloDeLaCampana } : {}), ...(o.seriePorEtapas === true ? { seriePorEtapas: true } : {}) })
+    const g = traducirGuion(b.lineas.join('\n'), { maxPreguntas: 0, ...(o.segundosMin ? { segundosMin: o.segundosMin } : {}), ...(o.segundosMax ? { segundosMax: o.segundosMax } : {}), ...(o.pedidoComoElVideo ? { pedidoComoElVideo: true } : {}), ...(o.estilos ? { estilos: o.estilos } : {}), ...(o.estiloDeLaCampana ? { estiloDeLaCampana: o.estiloDeLaCampana } : {}), ...(o.seriePorEtapas === true ? { seriePorEtapas: true } : {}) })
     const id = `P${propuestas.length + 1}`
     if (!g.ok) { avisos.push(`«${b.titulo}» se descartó: ${g.motivo ?? 'no se pudo traducir su guion'}`); descartadas.push(b.titulo); continue }
     const c = cabecera(b.lineas)
@@ -200,7 +200,23 @@ export interface AprobacionDePropuestas {
    * el id de una voz de la biblioteca (`src/lib/voz/biblioteca.ts`), o null = «Sin voz» (la pieza sale sin locución). Sin el dato (aprobaciones de antes), manda la voz del cliente.
    */
   voz?: string | null
+  /** 21-dic · (c) calidad del video (boceto aprobado por Emilio 20:52Z) · la que el dueño eligió al aprobar. Sin el dato, manda la plantilla. La lee `calidadDeLaPieza` */
+  calidad?: CalidadDelVideo
+  /** 21-dic · (c) las redes de la pieza (boceto aprobado por Emilio 20:52Z): una o más proporciones; el mismo video se recorta a cada una (el recorte es de CC4, S4-14 e).
+   *  Sin el dato, la proporción del encargo. La lee `formatosDeLaPieza` */
+  formatos?: FormatoDeLaPieza[]
 }
+
+/** 21-dic · (c) las calidades que se pueden elegir HOY (el «1080p escalado» espera a que el escalador exista y esté medido) */
+export const CALIDADES_DEL_VIDEO = ['720p', '1080p'] as const
+export type CalidadDelVideo = (typeof CALIDADES_DEL_VIDEO)[number]
+/** 21-dic · (c) las redes del boceto: Reels · TikTok · Shorts (9:16), Feed 4:5 y Feed 1:1 */
+export const FORMATOS_DE_LA_PIEZA = ['9:16', '4:5', '1:1'] as const
+export type FormatoDeLaPieza = (typeof FORMATOS_DE_LA_PIEZA)[number]
+export const esCalidadDelVideo = (x: unknown): x is CalidadDelVideo => typeof x === 'string' && (CALIDADES_DEL_VIDEO as readonly string[]).includes(x)
+/** una lista válida de formatos: no vacía, solo los conocidos, sin repetir */
+export const sonFormatosDeLaPieza = (x: unknown): x is FormatoDeLaPieza[] =>
+  Array.isArray(x) && x.length > 0 && x.every((f) => typeof f === 'string' && (FORMATOS_DE_LA_PIEZA as readonly string[]).includes(f)) && new Set(x).size === x.length
 
 /**
  * La fase de la producción, UNA sola verdad para todos los pasos (las imágenes clave de CC2 en borrador o en final, el clip de CC3):

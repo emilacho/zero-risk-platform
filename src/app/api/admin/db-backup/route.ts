@@ -30,12 +30,12 @@
 import { NextResponse } from 'next/server'
 import * as Sentry from '@sentry/nextjs'
 import { Client } from 'pg'
-import { createGzip } from 'node:zlib'
 import { createWriteStream, readFileSync, statSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { checkInternalKey } from '@/lib/internal-auth'
 import { getSupabaseAdmin } from '@/lib/supabase'
-import { volcarTodo } from '@/lib/db-backup/volcado'
+import { CABECERA_DE_SESION, volcarTodo } from '@/lib/db-backup/volcado'
+import { conectarConReintentos, escribirEnPartes, LIMITE_DE_LA_BODEGA, nombreDeParte } from '@/lib/db-backup/partes'
 
 export const runtime = 'nodejs'
 export const maxDuration = 800
@@ -114,60 +114,55 @@ export async function POST(request: Request) {
   }
 
   const stamp = isoStamp()
-  const filename = `db-backup-${stamp}.sql.gz`
-  const tmpPath = join('/tmp', filename)
+  const filename = `db-backup-${stamp}`
+  const tmpDe = (n: number) => join('/tmp', `${filename}-parte-${n}.sql.gz`)
+  const tmpEscritos: string[] = []
 
-  const pg = new Client({
+  const nuevoCliente = () => new Client({
     connectionString: dbUrl,
     ssl: dbUrl.includes('supabase.co') ? { rejectUnauthorized: false } : undefined,
     statement_timeout: 240_000,
     query_timeout: 240_000,
   })
+  let pg: Client | null = null
 
-  let tmpWritten = false
   try {
-    await pg.connect()
+    // 27-dic: el pooler respondió una vez «EAUTHQUERY … connection to database not available» (la base sin memoria) y el respaldo se perdió
+    const conexion = await conectarConReintentos(nuevoCliente)
+    pg = conexion.cliente
 
     const tables = await listTables(pg)
 
     // STREAMING: cada lote de filas pasa por gzip y baja a /tmp en cuanto está listo. En memoria vive un lote,
     // no los ~236 MB de la base (antes: string gigante + Buffer + gzipSync → la función moría por memoria).
-    const gzip = createGzip({ level: 6 })
-    const salida = createWriteStream(tmpPath)
-    tmpWritten = true
-    let falla: Error | null = null
-    const terminado = new Promise<void>((resolve, reject) => {
-      salida.on('finish', () => resolve())
-      salida.on('error', (e) => { falla = e; reject(e) })
-      gzip.on('error', (e) => { falla = e; reject(e) })
+    // EN PARTES de menos de 40 MB: la bodega no acepta archivos de más de 50 MB y el respaldo ya pesa más (ver partes.ts).
+    const partes = escribirEnPartes({
+      abrir: (n) => { const ruta = tmpDe(n); tmpEscritos.push(ruta); return createWriteStream(ruta) },
+      cabecera: (n) => (n === 1 ? '' : `-- Zero Risk · weekly DB backup · parte ${n} (continúa la ${n - 1})\n${CABECERA_DE_SESION}\n\n`),
     })
-    terminado.catch(() => { /* el error real sale por escribir() o por el await de abajo */ })
-    gzip.pipe(salida)
-    const escribir = (texto: string) =>
-      new Promise<void>((resolve, reject) => {
-        if (falla) return reject(falla)
-        if (gzip.write(texto, 'utf8')) return resolve()
-        const seguir = () => { gzip.off('error', fallo); resolve() }
-        const fallo = (e: Error) => { gzip.off('drain', seguir); reject(e) }
-        gzip.once('drain', seguir)
-        gzip.once('error', fallo)
-      })
-    const volcado = await volcarTodo(pg as never, tables, escribir)
-    gzip.end()
-    await terminado
+    const volcado = await volcarTodo(pg as never, tables, partes.escribir)
+    const bytesPorParte = await partes.cerrar()
     const totalRows = volcado.filas
-    const sizeBytes = statSync(tmpPath).size
+    const total = bytesPorParte.length
+    const subidas: Array<{ archivo: string; bytes: number }> = []
+    for (let n = 1; n <= total; n++) {
+      const bytes = statSync(tmpDe(n)).size
+      if (bytes >= LIMITE_DE_LA_BODEGA) throw new Error(`la parte ${n} pesa ${bytes} bytes: no cabe en la bodega (${LIMITE_DE_LA_BODEGA})`)
+      subidas.push({ archivo: nombreDeParte(stamp, n, total), bytes })
+    }
+    const sizeBytes = subidas.reduce((s, p) => s + p.bytes, 0)
 
     const supabase = getSupabaseAdmin()
-    const { error: uploadError } = await supabase.storage
-      .from(BUCKET_NAME)
-      .upload(filename, readFileSync(tmpPath), {
-        contentType: 'application/gzip',
-        upsert: false,
-      })
-
-    if (uploadError) {
-      throw new Error(`Storage upload failed: ${uploadError.message}`)
+    for (let n = 1; n <= total; n++) {
+      const { error: uploadError } = await supabase.storage
+        .from(BUCKET_NAME)
+        .upload(subidas[n - 1].archivo, readFileSync(tmpDe(n)), {
+          contentType: 'application/gzip',
+          upsert: false,
+        })
+      if (uploadError) {
+        throw new Error(`Storage upload failed (parte ${n} de ${total}): ${uploadError.message}`)
+      }
     }
 
     const incompleto = volcado.tablas_con_error.length > 0
@@ -185,8 +180,10 @@ export async function POST(request: Request) {
       size_bytes: sizeBytes,
       uploaded_at: new Date().toISOString(),
       storage_path: `${BUCKET_NAME}/${filename}`,
+      partes: subidas,
       tables_dumped: tables.length,
       rows_dumped: totalRows,
+      intentos_de_conexion: conexion.intentos,
     })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
@@ -199,10 +196,10 @@ export async function POST(request: Request) {
       { status: 500 },
     )
   } finally {
-    if (tmpWritten) {
-      try { unlinkSync(tmpPath) } catch { /* best-effort */ }
+    for (const ruta of tmpEscritos) {
+      try { unlinkSync(ruta) } catch { /* best-effort */ }
     }
-    try { await pg.end() } catch { /* best-effort */ }
+    try { await pg?.end() } catch { /* best-effort */ }
   }
 }
 

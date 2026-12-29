@@ -16,7 +16,7 @@ import type { PersonajeDeLaHoja, Plano } from './guion'
 import { MAX_FOTOS_POR_IMAGEN } from '../../imagen-sobre-foto'
 import { faseDeLaProduccion } from './propuestas'
 import { fotoPorId } from '../id-de-foto'
-import { idDelKit, queEsElKit, type KitDelElemento } from './kit'
+import { idDeLaCara, idDelKit, queEsElKit, queEsLaCara, tipoDe, type KitDelElemento } from './kit'
 import { QUE_ES_LA_GUIA, serieEnLaImagenClave, type SerieDeEtapas } from './serie'
 
 export const PASO_IMAGENES_CLAVE = 'imagenes_clave'
@@ -152,7 +152,7 @@ export interface FotosDelPlano {
  *  · un personaje sin foto ni marca: el prompt pide diseñarlo nuevo desde su descripción, sin presentarlo como uno que ya existe (no se inventa lo real).
  * Cada foto va una vez; hasta MAX_FOTOS_POR_IMAGEN con la base. Solo fotos propias con dirección (`propias`). Puro y agnóstico: no sabe de clientes ni de rubros.
  */
-export function fotosDelPlano(p: Pick<PlanoDeLaHoja, 'fotos_extra' | 'personajes'>, base: FotoDeReferencia | null, personajes: PersonajeDeLaHoja[], propias: FotoDeReferencia[], /** 19-nov · «lo real es el set» · las fotos que la mesa eligió para la pieza (solo viajan si hay base) */ heredadas: string[] = [], /** 29-nov · M2 · las láminas (kit) de los elementos creados para la pieza: mandan sobre su descripción suelta */ kits: Array<{ id: string; url: string }> = []): FotosDelPlano {
+export function fotosDelPlano(p: Pick<PlanoDeLaHoja, 'fotos_extra' | 'personajes' | 'papeles_de_las_fotos'>, base: FotoDeReferencia | null, personajes: PersonajeDeLaHoja[], propias: FotoDeReferencia[], /** 19-nov · «lo real es el set» · las fotos que la mesa eligió para la pieza (solo viajan si hay base) */ heredadas: string[] = [], /** 29-nov · M2 · las láminas (kit) de los elementos creados para la pieza: mandan sobre su descripción suelta */ kits: Array<{ id: string; url: string; /** 21-dic · M2 · la cara fijada (kit en piezas) */ cara?: string }> = []): FotosDelPlano {
   const items: Array<{ foto: FotoDeReferencia; que: string }> = []
   const lineas: string[] = []
   const sin_foto: string[] = []
@@ -162,8 +162,13 @@ export function fotosDelPlano(p: Pick<PlanoDeLaHoja, 'fotos_extra' | 'personajes
     if (!f || items.length >= MAX_FOTOS_POR_IMAGEN || items.some((x) => x.foto.id === f.id)) return false
     items.push({ foto: f, que }); return true
   }
-  if (base) poner(base, 'the real photo chosen for this shot')
-  for (const id of p.fotos_extra ?? []) poner(de(id), 'another real element of the client that this shot shows: keep it exactly as in the photo')
+  // 21-dic · M1 (1) · decisión de Emilio 21:21Z: la foto con su papel dice «úsala solo para X, no copies Y» (no «cópiala igual») · solo llega con `pedido_como_el_video`
+  const papel = (f: FotoDeReferencia | null): string | null => {
+    const x = f ? (p.papeles_de_las_fotos ?? []).find((y) => fotoPorId([f], y.foto_id)) : undefined
+    return x ? `a reference of the client used only for ${x.para.replace(/[.\s]+$/, '')}. Do not copy ${x.no_copiar.replace(/[.\s]+$/, '')}` : null
+  }
+  if (base) poner(base, papel(base) ?? 'the real photo chosen for this shot')
+  for (const id of p.fotos_extra ?? []) { const f = de(id); poner(f, papel(f) ?? 'another real element of the client that this shot shows: keep it exactly as in the photo') }
   if (base) for (const id of heredadas) poner(de(id), 'a real photo of the client chosen for this piece: keep the same real place, light and colors (do not add its contents if this shot does not show them)')
   for (const pid of p.personajes ?? []) {
     const c = personajes.find((x) => x.id === pid)
@@ -171,6 +176,16 @@ export function fotosDelPlano(p: Pick<PlanoDeLaHoja, 'fotos_extra' | 'personajes
     const como = c.descripcion ? ` (${c.descripcion})` : ''
     // 29-nov · M2 · con su lámina, el elemento creado se dibuja IGUAL en todos los planos: la lámina va de referencia y sus rasgos, palabra por palabra
     const kit = kits.find((k) => k.id === c.id && esTexto(k.url))
+    // 21-dic · M2 · con el kit en piezas, la cara fijada va ANTES que la hoja (reel 21: las piezas se reusan en cada plano); sin cara, igual que antes.
+    // Solo si caben las dos (CC7 #1390): con un solo lugar libre entra la hoja, nunca la cara sola (sería un kit a medias)
+    // 21-dic · M2 · Lenovo 22:30Z (#1390 A): un lugar REAL viaja con su FOTO primero (es la verdad: «no se inventa») y DESPUÉS su placa (suma los otros ángulos)
+    if (kit && tipoDe(c) === 'lugar' && !c.creacion_nueva && c.fotos_ids.length) {
+      for (const id of c.fotos_ids) poner(de(id), `the real photo of the place «${c.nombre}»: this is the real place; keep it exactly as in the photo`)
+      poner({ id: idDelKit(c.id), url: kit.url }, `the reference plate of the real place «${c.nombre}», made from its real photo: the same place from other angles (if they differ, the photo is the truth)`)
+      if (c.descripcion) lineas.push(rasgosFijos(c))
+      continue
+    }
+    if (kit && esTexto(kit.cara) && items.length + 2 <= MAX_FOTOS_POR_IMAGEN) poner({ id: idDeLaCara(c.id), url: kit.cara }, queEsLaCara(c))
     if (kit && poner({ id: idDelKit(c.id), url: kit.url }, queEsElKit(c))) {
       if (c.descripcion) lineas.push(rasgosFijos(c))
       continue
@@ -183,7 +198,8 @@ export function fotosDelPlano(p: Pick<PlanoDeLaHoja, 'fotos_extra' | 'personajes
     } else if (c.descripcion) lineas.push(rasgosFijos(c))
   }
   const [primera, ...otras] = items
-  const roles = items.length > 1 || (items.length === 1 && items[0].foto.id !== base?.id) ? items.map((x, i) => `Image ${i + 1} is ${x.que}.`) : []
+  const conPapel = (p.papeles_de_las_fotos ?? []).length > 0
+  const roles = items.length > 1 || (items.length === 1 && (items[0].foto.id !== base?.id || conPapel)) ? items.map((x, i) => `Image ${i + 1} is ${x.que}.`) : []
   const texto = [...(roles.length ? [`Reference images, in order: ${roles.join(' ')}`] : []), ...lineas].join('\n')
   return { base: primera?.foto ?? null, otras: otras.map((x) => x.foto), texto, sin_foto }
 }
@@ -203,7 +219,7 @@ export function bloqueDeLoQueNoCambia(noCambia: string | undefined): string {
  */
 export const rasgosFijos = (c: Pick<PersonajeDeLaHoja, 'nombre' | 'descripcion'>): string => `«${c.nombre}» has exactly these traits in every shot (keep them identical): ${String(c.descripcion ?? '').trim()}.`
 
-export function pedidosDeImagenClave(o: { planos: PlanoDeLaHoja[]; aptas: FotoDeReferencia[]; proporcion: string; rotar?: boolean; /** 18-nov · los personajes de la hoja */ personajes?: PersonajeDeLaHoja[]; /** 18-nov · las fotos propias con dirección (para las extra y las de los personajes) */ propias?: FotoDeReferencia[]; /** 29-nov · M1 · «## Lo que no cambia» de la hoja */ no_cambia?: string; /** 29-nov · M2 · las láminas de los elementos creados de ESTA hoja */ kits?: Array<{ id: string; url: string }>; /** 22-dic · M10 (b) · la serie por etapas de ESTA hoja y su imagen guía (foto propia o generada) */ serie?: SerieDeEtapas; guia_de_la_serie?: FotoDeReferencia | null }): { pedidos: PedidoDeImagenClave[]; no_aptas: Array<{ n: number; id: string }> } {
+export function pedidosDeImagenClave(o: { /** 21-dic · M1 · `limites.video.pedido_como_el_video`: cada foto con su papel · apagado = como hoy */ pedido_como_el_video?: boolean; planos: PlanoDeLaHoja[]; aptas: FotoDeReferencia[]; proporcion: string; rotar?: boolean; /** 18-nov · los personajes de la hoja */ personajes?: PersonajeDeLaHoja[]; /** 18-nov · las fotos propias con dirección (para las extra y las de los personajes) */ propias?: FotoDeReferencia[]; /** 29-nov · M1 · «## Lo que no cambia» de la hoja */ no_cambia?: string; /** 29-nov · M2 · las láminas de los elementos creados de ESTA hoja */ kits?: Array<{ id: string; url: string; cara?: string }>; /** 22-dic · M10 (b) · la serie por etapas de ESTA hoja y su imagen guía (foto propia o generada) */ serie?: SerieDeEtapas; guia_de_la_serie?: FotoDeReferencia | null }): { pedidos: PedidoDeImagenClave[]; no_aptas: Array<{ n: number; id: string }> } {
   const fijo = bloqueDeLoQueNoCambia(o.no_cambia)
   const deProducto = o.planos.filter(esPlanoDeProducto)
   const pedidas = deProducto.map((p) => (esTexto(p.foto_id) ? p.foto_id.trim() : null))
@@ -217,7 +233,8 @@ export function pedidosDeImagenClave(o: { planos: PlanoDeLaHoja[]; aptas: FotoDe
     const producto = esPlanoDeProducto(p)
     const fotoDelPlano = producto ? fotoDe.get(p.n) ?? null : fotoNombradaApta(p, o.aptas)
     const forma = { total: o.planos.length, proporcion: o.proporcion }
-    const r = fotosDelPlano(p, fotoDelPlano, o.personajes ?? [], o.propias ?? [], p.fotos_extra?.length || p.personajes?.length ? [] : deLaPieza, o.kits ?? [])
+    // 21-dic · M1 (1) · apagado, el papel de las fotos no viaja: el texto es el de siempre
+    const r = fotosDelPlano(o.pedido_como_el_video === true ? p : { ...p, papeles_de_las_fotos: undefined }, fotoDelPlano, o.personajes ?? [], o.propias ?? [], p.fotos_extra?.length || p.personajes?.length ? [] : deLaPieza, o.kits ?? [])
     // 22-dic · M10 (b) · una etapa de la serie: la imagen guía va de referencia (base si el plano no trae foto; si no, detrás de las suyas, si cabe)
     //   y la línea de la etapa con el encuadre y la luz palabra por palabra. Sin etapa o sin serie: nada (como hoy)
     const se = serieEnLaImagenClave(p, o.serie, o.guia_de_la_serie)
