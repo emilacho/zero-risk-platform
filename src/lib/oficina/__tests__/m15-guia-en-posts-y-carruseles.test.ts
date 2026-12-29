@@ -54,6 +54,14 @@ describe('M15 · el bloque fijo de la guía en el pedido de imagen', () => {
     expect(r).toContain('La heredas, no la eliges')
     expect(r).not.toContain('ritmo')
   })
+  it('🔴 la regla para la dirección nombra el estilo dicho con palabras cuando la gran idea no eligió del catálogo (y la clave gana si están las dos)', () => {
+    const r = reglaDeLaGuiaEnImagen({ estilo_texto: 'fotografía documental cálida', paleta: 'ocres y crema' })
+    expect(r).toContain('estilo: fotografía documental cálida · paleta: ocres y crema')
+    expect(r).toContain('La heredas, no la eliges')
+    const ambas = reglaDeLaGuiaEnImagen({ estilo: 'foto_natural', estilo_texto: 'fotografía documental cálida', paleta: 'ocres y crema' })
+    expect(ambas).toContain('estilo: foto_natural · paleta: ocres y crema')
+    expect(ambas).not.toContain('documental')
+  })
 })
 
 // el parte de siempre, con la guía de la campaña en LO DECIDIDO del brief de la foto (como la deja la hoja: «FIJO · parte: qué · PORQUÉ: …»)
