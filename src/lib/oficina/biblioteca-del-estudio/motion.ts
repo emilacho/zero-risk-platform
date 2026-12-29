@@ -4,7 +4,7 @@
  *    video explicativo. Dos estructuras («Flat pop with photos», «Through the gradient shapes») se repiten como estilo: quedan en una sola ficha, la de estilo.
  *  · Huashu Art Motion · MIT © Huashu (花叔) · y Claude Drawing · MIT · cloveric: los estilos de ilustración, agrupados por FAMILIA (no uno por artista ni
  *    por obra; sin nombres de franquicias). Lo que esas familias tienen en común (Lenovo 21:42Z): identidad y belleza sin necesidad de material;
- *    ⛔ no pintar el producto, el local ni personas reales como si fueran fotos; las cifras, siempre reales; riesgo: un estilo demasiado artístico se come la marca.
+ *    ⛔ no pintar el producto, el local ni personas reales como si fueran fotos; las cifras, siempre reales.
  * Describen, no ordenan. Cómo se dibujan en la composición es trabajo de CC4 (M4/M7). Puro. US$ 0.
  */
 import type { FichaDelEstudio } from './ficha'
@@ -19,7 +19,7 @@ const estiloVisual = (f: Base): FichaDelEstudio => ({ ...f, clase: 'estilo', fue
 const explicativo = (f: Base): FichaDelEstudio => ({ ...f, clase: 'estilo', fuente: `${BANG}, estilos de video explicativo` })
 
 /** una familia de ilustración: lo común lo pone Lenovo (21:42Z); lo propio, cada familia */
-const ilustracion = (f: { id: string; nombre: string; que_es: string; que_logra?: string[]; ritmo?: string; como_se_ve: string[]; riesgos?: string[]; ejemplos: string[]; parientes?: string[] }): FichaDelEstudio => ({
+const ilustracion = (f: { id: string; nombre: string; que_es: string; que_logra?: string[]; ritmo?: string; como_se_ve: string[]; ejemplos: string[]; parientes?: string[] }): FichaDelEstudio => ({
   id: f.id,
   nombre: f.nombre,
   clase: 'estilo',
@@ -31,7 +31,6 @@ const ilustracion = (f: { id: string; nombre: string; que_es: string; que_logra?
     duro: ['no se pinta el producto, el local ni personas reales como si fueran fotos', 'las cifras, siempre reales'],
     ayuda: ['los colores de la marca'],
   },
-  riesgos: ['un estilo demasiado artístico se come la marca', ...(f.riesgos ?? [])],
   ejemplos: f.ejemplos,
   fuente: `${ILUSTRACION}, familia de estilos`,
   ...(f.parientes ? { parientes: f.parientes } : {}),
@@ -48,7 +47,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     ritmo: 'fluido; los acentos los marcan los objetos que aparecen, no los cortes',
     como_se_ve: ['una cámara que avanza, gira o atraviesa', 'el texto vive dentro de la escena, no encima'],
     pide: { duro: [], ayuda: ['un espacio o un objeto que dé para recorrer'] },
-    riesgos: ['un recorrido largo sin rumbo', 'marear con giros sin motivo'],
     ejemplos: ['la cámara entra por la puerta de una bodega y termina en el extintor recién recargado', 'de la cocina al plato servido sin cortar'],
   }),
   apertura({
@@ -58,7 +56,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     ritmo: 'marcado por la música: cada palabra entra en un golpe',
     como_se_ve: ['letras enormes, recortadas por el borde', 'fondos planos que cambian con el ritmo'],
     pide: { duro: ['las cifras o promesas que se escriban, reales'], ayuda: ['una frase corta y fuerte'] },
-    riesgos: ['demasiado texto para leer en el celular', 'una frase floja no se salva con movimiento'],
     ejemplos: ['«Revisa. Recarga. Respira.»', 'el nombre del plato del día, letra por letra'],
   }),
   apertura({
@@ -67,7 +64,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_logra: ['el beneficio se entiende en un gesto', 'alivio visible'],
     como_se_ve: ['el problema ocupa el cuadro', 'el producto entra y el problema se disuelve, se barre o se apaga'],
     pide: { duro: ['que el producto o servicio resuelva de verdad ese problema'], ayuda: [] },
-    riesgos: ['un problema exagerado', 'magia que promete más de lo que el servicio hace'],
     ejemplos: ['el humo se despeja cuando entra el extintor', 'la fila larga se vacía con el pedido en línea'],
     parientes: ['micro_trama'],
   }),
@@ -77,7 +73,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_logra: ['el cambio se ve sin explicarlo', 'satisfacción'],
     como_se_ve: ['un barrido, un deslizador o un corte que pasa del antes al después con el mismo encuadre'],
     pide: { duro: ['los dos estados reales: no se fabrica el después'], ayuda: ['el mismo encuadre en las dos tomas'] },
-    riesgos: ['encuadres distintos que confunden', 'un antes exagerado a propósito'],
     ejemplos: ['la señalética vieja y la nueva', 'la terraza vacía y la terraza llena'],
     parientes: ['gancho_antes_y_despues'],
   }),
@@ -87,7 +82,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_logra: ['muestra el producto digital sin tutorial aburrido', 'sensación de algo vivo'],
     como_se_ve: ['la interfaz sacada de su ventana, flotando', 'la cámara se acerca a lo que se toca'],
     pide: { duro: [PANTALLA_REAL], ayuda: ['capturas limpias, sin datos privados'] },
-    riesgos: ['mostrar datos de clientes reales', 'una interfaz ilegible en el celular'],
     ejemplos: ['el panel de reservas de un restaurante, del calendario a la confirmación'],
   }),
   apertura({
@@ -96,7 +90,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_logra: ['deseo y sensación de calidad', 'deja ver lo que la foto normal no muestra'],
     como_se_ve: ['primerísimos planos', 'luz que recorre la superficie', 'poca profundidad de campo'],
     pide: { duro: ['el producto real del cliente: no se inventa uno parecido'], ayuda: ['fotos o tomas cercanas con buena luz'] },
-    riesgos: ['un detalle que no se reconoce', 'texturas inventadas que el producto no tiene'],
     ejemplos: ['el manómetro de un extintor', 'la miga del pan recién partido'],
     parientes: ['motion_de_producto'],
   }),
@@ -106,7 +99,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_logra: ['vuelve concreto algo que no se toca', 'una imagen fácil de recordar'],
     como_se_ve: ['el objeto metáfora al centro, transformándose o protegiendo algo'],
     pide: { duro: ['que la cualidad representada sea cierta del servicio'], ayuda: [] },
-    riesgos: ['una metáfora gastada', 'una metáfora que promete de más'],
     ejemplos: ['un paraguas que cubre una fábrica (protección)', 'un hilo que une las mesas de un local (servicio atento)'],
     parientes: ['analogia_visual'],
   }),
@@ -116,7 +108,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_logra: ['un logro que se siente', 'prueba en vez de promesa'],
     como_se_ve: ['el número grande, contando hasta su valor', 'lo que mide aparece alrededor'],
     pide: { duro: ['la cifra real, del material del cliente'], ayuda: [] },
-    riesgos: ['redondear para que suene', 'un número sin contexto'],
     ejemplos: ['«10 000 extintores recargados»', '«25 años sirviendo la misma receta»'],
     parientes: ['dato_sobre_la_accion', 'gancho_la_cifra'],
   }),
@@ -126,7 +117,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_logra: ['claridad: una ventaja que se entiende', 'credibilidad: se ve funcionando'],
     como_se_ve: ['la función paso a paso, con la cámara siguiendo cada acción'],
     pide: { duro: ['que la función exista y funcione así'], ayuda: [] },
-    riesgos: ['elegir una función que no es la que importa al público'],
     ejemplos: ['cómo se agenda una inspección en tres toques', 'cómo se pide para llevar sin hacer fila'],
   }),
   apertura({
@@ -135,7 +125,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_logra: ['identificación: es la pregunta del público', 'la respuesta queda asociada a la marca'],
     como_se_ve: ['la pregunta escribiéndose en pantalla', 'la respuesta que se arma después'],
     pide: { duro: ['que la respuesta sea correcta según el material del cliente'], ayuda: ['una pregunta real del público'] },
-    riesgos: ['una pregunta inventada que suena a guion'],
     ejemplos: ['«¿mi extintor está vencido?» escrito en un buscador'],
     parientes: ['gancho_la_pregunta', 'respuesta_a_una_pregunta_real'],
   }),
@@ -146,7 +135,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     ritmo: 'rápido, cada imagen dura un golpe',
     como_se_ve: ['recortes, marcos y fotos que entran y salen con el compás'],
     pide: { duro: ['las fotos y tomas del cliente, reales'], ayuda: ['mucho material propio'] },
-    riesgos: ['ruido sin mensaje', 'fotos de baja calidad que se notan'],
     ejemplos: ['un año del local en 15 segundos', 'las capacitaciones del mes'],
   }),
   apertura({
@@ -155,7 +143,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_logra: ['recuerdo de marca muy alto', 'una firma visual propia'],
     como_se_ve: ['la cámara entra en el logo', 'sus formas se abren y forman el espacio'],
     pide: { duro: ['el logo real del cliente, sin deformarlo'], ayuda: ['un logo con una forma fuerte'] },
-    riesgos: ['un logo sin forma que dé juego', 'deformar la marca'],
     ejemplos: ['la letra del logo se vuelve la puerta del local'],
   }),
   apertura({
@@ -164,7 +151,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_logra: ['continuidad y ritmo', 'muestra un catálogo sin cortar'],
     como_se_ve: ['cada objeto empuja, se transforma o entrega al siguiente'],
     pide: { duro: ['los productos reales del cliente'], ayuda: [] },
-    riesgos: ['un relevo largo que cansa'],
     ejemplos: ['casco → guantes → chaleco → el trabajador listo', 'el grano → la molienda → la taza'],
   }),
   apertura({
@@ -173,7 +159,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_logra: ['presenta o relanza una marca', 'coherencia que se ve'],
     como_se_ve: ['colores, tipografía y formas que encajan en orden'],
     pide: { duro: ['el manual de marca real del cliente (colores, tipografía, logo)'], ayuda: [] },
-    riesgos: ['una pieza que habla de la marca y no del cliente final'],
     ejemplos: ['el relanzamiento de la identidad de una empresa de seguridad'],
   }),
   apertura({
@@ -182,7 +167,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_logra: ['un argumento completo en poco tiempo', 'credibilidad por el «cómo»'],
     como_se_ve: ['tres tiempos claros: la promesa escrita, el proceso, el resultado'],
     pide: { duro: ['que el resultado sea real'], ayuda: [] },
-    riesgos: ['un «cómo» que no se entiende', 'una promesa más grande que el resultado'],
     ejemplos: ['«inspección aprobada en 48 h»: la visita, el informe, el sello'],
   }),
   apertura({
@@ -191,7 +175,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_logra: ['muestra un sistema completo', 'sensación de orden y control'],
     como_se_ve: ['tarjetas e interfaces que se conectan con líneas o flujos'],
     pide: { duro: [PANTALLA_REAL], ayuda: [] },
-    riesgos: ['un enredo que no se entiende', 'mostrar datos privados'],
     ejemplos: ['pedido, cocina y entrega conectados en un mismo cuadro'],
   }),
   apertura({
@@ -200,7 +183,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_logra: ['vende mientras muestra', 'cada parada responde una objeción'],
     como_se_ve: ['la interfaz real', 'la cámara se acerca a lo que se toca', 'un argumento escrito en cada parada'],
     pide: { duro: [PANTALLA_REAL], ayuda: [] },
-    riesgos: ['demasiadas paradas', 'argumentos que la pantalla no muestra'],
     ejemplos: ['el sistema de mantenimiento: «avisos automáticos», «historial por equipo», «informe en un clic»'],
     parientes: ['recorrido_por_la_pantalla'],
   }),
@@ -213,7 +195,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     ritmo: 'empujes de cámara hacia adelante, luz que pasa frente al lente',
     como_se_ve: ['casi negro', 'letra limpia y gruesa', 'brillo solo en lo importante'],
     pide: { duro: [], ayuda: ['un producto con brillo o forma fuerte'] },
-    riesgos: ['oscuro de más en pantallas con brillo bajo', 'sentirse frío para un negocio cercano'],
     ejemplos: ['un detector de humo con su luz roja en la oscuridad'],
     parientes: ['cine'],
   }),
@@ -224,7 +205,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     ritmo: 'bloques que barren y letras que golpean el borde, al compás',
     como_se_ve: ['color sólido de borde a borde', 'tipografía muy gruesa y recortada'],
     pide: { duro: [], ayuda: ['dos o tres colores fuertes de la marca'] },
-    riesgos: ['colores ajenos a la marca', 'cansa en piezas largas'],
     ejemplos: ['el anuncio de una feria de seguridad', 'la noche de música en vivo del restaurante'],
   }),
   estiloVisual({
@@ -234,7 +214,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     ritmo: 'desplazamientos suaves, líneas que se dibujan',
     como_se_ve: ['blanco o crema', 'serifa grande con letra pequeña de apoyo', 'líneas finas'],
     pide: { duro: [], ayuda: [] },
-    riesgos: ['verse plano o frío si no hay una idea fuerte'],
     ejemplos: ['un informe anual de resultados', 'la carta de vinos explicada'],
   }),
   estiloVisual({
@@ -244,7 +223,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     ritmo: 'objetos que caen y se asientan',
     como_se_ve: ['papel con textura', 'letra a mano con serifa', 'sellos y cinta'],
     pide: { duro: [], ayuda: ['fotos recortables del cliente'] },
-    riesgos: ['desordenado si se cargan muchos elementos'],
     ejemplos: ['la receta de la casa como una página de cuaderno', 'una capacitación contada con notas pegadas'],
   }),
   estiloVisual({
@@ -254,7 +232,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     ritmo: 'falla controlada, zoom brusco, cuadro congelado',
     como_se_ve: ['grano', 'colores lavados', 'líneas de barrido'],
     pide: { duro: [], ayuda: [] },
-    riesgos: ['parecer viejo en vez de retro', 'falla tan fuerte que no se lee'],
     ejemplos: ['«así se hacía la recarga hace 30 años»', 'la historia del restaurante desde su apertura'],
   }),
   estiloVisual({
@@ -264,7 +241,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     ritmo: 'cortes secos, bloques que se desplazan, un cursor que parpadea',
     como_se_ve: ['blanco y negro', 'letra de máquina', 'retícula visible'],
     pide: { duro: [], ayuda: [] },
-    riesgos: ['frío para un público que busca cercanía'],
     ejemplos: ['una ficha técnica de un equipo contra incendios'],
   }),
   estiloVisual({
@@ -274,7 +250,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     ritmo: 'rebotes elásticos, formas que florecen',
     como_se_ve: ['pasteles', 'formas redondas', 'letra redonda y gruesa'],
     pide: { duro: [], ayuda: [] },
-    riesgos: ['quitarle seriedad a un tema de seguridad'],
     ejemplos: ['un menú infantil', 'consejos de seguridad en casa para familias'],
   }),
   estiloVisual({
@@ -284,7 +259,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     ritmo: 'cámara lenta, luz que barre la superficie, profundidad',
     como_se_ve: ['negro y dorado', 'serifa alta y espaciada', 'sombras suaves'],
     pide: { duro: [], ayuda: [] },
-    riesgos: ['prometer un lujo que la marca no es'],
     ejemplos: ['el menú de degustación', 'una línea premium de equipos'],
   }),
   estiloVisual({
@@ -294,7 +268,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     ritmo: 'los campos de color entran con el golpe; los recortes saltan',
     como_se_ve: ['recortes de fotos', 'stickers', 'letra redonda gruesa', 'palabras gigantes recortadas'],
     pide: { duro: ['las fotos recortadas, reales del cliente: no se fabrica el producto'], ayuda: ['fotos con fondo fácil de recortar'] },
-    riesgos: ['recortes mal hechos que se notan', 'demasiados stickers'],
     ejemplos: ['la promoción del mes con el plato recortado', 'el kit de seguridad con cada pieza saltando'],
   }),
   estiloVisual({
@@ -304,7 +277,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     ritmo: 'capas que se abren, una esfera que guía la mirada',
     como_se_ve: ['formas que brillan', 'grano fino', 'letra limpia y pequeña'],
     pide: { duro: [], ayuda: [] },
-    riesgos: ['verse genérico (muchas marcas tecnológicas lo usan)'],
     ejemplos: ['el lanzamiento de un servicio digital de monitoreo'],
   }),
 
@@ -315,7 +287,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_logra: ['explica procesos y recorridos sin cortar', 'el público sigue al sujeto'],
     como_se_ve: ['ilustración vectorial', 'el sujeto siempre visible', 'puntos de vista que cambian'],
     pide: { duro: ['que el proceso explicado sea el real'], ayuda: [] },
-    riesgos: ['un proceso simplificado de más'],
     ejemplos: ['el recorrido de un extintor: de la recarga a la pared', 'el pedido: de la cocina a la mesa'],
   }),
   explicativo({
@@ -324,7 +295,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_logra: ['cercanía para explicar algo técnico', 'aire educativo'],
     como_se_ve: ['papel crema', 'recortes planos', 'letra a mano'],
     pide: { duro: ['que lo que se explica sea correcto'], ayuda: [] },
-    riesgos: ['infantilizar al público'],
     ejemplos: ['los tipos de fuego y su extintor', 'de dónde viene cada ingrediente'],
     parientes: ['ilustracion_papel_hilo_y_arcilla'],
   }),
@@ -334,7 +304,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_logra: ['seriedad y credibilidad', 'explica un tema de actualidad'],
     como_se_ve: ['negro', 'fotos con su fuente a la vista', 'resaltador y flechas'],
     pide: { duro: ['fotos y datos reales, con su fuente a la vista'], ayuda: [] },
-    riesgos: ['usar fotos sin derechos', 'un tono alarmista'],
     ejemplos: ['qué cambia con la nueva norma de señalización'],
   }),
   explicativo({
@@ -343,7 +312,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_logra: ['presenta productos con orden y estilo'],
     como_se_ve: ['fondo blanco con retícula', 'productos recortados', 'garabatos'],
     pide: { duro: ['los productos reales, recortados de fotos del cliente'], ayuda: [] },
-    riesgos: ['verse como un folleto estático'],
     ejemplos: ['la línea de equipos de protección', 'los postres de la carta'],
   }),
   explicativo({
@@ -352,7 +320,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_logra: ['aire de historia y tradición'],
     como_se_ve: ['sepia', 'grabado', 'serifa clásica'],
     pide: { duro: ['que la historia contada sea real'], ayuda: [] },
-    riesgos: ['verse viejo en vez de clásico'],
     ejemplos: ['la historia de la empresa desde su fundación', 'el origen de una receta tradicional'],
     parientes: ['ilustracion_grabado_e_impresion'],
   }),
@@ -362,7 +329,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_logra: ['enseña con personajes', 'se entiende sin leer'],
     como_se_ve: ['un escenario por escena', 'personajes con articulaciones', 'sin texto en pantalla'],
     pide: { duro: [], ayuda: ['una voz que cuente'] },
-    riesgos: ['personajes que no se parecen al público'],
     ejemplos: ['qué hacer en los primeros 30 segundos de un incendio'],
   }),
 
@@ -387,7 +353,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_logra: ['prestigio cultural', 'belleza que detiene el scroll'],
     ritmo: 'pinceladas que se mueven (un cielo que gira, la luz que cambia)',
     como_se_ve: ['empaste', 'pincelada visible', 'luz pintada'],
-    riesgos: ['imitar una obra concreta en vez de un estilo'],
     ejemplos: ['el atardecer sobre la planta, pintado', 'un bodegón con los ingredientes del plato'],
   }),
   ilustracion({
@@ -403,7 +368,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_es: 'Páginas de cuento: gouache opaco, grano de imprenta, colores tiernos, pueblos y colinas soñadas.',
     que_logra: ['ternura y memoria', 'acerca temas difíciles a familias'],
     como_se_ve: ['color opaco', 'grano', 'personajes sencillos'],
-    riesgos: ['infantilizar a un público adulto'],
     ejemplos: ['un cuento para enseñar a los niños qué hacer si suena la alarma', 'la historia del panadero del barrio'],
   }),
   ilustracion({
@@ -419,7 +383,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_es: 'Estampa en madera: un bloque por color, línea fina, olas y cielos planos, veta del papel.',
     que_logra: ['elegancia clásica', 'composición muy reconocible'],
     como_se_ve: ['color plano por bloques', 'línea fina negra', 'papel con veta'],
-    riesgos: ['cliché si se repite la ola famosa'],
     ejemplos: ['un plato de mariscos como estampa', 'la costa del local en bloques de color'],
   }),
   ilustracion({
@@ -436,7 +399,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_es: 'Pintura rupestre, petroglifo, mural egipcio, vasija griega, mosaico romano, vitral, manuscrito iluminado, miniatura persa, teatro de sombras.',
     que_logra: ['asombro y sensación de historia larga', 'cuenta un origen'],
     como_se_ve: ['materiales antiguos: piedra, ocre, teselas, vidrio, pergamino', 'figuras de perfil'],
-    riesgos: ['confundir o banalizar símbolos culturales o religiosos'],
     ejemplos: ['la historia del fuego, de la cueva al extintor', 'el origen del pan en un mosaico'],
   }),
   ilustracion({
@@ -451,7 +413,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_es: 'Bauhaus, constructivismo, art déco, cubismo y serigrafía pop: geometría, pocos colores, composición diagonal.',
     que_logra: ['fuerza gráfica', 'se lee desde lejos'],
     como_se_ve: ['formas geométricas', 'rojos, negros y crema', 'diagonales'],
-    riesgos: ['propaganda: algunas de estas formas cargan connotaciones políticas'],
     ejemplos: ['un cartel de prevención de riesgos en clave constructivista', 'la nueva carta en geometría déco'],
   }),
   ilustracion({
@@ -460,7 +421,6 @@ export const FICHAS_DE_MOTION: readonly FichaDelEstudio[] = [
     que_logra: ['humor y simpatía', 'personajes memorables'],
     ritmo: 'rebote constante, exageración',
     como_se_ve: ['línea negra gruesa', 'trama de imprenta', 'personajes elásticos'],
-    riesgos: ['parecerse demasiado a personajes con derechos'],
     ejemplos: ['un extintor con guantes que apaga una sartén', 'el pan que baila al salir del horno'],
   }),
   ilustracion({

@@ -51,7 +51,6 @@ describe('M17b · los estilos M3 como fichas (se leen, no se copian)', () => {
       ritmo: e.ritmo,
       como_se_ve: [e.aspecto, `luz ${e.luz}`],
       pide: { duro: [], ayuda: [] },
-      riesgos: ['la receta pegada igual en cada plano vuelve iguales todas las escenas', `el recurso distintivo en más de ${MAX_PLANOS_DEL_RECURSO} planos deja de distinguir`],
       ejemplos: e.recursos.map((r) => `recurso distintivo: ${r}`),
       fuente: 'catálogo de estilos del estudio (M3)',
     })

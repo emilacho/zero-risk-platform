@@ -75,7 +75,7 @@ describe('M4c-5 · sus 13 fichas', () => {
     expect(nuevas.every((f) => f && f.clase === 'efecto')).toBe(true)
     expect(nuevas.flatMap(problemasDeLaFicha)).toEqual([])
     expect(problemasDeLaBiblioteca(bibliotecaDelEstudio())).toEqual([])
-    for (const f of nuevas) { expect(f.pide.ayuda.length, f.id).toBeGreaterThan(0); expect(f.riesgos.length, f.id).toBeGreaterThan(0); expect(f.ejemplos.length, f.id).toBeGreaterThan(0) }
+    for (const f of nuevas) { expect(f.pide.ayuda.length, f.id).toBeGreaterThan(0); expect(f.ejemplos.length, f.id).toBeGreaterThan(0) }
   })
   it('🔴 dicen de dónde salen: el reel 08 y su nombre en el índice', () => {
     for (const r of DEL_REEL_08) expect(ficha(r.id).fuente, r.id).toBe(`reel 08, índice «In this video» («${r.nombre_del_reel}») · catálogo M4c (\`video/efectos.ts\`)`)
