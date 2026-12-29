@@ -12,6 +12,7 @@ import { elegirImagenes, instantesPorPlano, type CuadroDelVideo, type ParteDelPl
 import { TOPE_DEL_TEXTO_DEL_CLIP, type PedidoDePlano } from './planos'
 import { efectoPorNombre, frenosDeLosEfectos, type EfectoDelPlano } from './efectos'
 import { fichaLegiblePorId } from '../biblioteca-del-estudio'
+import type { MedidasDelVideo } from './medidas'
 
 export const ESQUEMA_DIRECTOR = 'director_planos.v1'
 /** el paso de la plantilla que dirige (una sola clave: la conocen el orquestador y la plantilla) */
@@ -160,6 +161,8 @@ export interface ClipParaElDirector {
   cuadros: Array<{ parte: ParteDelPlano; segundo: number; url: string }>
   /** la lámina aprobada del plano (su imagen clave); null si el plano salió desde su texto */
   lamina: string | null
+  /** 21-dic · CC5 · las medidas de M9 de este clip (cuadro 0, saltos, audio); solo con `revision_de_cada_clip` encendida · null = ffmpeg no midió */
+  medidas?: MedidasDelVideo | null
 }
 /** el juicio del director sobre UN efecto de un plano */
 export interface JuicioDeEfecto { id: string; veredicto: 'bien' | 'quitar'; motivo: string }
