@@ -34,7 +34,7 @@ import { clipLegible, materialParaElMontajista, type MaterialGrabado } from '../
 import { ARTEFACTO_DESCRIPCIONES, ARTEFACTO_MATERIAL } from '../video/descripciones-del-material'
 import { ARTEFACTO_TRANSCRIPCIONES } from '../video/transcripciones-del-material'
 import { parametrosDelVideo, traducirPropuestas, type PropuestasDelVideo } from '../video/propuestas'
-import { catalogoDeEstilos, clavesDelCatalogo, guiaDeLaCampana } from '../video/estilos'
+import { PIEZAS_DE_IMAGEN_CON_GUIA, catalogoDeEstilos, clavesDelCatalogo, conLaGuiaDeLaCampana, guiaDeLaCampana, guiaEnImagenEncendida, type GuiaDeLaCampana } from '../video/estilos'
 import { avisoDeLaParadaUnica, PREFIJO_AVISO_DE_CONCEPTO, propuestaAprobada, propuestaDeImagenAprobada, ROTULO_AVISO_DE_CONCEPTO, textosDeConcepto } from '../video/aprobacion'
 import { ARTEFACTO_PROPUESTAS_IMAGEN, avisoDeLaParadaUnicaDeImagen, esDeImagen, propuestasDeLaPlantilla, refDelIngeniero, traducirPropuestasDeImagen } from './propuestas-imagen'
 import { avisosDeRitmo, bibliotecaDelCliente, seccionDeLaBiblioteca, type RitmoDeVideo } from '../video/biblioteca'
@@ -46,7 +46,7 @@ import { modoDeLaPlantilla } from './un-autor'
 import type { FuentesCompletas } from '../puertos'
 import { avisoDeFotoQueNoSirve, fotoPorId, fuenteDeLaFoto, idEnteroDeFoto } from '../id-de-foto'
 import { CAUSA_LEGIBLE, causaExterna, cerroPorCausaExterna, PREFIJO_TURNO_EN_PAUSA, type PausaExterna } from './causa-externa'
-import { bibliotecaDelEstudio, seccionDeLaBibliotecaDelEstudio } from '../biblioteca-del-estudio'
+import { bibliotecaDelEstudio, fichasDeVoces, seccionDeLaBibliotecaDelEstudio } from '../biblioteca-del-estudio'
 
 /** 19-nov · ADENDA 1 · P2b: el perfil del público de la mesa de piezas: el mismo bloque que leen la jefatura y los pedidos de la oficina (vigente, sin leer o ninguno, DICHO) */
 const perfilDeLaMesa = (F: Pick<FuentesCompletas, 'perfil_del_publico'>): { perfil_texto?: string } => { const b = F.perfil_del_publico ? bloqueDelPerfil(F.perfil_del_publico) : ''; return b ? { perfil_texto: b } : {} }
@@ -124,7 +124,7 @@ export function materialGrabadoEnTexto(e: Estado): string {
   const clips = materialParaElMontajista({ clips: Array.isArray(m.clips) ? m.clips : [], faltantes: [] }, datos(e, ARTEFACTO_TRANSCRIPCIONES)?.por_clip as Record<string, unknown> | undefined, datos(e, ARTEFACTO_DESCRIPCIONES)?.por_clip as Record<string, unknown> | undefined)
   const faltan = Array.isArray(m.faltantes) ? m.faltantes.filter((x): x is string => typeof x === 'string' && !!x) : []
   return [
-    clips.length ? clips.map(clipLegible).join('\n\n') : '(el encargo no trae tomas legibles: no hay material para montar)',
+    clips.length ? clips.map((m) => clipLegible(m)).join('\n\n') : '(el encargo no trae tomas legibles: no hay material para montar)',
     ...(faltan.length ? ['', 'Lo que no entró al material:', ...faltan.map((x) => `- ${x}`)] : []),
   ].join('\n')
 }
@@ -218,7 +218,7 @@ export async function pedidoDelTurno(P: Puertos, enc: Encargo, est: EstadoMesa, 
   const referencias = await referenciasDelTurno(P, enc, est)
   // 30-nov · Sprint 3 · M17b · la biblioteca del estudio (paleta, no menú) en cada turno de la mesa de VIDEO: es código, no base; no frena nada
   // 🟡 de CC6 (21:53Z) · los estilos de la paleta son los de la plantilla (los mismos que acepta el traductor), no siempre los del estudio
-  const estudio = est.tipo === 'video' ? seccionDeLaBibliotecaDelEstudio(bibliotecaDelEstudio([], est.video?.estilos)) || undefined : undefined
+  const estudio = est.tipo === 'video' ? seccionDeLaBibliotecaDelEstudio(bibliotecaDelEstudio(est.video?.voces_en_la_biblioteca ? fichasDeVoces() : [], est.video?.estilos)) || undefined : undefined
   const metodo = [await metodoDelAsiento(P, t.agente), biblioteca, estudio, referencias].filter(Boolean).join('\n\n') || undefined
   const imagenesARedactar = tipo === 'redactar_prompts' ? imagenesAGenerarDe(enc, est) : undefined
   const relleno = tipo === 'rellenar_banco' ? rellenoPendiente(marcoDe(enc.estado_del_motor), libro) ?? undefined : undefined
@@ -299,6 +299,16 @@ export function videoConLaGuia(pl: Plantilla, enc: Pick<Encargo, 'estado_del_mot
   return guia ? { ...v, guia } : v
 }
 
+/**
+ * 21-dic · M15 · la guía de la campaña también para posts y carruseles (Emilio 21:37Z), con el interruptor de la plantilla. Se congela al abrir, como la del video.
+ * Apagado, otro tipo de pieza o sin guía en LO DECIDIDO: nada (la mesa de siempre).
+ */
+export function guiaDeLaPiezaDeImagen(pl: Plantilla, enc: Pick<Encargo, 'estado_del_motor'>, tipo: string): { guia_de_la_campana?: GuiaDeLaCampana } {
+  if (!guiaEnImagenEncendida(pl.limites) || !(PIEZAS_DE_IMAGEN_CON_GUIA as readonly string[]).includes(tipo)) return {}
+  const guia = guiaDeLaCampana(baseDeLaminas(enc.estado_del_motor)?.brief?.lo_decidido, clavesDelCatalogo(catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>)))
+  return guia ? { guia_de_la_campana: guia } : {}
+}
+
 /** el paso `mesa` del motor: se llama cada vez que el encargo está parado en él. `vueltaDe`: la clave del paso que devolvió el encargo a la mesa (lo dice `siguientePaso`) */
 export async function avanzarMesa(P: Puertos, enc0: Encargo, pl: Plantilla, indice: number, vueltaDe?: string): Promise<Respuesta> {
   if (!P.mesa) return fallar(P, enc0, 'la mesa no tiene su puerto (libro y directorio) configurado')
@@ -315,7 +325,7 @@ export async function avanzarMesa(P: Puertos, enc0: Encargo, pl: Plantilla, indi
       // T8 · la mesa de video suma las condiciones de la red y el formato del brief de la hoja (`si_instagram`, `si_tiktok_o_reels`) a las del texto (`si_personas`, `si_whimsy`: el brief, el manual o el plan)
       // 19-nov · la tanda B (un solo autor): el modo lo dice la plantilla (dato) y queda congelado al abrir
       const modo = modoDeLaPlantilla(pl.limites)
-      est = { ...estadoInicialDeLaMesa(tipo, dir), ...(modo ? { modo } : {}), ...(tipo === 'video' ? {video: videoConLaGuia(pl, enc) } : {}), ...(esDeImagen(tipo) && propuestasDeLaPlantilla(pl) > 1 ? { imagen: { propuestas: propuestasDeLaPlantilla(pl) } } : {}), ...(esDeLaCadena(tipo) ? { condiciones: marcoDe(enc.estado_del_motor)?.condiciones ?? [] } : (() => { const cx = contextoDe(enc, estadoInicialDeLaMesa(tipo, dir)); const c = [...condicionesDeLaPieza(cx.brief_texto, cx.manual_texto, cx.plan_texto), ...(tipo === 'video' ? condicionesDelVideo(baseDeLaminas(enc.estado_del_motor).brief) : [])]; return c.length ? { condiciones: c } : {} })()) }
+      est = { ...estadoInicialDeLaMesa(tipo, dir), ...(modo ? { modo } : {}), ...(tipo === 'video' ? {video: videoConLaGuia(pl, enc) } : {}), ...guiaDeLaPiezaDeImagen(pl, enc, tipo), ...(esDeImagen(tipo) && propuestasDeLaPlantilla(pl) > 1 ? { imagen: { propuestas: propuestasDeLaPlantilla(pl) } } : {}), ...(esDeLaCadena(tipo) ? { condiciones: marcoDe(enc.estado_del_motor)?.condiciones ?? [] } : (() => { const cx = contextoDe(enc, estadoInicialDeLaMesa(tipo, dir)); const c = [...condicionesDeLaPieza(cx.brief_texto, cx.manual_texto, cx.plan_texto), ...(tipo === 'video' ? condicionesDelVideo(baseDeLaminas(enc.estado_del_motor).brief) : [])]; return c.length ? { condiciones: c } : {} })()) }
       enc = await guardarMesa(P, enc, est)
     }
     // 24-nov · retomar donde se cayó: `siguiente` sobre una mesa en pausa por causa externa la reanuda. Se quita la pausa y el planificador, con el MISMO libro,
@@ -495,7 +505,7 @@ async function cerrarLaMesa(P: Puertos, enc: Encargo, pl: Plantilla, indice: num
     // 10-dic · #12 · el EXTRA por segundo del clip con video de referencia, leído GRATIS al abrir (cotización): el aviso del ensayo dice cuánto más cuesta (import diferido: orquestador-video importa la mesa)
     const { extraDelEnsayoGuardado } = await import('../orquestador-video')
     const extraEnsayoUsdS = extraDelEnsayoGuardado(enc.estado_del_motor)
-    const tp = traducirPropuestas(textoPieza, { objetivo: est.video!.propuestas, extraEnsayoUsdS, segundosMin: est.video!.segundos_min, segundosMax: est.video!.segundos_max, ronda: rondaAnterior + 1, estilos: clavesDelCatalogo(catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>)), ...(est.video?.guia?.estilo ? { estiloDeLaCampana: est.video.guia.estilo } : {}), ...(est.video?.ultimo_cuadro_continua === true ? { ultimoCuadroContinua: true } : {}) })
+    const tp = traducirPropuestas(textoPieza, { objetivo: est.video!.propuestas, extraEnsayoUsdS, ...(est.video!.pedido_como_el_video === true ? { pedidoComoElVideo: true } : {}), segundosMin: est.video!.segundos_min, segundosMax: est.video!.segundos_max, ronda: rondaAnterior + 1, estilos: clavesDelCatalogo(catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>)), ...(est.video?.guia?.estilo ? { estiloDeLaCampana: est.video.guia.estilo } : {}), ...(est.video?.ultimo_cuadro_continua === true ? { ultimoCuadroContinua: true } : {}) })
     if (!tp.ok) return aTextoParaLaJefatura(P, enc, est, textoPieza, tp.motivo)
     // 17-nov · los avisos de ritmo de la biblioteca, en el guion de CADA propuesta y, con su id (`P1 · …`), en los avisos de las propuestas: la tarjeta
     // «Propuestas» de Tu oficina lee solo esos (CC6 + CC5), y Emilio elige con ellos
@@ -525,7 +535,7 @@ async function cerrarLaMesa(P: Puertos, enc: Encargo, pl: Plantilla, indice: num
     let hayGeneradasEnAlguna = false
     tp.resultado.propuestas.forEach((p, i) => {
       const t = tp.traducciones[i]
-      const a = artefactosDeImagen(t.tr, est.tipo, ingeniero, delIngeniero, ingeniero ? delIngeniero?.texto ?? '' : null, (ref) => refDelIngeniero(p.id, ref), idsDeLasFotos(b))
+      const a = artefactosDeImagen(t.tr, est.tipo, ingeniero, delIngeniero, ingeniero ? delIngeniero?.texto ?? '' : null, (ref) => refDelIngeniero(p.id, ref), idsDeLasFotos(b), est.guia_de_la_campana)
       p.artefactos = a.otros
       p.laminas = laminasConLaFotoResuelta(p.laminas, a.otros, idsDeLasFotos(b))
       hayGeneradasEnAlguna = hayGeneradasEnAlguna || a.hayGeneradas
@@ -536,7 +546,7 @@ async function cerrarLaMesa(P: Puertos, enc: Encargo, pl: Plantilla, indice: num
   }
   // el VIDEO (parte 2 · 31-oct): la pieza es un GUION; el traductor de láminas no aplica (sin imágenes que generar: el brazo filma)
   const tr: Traduccion | TraduccionDeGuion = est.tipo === 'video'
-    ? traducirGuion(textoPieza, { ...opcionesDelTraductor, ...(est.video ? { segundosMin: est.video.segundos_min, segundosMax: est.video.segundos_max } : {}), estilos: clavesDelCatalogo(catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>)), ...(est.video?.guia?.estilo ? { estiloDeLaCampana: est.video.guia.estilo } : {}), ...(est.video?.ultimo_cuadro_continua === true ? { ultimoCuadroContinua: true } : {}) })
+    ? traducirGuion(textoPieza, { ...opcionesDelTraductor, ...(est.video ? { segundosMin: est.video.segundos_min, segundosMax: est.video.segundos_max } : {}), ...(est.video?.pedido_como_el_video === true ? { pedidoComoElVideo: true } : {}), estilos: clavesDelCatalogo(catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>)), ...(est.video?.guia?.estilo ? { estiloDeLaCampana: est.video.guia.estilo } : {}), ...(est.video?.ultimo_cuadro_continua === true ? { ultimoCuadroContinua: true } : {}) })
     : traducirPieza(textoPieza, est.tipo, opcionesDeImagen)
   if (!tr.ok && tr.pregunta) {
     await P.mesa!.aportar(aporteNuevo(enc, 'traductor', est.direccion, 'devuelve', tr.pregunta, { responde_a: null, profundidad: 0 }))
@@ -567,7 +577,7 @@ async function cerrarLaMesa(P: Puertos, enc: Encargo, pl: Plantilla, indice: num
     if (est.marcas.parada_unica) tr.avisos.push(...textosDeConcepto(textoPieza).map((t) => PREFIJO_AVISO_DE_CONCEPTO + t))
     const ingeniero = ingenieroDePrompts(est.directorio_congelado, est.tipo)?.agente ?? null
     const delIngeniero = aporteDePrompts(libro, ingeniero)
-    const a = artefactosDeImagen(tr, est.tipo, ingeniero, delIngeniero, ingeniero ? delIngeniero?.texto ?? '' : null, undefined, idsDeLasFotos(b))
+    const a = artefactosDeImagen(tr, est.tipo, ingeniero, delIngeniero, ingeniero ? delIngeniero?.texto ?? '' : null, undefined, idsDeLasFotos(b), est.guia_de_la_campana)
     Object.assign(otros, a.otros)
     avisosDePrompts.push(...a.avisos)
     hayGeneradas = a.hayGeneradas
@@ -581,7 +591,7 @@ async function cerrarLaMesa(P: Puertos, enc: Encargo, pl: Plantilla, indice: num
  * `textoDelIngeniero`: null = no hay ingeniero en el directorio; '' = lo hay pero no dejó instrucción (cada imagen lo avisa). `refIng`: con qué ref ve el ingeniero cada imagen
  * (con propuestas, «P2-hook»: `refDelIngeniero`); el artefacto guarda el ref de la pieza, como siempre. Puro.
  */
-function artefactosDeImagen(trLeida: Traduccion, tipo: string, ingeniero: string | null, delIngeniero: Aporte | null, textoDelIngeniero: string | null, refIng: (ref: string) => string = (ref) => ref, fotosDelCliente: ReadonlyArray<{ id: string; url?: string | null }> | null = null): { otros: Record<string, Record<string, unknown>>; avisos: string[]; hayGeneradas: boolean } {
+function artefactosDeImagen(trLeida: Traduccion, tipo: string, ingeniero: string | null, delIngeniero: Aporte | null, textoDelIngeniero: string | null, refIng: (ref: string) => string = (ref) => ref, fotosDelCliente: ReadonlyArray<{ id: string; url?: string | null }> | null = null, guia?: GuiaDeLaCampana): { otros: Record<string, Record<string, unknown>>; avisos: string[]; hayGeneradas: boolean } {
   const otros: Record<string, Record<string, unknown>> = {}
   const avisosDePrompts: string[] = []
   const r = fotosResueltas(trLeida, fotosDelCliente)
@@ -606,6 +616,8 @@ function artefactosDeImagen(trLeida: Traduccion, tipo: string, ingeniero: string
       if (p.foto_de_referencia) p.foto_de_referencia = entero(p.foto_de_referencia)
       if (p.otras_fotos_de_referencia) p.otras_fotos_de_referencia = p.otras_fotos_de_referencia.map(entero)
     }
+    // 21-dic · M15 · la guía de la campaña: el código cierra cada pedido de imagen con su bloque fijo (paleta, lente, textura), idéntico en todas las piezas
+    if (guia) for (const p of Object.values(pb.por_ref)) p.prompt = conLaGuiaDeLaCampana(p.prompt, guia)
     avisosDePrompts.push(...pb.avisos)
     otros.prompts_validos = { por_ref: Object.fromEntries(generadas.map((g) => { const p = pb.por_ref[refIng(g.ref)]; return [g.ref, { indices: [0], prompts: [{ prompt: p.prompt, idea_en_una_linea: g.descripcion.slice(0, 120), ...conConcepto(g), ...(p.foto_de_referencia ? { foto_de_referencia: p.foto_de_referencia } : {}) }], origen: pb.del_ingeniero.includes(refIng(g.ref)) ? 'ingeniero_de_prompts' : 'direccion' }] })), ninguno: false, ...(delIngeniero ? { ingeniero: { agente: ingeniero, aporte: delIngeniero.id } } : {}) }
     // 19-nov · «lo real es el set» · las otras fotos que nombró el ingeniero viajan con su prompt (en línea aparte: la de arriba lleva un corte viejo registrado)

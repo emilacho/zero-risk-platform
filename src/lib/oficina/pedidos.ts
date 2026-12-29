@@ -12,6 +12,7 @@ import { TOPE_REAL_DEL_PEDIDO } from '../limites-de-tamano'
 import { bloqueDelPerfil } from '../perfil-del-publico/lectores'
 import { textoEnImagenParaChequear } from './composicion'
 import { CONTRATO_MONTAJE, ESQUEMA_MONTAJE } from './video/montajista'
+import { CONTRATO_DE_LA_COLOCACION, ESQUEMA_COLOCACION } from './video/efectos-mirando'
 
 /** 10-nov · perfil del público T2: el bloque del perfil para la base de la tarea; '' sin perfil (la tarea queda igual que antes) */
 export const seccionDelPerfil = (F: Pick<FuentesCompletas, 'perfil_del_publico'>): string => {
@@ -34,6 +35,9 @@ export const CONTRATOS_EN_TEXTO: Record<string, string> = {
   'pieza_post.v1': '{"pie_de_foto": "…", "hashtags": ["…"], "llamado": "…", "nota_para_quien_publica": "…", "texto_en_imagen": {"etiqueta": "…", "titular": "…", "bajada": "…", "boton": "…"}, "necesito": [{"que": "(SOLO si algo te BLOQUEA; si no, deja la lista vacía []) lo que falta", "para_que": "para qué lo necesitas"}]}  (texto_en_imagen = lo que va ESCRITO sobre la imagen, en el idioma y el registro del manual; lo dibuja la sala con el logo y los colores de la marca, nunca el generador de imágenes. titular corto (hasta 70), etiqueta y botón hasta 40, bajada hasta 120; omite lo que no haga falta)',
   'fichas.v1': '{"fichas": [{"que": "…", "donde": "texto|hashtags|imagen", "contra_que": "…", "gravedad": "bloquea|sugerencia", "propuesta": "…"}]}',
   'revision_imagenes_clave.v1': '{"coincide": false, "por_plano": [{"plano": 1, "coincide": true, "correccion": ""}, {"plano": 2, "coincide": false, "correccion": "…"}], "para_la_mesa": "…"}  (decides tú; una entrada por imagen que viste; correccion = lo concreto que hay que cambiar en la hoja de ese plano, vacía si coincide)',
+  // 21-dic · CC5 · revisión de cada clip (ver `video/cada-clip.ts`)
+  'revision_clips.v1': '{"por_clip": [{"clip": 1, "veredicto": "pasa", "motivo": "…"}]}  (uno por clip que te muestro, en orden; veredicto = pasa | volver_a_generar | revision_humana; en volver_a_generar, «motivo» = la corrección concreta para el pedido nuevo)',
+  'cambio_montaje.v1': '{"camino": "montaje", "que_hace": ["…"], "linea": {"clips": [{"n": 1, "cortar_a_s": 2.1}], "textos": [{"desde": 0, "hasta": 2, "texto": "…"}], "cierre": {"titular": "…", "desde": 30}}}  (camino = montaje | encargo | mesa; montaje: en un video generado `linea` con los clips ya pagados, en uno grabado `lista` con la lista de cortes entera en su formato; encargo: "encargo": {"que": "…", "para_que": "…"}; mesa: "motivo": "…"; sin costos)',
   'mirada_video.v1': '{"coincide": true, "orden_respetado": true, "faltantes": [{"plano": 2, "campo": "Movimiento", "que_falta": "…", "limite": "…"}], "por_plano": [{"plano": 1, "se_ve": "…"}], "para_la_mesa": "…"}  (decides tú si coincide; faltantes vacío si coincide; en cada faltante, «campo» = el campo de la hoja que hay que cambiar y «limite» = cuánto, medible (opcionales); para_la_mesa = lo que el equipo tiene que corregir)',
   // 30-nov · M14 · el director, plano por plano, antes de unir (ver `video/director.ts`)
   'director_planos.v1': '{"por_plano": [{"plano": 1, "veredicto": "aprobado", "motivo": ""}, {"plano": 2, "veredicto": "rehacer", "motivo": "…", "efectos": [{"id": "…", "veredicto": "quitar", "motivo": "…"}]}], "para_la_ficha": "…", "observaciones": "…"}  (observaciones = lo que notas de la pieza entera, no decide nada; efectos SOLO en los planos cuyos efectos se te pide juzgar, uno por efecto; un dictamen por cada plano, en orden; «rehacer» SIEMPRE con el motivo concreto que el creador pueda corregir; para_la_ficha = lo que el dueño debe saber del montaje)',
@@ -41,6 +45,8 @@ export const CONTRATOS_EN_TEXTO: Record<string, string> = {
   'subtitulado.v1': '{"palabras": [{"texto": "Oye,", "de": [0], "motivo": null}, {"texto": "¿y", "de": [1], "motivo": null}, {"texto": "marinero", "de": [7, 8], "motivo": "el oído la partió en dos"}, {"texto": "ya", "de": [], "motivo": "está en la Locución y en el texto oído completo"}]}  (una entrada por palabra, en el orden en que se dice; `de` = los números del borrador, en orden, cada uno una sola vez; sin tiempos)',
   // 13-dic · S4 · el montajista (el texto vive junto al lector: `video/montajista.ts`)
   [ESQUEMA_MONTAJE]: CONTRATO_MONTAJE,
+  // 29-dic · M6 A (CC3) · quien coloca los efectos mirando las tiras (el texto vive junto al lector: `video/efectos-mirando.ts`)
+  [ESQUEMA_COLOCACION]: CONTRATO_DE_LA_COLOCACION,
   'resolucion_solo.v1': '{"respuestas": [{"id": "…", "estado": "tomada|no_tomada", "razon": "…"}]}',
   'resolucion.v1': '{"respuestas": [{"id": "…", "estado": "tomada|no_tomada", "razon": "…"}], "pieza": {"pie_de_foto": "…", "hashtags": ["…"], "llamado": "…", "nota_para_quien_publica": "…", "texto_en_imagen": {"etiqueta": "…", "titular": "…", "bajada": "…", "boton": "…"}}}  (pieza solo si cambias algo)',
 }
