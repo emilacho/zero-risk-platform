@@ -232,7 +232,7 @@ export function avisoDeLaMiradaALaMesa(m: MiradaDelVideo, escucha?: string | nul
     ...(m.orden_respetado === false ? ['- el orden de los planos no se respeta'] : []),
     ...(m.para_la_mesa ? [`Lo que pide el agente: ${m.para_la_mesa}`] : []),
   ].join('\n').slice(0, 3000)
-  // lo oído va entero: ya viene acotado por `MAX_OBSERVACIONES` (`escucha.ts`)
+  // lo oído va entero, sin recorte (no se recorta lo que lee un agente)
   return escucha ? `${aviso}\n\nLo que se oyó en la pieza terminada (dato; ustedes deciden si importa):\n${escucha}` : aviso
 }
 

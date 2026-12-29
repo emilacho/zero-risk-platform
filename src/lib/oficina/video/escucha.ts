@@ -18,8 +18,6 @@ export const PASO_ESCUCHAR_VIDEO = 'escuchar_video'
 export const ARTEFACTO_DE_LA_ESCUCHA = 'escucha_video'
 /** lo más que se manda dentro del pedido (el video va adentro, sin subirlo aparte). Un reel de 8–15 s en 720p pesa muy por debajo */
 export const MAX_BYTES_DEL_VIDEO = 20 * 1024 * 1024
-/** cuántas observaciones como mucho se guardan (nunca una lista sin fin) */
-export const MAX_OBSERVACIONES = 30
 
 /** se enciende por dato (`limites.video.escucha: true`, exacto); cualquier otra cosa (ausente, 'true', 1) = apagado */
 export const escuchaEncendida = (pl: Pick<Plantilla, 'limites'>): boolean => ((pl.limites.video ?? {}) as { escucha?: unknown }).escucha === true
@@ -88,7 +86,8 @@ export interface EscuchaDelVideo { observaciones: ObservacionDeLaEscucha[]; se_e
 const txt = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 const num = (v: unknown): number | null => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
 
-/** lo que el modelo devolvió → lo que guarda la sala; nada se inventa: lo que no cumple se descarta, lo que falta queda vacío. Nunca lanza */
+/** lo que el modelo devolvió → lo que guarda la sala; nada se inventa: lo que no cumple se descarta, lo que falta queda vacío. Nunca lanza.
+ *  Sin recorte (regla de Emilio: no se recorta lo que lee un agente; G9): entran TODAS las observaciones que cumplen */
 export function leerEscucha(v: unknown): { ok: true; escucha: EscuchaDelVideo } | { ok: false; motivo: string } {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return { ok: false, motivo: 'la respuesta no es un objeto JSON' }
   const o = v as Record<string, unknown>
@@ -97,7 +96,6 @@ export function leerEscucha(v: unknown): { ok: true; escucha: EscuchaDelVideo } 
     .filter((x): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x))
     .map((x) => ({ segundo: num(x.segundo), plano: num(x.plano), que_pasa: txt(x.que_pasa), ...(txt(x.campo) ? { campo: txt(x.campo) } : {}) }))
     .filter((x) => x.que_pasa)
-    .slice(0, MAX_OBSERVACIONES)
   return { ok: true, escucha: { observaciones, se_entiende_la_voz: typeof o.se_entiende_la_voz === 'boolean' ? o.se_entiende_la_voz : null, resumen: txt(o.resumen) } }
 }
 

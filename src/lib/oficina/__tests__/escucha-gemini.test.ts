@@ -21,7 +21,7 @@ import type { Encargo, Puertos, PuertoDeVideo } from '../puertos'
 import { TARGET_STEP_PRODUCIR } from '../sobre'
 import type { Paso, Plantilla } from '../tipos'
 import {
-  ARTEFACTO_DE_LA_ESCUCHA, CONTRATO_DE_LA_ESCUCHA, conEscucha, costoEstimadoDeLaEscucha, escuchaEncendida, escuchaLegible, leerEscucha, MAX_BYTES_DEL_VIDEO, MAX_OBSERVACIONES,
+  ARTEFACTO_DE_LA_ESCUCHA, CONTRATO_DE_LA_ESCUCHA, conEscucha, costoEstimadoDeLaEscucha, escuchaEncendida, escuchaLegible, leerEscucha, MAX_BYTES_DEL_VIDEO,
   PASO_ESCUCHAR_VIDEO, pasoDeLaEscucha, tareaDeLaEscucha,
 } from '../video/escucha'
 import { avisoDeLaMiradaALaMesa, instantesPorPlano, PASO_MIRAR_VIDEO, tareaDeLaMirada } from '../video/mirada'
@@ -87,7 +87,8 @@ describe('el pedido y la respuesta (juzga el modelo)', () => {
     expect(leerEscucha(OIDO)).toEqual({ ok: true, escucha: OIDO })
     const l = leerEscucha({ observaciones: [{ segundo: 'x', que_pasa: ' corte seco ' }, { que_pasa: '' }, 'basura', null, [1]], se_entiende_la_voz: 'sí' })
     expect(l).toEqual({ ok: true, escucha: { observaciones: [{ segundo: null, plano: null, que_pasa: 'corte seco' }], se_entiende_la_voz: null, resumen: '' } })
-    expect(leerEscucha({ observaciones: Array.from({ length: 50 }, (_, i) => ({ que_pasa: `o${i}` })) }).ok && (leerEscucha({ observaciones: Array.from({ length: 50 }, (_, i) => ({ que_pasa: `o${i}` })) }) as { escucha: { observaciones: unknown[] } }).escucha.observaciones).toHaveLength(MAX_OBSERVACIONES)
+    // sin recorte: entran todas (no se recorta lo que lee un agente)
+    expect((leerEscucha({ observaciones: Array.from({ length: 50 }, (_, i) => ({ que_pasa: `o${i}` })) }) as { escucha: { observaciones: unknown[] } }).escucha.observaciones).toHaveLength(50)
     expect(leerEscucha({ resumen: 'x' })).toMatchObject({ ok: false })
     expect(leerEscucha([])).toMatchObject({ ok: false })
     expect(leerEscucha('texto')).toMatchObject({ ok: false })
