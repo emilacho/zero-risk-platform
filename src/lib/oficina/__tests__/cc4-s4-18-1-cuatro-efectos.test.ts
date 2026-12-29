@@ -36,7 +36,7 @@ describe('S4-18 (1) · los 4 en el catálogo y sus fichas', () => {
     expect(efectoPorNombre('Blocks/Flash-Through-White')?.id).toBe('destello_blanco')
     expect(efectoPorNombre('texto con glitch')?.id).toBe('texto_con_glitch')
   })
-  it('🔴 cada ficha describe lo que hace: qué logra, cómo se ve, cuánto dura, qué ayuda, riesgos y ejemplos', () => {
+  it('🔴 cada ficha describe lo que hace: qué logra, cómo se ve, cuánto dura, qué ayuda y ejemplos (sin «riesgos»: Q1)', () => {
     for (const id of CUATRO) {
       const f = ficha(id)
       expect(f.clase, id).toBe('efecto')
@@ -44,7 +44,7 @@ describe('S4-18 (1) · los 4 en el catálogo y sus fichas', () => {
       expect(f.como_se_ve.length, id).toBeGreaterThan(1)
       expect(f.ritmo, id).toMatch(/\d s\b/)
       expect(f.pide.ayuda.length, id).toBeGreaterThan(0)
-      expect(f.riesgos.length, id).toBeGreaterThan(0)
+      expect(f, id).not.toHaveProperty('riesgos')
       expect(f.ejemplos.length, id).toBeGreaterThan(1)
       expect(f.pide.duro, id).toEqual([])
       expect(f.fuente, id).toContain('HyperFrames')
@@ -83,7 +83,7 @@ describe('S4-18 (1) · la mesa de video los VE (no solo sus nombres)', () => {
       const f = ficha(id)
       const legible = fichaLegiblePorId(id)!
       expect(texto, id).toContain(legible)
-      for (const x of [...f.como_se_ve, f.ritmo!, ...f.ejemplos, ...f.riesgos]) expect(legible, `${id}: ${x}`).toContain(x)
+      for (const x of [...f.como_se_ve, f.ritmo!, ...f.ejemplos]) expect(legible, `${id}: ${x}`).toContain(x)
     }
   })
 })
