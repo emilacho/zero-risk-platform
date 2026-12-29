@@ -13,6 +13,7 @@ import { BRIEF_GUIA_NO_REGLA } from '../brief'
 import { TITULOS_DEL_BRIEF, TITULOS_OBLIGATORIOS_DEL_BRIEF } from '../../cadena/brief-creativo'
 import { fichaPorOmision } from '../../video/parametros'
 import { lineaDeSonidoDeLaHoja } from '../video/sonido'
+import { LINEA_DE_CONTINUIDAD_DE_LA_HOJA } from '../video/continuidad'
 import { tareaDelIngeniero, type ImagenARedactar } from './prompts'
 import { lineaDeLaCriticaAlDirigir, seccionDeLaCriticaParaLaDireccion, tareaDeLaCritica } from './critica'
 import { fotosALaVista, fotosDeLaLista, REGLA_DE_LOS_ELEMENTOS_REALES, rotuloDeLaFoto } from './fotos-a-la-vista'
@@ -204,6 +205,8 @@ export interface ParametrosDelVideo {
   material_grabado?: boolean
   /** 22-dic · Sprint 4 · S4-09 (a) · `limites.imagen_clave.referencias_de_estilo: true`: «## Estilo» ofrece «Referencias de estilo» (2 a 5 fotos propias, solo piezas ilustradas) */
   referencias_de_estilo?: boolean
+  /** 22-dic · Sprint 3 · M10 (c) · «Continúa» en cada plano de la hoja (`limites.video.ultimo_cuadro_continua: true`) */
+  ultimo_cuadro_continua?: boolean
   /** 21-dic · M1 · decisión de Emilio 21:21Z «corregir para que quede como el video» (`limites.video.pedido_como_el_video: true`): cada foto con su papel y «## Lo que no cambia» obligatorio */
   pedido_como_el_video?: boolean
 }
@@ -219,7 +222,7 @@ export const LINEA_DE_ENSAYO_DE_LA_HOJA = 'Ensayo 3D: ninguno | <la escena en JS
 /** el plano de la HOJA (Sprint 2 · S2-1): lo que se pide por plano; el traductor tolera lo que falte y lo avisa */
 /** 16-dic · DECISIÓN de Emilio 18:06Z · solo con material grabado: con qué parte del material se arma el plano (el editor monta según esto; lo que no esté, va a faltantes) */
 export const LINEA_DE_MATERIAL_DE_LA_HOJA = 'Material: <id de la toma> <desde–hasta s> o «la frase literal» que cumple este plano (solo de la sección «Material grabado del cliente»; si no hay toma que lo cumpla, escribe: falta)'
-const PLANO_DE_LA_HOJA = (n: number, tiempos: string, extra = '', locucion = false, sonido = false, ensayo = false, material = false, /** 21-dic · M1 · `pedido_como_el_video`: cada foto con su papel */ fotoConPapel = false) => [
+const PLANO_DE_LA_HOJA = (n: number, tiempos: string, extra = '', locucion = false, sonido = false, ensayo = false, material = false, /** 21-dic · M1 · `pedido_como_el_video`: cada foto con su papel */ fotoConPapel = false, /** 22-dic · M10 (c) · `ultimo_cuadro_continua`: «Continúa» en cada plano */ continua = false) => [
   `## Plano ${n} · ${tiempos}${extra}`,
   'Rol: captar | situar | informar | prueba | giro | conclusion | llamado | ambiente   (guía: si es otro, nómbralo)',
   'Dice: … (la información NUEVA que da este plano; si no da nada nuevo, sobra)',
@@ -236,6 +239,8 @@ const PLANO_DE_LA_HOJA = (n: number, tiempos: string, extra = '', locucion = fal
   'Tamaño: … (general, medio, primer plano, detalle) · Lente: … · Luz: …',
   'Movimiento: … (UN solo movimiento de cámara: fija, paneo, acercamiento, cámara en mano…)',
   'Termina en: … (cómo queda el cuadro al final: posición, luz, utilería; el plano siguiente lo continúa)',
+  // 22-dic · Sprint 3 · M10 (c) · solo con `limites.video.ultimo_cuadro_continua`: la mesa marca qué planos siguen la escena sin corte
+  ...(continua ? [LINEA_DE_CONTINUIDAD_DE_LA_HOJA] : []),
   'Texto en pantalla: … (solo si lo lleva; literal, corto: se compone en edición, la IA no lo escribe)',
   // 30-nov · Sprint 3 · M4c-4 · decisión de Emilio 17:15Z/17:32Z: la mesa propone el efecto por plano (paleta, no menú; sin tope); el director lo revisa (M14) y Emilio lo ve en la lámina (M7)
   'Efecto: <nombre de un efecto de la biblioteca del estudio> · dato: <la cifra tal como está en el material, si el efecto muestra una> | ninguno   (opcional; varios se separan con «;»; un efecto que muestra un dato va solo con una cifra que esté en el material: sin ella, ninguno. Por qué lo elegiste va en tu «Por qué»)',
@@ -380,12 +385,12 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
         ...loQueNoCambia(v),
         ...ESTRUCTURA_DE_LA_PIEZA,
         ...estiloDeLaPieza(v.guia, v.referencias_de_estilo === true),
-        PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true),
+        PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true, v.ultimo_cuadro_continua === true),
         '## Plano 2 · 3–8 s   (…una sección por plano)',
         ...cierreDeLaPieza(puedeComponerse(v)),
         ...cierreDeLasPropuestas(v.propuestas),
       ]
-    : [...PERSONAJES_DE_LA_PIEZA, ...loQueNoCambia(v), ...ESTRUCTURA_DE_LA_PIEZA, ...estiloDeLaPieza(v.guia, v.referencias_de_estilo === true), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
+    : [...PERSONAJES_DE_LA_PIEZA, ...loQueNoCambia(v), ...ESTRUCTURA_DE_LA_PIEZA, ...estiloDeLaPieza(v.guia, v.referencias_de_estilo === true), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true, v.ultimo_cuadro_continua === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
   return [
     variasPropuestas
       ? pedidoDePropuestas(v.propuestas, 'del video', 'concepto, duración, red, objetivo y su hoja de planos')

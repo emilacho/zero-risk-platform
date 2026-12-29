@@ -45,6 +45,10 @@ export const FUNCIONES_REGISTRADAS = [
   'cortar_y_componer',
   // 13-dic · Sprint 4 (CC3) · las transcripciones vigentes de los clips grabados, sacadas fuera del encargo por el oído (`video/transcripciones-del-material.ts`; US$ 0: solo lee)
   'leer_transcripciones',
+  // 22-dic · S4-14 (2) (CC3) · la limpieza de voz de las tomas del cliente: mide y aplica DeepFilterNet en el unidor; no decide (`video/limpieza-de-voz.ts`; US$ 0: corre en nuestro servicio)
+  'limpieza_de_voz',
+  // 21-dic · M5 parte 2 (CC3) · la voz antes del borrador y de las propuestas: fija el largo de cada plano (`video/locucion-de-las-propuestas.ts`; US$ 0: tope 0)
+  'locucion_propuestas',
 ] as const
 /** funciones de código que SÍ gastan (un proveedor de imágenes o de video, no un modelo de texto): su tope puede ser mayor que 0 */
 /** 01-dic · `locucion` gasta cuando la voz del cliente es de pago por uso (OpenAI, DALE de Emilio 12:16Z): su tope también puede ser mayor que 0 */
