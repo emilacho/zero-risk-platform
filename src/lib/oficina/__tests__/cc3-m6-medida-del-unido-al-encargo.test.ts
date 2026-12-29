@@ -53,7 +53,7 @@ async function piezaUnida(medida: MedidaDelSonido | undefined) {
   for (const min of [1, 2, 3]) await sondearVideos(M.P, [{ encargo_id: id, n, paso: 'video', inicio: '2026-11-18T02:58:00Z' }], new Date(T0 + min * 60_000))
   const e = M.encargos.get(id)!.estado_del_motor
   const video = datos(e, 'video') as unknown as { compuesto?: unknown; video_url?: string; medida_del_sonido?: MedidaDelSonido }
-  const deLaMedida = e.fichas.filter((f) => f.donde === 'video' && /dB bajo la voz|no se pudo medir/.test(f.que))
+  const deLaMedida = e.fichas.filter((f) => f.donde === 'video' && /dB bajo la voz|no se pudo medir/.test(f.que ?? ''))
   return { video, deLaMedida }
 }
 
