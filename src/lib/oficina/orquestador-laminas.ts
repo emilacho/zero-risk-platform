@@ -25,6 +25,7 @@ import { reglasDeInvencion } from './prompts-sin-invencion'
 import { CORRECCIONES_DE_LARGO } from './salida'
 import type { Estado, Ficha, Paso, Plantilla } from './tipos'
 import { fotoPorId } from './id-de-foto'
+import { frasesDeIAFueraDelVideo } from './frases-de-ia'
 import { TODAS_LAS_IMAGENES } from './imagenes-de-la-pieza'
 
 export type FamiliaDeLaminas = 'carrusel' | 'kit'
@@ -353,6 +354,8 @@ function chequeos(pl: Plantilla, e: Estado): SalidaCodigoL {
     texto_fuera_del_autor: kit || !copiaC ? [] : textoFueraDelAutor(laminas, copiaC),
     problemas_de_armado: arr<string>(armado?.problemas),
     problemas_de_kit: kit ? problemasDeKit(b.elementos, refsConLamina) : [],
+    // 22-dic · S4-05 (c) · apagado salvo `limites.frases_de_ia.fuera_del_video: true` en la plantilla; el kit queda fuera
+    frases_de_ia: kit ? null : frasesDeIAFueraDelVideo(pl.limites as unknown as Record<string, unknown>),
   })
   // el estado de WhatsApp: el límite del acompañamiento no está verificado ⇒ solo avisa
   if (kit) {
