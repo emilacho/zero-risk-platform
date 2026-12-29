@@ -104,6 +104,12 @@ export function aplicarTopesPorDuracion(p: Plantilla, segundos?: number): { plan
   return { plantilla: { ...p, pasos, limites }, errores: [] }
 }
 
+/**
+ * 22-dic · (c) calidad elegida en la propuesta · Lenovo 00:12Z (1): «al aprobar con 1080p el motor recalcula los topes de ese encargo con la cifra de 1080p ya
+ * firmada (no es un tope nuevo)»; 00:32Z: al abrir se reserva lo de hoy (720p). Los topes por segundo se leen por resolución (`limites.video.resolucion`): esta es la plantilla con otra resolución. Pura
+ */
+export const conResolucion = (p: Plantilla, resolucion: string): Plantilla => ({ ...p, limites: { ...p.limites, video: { ...objeto(p.limites?.video), resolucion } } as Plantilla['limites'] })
+
 /** lo que se reserva para VOLVER desde `paso` a su destino: los topes de los pasos que se repiten (destino → paso, inclusive) y, si el destino es la mesa,
  *  un turno de la mesa · pura · sin destino válido, infinito (nunca cabe). 17-nov · T7b: vive aquí para que la guarda de las vueltas (`orquestador-video`)
  *  y lo requerido al abrir (`coberturaDelTope`) usen LA MISMA cuenta. */

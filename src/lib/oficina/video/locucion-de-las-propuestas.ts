@@ -20,7 +20,7 @@ import { datos, fichaNueva } from '../ayudas'
 import type { Encargo, Puertos } from '../puertos'
 import type { Ficha, Paso, Plantilla } from '../tipos'
 import { propuestasDe } from './aprobacion'
-import { grabarTramos, PRESUPUESTO_DE_LA_LOCUCION_MS, tramosDeLocucion, vozDeLaPieza, type PerfilDeVoz, type TramoGrabado } from './locucion'
+import { controlesDeLaVoz, grabarTramos, PRESUPUESTO_DE_LA_LOCUCION_MS, tramosDeLocucion, vozDeLaPieza, type PerfilDeVoz, type TramoGrabado } from './locucion'
 import { avisoDelLargo, avisosDelPlanoLargo, conLargosDeLaVoz, type LargoDelPlano } from './largos-de-la-voz'
 import { locucionEncendida } from './mezcla'
 import { parametrosDelVideo } from './propuestas'
@@ -64,9 +64,11 @@ export async function pasoDeLocucionDeLasPropuestas(P: Puertos, enc: Encargo, pl
   if ('apagada' in v) return nada(v.apagada)
   if ('sin' in v) return sinVoz(v.sin)
   const perfil = v.perfil
+  // 22-dic · S4-16 (b) · los controles que admite el motor (los mismos que usa `grabarTramos`)
+  const cv = controlesDeLaVoz(perfil)
   // la voz fija tarda minutos: se le piden TODOS los textos de TODAS las propuestas de una vez y se recogen dentro del tiempo del turno
   if (P.adelantarVoz) {
-    try { await P.adelantarVoz({ motor: perfil.motor, voz: perfil.voz, textos: lista.flatMap((x) => x.tramos.map((t) => t.texto)) }) } catch { /* cada tramo se pide igual al recogerlo */ }
+    try { await P.adelantarVoz({ motor: perfil.motor, voz: perfil.voz, textos: lista.flatMap((x) => x.tramos.map((t) => t.texto)), ...cv.conControles }) } catch { /* cada tramo se pide igual al recogerlo */ }
   }
   const hasta = reloj() + PRESUPUESTO_DE_LA_LOCUCION_MS
   const maximo = parametrosDelVideo(pl).segundos_max
@@ -93,7 +95,7 @@ export async function pasoDeLocucionDeLasPropuestas(P: Puertos, enc: Encargo, pl
   // las propuestas re-medidas: versión nueva de `propuestas_video` (lo demás de cada propuesta, igual)
   const nuevas = { ...(pv as unknown as Record<string, unknown>), propuestas: (pv?.propuestas ?? []).map((p) => (guiones.has(p.id) ? { ...p, guion: guiones.get(p.id), segundos: (guiones.get(p.id) as { segundos: number }).segundos } : p)) }
   const fichas = avisos.length ? [fichaNueva(`locucion-propuestas-largo-${e.pasos_ejecutados}`, 'chequeo', DONDE, 'sugerencia', `riesgo: ${avisos.join('; ')}`, 'el largo pedido de la pieza', 'acortar la locución o aceptar la pieza más larga')] : []
-  return fin({ hay_locucion: true, propuestas: hechas, voz: { motor: perfil.motor, voz: perfil.voz, velocidad: perfil.velocidad, aprobado_por: perfil.aprobado_por }, avisos }, fichas, costo, { [ARTEFACTO_PROPUESTAS_VIDEO]: nuevas })
+  return fin({ hay_locucion: true, propuestas: hechas, voz: { motor: perfil.motor, voz: perfil.voz, velocidad: perfil.velocidad, aprobado_por: perfil.aprobado_por, ...cv.conControles }, avisos: [...avisos, ...cv.avisos] }, fichas, costo, { [ARTEFACTO_PROPUESTAS_VIDEO]: nuevas })
 }
 
 /** lo que dejó este paso (para que la locución de después de aprobar reuse la voz si el dueño no la cambió) */

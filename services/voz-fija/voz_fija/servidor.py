@@ -1,7 +1,7 @@
 """LAS RUTAS de `voz-fija`, separadas del motor para probarlas con un servidor de verdad y un motor falso.
 
   GET  /salud             → {ok, voces}
-  POST /pedir             → 202 {clave, estado, …} · cuerpo {"clave": "...", "texto": "...", "voz": "cb_locutor_grave"}
+  POST /pedir             → 202 {clave, estado, …} · cuerpo {"clave": "...", "texto": "...", "voz": "cb_locutor_grave", "idioma"?: "es", "expresion"?: "media", "ritmo"?: 1.0}
   GET  /estado/<clave>    → 200 {clave, estado: en_cola|generando|listo|fallo, delante?, duracion_s?, ms?, error?} · 404 si no existe
   GET  /audio/<clave>     → 200 audio/wav (cabecera x-duracion-s) · 404 si no existe · 409 si todavía no está listo
 Todo menos /salud exige `x-voz-key` = VOZ_KEY. Un cuerpo más grande que el límite se rechaza ANTES de leerlo.

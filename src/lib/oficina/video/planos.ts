@@ -146,7 +146,7 @@ export function pedidosPorPlano(o: {
   /** 17-nov · T1 · el catálogo de modelos que leyó el encargo al abrir (el MISMO que valida la ruta); sin él, el del código */
   catalogo?: CatalogoDeModelos
   /** 29-nov · M2 · las láminas de los elementos creados de esta hoja (las de su propuesta en el borrador; las de la pieza en final) */
-  kits?: Array<{ id: string; url: string }>
+  kits?: Array<{ id: string; url: string; cara?: string }>
   /** 30-nov · M6 · la pieza trae música propia (va una vez sobre el video unido): cada clip pide solo el sonido de la escena · apagado = como hoy */
   musica_propia?: boolean
   /**
