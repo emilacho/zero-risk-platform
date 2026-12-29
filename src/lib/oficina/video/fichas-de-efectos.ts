@@ -145,7 +145,7 @@ const DESCRIPCIONES: Record<string, DescripcionDelEfecto> = {
     que_logra: ['noticia: lo que se cuenta parece importante', 'un marco que da credibilidad sin decirla'],
     ritmo: 'dura 2,6 s al empezar el plano: la página se asienta, se lee y la cámara se acerca a la foto hasta volver al video',
     como_se_ve: ['una página de diario color papel, con la cabecera arriba, dos rayas y el titular', 'la foto principal es el video en vivo, en blanco y negro con trama de imprenta; al final la foto llena la pantalla', 'la cabecera y el titular van en la línea del efecto: «Portada de diario · dato: Diario de la Costa / ABRIMOS EN LA PLAYA» (hasta 24 letras la cabecera y 40 el titular)'],
-    ayuda: ['un titular corto y verdadero', 'una pieza con video'],
+    ayuda: ['un titular corto y verdadero', 'una cabecera propia: el nombre de la marca o del barrio', 'una pieza con video'],
     ejemplos: ['la apertura de un local', 'un lanzamiento', 'un logro del equipo'],
   },
   papel_que_se_rasga: {

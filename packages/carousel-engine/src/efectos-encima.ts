@@ -74,7 +74,7 @@ export function textoDelEfecto(id: IdDeEfectoEncima, texto: unknown): string | n
   const t = limpio(typeof texto === 'string' ? texto : '')
   if (!t || letras(t).length > LETRAS_MAXIMAS[conTexto]) return null
   if (id === 'billete' && !/\d/.test(t)) return null
-  if (id === 'clavado_en_la_letra' && !/^\p{L}$/u.test(t)) return null
+  if (id === 'clavado_en_la_letra' && !/^\p{L}+$/u.test(t)) return null
   return t
 }
 

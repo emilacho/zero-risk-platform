@@ -138,6 +138,39 @@ describe('M4 (2b) · eslabón 2: de la hoja a los segundos reales', () => {
   })
 })
 
+describe('M4 (2b) · la segunda guarda: el dibujo descarta solo lo que no cuadra (para cualquier otro llamador)', () => {
+  const ok = (e: unknown) => efectosEncimaValidos([e], 12, true)
+  it('🔴 teclas: exactamente 3 sugerencias, cada una que quepa', () => {
+    const base = { id: 'teclas_que_predicen', desde: 0, hasta: 2.6, texto: 'pan' }
+    expect(ok({ ...base, sugerencias: ['a', 'b', 'c'] })).toHaveLength(1)
+    expect(ok({ ...base, sugerencias: ['a', 'b'] })).toEqual([])
+    expect(ok({ ...base, sugerencias: ['a', 'b', 'c', 'd'] })).toEqual([])
+    expect(ok({ ...base, sugerencias: ['a', 'b', 'una sugerencia que no cabe'] })).toEqual([])
+  })
+  it('🔴 portada: sin cabecera no va; con cabecera, sí', () => {
+    const base = { id: 'portada_de_diario', desde: 0, hasta: 2.6, texto: 'ABRIMOS' }
+    expect(ok({ ...base, bajada: 'El Sol' })).toHaveLength(1)
+    expect(ok(base)).toEqual([])
+    expect(ok({ ...base, bajada: '   ' })).toEqual([])
+  })
+  it('🔴 índice: renglones en orden creciente y de 2 a 6', () => {
+    const base = { id: 'indice', desde: 0, hasta: 12 }
+    expect(ok({ ...base, lista: [{ texto: 'uno', desde: 0 }, { texto: 'dos', desde: 4 }] })).toHaveLength(1)
+    expect(ok({ ...base, lista: [{ texto: 'uno', desde: 4 }, { texto: 'dos', desde: 0 }] })).toEqual([])
+    expect(ok({ ...base, lista: [{ texto: 'uno', desde: 0 }, { texto: 'dos', desde: 0 }] })).toEqual([])
+    expect(ok({ ...base, lista: [{ texto: 'uno', desde: 0 }] })).toEqual([])
+  })
+  it('🔴 clavado: una sola letra; «EO» no va, ni en el dibujo ni desde la hoja (y se avisa)', () => {
+    const base = { id: 'clavado_en_la_letra', desde: 0, hasta: 1.8 }
+    expect(ok({ ...base, texto: 'E' })).toHaveLength(1)
+    expect(ok({ ...base, texto: 'EO' })).toEqual([])
+    expect(ok({ ...base, texto: '5' })).toEqual([])
+    const r = efectosEncimaDeLaPieza([plano(1, 0, 3, { id: 'clavado_en_la_letra', dato: 'EO' })], 3, true)
+    expect(r.efectos).toEqual([])
+    expect(r.avisos).toEqual(['plano 1: «Clavado en la letra» no se dibuja: el dato no es una sola letra («dato: E»)'])
+  })
+})
+
 /** corre los `<script>` de un documento en una página falsa: el estilo de cada elemento con id y la línea registrada */
 function pagina(html: string) {
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1])
@@ -181,6 +214,13 @@ describe('M4 (2b) · el documento y su reloj', () => {
     // 600 px de página / (24 letras × 0,6) = 42 px · columna (720 − 16) / 3 − 12 = 222,7 px / (21 × 0,6) = 18 px
     expect(largo).toContain('class="ef-cabecera" style="font-size:42px"')
     expect(largo).toContain('class="ef-sug" style="font-size:18px"')
+  })
+  it('🔴 la letra: el índice y el teclado con la del CUERPO del manual; la portada con la del titular', () => {
+    const otra = disenoDeAnuncio({ colors: { primary: '#3D2466', secondary: '#2d1135', accent: '#51d4b4' }, fonts: { family: 'Lato', headline_family: 'Oswald' }, brand_handle: 'Taller El Pistón' }, 'semilla')
+    const h = htmlDeVideo(base({ diseno: otra, efectos_encima: efectos }), [])
+    const regla = (clase: string) => h.split(`.${clase}{`)[1]?.split('}')[0] ?? ''
+    for (const clase of ['ef-indice', 'ef-campo', 'ef-teclado']) expect(regla(clase), clase).toContain("font-family:'Lato',sans-serif")
+    for (const clase of ['ef-cabecera', 'ef-titular']) expect(regla(clase), clase).toContain("font-family:'Oswald',serif")
   })
   it('🔴 sin video no van el clavado ni la portada (el resto sí)', () => {
     const h = htmlDeVideo(base({ video: '', fondo_pintado: { color: '#112233' }, efectos_encima: efectos }), [])
