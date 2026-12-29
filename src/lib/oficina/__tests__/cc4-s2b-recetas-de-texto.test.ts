@@ -116,7 +116,7 @@ const resumen = (m: ReturnType<typeof movimientosDeLaPieza>) => m.animaciones.ma
 describe('«súmale todo» 2b · las cuatro recetas en el catálogo', () => {
   it('🔴 cuatro de texto, después de las de cámara, con su nombre y el del original; todas se dibujan', () => {
     expect(DE_BANG_MOTION.slice(5).map((r) => [r.id, r.nombre_del_reel])).toEqual([['letra_por_letra', 'Letter by letter'], ['tipeo', 'Typewriter'], ['resaltar_la_palabra', 'Highlight word'], ['contador', 'Counter']])
-    expect(CATALOGO_DE_EFECTOS.slice(-4).map((r) => r.id)).toEqual(['letra_por_letra', 'tipeo', 'resaltar_la_palabra', 'contador'])
+    expect(CATALOGO_DE_EFECTOS.slice(-8, -4).map((r) => r.id)).toEqual(['letra_por_letra', 'tipeo', 'resaltar_la_palabra', 'contador']) // 23-dic · S4-18 (1): detrás, los 4 del registro
     expect(['letra_por_letra', 'tipeo', 'resaltar_la_palabra', 'contador'].every((id) => EFECTOS_QUE_SE_DIBUJAN.has(id))).toBe(true)
     expect(['Typewriter', 'contador', 'Resaltar la palabra', 'letter by letter'].map((x) => efectoPorNombre(x)?.id)).toEqual(['tipeo', 'contador', 'resaltar_la_palabra', 'letra_por_letra'])
   })

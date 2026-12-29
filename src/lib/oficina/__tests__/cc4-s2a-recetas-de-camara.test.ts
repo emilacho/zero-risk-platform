@@ -6,7 +6,7 @@
  *  · lo que no se dibuja se avisa. Sin recetas, el pedido queda igual que siempre. Dos clientes de rubros distintos (panadería, taller).
  */
 import { describe, expect, it } from 'vitest'
-import { CATALOGO_DE_EFECTOS, DE_BANG_MOTION, EFECTOS_QUE_SE_DIBUJAN, efectoPorNombre, leerEfecto } from '../video/efectos'
+import { CATALOGO_DE_EFECTOS, DE_BANG_MOTION, DE_HYPERFRAMES, EFECTOS_QUE_SE_DIBUJAN, efectoPorNombre, leerEfecto } from '../video/efectos'
 import { FICHAS_DE_EFECTOS } from '../video/fichas-de-efectos'
 import { movimientosDeLaPieza, SEGUNDOS_DEL_REGRESO, textoDelPlano, VALORES_DE_LAS_RECETAS, type PlanoConMovimiento } from '../video/recetas-de-movimiento'
 import { armarVideoCompuesto, type EntradaDelVideoCompuesto } from '../video/composicion-del-video'
@@ -25,8 +25,9 @@ describe('«súmale todo» 2a · las cinco recetas en el catálogo', () => {
   it('🔴 cinco de cámara (y desde 2b, cuatro de texto), de Bang Motion, al final del catálogo, con nombre propio y el del original; son las únicas que se dibujan', () => {
     expect(DE_BANG_MOTION.slice(0, 5).map((r) => [r.id, r.nombre_del_reel])).toEqual([['respira', 'Breathe'], ['empuje_motivado', 'Cam through'], ['abierto_medio_cerrado', 'Shot'], ['camara_que_sigue', 'Cam to'], ['palabra_gigante', 'Giant word']])
     expect(DE_BANG_MOTION.slice(0, 5).every((r) => r.reel === 'motion' && r.necesita === 'encima' && r.dato === null)).toBe(true)
-    expect(CATALOGO_DE_EFECTOS.slice(-DE_BANG_MOTION.length)).toEqual(DE_BANG_MOTION)
-    expect(CATALOGO_DE_EFECTOS).toHaveLength(42)
+    // 23-dic · S4-18 (1): detrás de Bang Motion van los 4 del registro de HyperFrames
+    expect(CATALOGO_DE_EFECTOS.slice(-DE_BANG_MOTION.length - DE_HYPERFRAMES.length, -DE_HYPERFRAMES.length)).toEqual(DE_BANG_MOTION)
+    expect(CATALOGO_DE_EFECTOS).toHaveLength(46)
     expect([...EFECTOS_QUE_SE_DIBUJAN]).toEqual(DE_BANG_MOTION.map((r) => r.id))
   })
   it('🔴 el guion las pide por cualquiera de sus nombres', () => {
@@ -95,8 +96,16 @@ describe('«súmale todo» 2a · de la receta al movimiento', () => {
     const m = movimientosDeLaPieza([plano(1, 0, 4, 'palabra_gigante', 'respira')], [])
     expect(m.dibujados).toEqual([{ n: 1, id: 'respira' }])
   })
-  it('🔴 los efectos de los reels (todavía sin dibujo), los desconocidos y los planos sin segundos no mueven nada', () => {
-    expect(movimientosDeLaPieza([plano(1, 0, 4, 'billete', 'corte_de_navaja', 'inventado'), plano(2, 4, 4, 'respira'), plano(3, 6, 5, 'respira')], [])).toEqual({ animaciones: [], avisos: [], dibujados: [] })
+  it('🔴 los efectos de los reels (todavía sin dibujo), los desconocidos y los planos sin segundos no mueven nada; desde M4 (21-dic) lo que no se dibuja se avisa', () => {
+    expect(movimientosDeLaPieza([plano(1, 0, 4, 'billete', 'corte_de_navaja', 'inventado'), plano(2, 4, 4, 'respira'), plano(3, 6, 5, 'respira')], [])).toEqual({
+      animaciones: [],
+      avisos: [
+        'plano 1: «Billete» está en el catálogo pero todavía no tiene dibujo: no sale en el video',
+        'plano 1: «Corte de navaja» está en el catálogo pero todavía no tiene dibujo: no sale en el video',
+        'plano 1: el efecto «inventado» no está en el catálogo: no sale en el video',
+      ],
+      dibujados: [],
+    })
   })
   it('🔴 todo lo que sale pasa la validación de la línea tal cual (nada se encima ni se descarta)', () => {
     const planos = [plano(1, 0, 3, 'respira'), plano(2, 3, 6, 'empuje_motivado'), plano(3, 6, 9, 'abierto_medio_cerrado'), plano(4, 9, 12, 'camara_que_sigue'), plano(5, 12, 15, 'palabra_gigante')]
@@ -130,7 +139,9 @@ describe.each([['panadería', 'Panadería La Espiga'], ['taller', 'Taller El Pis
     const conReel = armarVideoCompuesto(entrada([{ n: 1, texto_en_pantalla: 'Hoy', efectos: [{ id: 'corte_de_navaja' }] }, { n: 2 }]))
     if (!sin.ok || !conReel.ok) throw new Error('no armó')
     expect('animaciones' in sin.pedido).toBe(false)
-    expect(conReel).toEqual(sin)
+    // M4 (21-dic): el pedido es el mismo (nada se dibuja), pero el efecto sin dibujo ya no se pierde en silencio
+    expect(conReel.pedido).toEqual(sin.pedido)
+    expect(conReel.avisos).toEqual([...sin.avisos, 'plano 1: «Corte de navaja» está en el catálogo pero todavía no tiene dibujo: no sale en el video'])
     const aviso = armarVideoCompuesto(entrada([{ n: 1 }, { n: 2, efectos: [{ id: 'palabra_gigante' }] }]))
     if (!aviso.ok) throw new Error(aviso.motivo)
     expect(aviso.avisos).toContain('plano 2: «Palabra gigante» no se dibuja: el plano no tiene texto en pantalla')

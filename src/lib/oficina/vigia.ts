@@ -69,10 +69,28 @@ export async function vencerBandeja(db: Db, ahora: Date): Promise<{ vencidas: st
  * ③ ESLABONES 1 y 3 de #1150 · los encargos que ESPERAN A LA CADENA (cerrados, con `espera_de_la_cadena.pendiente`): se vuelve a correr su cierre, que reintenta lo que no
  * llegó al receptor y vuelve a leer `para_la_pieza`. US$ 0: no abre turnos ni suma gasto. Uno resuelto (`pendiente: false`) ya no se elige. Nunca lanza: lo que falle se devuelve.
  */
+/**
+ * 29-dic · B1 (DALE «optimizar base y tráfico») · la marca «espera a la cadena» como COLUMNA que la base calcula y guarda junto al encargo
+ * (migración `202612291700`, la misma ruta que escribe `espera-de-la-cadena.ts`: `artefactos.<ARTEFACTO_ESPERA_DE_LA_CADENA>.datos.pendiente`).
+ * Filtrar por el JSON del motor obligaba a la base a abrir ≈ 135 KB por encargo cerrado en cada vuelta del vigía (cada 2 min): el 22,5 % de su tiempo.
+ */
+export const COLUMNA_ESPERA_PENDIENTE = 'espera_de_la_cadena_pendiente'
+const ESTADOS_QUE_ESPERAN = ['cerrado', 'cerrado_por_tope']
+type ErrorDeLaBase = { message: string; code?: string } | null
+/** ¿la base dice que la columna no existe? (la migración todavía no se aplicó: el código puede publicarse antes) */
+const faltaLaColumna = (e: ErrorDeLaBase): boolean => !!e && (e.code === '42703' || e.message.includes(COLUMNA_ESPERA_PENDIENTE))
+
+/** los encargos que esperan a la cadena: por la columna; si la columna todavía no existe, por el JSON del motor (el filtro de antes, idéntico) */
+async function encargosQueEsperan(db: Db): Promise<{ data: Fila[] | null; error: ErrorDeLaBase }> {
+  const r = (await db.from('oficina_encargos').select('id').in('estado', ESTADOS_QUE_ESPERAN).eq(COLUMNA_ESPERA_PENDIENTE, true)) as { data: Fila[] | null; error: ErrorDeLaBase }
+  if (!faltaLaColumna(r.error)) return r
+  return (await db.from('oficina_encargos').select('id').in('estado', ESTADOS_QUE_ESPERAN).eq(`estado_del_motor->artefactos->${ARTEFACTO_ESPERA_DE_LA_CADENA}->datos->>pendiente`, 'true')) as { data: Fila[] | null; error: ErrorDeLaBase }
+}
+
 export async function revisarEsperasDeLaCadena(P: Puertos, db: Db): Promise<{ revisados: Array<{ encargo_id: string; resultado_para_la_sala: unknown; para_la_pieza: unknown }>; error: string | null }> {
   const revisados: Array<{ encargo_id: string; resultado_para_la_sala: unknown; para_la_pieza: unknown }> = []
   try {
-    const r = (await db.from('oficina_encargos').select('id').in('estado', ['cerrado', 'cerrado_por_tope']).eq(`estado_del_motor->artefactos->${ARTEFACTO_ESPERA_DE_LA_CADENA}->datos->>pendiente`, 'true')) as { data: Fila[] | null; error: { message: string } | null }
+    const r = await encargosQueEsperan(db)
     if (r.error) return { revisados, error: `leer las esperas de la cadena: ${r.error.message}` }
     for (const f of r.data ?? []) {
       const enc = await P.almacen.leerEncargo(String(f.id))
@@ -95,7 +113,7 @@ export async function vencerMesasPorPlazo(P: Puertos, db: Db, ahora: Date): Prom
   const vencidas: string[] = []
   for (const f of r.data ?? []) {
     const enc = await P.almacen.leerEncargo(String(f.id))
-    if (!enc || ['cerrado', 'cerrado_por_tope', 'fallido', 'aprobada'].includes(enc.estado)) continue
+    if (!enc || ['cerrado', 'cerrado_por_tope', 'fallido', 'aprobada', 'cotizado'].includes(enc.estado)) continue
     const pl = await plantillaDe(P, enc)
     const plazo = Number(pl.limites?.plazo_mesa_min ?? 0)
     if (!(plazo > 0) || !f.creado_en) continue
@@ -126,7 +144,7 @@ export async function revisarPasosMuertos(P: Puertos, db: Db, ahora: Date, lecto
   for (const t of sa.data ?? []) {
     if (t.tipo !== 'agente' && t.tipo !== 'portero') continue // material y jefatura tienen su propio plazo
     const enc = await P.almacen.leerEncargo(String(t.encargo_id))
-    if (!enc || ['cerrado', 'cerrado_por_tope', 'fallido', 'aprobada'].includes(enc.estado)) continue
+    if (!enc || ['cerrado', 'cerrado_por_tope', 'fallido', 'aprobada', 'cotizado'].includes(enc.estado)) continue
     const k = `lanzado:${String(t.paso)}:${String(t.n)}`
     const veces = enc.estado_del_motor.vueltas[k] ?? 0
     if (veces >= MAX_REENTREGAS_SIN_ACUSE) continue // se deja a la regla de los 12 min (muerto → un reintento → fallido)
@@ -156,7 +174,7 @@ export async function revisarPasosMuertos(P: Puertos, db: Db, ahora: Date, lecto
     if (t.tipo === 'brazo') continue // el brazo tiene su propio plazo (arriba)
     if (t.tipo === 'dueno') continue // 16-nov · Sprint 2 · el encargo espera la decisión del DUEÑO: sin plazo (las propuestas no vencen); nunca es un paso muerto
     const enc = await P.almacen.leerEncargo(String(t.encargo_id))
-    if (!enc || ['cerrado', 'cerrado_por_tope', 'fallido', 'aprobada'].includes(enc.estado)) continue
+    if (!enc || ['cerrado', 'cerrado_por_tope', 'fallido', 'aprobada', 'cotizado'].includes(enc.estado)) continue
     if (reentregar.includes(enc.id)) continue // se acaba de volver a entregar: no se da por muerto
     if (t.tipo === 'jefatura') {
       // J8a · la revisión de la jefatura tiene su propio plazo y su propio vigía: aquí solo se da por perdida pasado el plazo largo, y la pieza sigue marcada (nunca se pierde)
