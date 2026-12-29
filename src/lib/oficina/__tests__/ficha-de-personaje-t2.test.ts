@@ -133,7 +133,7 @@ describe('la ficha de cada personaje', () => {
       expect(r.texto).toMatch(/^Images 1-2 are the character reference of «Ana»/)
     })
     it('un plano sin personajes no lleva nada', () => {
-      expect(referenciasDelPlano(g.planos[3], fichas, IC(4))).toEqual({ urls: [], texto: '', sin_imagen: [] })
+      expect(referenciasDelPlano(g.planos[3], fichas, IC(4))).toEqual({ urls: [], texto: '', sin_imagen: [], imagenes_de: {} })
     })
     it('nunca pasa de lo que admite el proveedor, contando el primer cuadro', () => {
       const muchas: FichaDePersonaje[] = Array.from({ length: 10 }, (_, i) => ({ id: `p${i}`, nombre: `P${i}`, imagenes: [0, 1, 2, 3].map((k) => U(`p${i}-${k}`)), origen: 'fotos_propias', fotos_no_halladas: [] }))
