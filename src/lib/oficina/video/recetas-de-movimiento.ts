@@ -9,7 +9,7 @@
  *  · al terminar el plano, la cámara vuelve a su lugar (el plano siguiente empieza limpio);
  *  · «palabra gigante» mueve el texto del plano: sin texto en pantalla no va y se avisa;
  *  · ningún movimiento deja ver el borde del video (siempre hay acercamiento suficiente para lo que se desliza).
- * Los efectos del catálogo que todavía no se dibujan (los de los reels) se ignoran aquí: no son de esta parte.
+ * Los efectos del catálogo que todavía no se dibujan (los de los reels) no se mueven aquí, pero se AVISAN (21-dic · M4: nada en silencio).
  *
  * Parte 2b · las recetas de TEXTO (letra por letra, tipeo, resaltar la palabra, contador) mueven piezas del texto del plano
  * (`packages/carousel-engine/src/texto-en-piezas.ts`). Una por texto: dos recetas de texto sobre el mismo texto no se suman (va la primera y se avisa).
@@ -19,6 +19,9 @@
 import type { AnimacionDeCapa } from '../../../../packages/carousel-engine/src/linea-de-animacion'
 import { cifraDeLaPalabra, cuantasPiezas, idDePieza, palabrasDelTexto } from '../../../../packages/carousel-engine/src/texto-en-piezas'
 import { efectoPorNombre, EFECTOS_QUE_SE_DIBUJAN, type EfectoDelPlano } from './efectos'
+import { avisosDeLoQueNoSeDibuja } from './avisos-de-efectos'
+// los avisos viven en un archivo liviano (sin el motor de dibujo) para que el orquestador y el motor no carguen el dibujante al importarlos
+export { avisoDeEfectosQueNoSalen, avisosDeLoQueNoSeDibuja } from './avisos-de-efectos'
 
 /** un plano en la pieza unida: sus segundos reales y los efectos que pidió */
 export interface PlanoConMovimiento { n: number; desde: number; hasta: number; efectos?: readonly EfectoDelPlano[] }
@@ -201,6 +204,9 @@ export function movimientosDeLaPieza(planos: readonly PlanoConMovimiento[], text
       animaciones.push(...x.anims)
       dibujados.push({ n: p.n, id: r.id })
     }
+    // 21-dic · M4 (2) · decisión de Emilio 21:24Z: «mientras un efecto no se dibuje, avisar (nada en silencio)». Lo que el plano pidió y no tiene
+    // dibujo (los de los reels, los que esperan a M12 o un nombre fuera del catálogo) se avisa una vez por plano, con su motivo.
+    avisos.push(...avisosDeLoQueNoSeDibuja(p))
   }
   return { animaciones, avisos, dibujados }
 }
