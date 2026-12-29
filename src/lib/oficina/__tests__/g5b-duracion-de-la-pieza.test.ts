@@ -23,7 +23,7 @@ import { VIDEO_MESA_POR_SEGUNDO } from '../plantillas/video-mesa'
 import { TARGET_STEP_PRODUCIR } from '../sobre'
 import type { Encargo } from '../puertos'
 import { estadoInicial, type Plantilla } from '../tipos'
-import { aplicarTopesPorDuracion } from '../topes-por-duracion'
+import { aplicarTopesPorDuracion, conResolucion } from '../topes-por-duracion'
 import { CLAVE_DE_LA_DURACION, duracionAbierta, duracionDeLaPieza, leerDuracion, segundosDelEncargo } from '../video/duracion-de-la-pieza'
 import { TECHO_DE_LA_PIEZA_S } from '../video/techo-de-la-pieza'
 import { CLIENTE, FUENTES, PARTE, crearMemoria } from './memoria'
@@ -217,6 +217,36 @@ describe('G5b · cambio 2 de Lenovo · el guion pide más: nada se recorta', () 
     expect(a.vuelve_a_la_mesa).toBe(true)
     expect(a.pedido).toBeUndefined()
     expect(String(a.aviso_a_la_mesa)).toMatch(/dura 30 s y la pieza se abrió con 15 s.*Rehaz el guion dentro de 15 s/)
+  })
+  // 22-dic · (c) · v7 de CC6 (00:16Z): con la calidad elegida en la propuesta, el «¿cabe el guion más largo?» se mide con ESA calidad, no con la de la plantilla
+  describe('🔴 (c) el guion dura más y el dueño eligió 1080p', () => {
+    const on = (encendido: boolean): Plantilla => { const p = conRango(); if (encendido) (p.limites.video as Record<string, unknown>).calidad_en_la_propuesta = true; return p }
+    const topeA = (r: string, seg: number) => aplicarTopesPorDuracion(conResolucion(on(true), r), seg).plantilla.limites.tope_encargo_usd
+    const conCalidad = (enc: Encargo, calidad: string): Encargo => ({ ...enc, estado_del_motor: { ...enc.estado_del_motor, artefactos: { ...enc.estado_del_motor.artefactos, aprobacion_propuestas: { version: 1, version_consumida: 1, datos: { estado: 'aprobada', propuesta_id: 'P1', ronda: 1, calidad } } } } } as Encargo)
+    const correrCon = async (encendido: boolean, calidad: string) => {
+      expect(topeA('1080p', 30)).toBeGreaterThan(topeA('720p', 30))
+      const tope = +((topeA('720p', 30) + topeA('1080p', 30)) / 2).toFixed(2) // cubre 30 s en 720p, no en 1080p
+      const enc = conCalidad(armar(15, 3, 10, tope), calidad)
+      const M = crearMemoria({ plantilla: on(encendido) })
+      const pl = await plantillaDe(M.P, enc)
+      const s = await ejecutarCodigoV(M.P, enc, pl, pl.pasos.find((p) => p.funcion === 'pedido_de_video')!)
+      expect(s.fallido).toBeUndefined()
+      return s.res.artefacto as Record<string, unknown>
+    }
+    it('1080p elegido y el tope no cubre 30 s en 1080p: no se recalcula a la barata, vuelve a la mesa con el aviso', async () => {
+      const a = await correrCon(true, '1080p')
+      expect(a.vuelve_a_la_mesa).toBe(true)
+      expect(a.pedido).toBeUndefined()
+    })
+    it('720p elegido con el mismo tope: cabe, se recalcula y el pedido sale', async () => {
+      const a = await correrCon(true, '720p')
+      expect(a.vuelve_a_la_mesa).toBe(false)
+      expect(a.duracion_s).toBe(30)
+    })
+    it('apagado: aunque la aprobación traiga 1080p, se mide como hoy (cabe)', async () => {
+      const a = await correrCon(false, '1080p')
+      expect(a.vuelve_a_la_mesa).toBe(false)
+    })
   })
   it('🔴 no cabe y ya volvió: no se recorta y no se pide; queda para decidir', async () => {
     const tope = Math.floor(topesA(15).limites.tope_encargo_usd) + 1
