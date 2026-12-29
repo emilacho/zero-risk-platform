@@ -35,7 +35,7 @@ describe('B2 · la función rehace el resumen solo si cambió la huella', () => 
   })
   it('🔴 rehace SOLO si la huella cambió, y guarda la huella nueva DESPUÉS de rehacer', () => {
     const cuerpo = MIG.slice(MIG.indexOf('AS $$'))
-    const si = cuerpo.indexOf('IF guardada IS DISTINCT FROM nueva THEN')
+    const si = cuerpo.indexOf("IF guardada IS DISTINCT FROM nueva OR guardada_en IS NULL OR guardada_en < clock_timestamp() - interval '24 hours' THEN")
     const rehace = cuerpo.indexOf('REFRESH MATERIALIZED VIEW CONCURRENTLY public.agent_invocations_daily_rollup;')
     const guarda = cuerpo.indexOf('INSERT INTO public.agent_invocations_rollup_huella')
     const fin = cuerpo.indexOf('END IF;')
@@ -44,6 +44,12 @@ describe('B2 · la función rehace el resumen solo si cambió la huella', () => 
     expect(cuerpo.match(/REFRESH MATERIALIZED VIEW/g)).toHaveLength(1)
     // la huella se calcula ANTES de rehacer (si algo llega en medio, la próxima vuelta lo ve)
     expect(cuerpo.indexOf('INTO nueva')).toBeLessThan(si)
+  })
+  it('🔴 aunque nada cambie, rehace si la huella guardada tiene más de 24 h (el vigía de gastos muestra «refrescado hace X h»)', () => {
+    expect(MIG).toContain('SELECT h.huella, h.calculada_en INTO guardada, guardada_en FROM public.agent_invocations_rollup_huella h WHERE h.id = 1;')
+    expect(MIG).toMatch(/OR guardada_en IS NULL OR guardada_en < clock_timestamp\(\) - interval '24 hours' THEN/)
+    // la hora guardada es la de cuando se rehízo (la misma fila que la huella): si no se actualiza, el «una vez al día» no se cumple
+    expect(MIG).toContain('ON CONFLICT (id) DO UPDATE SET huella = EXCLUDED.huella, calculada_en = EXCLUDED.calculada_en;')
   })
   it('🔴 misma firma y mismo contrato de vuelta: lo que lee n8n no cambia', () => {
     expect(MIG).toContain('CREATE OR REPLACE FUNCTION public.refresh_agent_invocations_daily_rollup()\nRETURNS TABLE (refreshed_at timestamptz, row_count bigint, duration_ms numeric)')

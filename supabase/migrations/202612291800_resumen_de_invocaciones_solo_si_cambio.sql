@@ -8,6 +8,8 @@
 --  · La huella se calcula ANTES de rehacer: si llega una invocación justo en medio, la próxima vuelta ve la diferencia y vuelve a rehacer (nunca se pierde un dato).
 --  · Devuelve lo mismo de siempre (`refreshed_at`, `row_count`, `duration_ms`); quien la llama (n8n `UDAEhFx8FE4wD7ml`) no cambia.
 --  · La huella vive en una tabla nueva de UNA fila, `agent_invocations_rollup_huella`, que solo toca esta función (sin permisos para ningún rol de la API).
+--  · Aunque nada cambie, rehace si la huella guardada tiene más de 24 h: el vigía de gastos (`Gi2wq9baSRB3jQ0L`) muestra «refrescado hace X h»
+--    con `refreshed_at`, y así esa frase nunca pasa de 24 h (1 vez al día, sigue barato). Pedido de CC6, 29-dic.
 -- Sin la huella guardada (la primera vez), rehace. Aditiva: una tabla nueva y la función reemplazada; ninguna fila de datos cambia al aplicar.
 -- Junto con esto el reloj de n8n pasa de cada 15 min a cada hora (minuto 55, antes del vigía de gastos del minuto 0, su único lector).
 -- NO APLICADA: después del 🟢 de CC6, con la salud medida 5 min antes y 5 min después (CC7).
@@ -35,6 +37,7 @@ DECLARE
   rc bigint;
   nueva text;
   guardada text;
+  guardada_en timestamptz;
 BEGIN
   -- la huella: cuántas filas y la suma de un hash por fila de TODAS las columnas que lee el resumen (la vista de 202605140001)
   SELECT count(*)::text || ':' || coalesce(sum(hashtextextended(format('%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s',
@@ -42,8 +45,9 @@ BEGIN
            ai.duration_ms, extract(epoch FROM ai.started_at)), 0)::numeric), 0)::text
     INTO nueva
     FROM public.agent_invocations ai;
-  SELECT h.huella INTO guardada FROM public.agent_invocations_rollup_huella h WHERE h.id = 1;
-  IF guardada IS DISTINCT FROM nueva THEN
+  SELECT h.huella, h.calculada_en INTO guardada, guardada_en FROM public.agent_invocations_rollup_huella h WHERE h.id = 1;
+  -- también rehace una vez al día aunque nada cambie: el vigía de gastos muestra «refrescado hace X h» (refreshed_at); así nunca pasa de 24 h (pedido de CC6, 29-dic)
+  IF guardada IS DISTINCT FROM nueva OR guardada_en IS NULL OR guardada_en < clock_timestamp() - interval '24 hours' THEN
     REFRESH MATERIALIZED VIEW CONCURRENTLY public.agent_invocations_daily_rollup;
     INSERT INTO public.agent_invocations_rollup_huella AS h (id, huella, calculada_en) VALUES (1, nueva, clock_timestamp())
       ON CONFLICT (id) DO UPDATE SET huella = EXCLUDED.huella, calculada_en = EXCLUDED.calculada_en;
