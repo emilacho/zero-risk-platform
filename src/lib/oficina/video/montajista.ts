@@ -51,7 +51,8 @@ export interface MaterialDelClip {
 }
 /** `sonido` (16-dic · lo pidió CC4, lo decidió CC1): los efectos del tramo con el formato de la línea «Sonido» de la hoja (`lineaDeSonidoDeLaHoja`); N = segundo DENTRO del tramo. Lo verifica `efectosDelPlano` al componer */
 /** `plano` (opcional, 16-dic · CC4): el número del plano del guion que cumple el tramo; con él, los cuadros de la mirada salen del tiempo real del corte */
-export interface CorteDeLinea { orden: number; video_id: string; desde: number; hasta: number; para_que: string; dice?: string; sonido?: string; plano?: number }
+/** `conserva` (21-dic · M12, CC5 · Lenovo 22:30Z resp. 3): las muletillas que el editor deja a propósito, cada una con el segundo DEL CLIP y por qué */
+export interface CorteDeLinea { orden: number; video_id: string; desde: number; hasta: number; para_que: string; dice?: string; sonido?: string; plano?: number; conserva?: Array<{ en_s: number; motivo: string }> }
 export interface TomaEncima { video_id: string; desde: number; hasta: number; en_s: number; para_que: string }
 export interface ListaDeCortes {
   duracion_s: number | null
@@ -77,10 +78,10 @@ const r2 = (n: number) => Math.round(n * 100) / 100
  */
 export function leerListaDeCortes(v: Record<string, unknown>): ListaDeCortes {
   const linea = objetos(v.linea)
-    .map((x, i) => ({ orden: num(x.orden) ?? i + 1, video_id: txt(x.video_id), desde: num(x.desde), hasta: num(x.hasta), para_que: txt(x.para_que), dice: txt(x.dice), sonido: txt(x.sonido), plano: numeroDePlano(x.plano), i }))
+    .map((x, i) => ({ orden: num(x.orden) ?? i + 1, video_id: txt(x.video_id), desde: num(x.desde), hasta: num(x.hasta), para_que: txt(x.para_que), dice: txt(x.dice), sonido: txt(x.sonido), plano: numeroDePlano(x.plano), conserva: objetos(x.conserva).map((k) => ({ en_s: num(k.en_s), motivo: txt(k.motivo) })).filter((k): k is { en_s: number; motivo: string } => k.en_s !== null && !!k.motivo), i }))
     .filter((x): x is typeof x & { desde: number; hasta: number } => !!x.video_id && x.desde !== null && x.hasta !== null)
     .sort((a, b) => a.orden - b.orden || a.i - b.i)
-    .map(({ i: _i, dice, sonido, plano, ...x }) => ({ ...x, ...(dice ? { dice } : {}), ...(sonido ? { sonido } : {}), ...(plano !== null ? { plano } : {}) }))
+    .map(({ i: _i, dice, sonido, plano, conserva, ...x }) => ({ ...x, ...(dice ? { dice } : {}), ...(sonido ? { sonido } : {}), ...(plano !== null ? { plano } : {}), ...(conserva.length ? { conserva } : {}) }))
   const encima = objetos(v.encima)
     .map((x) => ({ video_id: txt(x.video_id), desde: num(x.desde), hasta: num(x.hasta), en_s: num(x.en_s), para_que: txt(x.para_que) }))
     .filter((x): x is TomaEncima => !!x.video_id && x.desde !== null && x.hasta !== null && x.en_s !== null)
@@ -163,14 +164,16 @@ export function devolucionDeLaRevision(r: RevisionDeLaLista): string {
 
 const tramos = (t: TramoConTiempo[]) => t.map((x) => `  - ${x.desde}–${x.hasta} s: ${x.texto}`).join('\n')
 
-/** un clip, legible para el agente: duración, si tiene audio, qué se dice (con tiempos) y qué se ve */
-export function clipLegible(m: MaterialDelClip): string {
+/** un clip, legible para el agente: duración, si tiene audio, qué se dice (con tiempos) y qué se ve · M12 (CC5): con `marcas`, también las palabras con tiempo y lo medido */
+export function clipLegible(m: MaterialDelClip, marcas?: (m: MaterialDelClip) => string): string {
+  const medido = marcas ? marcas(m) : ''
   return [
     `### ${m.video_id} · «${m.nombre}» · ${m.duracion_s} s · ${m.tiene_audio ? 'con audio' : 'SIN audio (solo sirve como imagen)'}`,
     ...(m.resumen ? [`- Qué es: ${m.resumen}`] : []),
     ...(m.etiquetas?.length ? [`- Etiquetas: ${m.etiquetas.join(', ')}`] : []),
     m.transcripcion.length ? `- Se dice (por frase):\n${tramos(m.transcripcion)}` : '- No se dice nada.',
     ...(m.texto_oido ? [`- Lo que se oye, entero (referencia sin tiempos): «${m.texto_oido}»`] : []),
+    ...(medido ? [medido] : []),
     m.descripcion.length ? `- Se ve:\n${tramos(m.descripcion)}` : '- (sin descripción de lo que se ve)',
     ...(m.calidad?.length ? [`- Ojo con la calidad:\n${m.calidad.map((x) => `  - ${x.desde}–${x.hasta} s: ${x.nota}`).join('\n')}`] : []),
   ].join('\n')
@@ -183,17 +186,20 @@ export function clipLegible(m: MaterialDelClip): string {
 export function tareaDelMontajista(o: {
   brief_texto: string; red: string; formato: string; segundos: { min: number; max: number }; material: MaterialDelClip[]; contrato: string
   guion_texto?: string; devolucion?: string; errorDeFormato?: string
+  /** 21-dic · M12 (CC5) · con `limites.video.reglas_del_editor`: las marcas de cada clip y la sección «segmento por segmento» (ausente = el pedido de siempre) */
+  reglas?: { marcas: (m: MaterialDelClip) => string; seccion: string }
 }): string {
   return [
     `## La pieza\nUn ${o.formato} para ${o.red}, de ${o.segundos.min} a ${o.segundos.max} s, armado SOLO con el material grabado del cliente que sigue. No se genera ni se inventa nada.`,
     `## El brief (lo que la pieza tiene que contar)\n${o.brief_texto.trim() || '(sin texto)'}`,
     ...(o.guion_texto?.trim() ? [`## El guion de la mesa creativa (monta según esto)\n${o.guion_texto.trim()}`] : []),
-    `## El material (${o.material.length} clips)\n${o.material.map(clipLegible).join('\n\n') || '(ninguno)'}`,
+    `## El material (${o.material.length} clips)\n${o.material.map((m) => clipLegible(m, o.reglas?.marcas)).join('\n\n') || '(ninguno)'}`,
     // 16-dic · DECISIÓN de Emilio 18:06Z · con guion, el editor no inventa el concepto: monta cada plano con el material que lo cumple y nombra lo que falta
     o.guion_texto?.trim()
       ? '## Tu trabajo\nMonta el guion de la mesa, plano por plano, en su orden: para cada plano elige del material la frase y la toma que lo cumplen (su línea «Material:» es la guía), córtalas sin partir palabras y pon encima las tomas de apoyo justo cuando se nombra lo que muestran. No cambies el concepto, el gancho ni el cierre del guion. Si para un plano no hay material que lo cumpla, no lo inventes: dilo en «faltantes», con el número del plano.'
       : '## Tu trabajo\nArma el montaje: elige las mejores frases entre las tomas, córtalas sin partir palabras, ordénalas para que la historia se entienda y enganche, y pon encima las tomas de apoyo justo cuando se nombra lo que muestran. Si algo que pide el brief no está en el material, dilo en «faltantes».',
     `## Los efectos de sonido (opcional, por tramo de la línea)\nSi un tramo gana con un efecto, escríbelo en su campo «sonido» con este formato: ${lineaDeSonidoDeLaHoja().replace(/^Sonido: /, '')}. Aquí el «plano» es el tramo. Las tomas ya traen su voz: un efecto nunca la tapa; si no suma, no pongas ninguno.`,
+    ...(o.reglas ? [o.reglas.seccion] : []),
     ...(o.devolucion ? [o.devolucion] : []),
     ...(o.errorDeFormato ? [`## Corrige el formato\n${o.errorDeFormato}`] : []),
     `## Formato de tu respuesta\nSolo este JSON:\n${o.contrato}`,
