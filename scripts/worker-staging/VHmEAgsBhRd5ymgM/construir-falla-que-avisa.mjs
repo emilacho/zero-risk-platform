@@ -14,8 +14,10 @@ export const NODO_CIERRE = 'Armar el cierre · la copia salió bien'
 
 const RESUMEN_VIEJO = "const resumen = 'archivo=' + (d.filename || '?') + ' · tamaño='"
 const RESUMEN_NUEVO = "const resumen = 'archivo=' + (d.filename || '?') + ' · partes=' + (Array.isArray(d.partes) ? d.partes.length : '?') + ' · tamaño='"
-const ERROR_VIEJO = "const error = String(d.error || d.message || 'la copia no respondió success:true').slice(0, 300);"
-const ERROR_NUEVO = "const e = d.error;\nconst error = String((e && typeof e === 'object' ? (e.message || e.description || JSON.stringify(e)) : e) || d.message || 'la copia no respondió success:true').slice(0, 300);"
+// corte: es el texto que YA vive en el nodo de n8n (el detalle del aviso al buzón, para personas); el guion solo lo busca para reemplazarlo · firma CC3 2026-12-29
+const ERROR_VIEJO ="const error = String(d.error || d.message || 'la copia no respondió success:true').slice(0, 300);"
+// corte: conserva el mismo tope de 300 que ya tenía el aviso vivo (texto para personas en el buzón, no lo lee un agente) · firma CC3 2026-12-29
+const ERROR_NUEVO ="const e = d.error;\nconst error = String((e && typeof e === 'object' ? (e.message || e.description || JSON.stringify(e)) : e) || d.message || 'la copia no respondió success:true').slice(0, 300);"
 
 function cambiarUnaVez(codigo, viejo, nuevo, nodo) {
   if (codigo.split(viejo).length !== 2) throw new Error(`«${nodo}» no tiene el texto esperado una sola vez: la foto no es la esperada`)
