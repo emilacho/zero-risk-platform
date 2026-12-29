@@ -1,0 +1,113 @@
+{
+  "id": "UDAEhFx8FE4wD7ml",
+  "name": "Zero Risk — MV Refresh agent_invocations_daily_rollup (Cron 15min · Sprint #5 Item 4)",
+  "active": true,
+  "nodes": [
+    {
+      "id": "cron-15min",
+      "name": "Every 15min",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/15 * * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "refresh-mv",
+      "name": "Refresh MV (RPC)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.NEXT_PUBLIC_SUPABASE_URL }}/rest/v1/rpc/refresh_agent_invocations_daily_rollup",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            },
+            {
+              "name": "apikey",
+              "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={}",
+        "options": {
+          "timeout": 800000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "log",
+      "name": "Log Refresh Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const result = $input.first().json;\nconst row = Array.isArray(result) ? result[0] : result;\nreturn [{\n  json: {\n    refreshed_at: row?.refreshed_at ?? null,\n    row_count: row?.row_count ?? null,\n    refresh_duration_ms: row?.duration_ms ?? null,\n    ok: !!row?.refreshed_at,\n  },\n}];"
+      }
+    }
+  ],
+  "connections": {
+    "Every 15min": {
+      "main": [
+        [
+          {
+            "node": "Refresh MV (RPC)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Refresh MV (RPC)": {
+      "main": [
+        [
+          {
+            "node": "Log Refresh Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "8a7cb05c-19e4-4cb3-8bdb-0ddcbec1bf34",
+  "updatedAt": "2026-11-02T21:25:29.613Z"
+}
