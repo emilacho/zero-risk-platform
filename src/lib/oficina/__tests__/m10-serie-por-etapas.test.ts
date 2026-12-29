@@ -341,6 +341,17 @@ describe('M10 (b) · en final se reusa la guía del borrador aprobado (sin gasta
     expect(M.llamadas.imagenFotos).toEqual([FOTOS[0].id, FOTOS[0].id, FOTOS[0].id])
     expect(art.guias_de_serie).toBeUndefined()
   })
+  // 30-dic · pedido de CC7 (o4): la «foto:» de la guía que NO está entre las fotos propias no se pierde en silencio: queda la ficha con el id
+  it('🔴 o4 · «foto:» con una foto que no es propia: ficha `guia-de-la-serie-sin-foto` con su id, sin dibujar guía y la serie va solo con el texto', async () => {
+    const { r, M, art } = await correrFinal({ guia: { foto_id: 'no-es-propia' }, previa: false })
+    const fichas = (r.res.fichas ?? []) as Array<{ id?: string; que?: string }>
+    const f = fichas.find((x) => String(x.id ?? '').endsWith('-guia-de-la-serie-sin-foto'))
+    expect(f, JSON.stringify(fichas)).toBeDefined()
+    expect(f?.que).toContain('«no-es-propia»')
+    expect(M.llamadas.imagenCalidades.some((x) => String(x.prompt) === promptDeLaGuia(SERIE))).toBe(false)
+    expect(M.llamadas.imagenFotos).toEqual([null, null, null])
+    expect(art.guias_de_serie).toBeUndefined()
+  })
   it('🔴 sin tope para la guía: ficha, y la serie va solo con el texto (m37)', async () => {
     const { r, M } = await correrFinal({ previa: false, tope: 0 })
     expect(M.llamadas.imagenCalidades.some((x) => String(x.prompt) === promptDeLaGuia(SERIE))).toBe(false)
