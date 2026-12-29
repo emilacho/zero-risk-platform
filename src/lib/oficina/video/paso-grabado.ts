@@ -14,9 +14,12 @@ import type { Puertos } from '../puertos'
 import type { Estado, Plantilla } from '../tipos'
 import { componerCortes, leerListaDeCortes, materialDeLosArtefactos, sonidoDeLaLista, VERSION_DE_LA_LISTA_DE_CORTES, type CaraEnPantalla } from './cortes'
 import { musicaPropiaEncendida } from './audio-del-clip'
+import { cuadroExactoEncendido } from './cuadro-exacto'
 import { mezclaDeLaPieza, refuerzoDeLosEfectos, sonidoEncendido } from './mezcla'
+import { efectosVanDespues } from './efectos-mirando'
 import { empezarComposicion, type ComposicionGuardada, type VideoUnido } from './motor-composicion'
 import { esMaterialDePractica, unirElGrabado } from './motor-grabado'
+import { audiosParaElCorte } from './eleccion-de-limpieza'
 import type { OidoDeLaPieza } from './subtitulado'
 
 export const FUNCION_CORTAR_Y_COMPONER = 'cortar_y_componer'
@@ -70,7 +73,12 @@ export async function cortarYComponer(
   const material = materialDeLosArtefactos(datos(e, ARTEFACTOS_DEL_GRABADO.material), datos(e, ARTEFACTOS_DEL_GRABADO.transcripciones), datos(e, ARTEFACTOS_DEL_GRABADO.descripciones))
   const c = componerCortes(l.lista, material)
   if (!c.ok) return { res: { costo_usd: 0 }, fallido: `la lista de cortes no se puede ejecutar: ${c.errores.join(' · ')}` }
-  const k = c.composicion
+  // 23-dic · SPRINT DE CONEXIÓN (d) (CC5, visto de CC4 16:29Z) · la voz elegida por el editor: cada corte de una toma con «suave» o «limpia» lleva su
+  // `audio` (la dirección sale SIEMPRE de la medida de CC3, nunca de la lista). Solo con `limites.video.limpiar_voz` en `true`; sin medida o sin elección, el
+  // pedido queda igual que hoy. Import diferido: `limpieza-de-voz` ya importa este archivo.
+  const lim = await import('./limpieza-de-voz')
+  const porUrl = lim.limpiezaEncendida(pl) ? audiosParaElCorte(crudo, datos(e, lim.ARTEFACTO_LIMPIEZA_DE_VOZ)) : {}
+  const k = Object.keys(porUrl).length ? { ...c.composicion, pedido: { ...c.composicion.pedido, clips: lim.conElAudioElegido(c.composicion.pedido.clips, porUrl) } } : c.composicion
 
   const lv = (pl.limites?.video ?? {}) as { relacion?: unknown; resolucion?: unknown }
   const relacion = texto(lv.relacion, RELACION_DEL_GRABADO_POR_OMISION)
@@ -81,8 +89,8 @@ export async function cortarYComponer(
   const enSeco = esMaterialDePractica(k.pedido)
   const sd = sonidoDeLaLista(l.lista)
   const brazo = P.video
-  const son = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: musicaPropiaEncendida(pl), refuerzo: refuerzoDeLosEfectos(pl), planos: sd.planos, clips: sd.clips, ...(brazo?.kitSonoro ? { kit: () => brazo.kitSonoro!(enc.client_id) } : {}) })
-  const u = await unirElGrabado(P, enc, k.pedido, relacion, resolucion, ahora.getTime(), son.mezcla)
+  const son = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: musicaPropiaEncendida(pl), refuerzo: refuerzoDeLosEfectos(pl), efectos_despues: efectosVanDespues(pl as Plantilla, sonidoEncendido(pl)), planos: sd.planos, clips: sd.clips, ...(brazo?.kitSonoro ? { kit: () => brazo.kitSonoro!(enc.client_id) } : {}) })
+  const u = await unirElGrabado(P, enc, k.pedido, relacion, resolucion, ahora.getTime(), son.mezcla, cuadroExactoEncendido(pl))
   if (!u.ok) return { res: { costo_usd: 0 }, fallido: u.error }
   const aviso = avisoDelSonidoDelGrabado({ aviso: son.aviso, avisos: [...sd.avisos, ...son.avisos] }, u.aviso_de_sonido)
 

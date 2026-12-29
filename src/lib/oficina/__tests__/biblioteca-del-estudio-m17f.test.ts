@@ -71,9 +71,6 @@ describe('M17f · lo que trae la fuente', () => {
       Object.fromEntries(Object.entries(EXACTOS).map(([id, t]) => [id, `en el pedido de imagen: «${t}»`])),
     )
   })
-  it('🔴 cada ficha avisa que el modelo interpreta las palabras (look, no física exacta)', () => {
-    for (const f of FICHAS_DE_CAMARA) expect(f.riesgos.at(-1), f.id).toBe('el modelo de imagen interpreta las palabras: da el look, no la física exacta de esa cámara o lente')
-  })
 })
 
 describe('M17f · ⛔ solo donde toca el material real del cliente', () => {

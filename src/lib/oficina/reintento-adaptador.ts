@@ -17,6 +17,14 @@ type Fila = Record<string, unknown>
 const CANAL_DEL_HILO = 'C0C7XUKNCLS'
 const fallo = (que: string, e: { message?: string } | null): never => { throw new Error(`reintento de piezas · ${que}: ${e?.message ?? 'error de la base'}`) }
 
+/** 29-dic · B3 · las columnas del rastro de un encargo: las suyas y, del JSON del motor, SOLO las dos claves que lee `rastroDe` (`reapertura.ts`) */
+export const COLUMNAS_DEL_RASTRO = 'brief_id,tipo_de_grupo,estado,gasto_usd,version_encargo,motor_pasos_ejecutados:estado_del_motor->pasos_ejecutados,motor_fallo:estado_del_motor->fallo'
+/** la fila con su `estado_del_motor` rearmado con esas dos claves: `rastroDe` la lee igual que antes */
+export function conMotorDelRastro(f: Fila): Fila {
+  const { motor_pasos_ejecutados, motor_fallo, ...resto } = f
+  return { ...resto, estado_del_motor: { pasos_ejecutados: motor_pasos_ejecutados ?? undefined, fallo: motor_fallo ?? undefined } }
+}
+
 export function puertosDeReintento(db: Db, env: { slackToken?: string; canalHilo?: string }, ahora: () => Date = () => new Date()): PuertosDeReintento {
   const cadena = almacenDeLaCadena()
   const oficina = almacenDeLaOficina(db)
@@ -40,11 +48,13 @@ export function puertosDeReintento(db: Db, env: { slackToken?: string; canalHilo
       })
     },
     async briefsConEncargo(parteId) {
-      const r = (await db.from('oficina_encargos').select('brief_id,tipo_de_grupo,estado,gasto_usd,version_encargo,estado_del_motor').eq('parte_id', parteId).eq('dry_run', false)) as { data: Fila[] | null; error: { message: string } | null }
+      // 29-dic · B3 (DALE «optimizar base y tráfico») · del motor solo lo que lee `rastroDe`: `pasos_ejecutados` y `fallo` (la marca de corte nuestro).
+      // Antes viajaba el JSON entero (≈ 96 KB por encargo, hasta 509 KB) en cada vuelta del vigía, 2 veces cada 2 min. Las filas se rearman con la forma de siempre.
+      const r = (await db.from('oficina_encargos').select(COLUMNAS_DEL_RASTRO).eq('parte_id', parteId).eq('dry_run', false)) as { data: Fila[] | null; error: { message: string } | null }
       if (r.error) fallo('leer los encargos', r.error)
       // un `fallido` recuperable (sin gasto, con intentos por usar) NO cuenta como «llegó»: la puerta lo reabre como la versión siguiente (`reapertura.ts`)
       // 11-nov · regla (b) · los intentos se cuentan sobre las versiones del MISMO brief y grupo (una cortada por causa nuestra no cuenta) · el mismo conteo que la puerta
-      const filas = r.data ?? []
+      const filas = (r.data ?? []).map(conMotorDelRastro)
       const grupo = (f: Fila) => `${String(f.brief_id)}|${String(f.tipo_de_grupo)}`
       const hermanos = new Map<string, RastroDeEncargo[]>()
       for (const f of filas) hermanos.set(grupo(f), [...(hermanos.get(grupo(f)) ?? []), rastroDe(f)])

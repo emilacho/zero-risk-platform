@@ -456,3 +456,62 @@ describe('M5 · la migración 202612212300 y su gemela en código (ensayada en u
     expect(rev).toMatch(/version = t\.version \+ 1/)
   })
 })
+
+describe('ola 2 · M5 parte 2 con los controles de la voz (S4-16 b): los dos pasos que graban los mandan, y la voz grabada con otros controles no se reusa', () => {
+  const CHATTERBOX: PerfilDeVoz = { motor: 'chatterbox', voz: 'cb_mujer_calma', velocidad: 1, aprobado_por: 'Emilio Pérez', aprobado_en: '2026-12-22T17:00:00Z' }
+  function conPedidos(perfil: PerfilDeVoz) {
+    const pedidos: Array<Record<string, unknown>> = []
+    const adelantos: Array<Record<string, unknown>> = []
+    const P = {
+      perfilDeVoz: async () => perfil,
+      adelantarVoz: async (p: Record<string, unknown>) => { adelantos.push(p) },
+      hablar: async (p: Record<string, unknown>) => { pedidos.push(p); return { ok: true as const, wav: wav(2), duracion_s: 2 } },
+      guardarArchivos: async (ruta: string, a: Array<{ nombre: string }>) => ({ ok: true as const, urls: Object.fromEntries(a.map((x) => [x.nombre, `https://almacen/${ruta}/${x.nombre}`])) }),
+    } as unknown as Puertos
+    return { P, pedidos, adelantos }
+  }
+  it('🔴 `locucion_propuestas` con Chatterbox, expresión e idioma: van al adelanto, a CADA pedido y a la voz del artefacto; sin avisos', async () => {
+    const x = conPedidos({ ...CHATTERBOX, expresion: 'viva', idioma: 'en' })
+    const s = await pasoDeLocucionDeLasPropuestas(x.P, encargo(), ENCENDIDA, MIN)
+    expect(art(s).hay_locucion).toBe(true)
+    expect(x.adelantos).toHaveLength(1)
+    expect(x.adelantos[0].controles).toEqual({ expresion: 'viva', idioma: 'en' })
+    expect(x.pedidos.length).toBeGreaterThan(1)
+    for (const p of x.pedidos) expect(p.controles).toEqual({ expresion: 'viva', idioma: 'en' })
+    expect((art(s).voz as Record<string, unknown>).controles).toEqual({ expresion: 'viva', idioma: 'en' })
+    expect(art(s).avisos).toEqual([])
+  })
+  it('🔴 `locucion_propuestas` con Kokoro y expresión: sale igual, sin controles, y el aviso nombra el control', async () => {
+    const x = conPedidos({ ...PERFIL, expresion: 'sobria' })
+    const s = await pasoDeLocucionDeLasPropuestas(x.P, encargo(), ENCENDIDA, MIN)
+    expect(art(s).hay_locucion).toBe(true)
+    for (const p of x.pedidos) expect('controles' in p).toBe(false)
+    expect('controles' in x.adelantos[0]).toBe(false)
+    expect((art(s).voz as Record<string, unknown>).controles).toBeUndefined()
+    expect(art(s).avisos).toEqual([expect.stringMatching(/^expresión: /)])
+  })
+  it('🔴 sin controles: el pedido y la voz del artefacto de siempre (sin la llave `controles`)', async () => {
+    const x = conPedidos(CHATTERBOX)
+    const s = await pasoDeLocucionDeLasPropuestas(x.P, encargo(), ENCENDIDA, MIN)
+    for (const p of x.pedidos) expect('controles' in p).toBe(false)
+    expect(art(s).voz).toEqual({ motor: 'chatterbox', voz: 'cb_mujer_calma', velocidad: 1, aprobado_por: 'Emilio Pérez' })
+  })
+  const tramos = [{ plano: 1, desde: 0, hasta: 6, texto: 'En Olón, frente al mar.' }]
+  const grabada = (controles?: Record<string, unknown>) => ({ hay_locucion: true, voz: { motor: 'chatterbox', voz: 'cb_mujer_calma', velocidad: 1, aprobado_por: 'Emilio Pérez', ...(controles ? { controles } : {}) }, avisos: [], propuestas: [{ id: 'P1', segundos: 6, largos: [], tramos: [{ ...tramos[0], url: 'https://almacen/p1-1.wav', duracion_s: 5.2, cabe: true }] }] })
+  const estado = (lp: unknown) => ({ pasos_ejecutados: 9, artefactos: { aprobacion_propuestas: { datos: { estado: 'aprobada', propuesta_id: 'P1', ronda: 1 } }, locucion_propuestas: { datos: lp } } }) as unknown as Encargo['estado_del_motor']
+  it('🔴 reuso: con los MISMOS controles se reusa; con otros (o con controles nuevos sobre una grabada sin ellos) se graba de nuevo', () => {
+    expect(locucionYaGrabada(estado(grabada({ expresion: 'viva' })), { ...CHATTERBOX, expresion: 'viva' }, tramos)).not.toBeNull()
+    expect(locucionYaGrabada(estado(grabada()), CHATTERBOX, tramos)).not.toBeNull()
+    expect(locucionYaGrabada(estado(grabada({ expresion: 'viva' })), { ...CHATTERBOX, expresion: 'sobria' }, tramos)).toBeNull()
+    expect(locucionYaGrabada(estado(grabada()), { ...CHATTERBOX, idioma: 'en' }, tramos)).toBeNull()
+    expect(locucionYaGrabada(estado(grabada({ ritmo: 1.1 })), CHATTERBOX, tramos)).toBeNull()
+  })
+  it('🔴 de punta a punta: la locución de después de aprobar regraba si el perfil cambió de controles, y los manda', async () => {
+    const x = conPedidos({ ...CHATTERBOX, expresion: 'viva' })
+    const enc = { id: 'enc-1', client_id: 'cli-1', dry_run: false, estado_del_motor: { ...estado(grabada()), artefactos: { ...estado(grabada()).artefactos, guion: { datos: { planos: [{ n: 1, desde: 0, hasta: 6, se_ve: 'a', locucion: 'En Olón, frente al mar.' }] } } } } } as unknown as Encargo
+    const s = await pasoDeLocucion(x.P, enc)
+    expect(x.pedidos).toHaveLength(1)
+    expect(x.pedidos[0].controles).toEqual({ expresion: 'viva' })
+    expect((s.res.artefacto as { voz: Record<string, unknown> }).voz.controles).toEqual({ expresion: 'viva' })
+  })
+})

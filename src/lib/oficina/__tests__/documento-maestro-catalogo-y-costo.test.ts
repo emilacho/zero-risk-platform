@@ -43,6 +43,8 @@ describe('catálogo vivo · los códigos del Listado 1', () => {
     expect(t).toContain('US$ 0,118 por segundo')
     expect(t).not.toContain('E2 ·')
     expect(t).not.toContain('F5 ·')
+    // 23-dic (Lenovo 17:05Z) · ya no hay sección de Riesgos: lo que no tiene camino ni reemplazo va como faltante en el inventario
+    expect(t).not.toMatch(/riesgo/i)
   })
   it('el precio en palabras', () => {
     expect(precioEnPalabras({ unidad: 'gratis' })).toBe('gratis')

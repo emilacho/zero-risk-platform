@@ -12,6 +12,8 @@
  *  · 01-dic · voz a pedido (DALE de Emilio 11:11Z y 12:16Z): el motor del perfil elige el servicio — Kokoro y Chatterbox (`voz-fija`) son
  *    nuestros (US$ 0 por audio); OpenAI es de pago POR USO y su costo entra en el `costo_usd` del paso (también si después falla, porque ya se gastó).
  *    La voz fija tarda minutos: se le piden todos los tramos de una vez y se recogen dentro de `PRESUPUESTO_DE_LA_LOCUCION_MS`.
+ *  · 22-dic · S4-16 (b) · la expresión y el idioma del perfil llegan al motor que los admite; lo que no admite sale igual y queda en `avisos`
+ *    con el nombre del control. Sin esos campos, la locución de hoy, idéntica.
  * Todavía no está en ninguna plantilla: la mezcla en la unión llega en otra entrega, y sin ella estos audios no suenan en la pieza.
  */
 import { datos, fichaNueva } from '../ayudas'
@@ -20,6 +22,7 @@ import type { Ficha } from '../tipos'
 import type { Plano } from './guion'
 import { aprobacionDe } from './aprobacion'
 import { costoDeLaLocucion, vozDeLaBiblioteca } from '../../voz/biblioteca'
+import { controlesParaElMotor, type ControlesAplicados, type ExpresionDeLaVoz } from '../../voz/controles'
 
 export const FUNCION_LOCUCION = 'locucion'
 export const ARTEFACTO_LOCUCION = 'locucion'
@@ -41,13 +44,13 @@ export function costoEstimadoDeLaLocucion(voz: string, textos: string[]): number
 }
 
 /** la voz aprobada del cliente (una fila activa de `oficina_perfiles_de_voz`) */
-export interface PerfilDeVoz { motor: import('../../voz/biblioteca').MotorDeVoz; voz: string; velocidad: number; aprobado_por: string; aprobado_en: string }
+export interface PerfilDeVoz { motor: import('../../voz/biblioteca').MotorDeVoz; voz: string; velocidad: number; aprobado_por: string; aprobado_en: string; /** 22-dic · S4-16 (b) · sin él, la de hoy */ expresion?: ExpresionDeLaVoz; /** 22-dic · S4-16 (b) · sin él, español */ idioma?: string; /** 22-dic · S4-16 (b) · Lenovo 18:55Z · × la velocidad de hoy; sin él, la de siempre */ ritmo?: number }
 export interface TramoDeLocucion { plano: number; desde: number; hasta: number; texto: string }
 export interface TramoGrabado extends TramoDeLocucion { url: string; duracion_s: number; cabe: boolean }
 export interface Locucion {
   hay_locucion: boolean
   tramos: TramoGrabado[]
-  voz?: Pick<PerfilDeVoz, 'motor' | 'voz' | 'velocidad' | 'aprobado_por'>
+  voz?: Pick<PerfilDeVoz, 'motor' | 'voz' | 'velocidad' | 'aprobado_por'> & { /** 22-dic · S4-16 (b) · lo que de verdad llegó al motor (solo si cambia algo) */ controles?: ControlesAplicados }
   /** por qué no hay locución (vacío si la hay) */
   causa?: string
   avisos: string[]
@@ -87,18 +90,21 @@ export async function pasoDeLocucion(P: Puertos, enc: Encargo, reloj: () => numb
   const listos = r.listos
   const avisos = listos.filter((x) => !x.cabe).map((x) => `plano ${x.plano}: la voz dura ${x.duracion_s.toFixed(1)} s y el plano ${(x.hasta - x.desde).toFixed(1)} s`)
   const fichas = avisos.length ? [fichaNueva(`locucion-larga-${e.pasos_ejecutados}`, 'chequeo', 'locucion', 'sugerencia', `la voz no cabe en su plano: ${avisos.join('; ')}`, 'la duración de cada plano', 'acortar la locución de esos planos o alargarlos')] : []
-  return fin({ hay_locucion: true, tramos: listos, voz: { motor: perfil.motor, voz: perfil.voz, velocidad: perfil.velocidad, aprobado_por: perfil.aprobado_por }, avisos }, fichas, r.costo)
+  const cv = controlesDeLaVoz(perfil)
+  return fin({ hay_locucion: true, tramos: listos, voz: { motor: perfil.motor, voz: perfil.voz, velocidad: perfil.velocidad, aprobado_por: perfil.aprobado_por, ...cv.conControles }, avisos: [...avisos, ...cv.avisos] }, fichas, r.costo)
 }
 
 /**
  * 21-dic · M5 parte 2 (P3) · los tramos que `locucion_propuestas` ya grabó para la propuesta APROBADA, si sirven tal cual: la misma voz (motor, voz y velocidad)
  * y los mismos textos plano por plano. Vuelven con los tiempos del guion vigente y su `cabe`. Cualquier diferencia = null (se graba de nuevo).
  */
-export function locucionYaGrabada(e: Encargo['estado_del_motor'], perfil: Pick<PerfilDeVoz, 'motor' | 'voz' | 'velocidad'>, tramos: TramoDeLocucion[]): TramoGrabado[] | null {
+export function locucionYaGrabada(e: Encargo['estado_del_motor'], perfil: Pick<PerfilDeVoz, 'motor' | 'voz' | 'velocidad' | 'expresion' | 'idioma' | 'ritmo'>, tramos: TramoDeLocucion[]): TramoGrabado[] | null {
   const lp = datos(e, 'locucion_propuestas') as { hay_locucion?: unknown; voz?: Partial<PerfilDeVoz>; propuestas?: Array<{ id?: unknown; tramos?: TramoGrabado[] }> } | undefined
   const id = aprobacionDe(e)?.propuesta_id
   if (!lp || lp.hay_locucion !== true || !id || !lp.voz) return null
   if (lp.voz.motor !== perfil.motor || lp.voz.voz !== perfil.voz || lp.voz.velocidad !== perfil.velocidad) return null
+  // 22-dic · S4-16 (b) · con otros controles (expresión, idioma, ritmo) la voz grabada no es la misma: se graba de nuevo
+  if (JSON.stringify((lp.voz as { controles?: unknown }).controles ?? null) !== JSON.stringify(controlesDeLaVoz(perfil).conControles.controles ?? null)) return null
   const previos = (Array.isArray(lp.propuestas) ? lp.propuestas : []).find((x) => x.id === id)?.tramos
   if (!Array.isArray(previos) || previos.length !== tramos.length) return null
   const out: TramoGrabado[] = []
@@ -133,6 +139,15 @@ export async function vozDeLaPieza(P: Puertos, enc: Encargo): Promise<{ perfil: 
 }
 
 /**
+ * 22-dic · S4-16 (b) · los controles de la voz (expresión, idioma, ritmo) que admite su motor: `conControles` va al servicio y al artefacto;
+ * `avisos` nombra cada control que el motor no admite. Sin controles = `{}` (lo de siempre). Lo usan los dos pasos que graban la voz.
+ */
+export function controlesDeLaVoz(perfil: Pick<PerfilDeVoz, 'motor' | 'expresion' | 'idioma' | 'ritmo'>): { conControles: { controles?: ControlesAplicados }; avisos: string[] } {
+  const { aplicados, avisos } = controlesParaElMotor(perfil.motor, { expresion: perfil.expresion, idioma: perfil.idioma, ritmo: perfil.ritmo })
+  return { conControles: aplicados.expresion || aplicados.idioma || aplicados.ritmo !== undefined ? { controles: aplicados } : {}, avisos }
+}
+
+/**
  * 21-dic · M5 parte 2 (CC3) · GRABAR los tramos con una voz y guardarlos (sacado de `pasoDeLocucion` sin cambiar lo que hace): todo o nada; una voz de pago
  * no se pide si lo estimado no cabe en el tope; lo ya gastado más el siguiente tramo tampoco; el tiempo se corta en `hasta_ms`.
  * `adelantar` = pedirle al servicio todos los textos de una vez (la voz fija tarda minutos); quien graba varias propuestas los adelanta juntos y pasa `false`.
@@ -143,8 +158,10 @@ export async function grabarTramos(P: Puertos, enc: Pick<Encargo, 'client_id' | 
   const estimado = costoEstimadoDeLaLocucion(perfil.voz, tramos.map((t) => t.texto))
   const tope = Number.isFinite(tope_usd) ? tope_usd : 0 // un tope que no es número no autoriza gasto
   if (estimado > 0 && estimado > tope) return { ok: false, causa: `la voz ${perfil.voz} es de pago: costaría hasta US$ ${estimado.toFixed(4)} y el tope del paso es US$ ${tope.toFixed(4)}`, costo: 0 }
+  // 22-dic · S4-16 (b) · cada motor recibe solo lo que admite (`controlesDeLaVoz`); el resto queda como aviso en el paso que guarda la voz
+  const { conControles } = controlesDeLaVoz(perfil)
   if (adelantar && P.adelantarVoz) {
-    try { await P.adelantarVoz({ motor: perfil.motor, voz: perfil.voz, textos: tramos.map((t) => t.texto) }) } catch { /* sin respuesta: cada tramo se pide igual al recogerlo */ }
+    try { await P.adelantarVoz({ motor: perfil.motor, voz: perfil.voz, textos: tramos.map((t) => t.texto), ...conControles }) } catch { /* sin respuesta: cada tramo se pide igual al recogerlo */ }
   }
   const grabados: Array<TramoDeLocucion & { wav: Buffer; duracion_s: number }> = []
   let costo = 0
@@ -153,7 +170,7 @@ export async function grabarTramos(P: Puertos, enc: Pick<Encargo, 'client_id' | 
     // lo ya gastado más este tramo, estimado, tampoco pasa del tope (el estimado entero cabía, pero lo real puede salir más caro)
     if (costo > 0 && costo + costoEstimadoDeLaLocucion(perfil.voz, [t.texto]) > tope) return { ok: false, causa: `lo ya gastado en la voz de pago (US$ ${costo.toFixed(4)}) más el plano ${t.plano} pasaría del tope del paso`, costo }
     if (limite_ms <= 0) return { ok: false, causa: `se acabó el tiempo del turno antes del plano ${t.plano} (el servicio sigue trabajando: al volver a armar la pieza se recoge)`, costo }
-    const r = await P.hablar({ texto: t.texto, voz: perfil.voz, velocidad: perfil.velocidad, motor: perfil.motor, limite_ms })
+    const r = await P.hablar({ texto: t.texto, voz: perfil.voz, velocidad: perfil.velocidad, motor: perfil.motor, limite_ms, ...conControles })
     costo += r.ok ? (r.costo_usd ?? 0) : 0
     if (!r.ok) return { ok: false, causa: `el plano ${t.plano} no se pudo grabar (${r.error})`, costo }
     grabados.push({ ...t, wav: r.wav, duracion_s: r.duracion_s })
