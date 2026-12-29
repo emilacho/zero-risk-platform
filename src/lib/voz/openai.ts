@@ -4,6 +4,7 @@
  *  · Pide wav; la duración sale del wav mismo (no se confía en el 200).
  *  · El costo es ESTIMADO por la duración (OpenAI cobra por tokens de texto y de audio; el minuto es su equivalencia publicada).
  *  · `gpt-4o-mini-tts` no admite `speed`: la velocidad del perfil no se manda (el perfil de una voz de OpenAI la exige en 1,0).
+ *  · 22-dic · S4-16 (b) · la expresión y el idioma del perfil van como `instructions` (lo admite `gpt-4o-mini-tts`); sin ellos, el pedido de siempre.
  *  · Nada lanza.
  */
 import { duracionDelWav, type ResultadoDeVoz } from './cliente'
@@ -13,13 +14,13 @@ type Fetch = typeof fetch
 export const URL_DE_LA_VOZ_DE_OPENAI = 'https://api.openai.com/v1/audio/speech'
 
 /** una locución con la voz de OpenAI (`voz` = el nombre de OpenAI, sin nuestro prefijo) */
-export async function hablarConOpenAI(llave: string, p: { texto: string; voz: string }, f: Fetch = fetch, timeoutMs = 120_000): Promise<ResultadoDeVoz> {
+export async function hablarConOpenAI(llave: string, p: { texto: string; voz: string; /** 22-dic · S4-16 (b) · vacía o sin ella = como hoy */ instrucciones?: string }, f: Fetch = fetch, timeoutMs = 120_000): Promise<ResultadoDeVoz> {
   if (!llave.trim()) return { ok: false, error: 'la voz de OpenAI no está conectada en este entorno', reintentar: false }
   try {
     const r = await f(URL_DE_LA_VOZ_DE_OPENAI, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${llave.trim()}` },
-      body: JSON.stringify({ model: OPENAI_TTS_MODELO, input: p.texto, voice: p.voz, response_format: 'wav' }),
+      body: JSON.stringify({ model: OPENAI_TTS_MODELO, input: p.texto, voice: p.voz, response_format: 'wav', ...(p.instrucciones?.trim() ? { instructions: p.instrucciones.trim() } : {}) }),
       signal: AbortSignal.timeout(timeoutMs),
     })
     if (!r.ok) {
