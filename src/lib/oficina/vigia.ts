@@ -95,7 +95,7 @@ export async function vencerMesasPorPlazo(P: Puertos, db: Db, ahora: Date): Prom
   const vencidas: string[] = []
   for (const f of r.data ?? []) {
     const enc = await P.almacen.leerEncargo(String(f.id))
-    if (!enc || ['cerrado', 'cerrado_por_tope', 'fallido', 'aprobada'].includes(enc.estado)) continue
+    if (!enc || ['cerrado', 'cerrado_por_tope', 'fallido', 'aprobada', 'cotizado'].includes(enc.estado)) continue
     const pl = await plantillaDe(P, enc)
     const plazo = Number(pl.limites?.plazo_mesa_min ?? 0)
     if (!(plazo > 0) || !f.creado_en) continue
@@ -126,7 +126,7 @@ export async function revisarPasosMuertos(P: Puertos, db: Db, ahora: Date, lecto
   for (const t of sa.data ?? []) {
     if (t.tipo !== 'agente' && t.tipo !== 'portero') continue // material y jefatura tienen su propio plazo
     const enc = await P.almacen.leerEncargo(String(t.encargo_id))
-    if (!enc || ['cerrado', 'cerrado_por_tope', 'fallido', 'aprobada'].includes(enc.estado)) continue
+    if (!enc || ['cerrado', 'cerrado_por_tope', 'fallido', 'aprobada', 'cotizado'].includes(enc.estado)) continue
     const k = `lanzado:${String(t.paso)}:${String(t.n)}`
     const veces = enc.estado_del_motor.vueltas[k] ?? 0
     if (veces >= MAX_REENTREGAS_SIN_ACUSE) continue // se deja a la regla de los 12 min (muerto → un reintento → fallido)
@@ -156,7 +156,7 @@ export async function revisarPasosMuertos(P: Puertos, db: Db, ahora: Date, lecto
     if (t.tipo === 'brazo') continue // el brazo tiene su propio plazo (arriba)
     if (t.tipo === 'dueno') continue // 16-nov · Sprint 2 · el encargo espera la decisión del DUEÑO: sin plazo (las propuestas no vencen); nunca es un paso muerto
     const enc = await P.almacen.leerEncargo(String(t.encargo_id))
-    if (!enc || ['cerrado', 'cerrado_por_tope', 'fallido', 'aprobada'].includes(enc.estado)) continue
+    if (!enc || ['cerrado', 'cerrado_por_tope', 'fallido', 'aprobada', 'cotizado'].includes(enc.estado)) continue
     if (reentregar.includes(enc.id)) continue // se acaba de volver a entregar: no se da por muerto
     if (t.tipo === 'jefatura') {
       // J8a · la revisión de la jefatura tiene su propio plazo y su propio vigía: aquí solo se da por perdida pasado el plazo largo, y la pieza sigue marcada (nunca se pierde)
