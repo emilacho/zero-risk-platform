@@ -37,6 +37,12 @@ describe('202612291000 · la limpieza de voz en video_grabado (apagada)', () => 
     expect(funciones.filter((f) => f === 'limpieza_de_voz')).toHaveLength(1)
     // lo demás, en el mismo orden
     expect(vueltaSimulada(despues)).toEqual(viva)
+    // 🟡 CC6 29-dic 07:36Z: la simulación es fiel solo si el SQL ordena igual: cada paso vivo (j = 0) y DETRÁS el nuevo (j = 1), por posición y luego j ascendente
+    const ida = sinComentarios(IDA)
+    expect(ida).toMatch(/SELECT jsonb_agg\(q ORDER BY i, j\)\n/)
+    expect(ida).toMatch(/SELECT p AS q, 0 AS j\n/)
+    expect(ida).toMatch(/\$s\$::jsonb, 1\n/)
+    expect(ida.match(/ORDER BY/g)).toHaveLength(2) // el del UPDATE y el del chequeo final; ninguno más
   })
 
   it('🔴 la reversa devuelve EXACTAMENTE la fila de antes', () => {
