@@ -406,6 +406,19 @@ export function leerPersonajes(ss: Array<{ titulo: string; lineas: string[] }>):
   return out
 }
 
+/**
+ * 22-dic · M16 (A) · CC4 · decisión de Emilio 21-dic («figuras simples de color por personaje + lámina + prompt que enlaza figura→referencia»):
+ * a qué personaje DEL PLANO corresponde una figura del ensayo, por lo que la mesa escribió en `es` · la misma clave que la línea «Personajes:»
+ * (sin tildes ni espacios), con o sin el artículo de adelante («el mesero» = «Mesero») · ninguno o más de uno → null (no se adivina). Puro.
+ */
+export function personajeDeLaFigura(es: string, idsDelPlano: readonly string[]): string | null {
+  const id = idDelPersonaje(es)
+  if (!id) return null
+  const claves = [id, id.replace(/^(el|la|los|las|un|una|unos|unas)-/, '')]
+  const hallados = idsDelPlano.filter((x) => claves.includes(x))
+  return hallados.length === 1 ? hallados[0] : null
+}
+
 /** «Ana y Luis», «Ana, Luis», «ninguno» → los ids declarados (por id exacto o por el único que empieza así) y los nombres que no se hallaron */
 function personajesDelPlano(texto: string | undefined, declarados: PersonajeDeLaHoja[]): { ids: string[]; no_hallados: string[] } {
   const ids: string[] = [], no_hallados: string[] = []
@@ -536,6 +549,10 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
   if (!planos.length) return vacio('ningún plano dice qué se ve')
   // 21-dic · M1 (1)(5) · con el interruptor: lo que falta vuelve a la mesa (una pregunta, con el tope de siempre); sin preguntas, queda el aviso
   if (o.pedidoComoElVideo === true) {
+    // 22-dic · M16 (A) · CC4 · la figura del ensayo que no es un personaje del plano sale en el pedido solo con su nombre, sin su lámina: se dice
+    for (const p of planos) for (const f of p.ensayo?.figuras ?? []) {
+      if (!personajeDeLaFigura(f.es, p.personajes ?? [])) avisos.push(`plano ${p.n}: la figura de color ${f.color} del ensayo («${f.es}») no es ningún personaje del plano: el pedido del clip la nombra sin su lámina`)
+    }
     const falta = faltasDelPedidoComoElVideo(planos, noCambia)
     if (falta.length && (o.preguntasHechas ?? 0) < maxP) return { ...vacio('la hoja no cumple el pedido como el video'), pregunta: `${falta.join(' ')} Corrige la hoja y entrégala completa.` }
     avisos.push(...falta)
