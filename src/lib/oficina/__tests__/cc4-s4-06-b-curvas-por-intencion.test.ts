@@ -55,10 +55,10 @@ describe('S4-06 (b) · la forma de cada curva cumple lo que la intención promet
 })
 
 describe('S4-06 (b) · el texto para el agente', () => {
-  it('🔴 dice que es guía (no regla), y trae cada intención con su curva y cómo se ve', () => {
+  it('🔴 describe las curvas que existen, cada una con su intención y cómo se ve; sin reglas de uso (principio de Emilio, 23-dic)', () => {
     const t = guiaDeCurvasEnTexto()
-    expect(t.split('\n')[0]).toBe('### Curvas de movimiento según la intención (guía, no regla)')
-    expect(t).toContain('si otra cuenta mejor lo que pide el guion, nómbrala y di por qué')
+    expect(t.split('\n')[0]).toBe('### Curvas de movimiento')
+    expect(t).not.toMatch(/usa esta curva|nómbrala|di por qué|regla/)
     for (const c of CURVAS_POR_INTENCION) expect(t).toContain(`- **${c.intencion}** · curva \`${c.curva}\`: ${c.como_se_ve}.`)
     expect(t.split('\n')).toHaveLength(2 + CURVAS_POR_INTENCION.length)
   })

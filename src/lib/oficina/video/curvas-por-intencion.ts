@@ -28,11 +28,11 @@ export const CURVAS_POR_INTENCION: readonly CurvaPorIntencion[] = [
   { intencion: 'avanza parejo (barra, contador)', curva: 'lineal', como_se_ve: 'la misma velocidad de principio a fin', en_gsap: 'none' },
 ]
 
-/** el texto para el agente: guía, no regla (si otra curva cuenta mejor lo que pide el guion, la elige y dice por qué) */
+/** el texto para el agente: las curvas que existen, con su descripción (23-dic · principio de Emilio: describe, el agente decide; sin reglas de uso) */
 export function guiaDeCurvasEnTexto(): string {
   return [
-    '### Curvas de movimiento según la intención (guía, no regla)',
-    'Cuando describas cómo se mueve algo, nombra su intención. La animación por código usa esta curva para cada una; si otra cuenta mejor lo que pide el guion, nómbrala y di por qué.',
+    '### Curvas de movimiento',
+    'Las curvas que existen y la intención que suele contar cada una:',
     ...CURVAS_POR_INTENCION.map((c) => `- **${c.intencion}** · curva \`${c.curva}\`: ${c.como_se_ve}.`),
   ].join('\n')
 }

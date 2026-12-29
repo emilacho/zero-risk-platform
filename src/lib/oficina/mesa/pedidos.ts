@@ -375,7 +375,7 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
     `La duración la propones tú según el plan, la red y el objetivo de la pieza, ${dura}; los tiempos de cada plano van en su encabezado y suman la duración del video.`,
     'Cada plano cumple UN rol en la historia y da información nueva; el producto entra pronto. Lo que escribes en cada campo es EXACTAMENTE lo que usa el equipo de video: una sola versión final, sin "Variante A/B", sin markdown.',
     ritmoYContinuidad(),
-    // 22-dic · Sprint 4 · S4-06 (b) (tabla de CC4, `9c51265`) · con «Sujeto:» en cada plano, el director lee qué curva usa la animación por código según la intención (guía, no regla)
+    // 22-dic · Sprint 4 · S4-06 (b) (tabla de CC4, `9c51265`) · con «Sujeto:» en cada plano, el director lee las curvas que existen, cada una con su intención y cómo se ve (solo describe; 29-dic sin reglas de uso)
     ...(v.pistas_del_plano === true ? [guiaDeCurvasEnTexto()] : []),
     RELEER_LA_HOJA,
     reglasDelEstilo(v.estilos ?? CATALOGO_DE_ESTILOS, variasPropuestas, v.guia),
