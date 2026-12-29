@@ -33,13 +33,15 @@ COPY requirements.txt .
 # pkuseg (lo arrastra chatterbox-tts) solo trae código fuente para Python 3.11: su setup.py importa numpy y Cython y compila C++.
 # Por eso: primero numpy y cython (del mismo lock, con su hash), g++ solo durante esta capa, y después el lock completo.
 # (10-dic · la primera construcción en Railway falló aquí: «No module named 'numpy'» al preparar pkuseg.)
-RUN set -e; apt-get update; apt-get install -y --no-install-recommends g++; \
+# 22-dic · S4-16 (b) · ffmpeg para el ritmo (`atempo`, después de generar): se queda en la imagen; g++ se va
+RUN set -e; apt-get update; apt-get install -y --no-install-recommends g++ ffmpeg; \
     awk '/^(numpy|cython)==/{f=1} f{print} f && !/\\\r?$/{f=0}' requirements.txt > /tmp/previas.txt; \
     test "$(grep -c '==' /tmp/previas.txt)" = 2; \
     pip install --require-hashes -r /tmp/previas.txt; \
     pip install --require-hashes -r requirements.txt; \
-    apt-mark manual libstdc++6 libgomp1; apt-get purge -y --auto-remove g++; rm -rf /var/lib/apt/lists/* /tmp/previas.txt; \
-    python -c "import pkuseg, numpy; assert numpy.__version__ == '1.25.2', numpy.__version__"
+    apt-mark manual libstdc++6 libgomp1 ffmpeg; apt-get purge -y --auto-remove g++; rm -rf /var/lib/apt/lists/* /tmp/previas.txt; \
+    python -c "import pkuseg, numpy; assert numpy.__version__ == '1.25.2', numpy.__version__"; \
+    ffmpeg -hide_banner -filters | grep -q atempo
 COPY --from=pesos /pesos /pesos
 COPY muestras ./muestras
 RUN printf '%s\n' \

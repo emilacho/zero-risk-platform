@@ -58,6 +58,7 @@ import { ARTEFACTO_DEL_DIRECTOR, dictamenLegible, directorEncendido, efectosDeLo
 import { componerConPalabras, empezarComposicion, empezarRearmado, pasoDeComposicion, type LineaDeLaPieza, type ComposicionGuardada, type ContextoDeComposicion, type InfoDelCompuesto, type VideoUnido } from './video/motor-composicion'
 import { ARTEFACTO_SUBTITULADO, ESQUEMA_SUBTITULADO, locucionDeLaPieza, palabrasParaComponer, PASO_COMPONER_SUBTITULOS, PASO_SUBTITULAR, subtituladoEncendido, tareaDelSubtitulado, vocabularioDeLaMarca, type OidoDeLaPieza, type SubtituladoGuardado } from './video/subtitulado'
 import type { PlanoParaComponer } from './video/composicion-del-video'
+import { avisoDeEfectosQueNoSalen } from './video/avisos-de-efectos'
 import { devolucionDeLaRevision, ESQUEMA_MONTAJE, leerListaDeCortes, leerMaterialGrabado, materialParaElMontajista, PASO_MONTAR, tareaDelMontajista, verificarLista, type ListaDeCortes, type MaterialGrabado } from './video/montajista'
 import { comoDataUri, disenoDeAnuncio } from './composicion'
 
@@ -132,6 +133,8 @@ interface EnvioGuardado { request_id: string; status: string; costo_estimado_usd
 export const componerEncendido = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { componer?: unknown }).componer === true
 /** 16-dic · OBSERVACIÓN de Emilio (muestra 06) · cada texto de plano entra (sube y aparece); se enciende por la plantilla (`limites.video.entrada_del_texto: true`) */
 export const entradaDelTextoEncendida = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { entrada_del_texto?: unknown }).entrada_del_texto === true
+/** 21-dic · M4 (1) · los efectos con nombre se dibujan encima del video; se enciende por la plantilla (`limites.video.efectos_encima: true`, solo el booleano) */
+export const efectosEncimaEncendidos = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { efectos_encima?: unknown }).efectos_encima === true
 /**
  * 30-nov · decisión de Emilio («no se enciende para todos: una opción a elegir en cada propuesta») · ¿se compone ESTA pieza?
  * Manda lo que el dueño eligió al aprobar (`texto_animado`); sin elección guardada (aprobaciones de antes, o un solo guion sin propuestas), manda la plantilla.
@@ -1335,14 +1338,22 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   const unido: VideoUnido = { ok: true, status: 'completed', video_url: u.video_url, url_proveedor: null, costo_usd: costo, expires_at: vence, copia: 'bucket', aviso: avisoDeSonido, planos: l.clips.map((c) => ({ n: c.n, request_id: c.request_id, costo_usd: c.costo_usd, video_url: c.video_url })) }
   // 18-nov · T5 tramo 3 · con `componer` encendido el unido pasa por el servicio de render (en seco, nunca: no hay video real)
   if (unido.video_url.startsWith(PREFIJO_DRY)) return unido
+  // 21-dic · M4 (2) · 🟡 de CC6/CC7 en #1388 · si la pieza no se compone, los efectos pedidos no salen: se avisa (nada en silencio)
+  const sinEfectos = (u0: VideoUnido, motivo: string): VideoUnido => {
+    const a = avisoDeEfectosQueNoSalen(planosParaComponer(g, datos(enc.estado_del_motor, ARTEFACTO_DEL_DIRECTOR)), motivo)
+    return a ? { ...u0, aviso: [u0.aviso, a].filter(Boolean).join(' · ') } : u0
+  }
   // la plantilla ya se leyó al abrir; si ahora no se puede leer, el unido sale como hoy (nunca se pierde el video por esto)
-  if (!pl) return unido
+  if (!pl) return sinEfectos(unido, 'no se pudo leer la plantilla: la pieza no se compone')
   // 10-dic · botón «Subtítulos» · se compone si el dueño eligió texto animado o subtítulos; solo subtítulos = sin textos ni cierre
   const conTexto = componerLaPieza(pl, enc.estado_del_motor)
   const conSub = subtitulosDeLaPieza(enc.estado_del_motor, g, conTexto)
-  if (!conTexto && !conSub) return unido
+  if (!conTexto && !conSub) return sinEfectos(unido, 'la pieza no se compone: no lleva texto animado ni subtítulos')
   // M6d · el aviso del sonido no se pierde si además no se compone
-  if (!P.componerVideo) return { ...unido, aviso: [unido.aviso, 'el video sale sin textos ni cierre de marca: el servicio de render no está configurado'].filter(Boolean).join(' · '), compuesto: { compuesto: false, motivo: 'el servicio de render no está configurado', pedidos_de_render: 0, avisos: [] } }
+  if (!P.componerVideo) {
+    const u1 = sinEfectos(unido, 'el servicio de render no está configurado')
+    return { ...u1, aviso: [u1.aviso, 'el video sale sin textos ni cierre de marca: el servicio de render no está configurado'].filter(Boolean).join(' · '), compuesto: { compuesto: false, motivo: 'el servicio de render no está configurado', pedidos_de_render: 0, avisos: [] } }
+  }
   const c = rea ? empezarRearmado(unido, rea, conSub, ahora) : empezarComposicion(unido, l.clips, conSub, ahora)
   const c1 = conTexto ? c : { ...c, solo_subtitulos: true as const }
   // 10-dic · E2 · subtitulado encendido: el borrador del oído va al agente (`subtitular`) y se rinde en `componer_subtitulos`. El rearmado no (sigue sin agentes: decisión de Emilio 29-nov)
@@ -1403,6 +1414,12 @@ async function seguirComponiendo(P: Puertos, enc: Encargo, c: ComposicionGuardad
       const leida = await P.almacen.leerPlantilla(enc.familia)
       const pl = leida?.plantilla
       return !!pl && entradaDelTextoEncendida(pl)
+    },
+    // 21-dic · M4 (1) · el interruptor de los efectos encima vive en la plantilla; se lee solo al pedir el render (apagado si no se puede leer)
+    async efectosEncima() {
+      const leida = await P.almacen.leerPlantilla(enc.familia)
+      const pl = leida?.plantilla
+      return !!pl && efectosEncimaEncendidos(pl)
     },
   }
   const p = await pasoDeComposicion(P, enc, c, ctx, ahora)

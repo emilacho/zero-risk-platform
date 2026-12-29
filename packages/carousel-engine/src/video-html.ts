@@ -17,6 +17,7 @@ import { caraDeFuentes, color, escaparHtml, familia, imagenEmbebida, limpio } fr
 import { cuantasPiezas, htmlEnPiezas, idDePieza, piezasConCifra, type ModoDePiezas } from './texto-en-piezas'
 import { fondoIlustradoValido, lienzoDelFondo, scriptDelFondo, type FondoIlustrado } from './fondo-ilustrado'
 import { animacionesValidas, scriptDeLaLinea, type AnimacionDeCapa } from './linea-de-animacion'
+import { efectosEncimaValidos, htmlDeLosEfectos, type EfectoEncima } from './efectos-encima'
 
 /** el texto de un plano, en sus segundos del video unido */
 export interface TextoDelPlano { desde: number; hasta: number; texto: string }
@@ -55,6 +56,11 @@ export interface PedidoDeVideoCompuesto {
    * para una pieza SIN video. `color` = el color de fondo de la marca (el mismo que la reserva del servicio). Una pieza lleva un solo fondo.
    */
   fondo_pintado?: { color: string }
+  /**
+   * 21-dic · M4 (1) (CC4) · los efectos con nombre que van ENCIMA del video (`efectos-encima.ts`). Solo los pide la composición con el
+   * interruptor `limites.video.efectos_encima`; sin ellos (o si ninguno cuadra), la composición sale idéntica a la de siempre.
+   */
+  efectos_encima?: EfectoEncima[]
 }
 
 /** Sprint 3 · T5 · una palabra dicha, con sus segundos en el video unido */
@@ -286,7 +292,11 @@ body{font-family:'${fCuerpo}',sans-serif;-webkit-font-smoothing:antialiased}
   const video = fondo ? lienzoDelFondo(W, H) : pintado ? `<img id="fondo" class="base" src="${ARCHIVO_DE_LA_PINTURA}" alt="" style="background:${pintado}">` : `<video id="base" class="clip base" src="${p.video}" data-start="0" data-duration="${s(p.segundos)}" data-track-index="0"${p.con_audio === false ? ' muted' : ' data-has-audio="true"'} playsinline></video>`
   // la cámara mueve un marco con el video adentro (el render cambia el <video> por sus cuadros como <img> hermana: el marco mueve a las dos)
   const base = animaciones.some((a) => a.capa === 'camara') ? `<div id="camara" class="base">${video}</div>` : video
+  // M4 (1) · los efectos encima: las mitades del corte van justo sobre el video; lo demás, sobre los textos y bajo subtítulos y cierre.
+  // Su reloj va antes de la línea (la línea lo llama en cada seek): con efectos, la línea va siempre
+  const efectos = efectosEncimaValidos(p.efectos_encima, p.segundos, !fondo && !pintado)
+  const ef = efectos.length ? htmlDeLosEfectos(efectos, { ancho: W, alto: H, segundos: p.segundos, video: p.video, titular: fTitular }) : null
   // el fondo pinta en cada seek de la línea: con fondo, la línea va siempre (aunque no haya animaciones)
-  const linea = animaciones.length || fondo ? `${fondo ? scriptDelFondo(fondo, W, H) : ''}${scriptDeLaLinea(animaciones, p.segundos, W, H)}` : ''
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>${css}${cssPiezas}</style></head><body><div id="raiz" data-composition-id="main" data-start="0" data-duration="${s(p.segundos)}" data-width="${W}" data-height="${H}"${linea ? '' : ' data-no-timeline'}>${base}${textos}${subs}${cierre}</div>${linea}</body></html>`
+  const linea = animaciones.length || fondo || ef ? `${fondo ? scriptDelFondo(fondo, W, H) : ''}${ef ? ef.script : ''}${scriptDeLaLinea(animaciones, p.segundos, W, H)}` : ''
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>${css}${cssPiezas}${ef ? ef.css : ''}</style></head><body><div id="raiz" data-composition-id="main" data-start="0" data-duration="${s(p.segundos)}" data-width="${W}" data-height="${H}"${linea ? '' : ' data-no-timeline'}>${base}${ef ? ef.bajo : ''}${textos}${ef ? ef.encima : ''}${subs}${cierre}</div>${linea}</body></html>`
 }

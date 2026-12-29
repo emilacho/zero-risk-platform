@@ -184,6 +184,8 @@ export interface ContextoDeChequeoLaminas {
   problemas_de_armado: string[]
   /** kit: elementos del brief sin lámina o láminas sin fecha */
   problemas_de_kit: string[]
+  /** 22-dic · S4-05 (c) · lista de frases que suenan a IA (`frasesDeIAFueraDelVideo`): solo el carrusel; ausente o null = apagado (como hoy) */
+  frases_de_ia?: readonly string[] | null
 }
 
 /** todos los chequeos duros de una pieza de láminas, como fichas `origen: chequeo` (donde ∈ texto · hashtags · laminas · imagen · estructura · entrega) */
@@ -191,17 +193,20 @@ export function chequeosDeLaminas(c: ContextoDeChequeoLaminas): Ficha[] {
   const f: Ficha[] = []
   let n = 0
   const nueva = (donde: string, g: Ficha['gravedad'], que: string, contra: string, prop: string) => f.push(ficha(`lam-${donde}-${n++}`, donde, g, que, contra, prop))
+  const fia = c.familia === 'carrusel' && c.frases_de_ia ? c.frases_de_ia : null
   // 1 · el texto del autor: las mismas reglas firmadas que un post (prohibidas, registro, teléfonos, @, precios, competidores, hashtags, longitud del pie)
   for (const x of chequeosDePost({
     pieza: { pie_de_foto: c.texto_del_autor.acompanamiento ?? c.texto_del_autor.texto, hashtags: c.texto_del_autor.hashtags, llamado: c.texto_del_autor.llamado },
     fuentes: c.fuentes, limites: c.limites, prohibidas_del_brief: c.prohibidas_del_brief,
     imagen: { generada: c.imagen_generada, declarada_en_bandeja: true },
+    frases_de_ia: fia ? { lista: fia, donde: 'el pie del carrusel', corto: false } : null,
   })) f.push({ ...x, id: `lam-${x.id}-${n++}` })
   if (c.texto_del_autor.acompanamiento !== undefined || c.familia === 'carrusel') {
     // el texto que va EN las láminas se chequea igual (sin contar su longitud como pie de foto)
     for (const x of chequeosDePost({
       pieza: { pie_de_foto: c.texto_del_autor.texto, hashtags: [], llamado: undefined },
       fuentes: c.fuentes, limites: { pie_de_foto_max: 1_000_000, hashtags_max: 1_000, limites_verificados: c.limites.limites_verificados }, prohibidas_del_brief: c.prohibidas_del_brief,
+      frases_de_ia: fia ? { lista: fia, donde: 'el texto del carrusel', corto: false } : null,
     })) if (!f.some((y) => y.que === x.que && y.donde === x.donde)) f.push({ ...x, id: `lam-${x.id}-${n++}` })
   }
   // 17-nov · quitar rejas, fila 4 (🟡 de CC6): el diseñador ya puede ajustar palabras, así que lo que va EN cada lámina pasa por los MISMOS chequeos de datos
@@ -210,6 +215,7 @@ export function chequeosDeLaminas(c: ContextoDeChequeoLaminas): Ficha[] {
     for (const t of c.textos_de_laminas) for (const x of chequeosDePost({
       pieza: { pie_de_foto: t, hashtags: [], llamado: undefined },
       fuentes: c.fuentes, limites: { pie_de_foto_max: 1_000_000, hashtags_max: 1_000, limites_verificados: c.limites.limites_verificados }, prohibidas_del_brief: c.prohibidas_del_brief,
+      frases_de_ia: fia ? { lista: fia, donde: `el texto de lámina «${t}»`, corto: true } : null,
     })) if (!f.some((y) => y.que === x.que && y.donde === x.donde)) f.push({ ...x, id: `lam-${x.id}-${n++}` })
   }
   // 2 · contrato de lámina y recortes literales

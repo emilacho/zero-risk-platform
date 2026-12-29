@@ -8,6 +8,7 @@ import { hablar as hablarConKokoro, type ResultadoDeVoz, type ServicioDeVoz } fr
 import { nombreParaElProveedor, vozDelMotor, type MotorDeVoz } from './biblioteca'
 import { encargarVozFija, hablarConVozFija, type ServicioDeVozFija } from './voz-fija'
 import { hablarConOpenAI } from './openai'
+import { instruccionParaOpenAI, type ControlesAplicados } from './controles'
 
 type Fetch = typeof fetch
 export interface ServiciosDeVoz { kokoro: ServicioDeVoz | null; chatterbox: ServicioDeVozFija | null; openaiKey: string }
@@ -23,7 +24,8 @@ export function motoresConectados(s: ServiciosDeVoz): Set<MotorDeVoz> {
 
 const noConectada = (motor: MotorDeVoz): ResultadoDeVoz => ({ ok: false, error: `la voz de ${motor} no está conectada en este entorno`, reintentar: false })
 
-export async function hablarPorMotor(s: ServiciosDeVoz, p: { texto: string; voz: string; velocidad: number; motor: MotorDeVoz; limite_ms: number }, f: Fetch = fetch): Promise<ResultadoDeVoz> {
+/** 22-dic · S4-16 (b) · `controles` ya filtrados por motor (`controlesParaElMotor`): Kokoro no los recibe; Chatterbox, en su pedido; OpenAI, como instrucción */
+export async function hablarPorMotor(s: ServiciosDeVoz, p: { texto: string; voz: string; velocidad: number; motor: MotorDeVoz; limite_ms: number; controles?: ControlesAplicados }, f: Fetch = fetch): Promise<ResultadoDeVoz> {
   const v = vozDelMotor(p.motor, p.voz)
   if (!v) return { ok: false, error: `la voz ${p.voz} no es una voz de ${p.motor} en la biblioteca`, reintentar: false }
   const limite = Math.max(1, Math.round(p.limite_ms))
@@ -31,14 +33,14 @@ export async function hablarPorMotor(s: ServiciosDeVoz, p: { texto: string; voz:
     case 'kokoro':
       return s.kokoro ? hablarConKokoro(s.kokoro, { texto: p.texto, voz: p.voz, velocidad: p.velocidad }, f, Math.min(120_000, limite)) : noConectada('kokoro')
     case 'chatterbox':
-      return s.chatterbox ? hablarConVozFija(s.chatterbox, { texto: p.texto, voz: p.voz }, f, { limiteMs: limite }) : noConectada('chatterbox')
+      return s.chatterbox ? hablarConVozFija(s.chatterbox, { texto: p.texto, voz: p.voz, ...(p.controles ? { controles: p.controles } : {}) }, f, { limiteMs: limite }) : noConectada('chatterbox')
     case 'openai':
-      return s.openaiKey.trim() ? hablarConOpenAI(s.openaiKey, { texto: p.texto, voz: nombreParaElProveedor(v) }, f, Math.min(120_000, limite)) : noConectada('openai')
+      return s.openaiKey.trim() ? hablarConOpenAI(s.openaiKey, { texto: p.texto, voz: nombreParaElProveedor(v), instrucciones: instruccionParaOpenAI(p.controles ?? {}) }, f, Math.min(120_000, limite)) : noConectada('openai')
   }
 }
 
 /** solo la voz fija se adelanta (las otras responden en segundos); se pide cada tramo sin esperarlo */
-export async function adelantarPorMotor(s: ServiciosDeVoz, p: { motor: MotorDeVoz; voz: string; textos: string[] }, f: Fetch = fetch): Promise<void> {
+export async function adelantarPorMotor(s: ServiciosDeVoz, p: { motor: MotorDeVoz; voz: string; textos: string[]; controles?: ControlesAplicados }, f: Fetch = fetch): Promise<void> {
   if (p.motor !== 'chatterbox' || !s.chatterbox || !vozDelMotor('chatterbox', p.voz)) return
-  for (const texto of p.textos) await encargarVozFija(s.chatterbox, { texto, voz: p.voz }, f)
+  for (const texto of p.textos) await encargarVozFija(s.chatterbox, { texto, voz: p.voz, ...(p.controles ? { controles: p.controles } : {}) }, f)
 }

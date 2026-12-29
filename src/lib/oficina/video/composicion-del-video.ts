@@ -14,7 +14,8 @@ import { capasDeTexto, NOMBRE_DE_VIDEO, SEGUNDOS_DE_CIERRE, type CierreDelVideo,
 import type { DisenoDeAnuncio, TextoDeAnuncio } from '../../../../packages/carousel-engine/src/anuncio'
 import { avisoDeDiseno, leerTextoEnPantalla } from './texto-en-pantalla'
 import type { EfectoDelPlano } from './efectos'
-import { entradasDeLosTextos, movimientosDeLaPieza } from './recetas-de-movimiento'
+import { avisoDeEfectosQueNoSalen, entradasDeLosTextos, movimientosDeLaPieza } from './recetas-de-movimiento'
+import { efectosEncimaDeLaPieza } from './efectos-encima-de-la-pieza'
 
 /** el lado corto del video según su resolución (el mismo que usa el unidor) */
 export const LADO_CORTO: Record<string, number> = { '480p': 480, '720p': 720, '1080p': 1080 }
@@ -46,6 +47,8 @@ export interface ClipParaComponer { n: number; cortar_a_s: number }
 export interface EntradaDelVideoCompuesto {
   /** 16-dic · OBSERVACIÓN de Emilio (muestra 06) · interruptor: cada texto de plano ENTRA (sube y aparece). Apagado = como siempre */
   entrada_del_texto?: boolean
+  /** 21-dic · M4 (1) · interruptor de la plantilla (`limites.video.efectos_encima`): los efectos encima se dibujan. Apagado = como siempre */
+  efectos_encima?: boolean
   planos: PlanoParaComponer[]
   /** los clips TAL COMO SE UNIERON (en ese orden, con su corte) */
   clips: ClipParaComponer[]
@@ -72,7 +75,8 @@ export interface EntradaDelVideoCompuesto {
 
 export type VideoCompuestoArmado =
   | { ok: true; pedido: PedidoDeVideoCompuesto; textos: number; con_cierre: boolean; avisos: string[] }
-  | { ok: false; motivo: string }
+  /** 21-dic · M4 (2) · `avisos`: los efectos pedidos que por eso no salen (nada en silencio) */
+  | { ok: false; motivo: string; avisos?: string[] }
 
 const redondo = (x: number) => Math.round(x * 1000) / 1000
 
@@ -87,10 +91,13 @@ function conMovimientos(pedido: PedidoDeVideoCompuesto, x: EntradaDelVideoCompue
   let t = 0
   const planos = clips.map((c) => { const desde = redondo(t); t += c.cortar_a_s; return { n: c.n, desde, hasta: redondo(t), efectos: efectos.get(c.n) ?? [] } })
   const capas = capasDeTexto(pedido)
-  const m = movimientosDeLaPieza(planos, capas)
-  avisos.push(...m.avisos)
+  // M4 (1) · con el interruptor, los efectos encima (los del boceto del 30-nov); apagado, ni se calculan (el pedido queda como siempre)
+  const enc = x.efectos_encima === true ? efectosEncimaDeLaPieza(planos, pedido.segundos, pedido.video !== '') : null
+  const m = movimientosDeLaPieza(planos, capas, enc?.atendidos)
+  avisos.push(...(enc?.avisos ?? []), ...m.avisos)
   const animaciones = [...m.animaciones, ...(x.entrada_del_texto === true ? entradasDeLosTextos(planos, capas, m.dibujados) : [])]
-  return animaciones.length ? { ...pedido, animaciones } : pedido
+  const conEfectos = enc?.efectos.length ? { ...pedido, efectos_encima: enc.efectos } : pedido
+  return animaciones.length ? { ...conEfectos, animaciones } : conEfectos
 }
 
 /** arma el pedido de `htmlDeVideo` · sin diseño de marca no se compone (el video unido sale como está) */
@@ -113,7 +120,15 @@ function armarLoEditado(x: EntradaDelVideoCompuesto, ed: NonNullable<EntradaDelV
   return { ok: true, pedido: conMovimientos(pedido, x, clips, avisos), textos: textos.length, con_cierre: !!cierre, avisos }
 }
 
+/** 21-dic · M4 (2) · 🟡 de CC6/CC7 en #1388 · si la pieza no se compone, los efectos pedidos no salen: se avisa (nada en silencio) */
 export function armarVideoCompuesto(x: EntradaDelVideoCompuesto): VideoCompuestoArmado {
+  const r = armar(x)
+  if (r.ok) return r
+  const a = avisoDeEfectosQueNoSalen(x.planos, 'la pieza no se compone')
+  return a ? { ...r, avisos: [a] } : r
+}
+
+function armar(x: EntradaDelVideoCompuesto): VideoCompuestoArmado {
   if (!x.diseno) return { ok: false, motivo: 'el cliente no tiene identidad visual legible en el manual: el video sale sin textos ni cierre de la marca' }
   if (!NOMBRE_DE_VIDEO.test(x.nombre_del_video)) return { ok: false, motivo: `nombre de video no válido para el render: «${x.nombre_del_video.slice(0, 90)}»` }
   const clips = x.clips.filter((c) => Number.isFinite(c.cortar_a_s) && c.cortar_a_s > 0)
@@ -126,7 +141,8 @@ export function armarVideoCompuesto(x: EntradaDelVideoCompuesto): VideoCompuesto
     if (!subtitulos) return { ok: false, motivo: 'no hay subtítulos que dibujar' }
     const { ancho, alto } = medidasDelVideo(x.relacion, x.resolucion)
     const pedido: PedidoDeVideoCompuesto = { ancho, alto, segundos, video: x.nombre_del_video, logo: null, firma: null, diseno: x.diseno, textos: [], cierre: null, ...(x.con_audio === false ? { con_audio: false } : {}), subtitulos }
-    return { ok: true, pedido, textos: 0, con_cierre: false, avisos }
+    const a = avisoDeEfectosQueNoSalen(x.planos, 'el dueño pidió solo subtítulos')
+    return { ok: true, pedido, textos: 0, con_cierre: false, avisos: a ? [a] : avisos }
   }
   // M4a · 29-nov · se dibujan SOLO las palabras: las notas de diseño del director se descartan con su aviso (lo limpio no cambia: idempotente)
   const leidos = new Map(x.planos.map((p) => {

@@ -12,6 +12,8 @@
  *  · 01-dic · voz a pedido (DALE de Emilio 11:11Z y 12:16Z): el motor del perfil elige el servicio — Kokoro y Chatterbox (`voz-fija`) son
  *    nuestros (US$ 0 por audio); OpenAI es de pago POR USO y su costo entra en el `costo_usd` del paso (también si después falla, porque ya se gastó).
  *    La voz fija tarda minutos: se le piden todos los tramos de una vez y se recogen dentro de `PRESUPUESTO_DE_LA_LOCUCION_MS`.
+ *  · 22-dic · S4-16 (b) · la expresión y el idioma del perfil llegan al motor que los admite; lo que no admite sale igual y queda en `avisos`
+ *    con el nombre del control. Sin esos campos, la locución de hoy, idéntica.
  * Todavía no está en ninguna plantilla: la mezcla en la unión llega en otra entrega, y sin ella estos audios no suenan en la pieza.
  */
 import { datos, fichaNueva } from '../ayudas'
@@ -20,6 +22,7 @@ import type { Ficha } from '../tipos'
 import type { Plano } from './guion'
 import { aprobacionDe } from './aprobacion'
 import { costoDeLaLocucion, vozDeLaBiblioteca } from '../../voz/biblioteca'
+import { controlesParaElMotor, type ControlesAplicados, type ExpresionDeLaVoz } from '../../voz/controles'
 
 export const FUNCION_LOCUCION = 'locucion'
 export const ARTEFACTO_LOCUCION = 'locucion'
@@ -41,13 +44,13 @@ export function costoEstimadoDeLaLocucion(voz: string, textos: string[]): number
 }
 
 /** la voz aprobada del cliente (una fila activa de `oficina_perfiles_de_voz`) */
-export interface PerfilDeVoz { motor: import('../../voz/biblioteca').MotorDeVoz; voz: string; velocidad: number; aprobado_por: string; aprobado_en: string }
+export interface PerfilDeVoz { motor: import('../../voz/biblioteca').MotorDeVoz; voz: string; velocidad: number; aprobado_por: string; aprobado_en: string; /** 22-dic · S4-16 (b) · sin él, la de hoy */ expresion?: ExpresionDeLaVoz; /** 22-dic · S4-16 (b) · sin él, español */ idioma?: string; /** 22-dic · S4-16 (b) · Lenovo 18:55Z · × la velocidad de hoy; sin él, la de siempre */ ritmo?: number }
 export interface TramoDeLocucion { plano: number; desde: number; hasta: number; texto: string }
 export interface TramoGrabado extends TramoDeLocucion { url: string; duracion_s: number; cabe: boolean }
 export interface Locucion {
   hay_locucion: boolean
   tramos: TramoGrabado[]
-  voz?: Pick<PerfilDeVoz, 'motor' | 'voz' | 'velocidad' | 'aprobado_por'>
+  voz?: Pick<PerfilDeVoz, 'motor' | 'voz' | 'velocidad' | 'aprobado_por'> & { /** 22-dic · S4-16 (b) · lo que de verdad llegó al motor (solo si cambia algo) */ controles?: ControlesAplicados }
   /** por qué no hay locución (vacío si la hay) */
   causa?: string
   avisos: string[]
@@ -98,8 +101,11 @@ export async function pasoDeLocucion(P: Puertos, enc: Encargo, reloj: () => numb
   const tope = Number.isFinite(tope_usd) ? tope_usd : 0 // un tope que no es número no autoriza gasto
   if (estimado > 0 && estimado > tope) return sinVoz(`la voz ${perfil.voz} es de pago: costaría hasta US$ ${estimado.toFixed(4)} y el tope del paso es US$ ${tope.toFixed(4)}`)
   const hasta = reloj() + PRESUPUESTO_DE_LA_LOCUCION_MS
+  // 22-dic · S4-16 (b) · cada motor recibe solo lo que admite; el resto, aviso con el nombre del control
+  const { aplicados, avisos: avisosDeLosControles } = controlesParaElMotor(perfil.motor, { expresion: perfil.expresion, idioma: perfil.idioma, ritmo: perfil.ritmo })
+  const conControles = aplicados.expresion || aplicados.idioma || aplicados.ritmo !== undefined ? { controles: aplicados } : {}
   if (P.adelantarVoz) {
-    try { await P.adelantarVoz({ motor: perfil.motor, voz: perfil.voz, textos: tramos.map((t) => t.texto) }) } catch { /* sin respuesta: cada tramo se pide igual al recogerlo */ }
+    try { await P.adelantarVoz({ motor: perfil.motor, voz: perfil.voz, textos: tramos.map((t) => t.texto), ...conControles }) } catch { /* sin respuesta: cada tramo se pide igual al recogerlo */ }
   }
   const grabados: Array<TramoDeLocucion & { wav: Buffer; duracion_s: number }> = []
   let costo = 0
@@ -108,7 +114,7 @@ export async function pasoDeLocucion(P: Puertos, enc: Encargo, reloj: () => numb
     // lo ya gastado más este tramo, estimado, tampoco pasa del tope (el estimado entero cabía, pero lo real puede salir más caro)
     if (costo > 0 && costo + costoEstimadoDeLaLocucion(perfil.voz, [t.texto]) > tope) return sinVoz(`lo ya gastado en la voz de pago (US$ ${costo.toFixed(4)}) más el plano ${t.plano} pasaría del tope del paso`, costo)
     if (limite_ms <= 0) return sinVoz(`se acabó el tiempo del turno antes del plano ${t.plano} (el servicio sigue trabajando: al volver a armar la pieza se recoge)`, costo)
-    const r = await P.hablar({ texto: t.texto, voz: perfil.voz, velocidad: perfil.velocidad, motor: perfil.motor, limite_ms })
+    const r = await P.hablar({ texto: t.texto, voz: perfil.voz, velocidad: perfil.velocidad, motor: perfil.motor, limite_ms, ...conControles })
     costo += r.ok ? (r.costo_usd ?? 0) : 0
     if (!r.ok) return sinVoz(`el plano ${t.plano} no se pudo grabar (${r.error})`, costo)
     grabados.push({ ...t, wav: r.wav, duracion_s: r.duracion_s })
@@ -120,5 +126,5 @@ export async function pasoDeLocucion(P: Puertos, enc: Encargo, reloj: () => numb
   const listos: TramoGrabado[] = grabados.map(({ wav: _wav, ...x }) => ({ ...x, url: gu.urls[nombreDelTramo(x.plano)], cabe: cabeEnSuPlano(x, x.duracion_s) }))
   const avisos = listos.filter((x) => !x.cabe).map((x) => `plano ${x.plano}: la voz dura ${x.duracion_s.toFixed(1)} s y el plano ${(x.hasta - x.desde).toFixed(1)} s`)
   const fichas = avisos.length ? [fichaNueva(`locucion-larga-${e.pasos_ejecutados}`, 'chequeo', 'locucion', 'sugerencia', `la voz no cabe en su plano: ${avisos.join('; ')}`, 'la duración de cada plano', 'acortar la locución de esos planos o alargarlos')] : []
-  return fin({ hay_locucion: true, tramos: listos, voz: { motor: perfil.motor, voz: perfil.voz, velocidad: perfil.velocidad, aprobado_por: perfil.aprobado_por }, avisos }, fichas, costo)
+  return fin({ hay_locucion: true, tramos: listos, voz: { motor: perfil.motor, voz: perfil.voz, velocidad: perfil.velocidad, aprobado_por: perfil.aprobado_por, ...conControles }, avisos: [...avisos, ...avisosDeLosControles] }, fichas, costo)
 }
