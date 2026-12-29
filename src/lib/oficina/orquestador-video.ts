@@ -6,7 +6,7 @@
  * (`vid-<request_id>`); un video que falla, se cancela o se corta por NSFW cierra el encargo FALLIDO visible (nunca se rellena); un video que no vuelve en el plazo también.
  * Todo el contacto con el mundo entra por los puertos (`P.video` es el brazo).
  */
-import { conReferenciasDeEstilo, referenciasDeEstiloEncendidas, referenciasDeLaPieza } from './video/referencias-de-estilo'
+import { conReferenciasDeEstilo, referenciasDeEstiloEncendidas, referenciasDeLaPieza, textoSinLugarParaElEstilo } from './video/referencias-de-estilo'
 import { catalogoDeEstilos, type EstiloDeLaHoja } from './video/estilos'
 import crypto from 'node:crypto'
 import { datos, fichaNueva } from './ayudas'
@@ -771,6 +771,7 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
         const estilo = !previo && c.creacion_nueva ? c.fotos_ids.map((id) => fotoPorId(propiasRef, id)).find((f): f is FotoDeReferencia => !!f) ?? null : null
         const foto: FotoDeReferencia | null = previo ? { id: `kit-${c.id}`, url: previo.url } : estilo
         const conE = conReferenciasDeEstilo(previo ? promptDelKitFinal(c) : promptDelKit(c, { con_base_de_estilo: !!estilo }), foto, undefined, x.estiloRefs.fotos)
+        if (conE.fuera?.length) fichas.push(fichaNueva(clave(x.h.id, `estilo-sin-lugar-kit-${c.id}`), 'chequeo', 'imagen_clave', 'sugerencia', textoSinLugarParaElEstilo(`la lámina de «${c.nombre}»${deLa(x.h.id)}`, conE.fuera), 'referencias de estilo de la hoja (S4-09)', 'la lámina sigue el estilo por el texto y las referencias que sí entraron'))
         const r = await pedir(conE.prompt, conE.foto, conE.otras, kitCfg.size)
         if (!r.ok) { fichas.push(fichaNueva(clave(x.h.id, `falla-kit-${c.id}`), 'chequeo', 'imagen_clave', 'sugerencia', `el generador no devolvió la lámina de «${c.nombre}»${deLa(x.h.id)}: ${r.error}`, 'generador de imágenes', 'se dibuja desde su descripción en cada plano')); continue }
         kits.push({ id: c.id, nombre: c.nombre, tipo: tipoDe(c), url: r.url, propuesta: x.h.id, costo_usd: r.costo_usd, generation_id: r.generation_id, ...(previo?.piezas ? { piezas: previo.piezas } : {}) })
@@ -817,6 +818,7 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
       if (!cabe()) { fichas.push(fichaNueva(clave(t.id, `tope-${ped.n}`), 'chequeo', 'imagen_clave', 'sugerencia', `el plano ${ped.n}${deLa(t.id)} quedó sin imagen clave: no cabía otra imagen en el tope del paso (US$ ${tope.toFixed(2)}; van US$ ${costo.toFixed(4)})`, 'tope del paso', 'su clip sale desde su foto o su texto')); continue }
       // S4-09 (a) · las referencias de estilo van DETRÁS de las fotos del plano; lo que se anota de «foto real usada» sigue siendo solo la del plano
       const conE = conReferenciasDeEstilo(ped.prompt, ped.foto, ped.otras_fotos, t.estilo)
+      if (conE.fuera?.length) fichas.push(fichaNueva(clave(t.id, `estilo-sin-lugar-${ped.n}`), 'chequeo', 'imagen_clave', 'sugerencia', textoSinLugarParaElEstilo(`la imagen clave del plano ${ped.n}${deLa(t.id)}`, conE.fuera), 'referencias de estilo de la hoja (S4-09)', 'la imagen sigue el estilo por el texto y las referencias que sí entraron'))
       const r = await pedir(conE.prompt, conE.foto, conE.otras)
       if (!r.ok) { fichas.push(fichaNueva(clave(t.id, `falla-${ped.n}`), 'chequeo', 'imagen_clave', 'sugerencia', `el generador no devolvió la imagen clave del plano ${ped.n}${deLa(t.id)}: ${r.error}`, 'generador de imágenes', 'su clip sale desde su foto o su texto')); continue }
       const usada = !!ped.foto && r.referencia?.usada === true
@@ -836,6 +838,7 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
       if (!cabe()) { fichas.push(fichaNueva(clave(t.id, `tope-cierre-${ped.n}`), 'chequeo', 'imagen_clave', 'sugerencia', `el plano ${ped.n}${deLa(t.id)} dura más de ${SEGUNDOS_PARA_DOS_CUADROS} s y quedó con un solo cuadro: no cabía el de cierre en el tope del paso (US$ ${tope.toFixed(2)})`, 'tope del paso', 'el borrador muestra solo cómo arranca')); continue }
       const foto = h.referencia_usada ? ped.foto : null
       const conE = conReferenciasDeEstilo(ped.prompt_cierre, foto, foto ? ped.otras_fotos : undefined, t.estilo)
+      if (conE.fuera?.length) fichas.push(fichaNueva(clave(t.id, `estilo-sin-lugar-cierre-${ped.n}`), 'chequeo', 'imagen_clave', 'sugerencia', textoSinLugarParaElEstilo(`el cuadro de cierre del plano ${ped.n}${deLa(t.id)}`, conE.fuera), 'referencias de estilo de la hoja (S4-09)', 'el cuadro sigue el estilo por el texto y las referencias que sí entraron'))
       const r = await pedir(conE.prompt, conE.foto, conE.otras)
       if (!r.ok) { fichas.push(fichaNueva(clave(t.id, `falla-cierre-${ped.n}`), 'chequeo', 'imagen_clave', 'sugerencia', `el generador no devolvió el cuadro de cierre del plano ${ped.n}${deLa(t.id)}: ${r.error}`, 'generador de imágenes', 'el borrador muestra solo cómo arranca')); continue }
       ;(h.imagenes ??= [h.url]).push(r.url)

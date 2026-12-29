@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest'
 import { ejecutarCodigoV } from '../orquestador-video'
 import { CALIDAD_DE_IMAGEN_CLAVE, PASO_IMAGENES_CLAVE, type PlanoDeLaHoja } from '../video/imagen-clave'
 import { CATALOGO_DE_ESTILOS, catalogoDeEstilos, leerEstilo, type EstiloDeLaHoja } from '../video/estilos'
-import { conReferenciasDeEstilo, LINEA_DE_REFERENCIAS_DE_LA_HOJA, MAX_REFERENCIAS_DE_ESTILO, referenciasDeEstiloEncendidas, referenciasDeLaPieza } from '../video/referencias-de-estilo'
+import { conReferenciasDeEstilo, LINEA_DE_REFERENCIAS_DE_LA_HOJA, MAX_REFERENCIAS_DE_ESTILO, referenciasDeEstiloEncendidas, referenciasDeLaPieza, textoSinLugarParaElEstilo } from '../video/referencias-de-estilo'
+import { MAX_FOTOS_POR_IMAGEN } from '@/lib/imagen-sobre-foto'
 import { traducirGuion, type PersonajeDeLaHoja } from '../video/guion'
 import { parametrosDelVideo } from '../video/propuestas'
 import { convencionDelGuion } from '../mesa/pedidos'
@@ -258,5 +259,45 @@ describe('S4-09 (a) · lo que CC7 vio sin prueba', () => {
     ])
     expect(new Set(f.map((x) => x.id)).size).toBe(2)
     expect(f.every((x) => x.id.includes('-P1-'))).toBe(true)
+  })
+})
+
+// ───────────────────────── 30-dic · el máximo de fotos del generador (duda de CC1 al unir con M10 b: la guía de la serie suma una foto más al plano)
+describe('S4-09 (a) · las referencias nunca pasan el máximo de fotos del generador', () => {
+  const otra = (n: number) => ({ id: `estilo-extra-${n}`, url: `https://fotos.test/estilo-extra-${n}.jpg` })
+  it('🔴 con el plano casi lleno entran las que caben y las demás vuelven en `fuera`; con el plano lleno no entra ninguna y el prompt no las nombra', () => {
+    const plano = FOTOS.slice(0, 14).map(foto)
+    const a = conReferenciasDeEstilo('P', plano[0], plano.slice(1), [otra(1), otra(2), otra(3)])
+    expect(1 + (a.otras?.length ?? 0)).toBe(MAX_FOTOS_POR_IMAGEN)
+    expect(a.otras?.slice(-2).map((f) => f.id)).toEqual(['estilo-extra-1', 'estilo-extra-2'])
+    expect(a.prompt).toContain('Images 15 to 16 are only STYLE references')
+    expect(a.fuera?.map((f) => f.id)).toEqual(['estilo-extra-3'])
+    const lleno = FOTOS.slice(0, 16).map(foto)
+    const b = conReferenciasDeEstilo('P', lleno[0], lleno.slice(1), [otra(1), otra(2)])
+    expect([b.prompt, b.foto?.id, b.otras?.length]).toEqual(['P', lleno[0].id, 15])
+    expect(b.fuera?.map((f) => f.id)).toEqual(['estilo-extra-1', 'estilo-extra-2'])
+    // con lugar de sobra no hay `fuera`
+    expect(conReferenciasDeEstilo('P', plano[0], [], [otra(1), otra(2)]).fuera).toBeUndefined()
+  })
+  it('🔴 en el paso: la imagen clave de un plano casi lleno lleva solo las que caben y queda la ficha que nombra las que no', async () => {
+    const paso = VIDEO_MESA.pasos.find((p) => p.clave === PASO_IMAGENES_CLAVE)!
+    const extras = [otra(1), otra(2)]
+    const LLENO: PlanoDeLaHoja[] = [{ n: 1, desde: 0, hasta: 3, se_ve: 'la mesa de la panadería', producto: false, foto_id: F0.id, fotos_extra: FOTOS.slice(1, 15).map((f) => f.id) }]
+    const e = { id: 'enc-1', client_id: 'cli-1', familia: 'video_mesa', dry_run: false, estado_del_motor: {
+      ultimo: 1, pasos_ejecutados: 4, gasto_usd: 3, vueltas: {}, fichas: [],
+      artefactos: {
+        encargo: { version: 1, version_consumida: 1, datos: { brief: { texto: 'FILA', red: 'instagram' }, proporcion: '9:16', F: { fotos: [...FOTOS, ...extras] } } },
+        guion: { version: 1, version_consumida: 0, datos: { planos: LLENO, personajes: [], estilo: ACUARELA(extras.map((f) => f.id)) } },
+      },
+    } as unknown as Estado }
+    const M = crearMemoria({})
+    const PL: Plantilla = { ...VIDEO_MESA, limites: { ...VIDEO_MESA.limites, imagen_clave: { ...CALIDAD_DE_IMAGEN_CLAVE, referencias_de_estilo: true } } as never }
+    const s = await ejecutarCodigoV(M.P, e as never, PL, paso)
+    expect(M.llamadas.imagenFotos[0]).toBe(F0.id)
+    expect(M.llamadas.imagenOtras[0]).toEqual([...FOTOS.slice(1, 15).map((f) => f.id), 'estilo-extra-1'])
+    expect(String(M.llamadas.imagenCalidades[0].prompt)).toContain('Image 16 is only STYLE references')
+    const f = ((s.res.fichas ?? []) as Array<{ id: string; que: string }>).find((x) => x.id.endsWith('estilo-sin-lugar-1'))
+    expect(f?.que).toBe(textoSinLugarParaElEstilo('la imagen clave del plano 1', [extras[1]]))
+    expect(f?.que).toContain('«estilo-extra-2»')
   })
 })

@@ -11,9 +11,12 @@
  *  · Solo con un estilo ilustrado o animado del catálogo (`ilustrado`). Con un estilo de foto, se ignoran con aviso.
  *  · Menos de 2: no se usan (aviso). Más de 5: van las 5 primeras (aviso con las que quedan fuera).
  *  · Van DETRÁS de las imágenes propias del pedido, y el prompt dice cuáles son y que solo marcan el aspecto, no el contenido.
+ *  · 30-dic · nunca pasan el máximo de fotos del generador (`MAX_FOTOS_POR_IMAGEN`, con las del plano): entran las que caben y las otras vuelven en `fuera`
+ *    para que quien pide deje su ficha (antes el adaptador las cortaba en silencio y el prompt igual las nombraba).
  *
  * Puro: sin red, sin base. Genérico: cualquier cliente, cualquier rubro.
  */
+import { MAX_FOTOS_POR_IMAGEN } from '../../imagen-sobre-foto'
 import type { EstiloDelCatalogo, EstiloDeLaHoja } from './estilos'
 
 export const MIN_REFERENCIAS_DE_ESTILO = 2
@@ -62,13 +65,21 @@ export function referenciasDeLaPieza(o: { encendido: boolean; estilo: EstiloDeLa
  * el pedido de imagen con las referencias de estilo DETRÁS de las suyas: la primera imagen sigue siendo la suya (o la primera referencia si no tenía ninguna),
  * y el prompt suma qué imágenes son de estilo. Sin referencias, el pedido queda igual. Puro.
  */
-export function conReferenciasDeEstilo<F extends Foto>(prompt: string, foto: F | null, otras: F[] | undefined, estilo: F[]): { prompt: string; foto: F | null; otras: F[] | undefined } {
+export function conReferenciasDeEstilo<F extends Foto>(prompt: string, foto: F | null, otras: F[] | undefined, estilo: F[]): { prompt: string; foto: F | null; otras: F[] | undefined; fuera?: F[] } {
   if (!estilo.length) return { prompt, foto, otras }
   const propias = [...(foto ? [foto] : []), ...(foto ? otras ?? [] : [])]
-  const todas = [...propias, ...estilo]
+  const lugar = Math.max(0, MAX_FOTOS_POR_IMAGEN - propias.length)
+  const entran = estilo.filter((_, i) => i < lugar)
+  const fuera = estilo.filter((_, i) => i >= lugar)
+  if (!entran.length) return { prompt, foto, otras, fuera }
+  const todas = [...propias, ...entran]
   const desde = propias.length + 1
   const hasta = todas.length
   const cuales = desde === hasta ? `Image ${desde} is` : `Images ${desde} to ${hasta} are`
   const linea = `${cuales} only STYLE references of this piece (look, rendering, palette, texture): match that style, but do not copy their content, people, objects or composition.`
-  return { prompt: `${prompt} ${linea}`, foto: todas[0], otras: todas.slice(1) }
+  return { prompt: `${prompt} ${linea}`, foto: todas[0], otras: todas.slice(1), ...(fuera.length ? { fuera } : {}) }
 }
+
+/** el texto de la ficha cuando las referencias no caben en un pedido */
+export const textoSinLugarParaElEstilo = (que: string, fuera: Foto[]): string =>
+  `${que} va sin ${fuera.length === 1 ? 'la referencia' : 'las referencias'} de estilo ${fuera.map((f) => `«${f.id}»`).join(', ')}: con las fotos del pedido ya llega al máximo de ${MAX_FOTOS_POR_IMAGEN} imágenes del generador`
