@@ -10,6 +10,7 @@ import crypto from 'node:crypto'
 import { datos, fichaNueva } from './ayudas'
 import { formasDeIA, frasesDeIA, frasesEncontradas } from './frases-de-ia'
 import { fichasDeLasMedidas } from './video/medidas'
+import { ARTEFACTO_DE_LA_ESCUCHA, CONTRATO_DE_LA_ESCUCHA, type EscuchaDelVideo, costoEstimadoDeLaEscucha, escuchaDelArtefacto, escuchaEncendida, escuchaLegible, leerEscucha, PASO_ESCUCHAR_VIDEO, tareaDeLaEscucha } from './video/escucha'
 import { bloquesEnLaRevisionEncendido, estructuraParaLaRevision, fichasDeLosBloques } from './video/bloques'
 import { ARTEFACTO_REVISION_DE_CLIPS, clipsRepetidos, dictamenConLaRevision, ESQUEMA_REVISION_DE_CLIPS, fichasDeLaRevisionDeClips, leerRevisionDeClips, PASO_CUADROS_DE_LOS_REPETIDOS, PASO_REVISAR_CADA_CLIP, PASO_REVISAR_LOS_REPETIDOS, revisionDeCadaClipEncendida, revisionLegible, tareaDeLaRevisionDeClips, type ClipParaRevisar, type RondaDeRevision } from './video/cada-clip'
 import { marcasLegibles, reglasDelEditorEncendidas, reglasQueNoSeCumplen, SECCION_DE_LAS_REGLAS } from './video/reglas-del-editor'
@@ -56,7 +57,9 @@ import { FUNCION_DESCRIBIR_CLIPS, pasoDescribirClips } from './video/descripcion
 import { FUNCION_LEER_TRANSCRIPCIONES, pasoLeerTranscripciones } from './video/transcripciones-del-material'
 import { musicaPropiaEncendida } from './video/audio-del-clip'
 import { cuadroExactoEncendido } from './video/cuadro-exacto'
-import { mezclaDeLaPieza, refuerzoDeLosEfectos, sonidoEncendido } from './video/mezcla'
+import { mezclaDeLaPieza, refuerzoDeLosEfectos, sonidoEncendido, type ClipEnOrden, type MezclaDelUnidor, type PlanoConSonido } from './video/mezcla'
+import { artefactoDeColocar, colocacionLegible, CONTRATO_DE_LA_COLOCACION, efectosAColocar, efectosQueSuenan, efectosVanDespues, ESQUEMA_COLOCACION, leerColocacion, loteDelPaso, lotesDeLasTiras, mezclaDeLosColocados, PASO_PONER_EFECTOS, PASO_TIRAS_DE_EFECTOS, tareaDeLaColocacion, type ColocacionJunta, type EfectoAColocar, type ImagenDeLaTira, type LoteDeLaTira } from './video/efectos-mirando'
+import { leerListaDeCortes as leerLaListaDeCortes, sonidoDeLaLista, VERSION_DE_LA_LISTA_DE_CORTES } from './video/cortes'
 import { cotizarYEnviar, encuadrarFotos, leerPlanos, separarPagados, textoDeLoCobrado, unirClips, type ClipCobrado, type PlanoEnviado } from './video/motor-planos'
 import { ARTEFACTO_REARMADO, revisarLineaEditada } from './video/linea-editada'
 import { aplicarElCambio, ARTEFACTO_CAMBIO, ARTEFACTO_CAMBIO_PEDIDO, cotizacionDelCambio, ESQUEMA_CAMBIO, leerCambio, PASO_APLICAR_CAMBIO, PASO_INTERPRETAR_CAMBIO, tareaDelCambio, type CambioLeido, type CambioPedido } from './video/cambio'
@@ -76,6 +79,9 @@ export const TOPE_POR_VIDEO = 'tope por video'
 export const ROTULO_DEL_VIDEO_GENERADO = '⚠️ El video es GENERADO por un modelo (Seedance), no una grabación real; su audio también es generado.'
 
 /** para la jefatura: qué es el contexto «lo que vio el agente» */
+/** 29-dic · (CC3) la función de la escucha para la jefatura */
+export const FUNCION_DE_LA_ESCUCHA = 'lo que un modelo que recibió el video ENTERO, con su sonido, oyó segundo a segundo; es dato, no un veredicto: el sonido del video terminado'
+export const FUNCION_DE_LA_COLOCACION = 'dónde suena cada efecto de sonido del video terminado: lo que movió, dejó o quitó el agente que miró las tiras de cuadros; es dato, no un veredicto'
 export const FUNCION_DE_LA_MIRADA = 'lo que un agente con visión vio en los cuadros del video terminado (uno por plano), comparado con el guion y la fila; la imagen manda si no coinciden'
 
 export type FamiliaDeVideo = 'video'
@@ -193,9 +199,14 @@ export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, p
     case 'pedido_de_video': return pedido(P, enc, pl, enc.estado_del_motor)
     case 'chequeos_video': return chequeos(enc.estado_del_motor, pl, enc)
     case 'cuadros_video': return cuadrosDelVideo(P, enc, pl)
+    // 29-dic · ORDEN de Emilio (CC3) · un modelo escucha la pieza terminada (Gemini, por el puerto `escuchar`); apagado por `limites.video.escucha`
+    case PASO_ESCUCHAR_VIDEO: return escucharElVideo(P, enc, pl, paso)
     case PASO_CUADROS_DE_LOS_CLIPS: return cuadrosDeLosClips(P, enc, pl)
     // 21-dic · CC5 · revisión de cada clip · después de unir, los cuadros SOLO de los clips que se volvieron a generar (para la segunda ronda)
     case PASO_CUADROS_DE_LOS_REPETIDOS: return cuadrosDeLosClips(P, enc, pl, clipsRepetidos(datos(enc.estado_del_motor, 'video') as never))
+    // 29-dic · M6 A (CC3) · cada efecto en su cuadro, mirando el video terminado; apagado por `limites.video.efectos_mirando`
+    case PASO_TIRAS_DE_EFECTOS: return tirasDeEfectos(P, enc, pl)
+    case PASO_PONER_EFECTOS: return ponerEfectos(P, enc, pl)
     case 'imagenes_clave': return imagenesClave(P, enc, pl, paso)
     case 'empaquetar_entrega_video': return empaquetar(P, enc)
     // 01-dic · 🟡 (a) de CC6 a #1335 · la voz de pago no pasa del tope del paso ni de lo que queda del encargo (como los cuadros)
@@ -796,6 +807,45 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
 
 // ───────────────────────── un agente mira el video antes de la bandeja (GO Lenovo 11-nov 16:43 · ver `video/mirada.ts`)
 /** los cuadros de cada plano del guion (S2-7: inicio, medio y final) y las señales que midió ffmpeg, guardados en la carpeta del encargo. Sin cuadros (sin ffmpeg, mp4 ilegible…) no hay mirada: ficha QUE BLOQUEA, nunca pasa callado. En ensayo no corre */
+/**
+ * 29-dic · ORDEN de Emilio (CC3) · UN MODELO ESCUCHA LA PIEZA TERMINADA (`video/escucha.ts`). Lo que oye es DATO: nunca frena.
+ * Si no escucha (apagado, ensayo, sin puerto, sin llave, sin tope, video grande, fallo), la pieza sigue igual que hoy: sin ficha si está apagada o en ensayo,
+ * y con una ficha de SUGERENCIA con su causa en los demás casos. Si escucha, deja el artefacto (lo leen la mirada, la mesa o el editor, y la jefatura)
+ * y una ficha de SUGERENCIA `escucha-<n>` con lo que oyó, para la jefatura y la bandeja cuando la pieza no vuelve (diseño v2 §1, 🟢 CC6).
+ */
+async function escucharElVideo(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso): Promise<SalidaCodigoV> {
+  const e = enc.estado_del_motor
+  const n = e.pasos_ejecutados
+  const reemplazar = { origen: 'chequeo' as const, donde: 'escucha' }
+  const sin = (causa: string, ficha = true): SalidaCodigoV => ({ res: { costo_usd: 0, artefacto: { hay_escucha: false, causa }, reemplazar_fichas: reemplazar, ...(ficha ? { fichas: [fichaNueva(`escucha-${n}`, 'chequeo', 'escucha', 'sugerencia', `nadie escuchó la pieza terminada: ${causa}`, 'el sonido del video contra el guion', 'queda declarado; la pieza sigue')] } : {}) } })
+  if (!escuchaEncendida(pl)) return sin('la escucha está apagada (limites.video.escucha)', false)
+  const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
+  if (enc.dry_run || v?.simulado) return { res: { costo_usd: 0, artefacto: { hay_escucha: false, simulado: true } } }
+  const g = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
+  const cv = datos(e, 'cuadros_video')
+  if (!v?.video_url) return sin('el brazo no entregó un video')
+  if (!P.escuchar) return sin('el modelo que escucha no está conectado en este entorno')
+  const segundos = Number(cv?.duracion_s) > 0 ? Number(cv?.duracion_s) : Number(g?.segundos) || 0
+  const queda = Math.max(0, +((Number(pl.limites?.tope_encargo_usd) || 0) - (Number(e.gasto_usd) || 0)).toFixed(4))
+  const tope = Math.min(Number(paso.tope_usd) || 0, queda)
+  const estimado = costoEstimadoDeLaEscucha(segundos)
+  if (!(tope > 0) || estimado > tope) return sin(`escuchar ${segundos} s cuesta hasta US$ ${estimado} y el paso admite US$ ${tope}`)
+  const bytes = await P.descargar(v.video_url)
+  if (!bytes) return sin('no se pudo descargar el video')
+  const b = baseV(e)
+  const tarea = tareaDeLaEscucha({ planos: g?.planos ?? [], segundos: g?.segundos ?? segundos, red: b.brief.red, formato: b.brief.formato, contrato: CONTRATO_DE_LA_ESCUCHA, locucion: locucionDelVideo(v, g), audio_de_la_hoja: g?.audio ?? null, medidas: ((cv?.senales ?? null) as SenalesDelVideo | null)?.medidas ?? null })
+  const r = await P.escuchar({ video: bytes, tipo: 'video/mp4', tarea, tope_usd: tope })
+  // lo cobrado entra al libro de la oficina: el real si el proveedor contó las fichas; si no, la cota (nunca 0 por no saber).
+  // 29-dic · 🟡 CC7: también cuando respondió (y cobró) pero sin texto o sin JSON
+  const cobro = (real: number): { costo: number; gastos: Cambios['gastos'] } => { const costo = real > 0 ? real : estimado; return { costo, gastos: [{ concepto: 'modelo', ref_tabla: null, ref_id: null, cost_usd: costo, base: real > 0 ? 'usage' : 'estimado' }] } }
+  if (!r.ok) { if (!r.cobrado) return sin(r.motivo); const c = cobro(Number(r.costo_usd) || 0); const s = sin(r.motivo); return { ...s, res: { ...s.res, costo_usd: c.costo }, gastos: c.gastos } }
+  const { costo, gastos } = cobro(r.costo_usd)
+  const l = leerEscucha(r.respuesta)
+  if (!l.ok) { const s = sin(l.motivo); return { ...s, res: { ...s.res, costo_usd: costo }, gastos } }
+  const ficha = fichaNueva(`escucha-${n}`, 'chequeo', 'escucha', 'sugerencia', escuchaLegible(l.escucha), 'el sonido del video terminado, escuchado entero', 'lo decide el director; no frena')
+  return { res: { costo_usd: costo, artefacto: { hay_escucha: true, escucha: l.escucha as unknown as Record<string, unknown>, modelo: r.modelo, costo_usd: costo, del_video: v.video_url }, fichas: [ficha], reemplazar_fichas: reemplazar }, gastos }
+}
+
 async function cuadrosDelVideo(P: Puertos, enc: Encargo, pl?: Plantilla): Promise<SalidaCodigoV> {
   const e = enc.estado_del_motor
   const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
@@ -845,6 +895,16 @@ async function fotosDelGuionGrafico(P: Puertos, enc: Encargo, fotos: CuadroDelGu
 
 /** el pedido del agente que mira (solo el paso `mirar_video`; null = no es un paso de video con pedido propio) */
 export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string, pl?: Plantilla): { task: string; images: string[]; esquema: string } | null {
+  // 29-dic · M6 A · el lote de ESTE paso (`colocar_efectos_k`), de las tiras de ESTA pasada
+  const i = loteDelPaso(paso.clave)
+  if (i !== null) {
+    const t = tirasDeLaPasada(e)
+    const lote = t?.lotes[i]
+    if (!t || !lote) return null
+    const b = baseV(e)
+    const task = tareaDeLaColocacion({ lote, n_lote: i + 1, de_lotes: t.lotes.length, efectos: t.efectos, red: b.brief.red, formato: b.brief.formato, contrato: CONTRATO_DE_LA_COLOCACION, segundos: t.duracion_s, ...(errorDeFormato ? { errorDeFormato } : {}) })
+    return { task, images: lote.imagenes.map((im) => im.url), esquema: paso.salida?.esquema ?? ESQUEMA_COLOCACION }
+  }
   if (paso.clave === PASO_REVISAR_IMAGENES_CLAVE) {
     const bv = baseV(e)
     const gv = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
@@ -920,12 +980,15 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string, pl?
   const esquema = paso.salida?.esquema ?? 'mirada_video.v1'
   // 21-dic · M8 (CC5) · los bloques solo si `cuadros_video` los trajo (la llave se leyó allí, con la plantilla)
   const estructura = typeof cv?.bloques_del_guion === 'string' ? cv.bloques_del_guion : null
-  const t = tareaDeLaMirada({ cuadros, planos: g?.planos ?? [], segundos: g?.segundos ?? 0, brief_texto: b.brief.texto, red: b.brief.red, formato: b.brief.formato, contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', imagenes_clave, senales, manual_texto: b.F.manual_texto, plan_texto: b.F.plan_texto, ...(estructura ? { estructura } : {}), ...(errorDeFormato ? { errorDeFormato } : {}) })
+  const t = tareaDeLaMirada({ cuadros, planos: g?.planos ?? [], segundos: g?.segundos ?? 0, brief_texto: b.brief.texto, red: b.brief.red, formato: b.brief.formato, contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', imagenes_clave, senales, manual_texto: b.F.manual_texto, plan_texto: b.F.plan_texto, escucha_texto: escuchaLegible(escuchaVigente(e)), ...(estructura ? { estructura } : {}), ...(errorDeFormato ? { errorDeFormato } : {}) })
   return { ...t, esquema }
 }
 
 /** lo que el agente vio → el artefacto; si NO coincide queda una ficha que bloquea con lo que faltó (la vuelta a la mesa, si la plantilla la tiene, lee `coincide`) */
 export function procesarValorV(paso: Paso, v: Record<string, unknown>, e: Estado, pl: Plantilla): { res: ResultadoDePaso } | null {
+  // 29-dic · M6 A · la respuesta se guarda TAL CUAL, con la pasada y el lote; la lee (y verifica) `juntar_colocacion`
+  const lote = loteDelPaso(paso.clave)
+  if (lote !== null) return { res: { costo_usd: 0, artefacto: { respuesta: v, de_tiras: tirasDeLaPasada(e)?.pasada ?? -1, del_video: tirasDeLaPasada(e)?.del_video ?? null, lote } } }
   if (paso.clave === PASO_REVISAR_IMAGENES_CLAVE) return procesarRevisionDeImagenesClave(paso, v, e, pl)
   // 21-dic · M11 (CC5) · lo que respondió el editor, leído (lo exacto lo hace `aplicar_cambio`, que lee `leido`)
   if (paso.clave === PASO_INTERPRETAR_CAMBIO) {
@@ -973,7 +1036,7 @@ export function procesarValorV(paso: Paso, v: Record<string, unknown>, e: Estado
   const queda = (!m.coincide || bloqueRoto) && quedaVueltaDelPaso(paso, e)
   const costo = queda ? costoDeVolver(pl, paso) : 0
   const cabe = queda && cabeLaVuelta(pl, e, costo)
-  if (cabe) return { res: { costo_usd: 0, artefacto: { ...m, vuelve_a_la_mesa: true, aviso_a_la_mesa: avisoDeLaMiradaALaMesa(m) } as unknown as Record<string, unknown>, reemplazar_fichas: { origen: 'chequeo' as const, donde: 'mirada' } } }
+  if (cabe) return { res: { costo_usd: 0, artefacto: { ...m, vuelve_a_la_mesa: true, aviso_a_la_mesa: avisoDeLaMiradaALaMesa(m, escuchaLegible(escuchaVigente(e))) } as unknown as Record<string, unknown>, reemplazar_fichas: { origen: 'chequeo' as const, donde: 'mirada' } } }
   const sinTope = queda ? ` · no se rehízo solo: volver a la mesa y filmar otro video (reserva US$ ${costo.toFixed(2)}) pasa el tope del encargo (US$ ${pl.limites.tope_encargo_usd}; van US$ ${e.gasto_usd.toFixed(2)})` : ''
   const fichas: Ficha[] = m.coincide ? [] : [fichaNueva(`video-no-coincide-${e.pasos_ejecutados}`, 'chequeo', 'mirada', 'bloquea', `el agente que miró el video dice que no cuenta lo que pide el guion: ${detalle}`.slice(0, 700) + sinTope, 'los cuadros del video contra el guion y la fila', m.para_la_mesa || 'rehacer el video con lo que faltó')]
   return { res: { costo_usd: 0, artefacto: { ...m, vuelve_a_la_mesa: false } as unknown as Record<string, unknown>, fichas: [...fichas, ...deLosBloques], reemplazar_fichas: { origen: 'chequeo' as const, donde: 'mirada' } } }
@@ -1044,6 +1107,11 @@ export function sinLecturaDelDirectorV(errores: string[]): ResultadoDePaso {
 }
 
 /** el agente contestó (con su reintento) pero no se pudo LEER: el video sigue SIN juzgar y una ficha que bloquea pide que una persona lo mire */
+/** 29-dic · M6 A · el agente que coloca no respondió, o su respuesta no se pudo leer tras el reintento: ese lote queda en la hoja (nunca se cae el encargo por esto) */
+export function sinColocacionV(e: Estado, clave: string, motivo: string): ResultadoDePaso {
+  return { costo_usd: 0, artefacto: { respuesta: null, sin_respuesta: motivo, de_tiras: tirasDeLaPasada(e)?.pasada ?? -1, del_video: tirasDeLaPasada(e)?.del_video ?? null, lote: loteDelPaso(clave) ?? -1 } }
+}
+
 export function sinLecturaDeMirarV(e: Estado, errores: string[]): ResultadoDePaso {
   return {
     costo_usd: 0,
@@ -1224,6 +1292,13 @@ async function enviarComponerSubtitulos(P: Puertos, enc: Encargo, paso: Paso): P
 /** 13-dic · Sprint 4 · la Locución con que E2 corrige: la del grabado (lo que dice cada corte, en el `video`) o, si no, la del guion */
 export function locucionDelVideo(v: Pick<VideoDelEncargo, 'locucion'> | undefined, g: Pick<GuionDeLaMesa, 'planos'> | undefined): string | null {
   return v && v.locucion !== undefined ? v.locucion : locucionDeLaPieza(g?.planos)
+}
+
+/** 29-dic · (CC3) la escucha, solo si es de ESTE video (la de una pasada anterior, después de volver, no vale) */
+export function escuchaVigente(e: Estado): EscuchaDelVideo | null {
+  const a = datos(e, ARTEFACTO_DE_LA_ESCUCHA)
+  const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
+  return a && v?.video_url && a.del_video === v.video_url ? escuchaDelArtefacto(a) : null
 }
 
 /** M14 · el dictamen del director, solo si es de ESTOS clips (el de una pasada anterior, después de volver a la mesa, no vale) */
@@ -1483,7 +1558,7 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   const pl = enSeco ? null : await plantillaDe(P, enc).catch(() => null)
   const g = datos(enc.estado_del_motor, 'guion') as unknown as GuionDeLaMesa | undefined
   const video = P.video
-  const son = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: !!pl && musicaPropiaEncendida(pl), refuerzo: refuerzoDeLosEfectos(pl), planos: g?.planos ?? [], clips: l.clips, ...(video?.kitSonoro ? { kit: () => video.kitSonoro!(enc.client_id) } : {}) })
+  const son = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: !!pl && musicaPropiaEncendida(pl), refuerzo: refuerzoDeLosEfectos(pl), efectos_despues: efectosVanDespues(pl, sonidoEncendido(pl)), planos: g?.planos ?? [], clips: l.clips, ...(video?.kitSonoro ? { kit: () => video.kitSonoro!(enc.client_id) } : {}) })
   const u = await unirClips(P, enc, l.clips, rea?.relacion ?? ped?.relacion ?? '9:16', rea?.resolucion ?? ped?.resolucion ?? '720p', ahora.getTime(), 'video-unido', son.mezcla, cuadroExactoEncendido(pl))
   if (!u.ok) return { ok: false, status: 'no_se_unio', error: u.error, cobrado: cobradosDe(l.clips) }
   const avisoDeSonido = avisoDelSonido(son, u.aviso_de_sonido)
@@ -1683,6 +1758,8 @@ export function contextoDeRevisorV(pl: Plantilla, e: Estado): { pieza: string; i
     ...(hechos.length ? [{ titulo: 'Material del portero', funcion: FUNCION_DEL_PORTERO, texto: hechos.map((h) => `- ${h.texto}${h.fuente ? ` (fuente: ${h.fuente})` : ''}`).join('\n') }] : []),
     ...(tablero ? [{ titulo: 'Tablero de la mesa', funcion: FUNCION_DEL_TABLERO, texto: tablero }] : []),
     ...(mirada && !mirada.sin_lectura ? [{ titulo: 'Lo que vio el agente que miró el video', funcion: FUNCION_DE_LA_MIRADA, texto: miradaLegible(mirada) }] : []),
+    ...(escuchaVigente(e) ? [{ titulo: 'Lo que oyó el modelo que escuchó el video', funcion: FUNCION_DE_LA_ESCUCHA, texto: escuchaLegible(escuchaVigente(e)) }] : []),
+    ...(efectosColocadosLegible(e) ? [{ titulo: 'Dónde quedó cada efecto de sonido', funcion: FUNCION_DE_LA_COLOCACION, texto: efectosColocadosLegible(e) }] : []),
   ]
   return { pieza, imagenes, contexto }
 }
@@ -1719,4 +1796,131 @@ export function queQuedoImperfecto(fichas: Ficha[] | undefined): string {
   if (!abiertas.length) return ''
   const lineas = [...abiertas].sort((a, b) => Number(a.gravedad === 'sugerencia') - Number(b.gravedad === 'sugerencia')).map((f) => `- [${f.gravedad}] ${f.donde}: ${f.que!.trim()}`)
   return ['## Qué quedó imperfecto', ...lineas].join('\n')
+}
+
+// ───────────────────────── 29-dic · M6 A (CC3) · CADA EFECTO EN SU CUADRO, MIRANDO EL VIDEO TERMINADO (ver `video/efectos-mirando.ts`)
+/** las tiras de ESTA pasada (`pasada` = el número de paso en que se sacaron) */
+interface TirasDeLaPasada { hay_tiras: true; pasada: number; del_video: string; duracion_s: number; efectos: EfectoAColocar[]; lotes: Array<Omit<LoteDeLaTira, 'imagenes'> & { imagenes: Array<ImagenDeLaTira & { url: string }> }>; avisos: string[] }
+export function tirasDeLaPasada(e: Estado): TirasDeLaPasada | null {
+  const t = datos(e, PASO_TIRAS_DE_EFECTOS) as unknown as TirasDeLaPasada | undefined
+  return t && t.hay_tiras === true && Array.isArray(t.lotes) ? t : null
+}
+/**
+ * lo juntado de los lotes de ESTA pasada: la respuesta de cada `colocar_efectos_k`, verificada por `leerColocacion`. La de otra pasada no vale (sus tiras
+ * eran de otro video): ese lote cuenta como sin respuesta y sus efectos quedan en la hoja.
+ */
+export function juntarLaColocacion(e: Estado, t: TirasDeLaPasada): ColocacionJunta {
+  const j: ColocacionJunta = { decisiones: [], rechazados: [], fallidos: [] }
+  t.lotes.forEach((lote, k) => {
+    const c = datos(e, artefactoDeColocar(k)) as { respuesta?: unknown; sin_respuesta?: unknown; de_tiras?: unknown; del_video?: unknown; lote?: unknown } | undefined
+    // la llave: la pasada Y el video (el número de pasada solo podría repetirse en otro encargo; el video, no)
+    if (!c || c.de_tiras !== t.pasada || c.del_video !== t.del_video || c.lote !== k) { j.fallidos.push({ lote: k + 1, motivo: 'el agente no respondió este pedido' }); return }
+    if (typeof c.sin_respuesta === 'string') { j.fallidos.push({ lote: k + 1, motivo: c.sin_respuesta }); return }
+    const l = leerColocacion(c.respuesta, lote, t.efectos, t.duracion_s)
+    j.decisiones.push(...l.decisiones)
+    j.rechazados.push(...l.rechazados)
+  })
+  return j
+}
+/** dónde quedó cada efecto, si el video vigente los tiene puestos por esta mejora */
+export function efectosColocadosLegible(e: Estado): string {
+  const v = datos(e, 'video') as { efectos_colocados?: { legible?: unknown; en_video?: unknown }; video_url?: unknown } | undefined
+  return v?.efectos_colocados && v.efectos_colocados.en_video === v.video_url && typeof v.efectos_colocados.legible === 'string' ? v.efectos_colocados.legible : ''
+}
+/** los planos con su sonido y los clips en el orden de la pieza: la MISMA entrada que la mezcla de hoy (el grabado, de su lista; la mesa, del guion y de lo enviado) */
+export function entradaDeLosEfectos(e: Estado): { planos: PlanoConSonido[]; clips: ClipEnOrden[] } {
+  const crudo = datos(e, ARTEFACTO_LISTA)
+  if (crudo && crudo.verificada === true) {
+    const l = leerLaListaDeCortes({ version: VERSION_DE_LA_LISTA_DE_CORTES, ...crudo })
+    if (l.ok) { const s = sonidoDeLaLista(l.lista); return { planos: s.planos, clips: s.clips } }
+  }
+  const g = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
+  const rea = lineaRearmada(e)
+  const clips = rea ? rea.clips.map((c) => ({ n: c.n, cortar_a_s: c.cortar_a_s })) : [...(envioDe(e)?.planos ?? [])].sort((a, b) => a.n - b.n).map((p) => ({ n: p.n, cortar_a_s: p.cortar_a_s }))
+  return { planos: (g?.planos ?? []) as PlanoConSonido[], clips }
+}
+const fichaDeLosEfectos = (n: number, que: string) => fichaNueva(`efectos-${n}`, 'chequeo', 'efectos', 'sugerencia', que, 'dónde suena cada efecto de sonido', 'lo decide el director; no frena')
+
+/** 1 · las tiras del video terminado, por lotes · sin tiras, los efectos van en el segundo de la hoja (lo pone `poner_efectos` igual) */
+async function tirasDeEfectos(P: Puertos, enc: Encargo, pl: Plantilla): Promise<SalidaCodigoV> {
+  const e = enc.estado_del_motor
+  const n = e.pasos_ejecutados
+  const reemplazar = { origen: 'chequeo' as const, donde: 'efectos' }
+  const sin = (causa: string, ficha = true): SalidaCodigoV => ({ res: { costo_usd: 0, artefacto: { hay_tiras: false, causa }, reemplazar_fichas: reemplazar, ...(ficha ? { fichas: [fichaDeLosEfectos(n, `los efectos van en el segundo de la hoja: ${causa}`)] } : {}) } })
+  if (!efectosVanDespues(pl, sonidoEncendido(pl))) return sin('la colocación está apagada (limites.video.efectos_mirando)', false)
+  const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
+  if (enc.dry_run || v?.simulado) return { res: { costo_usd: 0, artefacto: { hay_tiras: false, simulado: true } } }
+  if (!v?.video_url) return sin('el brazo no entregó un video')
+  const ent = entradaDeLosEfectos(e)
+  const total0 = +ent.clips.reduce((s, c) => s + c.cortar_a_s, 0).toFixed(3)
+  const a = efectosAColocar(ent.planos, ent.clips, total0)
+  if (!a.efectos.length) return sin('la hoja no trae efectos que colocar', false)
+  const lt = lotesDeLasTiras(a.ventanas)
+  if (!lt.lotes.length) return sin(lt.avisos.join(' · ') || 'ningún plano cabe en un pedido')
+  if (!P.sacarTiras) return sin('el sacador de tiras no está conectado en este entorno')
+  const bytes = await P.descargar(v.video_url)
+  if (!bytes) return sin('no se pudo descargar el video')
+  const pedidas = lt.lotes.flatMap((l) => l.imagenes)
+  const s = await P.sacarTiras(bytes, pedidas.map((im) => ({ plano: im.plano, k: im.k, desde: im.desde, hasta: im.hasta, cuadros: im.cuadros.length })))
+  if (!s.tiras.length) return sin(s.causa ?? 'no salió ninguna tira')
+  const nombre = (x: { plano: number; k: number }) => `tira-p${x.plano}-i${x.k}.jpg`
+  const gu = await P.guardarArchivos(`oficina/${enc.client_id}/${enc.id}/tiras-${n}`, s.tiras.map((x) => ({ nombre: nombre(x), bytes: x.bytes, tipo: 'image/jpeg' })))
+  if (!gu.ok) return sin(`no se pudieron guardar las tiras: ${gu.error}`)
+  // un plano entra solo con TODAS sus imágenes (el agente no coloca a medias); el que pierde alguna queda en la hoja, con su aviso
+  const avisos = [...lt.avisos]
+  const lotes = lt.lotes.map((l) => {
+    const completos = l.planos.filter((p) => l.imagenes.filter((im) => im.plano === p).every((im) => !!gu.urls[nombre(im)]))
+    for (const p of l.planos.filter((x) => !completos.includes(x))) avisos.push(`plano ${p}: no salió su tira completa; sus efectos quedan en el segundo de la hoja`)
+    return { planos: completos, imagenes: l.imagenes.filter((im) => completos.includes(im.plano)).map((im) => ({ ...im, url: gu.urls[nombre(im)] })) }
+  }).filter((l) => l.planos.length)
+  if (!lotes.length) return sin(avisos.join(' · ') || 'no salió ninguna tira completa')
+  const duracion_s = Number(s.duracion_s) > 0 ? Number(s.duracion_s) : total0
+  const t: TirasDeLaPasada = { hay_tiras: true, pasada: n, del_video: v.video_url, duracion_s, efectos: a.efectos.filter((x) => lotes.some((l) => l.planos.includes(x.plano))), lotes, avisos }
+  // la condición de cada `colocar_efectos_k`
+  const marcas = Object.fromEntries(lotes.map((_, k) => [`lote_${k + 1}`, true]))
+  return { res: { costo_usd: 0, artefacto: { ...t, ...marcas } as unknown as Record<string, unknown>, reemplazar_fichas: reemplazar } }
+}
+
+/**
+ * 3 · junta lo de los lotes y pone los efectos UNA vez sobre el video terminado (modo «solo sonido»: la imagen se copia). Corre SIEMPRE que los efectos van al final, haya
+ * o no tiras: lo que no se colocó suena en el segundo de la hoja (nunca menos efectos que hoy). Si el unidor falla, queda el video sin efectos y la ficha
+ * lo dice (lo mismo que hoy cuando falla la mezcla). En ensayo, nada.
+ */
+async function ponerEfectos(P: Puertos, enc: Encargo, pl: Plantilla): Promise<SalidaCodigoV> {
+  const e = enc.estado_del_motor
+  const n = e.pasos_ejecutados
+  const reemplazar = { origen: 'chequeo' as const, donde: 'efectos' }
+  const nada: SalidaCodigoV = { res: { costo_usd: 0 } }
+  if (!efectosVanDespues(pl, sonidoEncendido(pl))) return nada
+  const v = datos(e, 'video') as unknown as (VideoDelEncargo & Record<string, unknown>) | undefined
+  if (enc.dry_run || v?.simulado || !v?.video_url) return nada
+  const con = (que: string): SalidaCodigoV => ({ res: { costo_usd: 0, fichas: [fichaDeLosEfectos(n, que)], reemplazar_fichas: reemplazar } })
+  const t = tirasDeLaPasada(e)
+  const vigentes = t && t.del_video === v.video_url ? t : null
+  const ent = entradaDeLosEfectos(e)
+  const total = vigentes?.duracion_s ?? +ent.clips.reduce((s, c) => s + c.cortar_a_s, 0).toFixed(3)
+  const a = efectosAColocar(ent.planos, ent.clips, total)
+  if (!a.efectos.length) return nada
+  const j = vigentes ? juntarLaColocacion(e, vigentes) : null
+  const fallidos = j?.fallidos ?? []
+  const kit = P.video?.kitSonoro ? await P.video.kitSonoro(enc.client_id).catch((x: unknown) => ({ ok: false as const, error: x instanceof Error ? x.message : String(x) })) : null
+  if (!kit) return con('el video sale sin los efectos: la biblioteca de efectos sonoros no está conectada')
+  if (!kit.ok) return con(`el video sale sin los efectos: no hay biblioteca de efectos sonoros (${kit.error})`)
+  const q = efectosQueSuenan(a.efectos, j?.decisiones ?? [], kit.lock, total)
+  const mz = mezclaDeLosColocados(q.colocados, kit.lock, (archivo) => kit.urls[archivo])
+  const avisos = [...(vigentes?.avisos ?? []), ...q.avisos, ...mz.avisos]
+  if (!mz.efectos.length) return con(`el video sale sin los efectos: ninguno entró en la mezcla${avisos.length ? ` (${avisos.join(' · ')})` : ''}`)
+  if (!P.video?.unir) return con('el video sale sin los efectos: el unidor de video no está conectado')
+  const refuerzo = refuerzoDeLosEfectos(pl)
+  const mezcla: MezclaDelUnidor = { voz: [], musica: null, efectos: mz.efectos, ...(typeof refuerzo === 'number' ? { efectos_sin_bajar: { refuerzo_db: refuerzo } } : {}) }
+  const ped = datos(e, 'pedido_video')?.pedido as PedidoDeVideoDeLaOficina | undefined
+  const rea = lineaRearmada(e)
+  const u = await P.video.unir({ clips: [{ url: v.video_url, segundos: total }], relacion: rea?.relacion ?? ped?.relacion ?? '9:16', resolucion: rea?.resolucion ?? ped?.resolucion ?? '720p', mezcla, solo_sonido: true })
+  if (!u.ok) return con(`el video sale sin los efectos: no se pudieron poner sobre el video terminado (${u.error})`)
+  const nombre = `con-efectos-${P.ahora().getTime()}.mp4`
+  const g = await P.guardarArchivos(`oficina/${enc.client_id}/${enc.id}`, [{ nombre, bytes: u.bytes, tipo: 'video/mp4' }])
+  if (!g.ok || !g.urls[nombre]) return con(`el video sale sin los efectos: no se pudo guardar el video con efectos (${g.ok ? 'sin dirección' : g.error})`)
+  const legible = colocacionLegible({ colocados: q.colocados, quitados: q.quitados, avisos, rechazados: j?.rechazados ?? [], fallidos, llave: typeof refuerzo === 'number' ? 'sin_bajar' : 'video' })
+  const efectos_colocados = { en_video: g.urls[nombre], de_video: v.video_url, colocados: q.colocados, quitados: q.quitados, avisos, legible }
+  return { res: { costo_usd: 0, artefacto: { ...v, video_url: g.urls[nombre], efectos_colocados }, fichas: [fichaDeLosEfectos(n, legible)], reemplazar_fichas: reemplazar } }
 }

@@ -216,6 +216,9 @@ export interface PuertoDeVideo {
     encima?: Array<{ url: string; desde: number; segundos: number; en_s: number }>
     /** 13-dic · Sprint 4 · segundos al final con el último cuadro quieto (la placa con la marca) */
     cola_s?: number
+    /** 29-dic · M6 A · UN clip = el video terminado: la imagen se copia y solo se ponen los efectos (`voz_como_llave`: la locución solo marca cuándo bajan) */
+    solo_sonido?: boolean
+    voz_como_llave?: boolean
     /** 22-dic · CC3 · cuadro exacto (`limites.video.cuadro_exacto`, APAGADO): primero 30 cuadros y después el corte (ver `video/cuadro-exacto.ts`) */
     cuadro_exacto?: true
   }): Promise<{ ok: true; bytes: Buffer } | { ok: false; error: string }>
@@ -323,7 +326,12 @@ export interface Puertos {
   /** Sprint 1 · Mejora 5 · compone la pieza con foto: logo, textos y colores de la marca encima (PNG). Opcional: sin él, la foto sale como siempre */
   componer?(p: import('../../../packages/carousel-engine/src/anuncio').PedidoDeAnuncio): Promise<{ ok: true; png: Buffer; fonts_faltantes: string[]; /** S2-5 · quién dibujó: la plantilla HTML (servicio de render) o el dibujo de siempre */ motor?: 'html' | 'satori'; /** S2-5 · el servicio de render falló y se dibujó con el de siempre */ aviso_motor?: string } | { ok: false; error: string }>
   /** 11-nov · los cuadros de cada plano de un video (ffmpeg · S2-7: inicio, medio y final + señales medidas); opcional: sin él, el video no se mira y queda una ficha que bloquea */
+  /** 29-dic · M6 A · las tiras de cuadros (8 por segundo, grillas de hasta 2 s) de los planos con efectos · opcional: sin él, los efectos van en el segundo de la hoja */
+  sacarTiras?(bytes: Buffer, imagenes: import('./video/tiras').ImagenPedida[]): Promise<{ tiras: import('./video/tiras').TiraSacada[]; duracion_s: number | null; causa?: string }>
   sacarCuadros?(bytes: Buffer, planos: Plano[]): Promise<{ duracion_s: number | null; cuadros: Array<{ plano: number; segundo: number; parte?: import('./video/mirada').ParteDelPlano; bytes: Buffer }>; senales?: import('./video/mirada').SenalesDelVideo | null; /** 28-nov · las fotos del guion gráfico de la pieza (aparte de los cuadros de la mirada) */ guion_grafico?: import('./video/cuadros').CuadroDelGuionSacado[]; causa?: string }>
+  /** 29-dic · ORDEN de Emilio (CC3) · un modelo que ESCUCHA y mira el video entero (Gemini): recibe el mp4 dentro del pedido y devuelve su respuesta JSON, sin juzgar nada aquí.
+   *  Opcional: sin él, la pieza sigue sin escucha y con una ficha de sugerencia. Nunca lanza (`video/escucha.ts`) */
+  escuchar?(p: { video: Buffer; tipo: 'video/mp4'; tarea: string; tope_usd: number }): Promise<{ ok: true; respuesta: unknown; costo_usd: number; modelo: string } | { ok: false; motivo: string; /** el proveedor respondió (y cobró) pero la respuesta no sirve: lo facturado va al libro */ cobrado?: true; costo_usd?: number }>
   guardarArchivos(ruta: string, archivos: Array<{ nombre: string; bytes: Buffer; tipo: string }>): Promise<{ ok: true; urls: Record<string, string> } | { ok: false; error: string }>
   /** 29-nov · Sprint 3 · M5 · la voz APROBADA del cliente (`oficina_perfiles_de_voz`, fuera del cerebro); null = no tiene. Opcional: sin él, la pieza sale sin locución */
   perfilDeVoz?(clientId: string): Promise<import('./video/locucion').PerfilDeVoz | null | { error: string }>

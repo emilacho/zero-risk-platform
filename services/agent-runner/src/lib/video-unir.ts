@@ -16,6 +16,8 @@ import { join } from 'node:path'
 export const MAX_CLIPS = 30
 export const MAX_BYTES_POR_ARCHIVO = 60 * 1024 * 1024
 export const MAX_SEGUNDOS_POR_CLIP = 30
+/** 29-dic · M6 A · lo más que dura el video terminado que recibe el modo «solo sonido» */
+export const MAX_SEGUNDOS_SOLO_SONIDO = 180
 /** cuánto se funden los sonidos de dos planos seguidos */
 export const FUNDIDO_DE_AUDIO_S = 0.4
 /** el apagado del sonido al final del reel */
@@ -28,7 +30,11 @@ export const FPS = 30
  * el mismo cuadro del video unido. Lenovo (22-dic 00:12Z): va detrás de su propio interruptor, APAGADO; **Emilio decide** si queda siempre encendido.
  * Hallazgo: zr-vault raw/findings/2026-12-22-cc3-unidor-adelanta-un-cuadro-por-clip.md
  */
-export interface OpcionesDeUnir { cuadro_exacto?: boolean }
+export interface OpcionesDeUnir {
+  cuadro_exacto?: boolean
+  /** 29-dic · M6 A · el modo «solo sonido» (ver `validarSoloSonido`); no va con `cuadro_exacto` */
+  solo_sonido?: SoloSonido | null
+}
 /** la imagen de un clip: cortada a su plano y llevada a las medidas de la red y a 30 cuadros (el orden lo decide `cuadro_exacto`) */
 export function imagenDelClip(i: number, segundos: number, ancho: number, alto: number, o: OpcionesDeUnir = {}): string {
   const medidas = `scale=${ancho}:${alto}:force_original_aspect_ratio=increase,crop=${ancho}:${alto},setsar=1`
@@ -187,7 +193,7 @@ export function validarMezcla(m: unknown, total: number, anfitrion: string | nul
 }
 
 /** valida el pedido de unir · devuelve los errores (vacío = válido) */
-export function validarUnir(b: { clips?: unknown; relacion?: unknown; corto?: unknown; mezcla?: unknown; encima?: unknown; cola_s?: unknown; cuadro_exacto?: unknown }, anfitrion: string | null): { ok: true; clips: ClipParaUnir[]; ancho: number; alto: number; mezcla: Mezcla; grabado: Grabado; opciones: OpcionesDeUnir } | { ok: false; errores: string[] } {
+export function validarUnir(b: { clips?: unknown; relacion?: unknown; corto?: unknown; mezcla?: unknown; encima?: unknown; cola_s?: unknown; cuadro_exacto?: unknown; solo_sonido?: unknown; voz_como_llave?: unknown }, anfitrion: string | null): { ok: true; clips: ClipParaUnir[]; ancho: number; alto: number; mezcla: Mezcla; grabado: Grabado; opciones: OpcionesDeUnir } | { ok: false; errores: string[] } {
   const errores: string[] = []
   const clips = Array.isArray(b.clips) ? b.clips : null
   if (!clips || !clips.length || clips.length > MAX_CLIPS) errores.push(`\`clips\` es una lista de 1 a ${MAX_CLIPS}`)
@@ -202,7 +208,9 @@ export function validarUnir(b: { clips?: unknown; relacion?: unknown; corto?: un
     const conDesde = o.desde !== undefined
     const d = Number(o.desde)
     const minimo = conDesde ? MIN_SEGUNDOS_DE_UN_CORTE : 1
-    if (!Number.isFinite(s) || s < minimo || s > MAX_SEGUNDOS_POR_CLIP) errores.push(`clip ${i + 1}: \`segundos\` de ${minimo} a ${MAX_SEGUNDOS_POR_CLIP}`)
+    // 29-dic · M6 A · en «solo sonido» el clip es el video TERMINADO: dura lo que la pieza (hasta MAX_SEGUNDOS_SOLO_SONIDO)
+    const maximo = b.solo_sonido === true ? MAX_SEGUNDOS_SOLO_SONIDO : MAX_SEGUNDOS_POR_CLIP
+    if (!Number.isFinite(s) || s < minimo || s > maximo) errores.push(`clip ${i + 1}: \`segundos\` de ${minimo} a ${maximo}`)
     if (conDesde && (!Number.isFinite(d) || d < 0 || d > MAX_DESDE_S)) errores.push(`clip ${i + 1}: \`desde\` de 0 a ${MAX_DESDE_S}`)
     if (!mal && Number.isFinite(s)) salida.push(conDesde ? { url: String(o.url), segundos: s, desde: d } : { url: String(o.url), segundos: s })
   }
@@ -214,8 +222,72 @@ export function validarUnir(b: { clips?: unknown; relacion?: unknown; corto?: un
   errores.push(...m.errores)
   // 22-dic · cuadro exacto (opcional): solo `true` lo enciende; `false` o ausente, como hoy; otra cosa es un error
   if (b.cuadro_exacto !== undefined && typeof b.cuadro_exacto !== 'boolean') errores.push('`cuadro_exacto` es true o false')
+  const solo = validarSoloSonido(b, salida, g.grabado, m.mezcla, (clips ?? []).length)
+  errores.push(...solo.errores)
+  if (solo.solo && b.cuadro_exacto === true) errores.push('`solo_sonido` copia la imagen tal cual: no va con `cuadro_exacto`')
   if (errores.length || !med) return { ok: false, errores }
-  return { ok: true, clips: salida, ...med, mezcla: m.mezcla, grabado: g.grabado, opciones: b.cuadro_exacto === true ? { cuadro_exacto: true } : {} }
+  return { ok: true, clips: salida, ...med, mezcla: m.mezcla, grabado: g.grabado, opciones: { ...(b.cuadro_exacto === true ? { cuadro_exacto: true } : {}), ...(solo.solo ? { solo_sonido: solo.solo } : {}) } }
+}
+
+/**
+ * 29-dic · M6 A (CC3 · diseño v4, 🟢 CC6 08:28Z) · EL MODO «SOLO SONIDO»: los efectos se ponen UNA vez sobre el video YA TERMINADO (compuesto, con sus
+ * subtítulos quemados). La imagen se COPIA tal cual (`-c:v copy`: sin escala, sin fps, sin recodificar); el sonido del video entra sin un apagado nuevo
+ * (ya trae el suyo) y hay un solo volumen parejo, el de esta pasada. Solo con UN clip entero (sin `desde`), sin tomas encima ni cola, sin música
+ * y con al menos un efecto. `voz_como_llave`: los tramos de la locución (M5) SOLO marcan cuándo bajan los efectos; nunca se suman (la voz ya está en el video).
+ */
+export interface SoloSonido { voz_como_llave: boolean }
+export function validarSoloSonido(b: { solo_sonido?: unknown; voz_como_llave?: unknown }, clips: ClipParaUnir[], g: Grabado, m: Mezcla, pedidos: number): { solo: SoloSonido | null; errores: string[] } {
+  const errores: string[] = []
+  if (b.voz_como_llave !== undefined && b.voz_como_llave !== false && b.solo_sonido !== true) errores.push('`voz_como_llave` va solo con `solo_sonido`')
+  if (b.solo_sonido === undefined || b.solo_sonido === false) return { solo: null, errores }
+  if (b.solo_sonido !== true) return { solo: null, errores: [...errores, '`solo_sonido` es true o no va'] }
+  if (b.voz_como_llave !== undefined && typeof b.voz_como_llave !== 'boolean') errores.push('`voz_como_llave` es true o false')
+  const llave = b.voz_como_llave === true
+  if (pedidos !== 1) errores.push('`solo_sonido` va con UN solo clip: el video terminado')
+  if (clips.some((c) => c.desde !== undefined)) errores.push('`solo_sonido` no corta el clip (`desde`): va entero')
+  if (g.encima.length || g.cola_s > 0) errores.push('`solo_sonido` no lleva tomas encima ni cola')
+  if (m.musica !== null) errores.push('`solo_sonido` no lleva música')
+  if (!m.efectos.length) errores.push('`solo_sonido` es para poner efectos: falta al menos uno')
+  if (llave && !m.voz.length) errores.push('`voz_como_llave` pide los tramos de la voz en `mezcla.voz`')
+  if (!llave && m.voz.length) errores.push('en `solo_sonido` la voz ya está en el video: sus tramos van solo con `voz_como_llave`')
+  return { solo: { voz_como_llave: llave }, errores }
+}
+
+/**
+ * los argumentos del modo «solo sonido» · `conAudio` dice si el video trae sonido (si no, el fondo es silencio). La salida dura lo que el video.
+ * Imagen: `-map 0:v -c:v copy` (la misma, byte a byte). Sonido: el del video + los efectos (con su llave) → UN `loudnorm` → recortado al largo.
+ */
+export function argumentosDeSoloSonido(entrada: string, segundos: number, conAudio: boolean, salida: string, z: { m: Mezcla; voz: string[]; efectos: string[] }, solo: SoloSonido): string[] {
+  const total = segundos
+  const args: string[] = ['-hide_banner', '-nostdin', '-y', '-i', entrada]
+  const f: string[] = []
+  let k = 1
+  let fondo = '[0:a]'
+  if (!conAudio) { args.push('-f', 'lavfi', '-t', String(total), '-i', 'anullsrc=r=48000:cl=stereo'); fondo = `[${k++}:a]` }
+  f.push(`${fondo}aformat=sample_rates=48000:channel_layouts=stereo,apad,atrim=duration=${total},asetpts=PTS-STARTPTS[fondo]`)
+  let llave = ''
+  if (!z.m.efectos_sin_bajar) {
+    if (solo.voz_como_llave) {
+      // la voz SOLO como llave: sus tramos se juntan y van al compresor de los efectos; nunca a la salida
+      const tramos: string[] = []
+      for (const [i, t] of z.m.voz.entries()) { args.push('-i', z.voz[i]); f.push(`[${k++}:a]${ubicar(t.en_s, total)}[vz${i}]`); tramos.push(`[vz${i}]`) }
+      f.push(sumar(tramos, '[llave_fx]'))
+      f.push('[fondo]anull[amb]')
+    } else {
+      f.push('[fondo]asplit=2[amb][llave_video]', `[llave_video]${BANDA_DE_LA_VOZ}[llave_fx]`)
+    }
+    llave = '[llave_fx]'
+  } else f.push('[fondo]anull[amb]')
+  const fx: string[] = []
+  for (const [i, e] of z.m.efectos.entries()) { args.push('-i', z.efectos[i]); f.push(`[${k++}:a]volume=${e.volumen_db}dB,${ubicar(e.en_s, total)}[fx${i}]`); fx.push(`[fx${i}]`) }
+  f.push(sumar(fx, '[efectos_plenos]'))
+  if (z.m.efectos_sin_bajar) f.push(`[efectos_plenos]volume=${z.m.efectos_sin_bajar.refuerzo_db}dB[efectos]`)
+  else f.push(`[efectos_plenos]${llave}${BAJAR_POR_LA_VOZ}[efectos]`)
+  f.push(sumar(['[amb]', '[efectos]'], '[mezcla]', `atrim=duration=${total}`))
+  f.push(`[mezcla]${VOLUMEN},atrim=duration=${total}[a]`)
+  args.push('-filter_complex', f.join(';'), '-map', '0:v', '-map', '[a]', '-c:v', 'copy',
+    '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-t', String(total), '-movflags', '+faststart', '-threads', '2', salida)
+  return args
 }
 
 /** 13-dic · las tomas de apoyo y la cola: cada toma cae entera dentro de la línea, ninguna pisa a otra; la cola de 0 a MAX_COLA_S */
@@ -430,10 +502,16 @@ export function leerInforme(stderr: string): { audio: boolean; ancho: number | n
 }
 
 /** ¿el clip trae sonido? (`ffmpeg -i` sin salida termina con error, pero describe las pistas) */
-async function tieneAudio(ruta: string, correr: typeof ejecutar = ejecutar): Promise<boolean> {
+async function informeDe(ruta: string, correr: typeof ejecutar = ejecutar): Promise<ReturnType<typeof leerInforme>> {
   const r = await correr(binarioDeFfmpeg(), ['-hide_banner', '-nostdin', '-i', ruta], 30)
-  return leerInforme(r.err).audio
+  return leerInforme(r.err)
 }
+
+/**
+ * 29-dic · M6 A (🟡 CC6 09:07Z) · en «solo sonido» la salida dura lo que dura el VIDEO, medido: quien pide puede no saber el largo exacto (la placa final
+ * del grabado se suma después de la línea) y un `-t` más corto la cortaría. Sin medida, lo pedido.
+ */
+export const largoDeSoloSonido = (medido: number | null, pedido: number): number => (medido !== null && Number.isFinite(medido) && medido > 0 ? redondo3(medido) : pedido)
 
 async function enCarpeta<T>(trabajo: (dir: string) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'unir-'))
@@ -474,13 +552,17 @@ export async function unir(clips: ClipParaUnir[], ancho: number, alto: number, f
       const ruta = join(dir, `c${i}.mp4`); await writeFile(ruta, await bajar(c.url, f)); entradas.push(ruta)
     }
     for (const e of grabado.encima) await comprobarLecturaPorRango(e.url, f)
-    const conAudio: boolean[] = []
-    for (const e of entradas) conAudio.push(await tieneAudio(e, correr))
+    const informes: Array<ReturnType<typeof leerInforme>> = []
+    for (const e of entradas) informes.push(await informeDe(e, correr))
+    const conAudio = informes.map((x) => x.audio)
     const guardar = async (url: string, nombre: string): Promise<string> => { const ruta = join(dir, nombre); await writeFile(ruta, await bajar(url, f)); return ruta }
     const pistas = hayMezcla(mezcla) ? await bajarPistas(mezcla, guardar) : undefined
     const salida = join(dir, 'unido.mp4')
     const vestido = grabado.encima.length > 0 || grabado.cola_s > 0 ? { g: grabado, encima: grabado.encima.map((e) => e.url) } : undefined
-    const r = await correr(binarioDeFfmpeg(), argumentosDeUnir(entradas, clips, conAudio, ancho, alto, salida, pistas, vestido, o))
+    // 29-dic · M6 A · solo sonido: la imagen del video terminado se copia; solo se ponen los efectos
+    const solo = o.solo_sonido ?? null
+    const args = solo && pistas ? argumentosDeSoloSonido(entradas[0], largoDeSoloSonido(informes[0].segundos, clips[0].segundos), conAudio[0], salida, pistas, solo) : argumentosDeUnir(entradas, clips, conAudio, ancho, alto, salida, pistas, vestido, o)
+    const r = await correr(binarioDeFfmpeg(), args)
     if (r.codigo !== 0) throw new Error(`ffmpeg no pudo unir (${r.codigo}): ${r.err.slice(-600)}`)
     return readFile(salida)
   }))

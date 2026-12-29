@@ -147,6 +147,8 @@ export function tareaDeLaMirada(o: {
   imagenes_clave?: Array<{ n: number; url: string }>; senales?: SenalesDelVideo | null; max?: number
   /** 19-nov · ADENDA 1 · P2b (CC5): el manual y el plan del cliente, ENTEROS, para que los ojos del video juzguen contra la marca y no solo contra el guion · ausentes = el pedido de siempre */
   manual_texto?: string; plan_texto?: string | null
+  /** 29-dic · ORDEN de Emilio (CC3) · lo que oyó el modelo que escuchó el video entero (`escucha.ts`, `escuchaLegible`) · ausente o vacío = el pedido de siempre */
+  escucha_texto?: string | null
   /** 21-dic · M8 (CC5) · la «## Estructura» de la mesa, solo con `bloques_en_la_revision` encendido · ausente = el pedido de siempre */
   estructura?: string | null
 }): { task: string; images: string[] } {
@@ -174,6 +176,7 @@ export function tareaDeLaMirada(o: {
     ...(o.estructura ? [seccionDeLosBloques(o.estructura)] : []),
     ...(o.senales ? ['## Lo que midió ffmpeg\nEn cada plano dice si hubo cambios de escena dentro del plano, segundos en negro o imagen congelada. Es un DATO, no un veredicto: un corte puede ser lo que el plano pedía y una imagen quieta puede ser intencional. Tú decides si importa para lo que el plano tenía que contar.'] : []),
     ...(medidasLegibles(o.senales?.medidas) ? [`## Lo que midió el código (cuadro 0, cuadro a cuadro y audio)\nTambién es DATO: un salto de brillo puede ser un destello buscado y un silencio, una pausa. Tú decides.\n${medidasLegibles(o.senales?.medidas)}`] : []),
+    ...(o.escucha_texto ? [`## Lo que oyó un modelo que escuchó el video entero (DATO)\nTú solo ves cuadros quietos; este modelo recibió el video con su sonido. Úsalo como dato: tú decides si algo de esto hace que la pieza no cuente lo que pide el guion.\n${o.escucha_texto}`] : []),
     `## Las imágenes que te muestro (por plano: su imagen clave si la hubo, y sus cuadros de inicio, medio y final)${vistos && vistos < o.planos.length ? ` · son ${vistos} de ${o.planos.length} planos (los demás no se muestran: no juzgues lo que no ves)` : ''}\n${lineas.join('\n') || '- (ninguna)'}`,
     `## Tu trabajo\nMira el video como lo haría el dueño de la pieza antes de publicarla. Decide TÚ, plano por plano, si cada clip cumple su ROL en la historia y si cuenta lo mismo que su imagen clave (el producto, el encuadre, cómo termina); y si el video entero cuenta lo que pide la fila, en orden. Al final lo importante lo decides tú leyendo el guion y la fila; repasa siempre, como mínimo, esta lista: ${CRITICAS_FIJAS.join('; ')}. Si algo importante falta o está cambiado, di qué y en qué plano, di en «campo» qué campo de la hoja hay que cambiar (Se ve, Dice, Movimiento, Prompt de imagen, Prompt de video, Audio, Texto en pantalla…) y en «limite» cuánto, con algo medible («máx. 12 palabras», «la voz dura 16 s y el plano 10 s», «el producto entra antes del segundo 2»), y escribe en «para_la_mesa» lo que el equipo creativo tendría que corregir para que el próximo video sí lo cuente. Si coincide, dilo y no inventes defectos.`,
     ...(o.errorDeFormato ? [`## Corrige el formato\n${o.errorDeFormato}`] : []),
@@ -228,14 +231,17 @@ export const CRITICAS_FIJAS: readonly string[] = [
 ]
 
 /** lo que la mesa recibe cuando el video vuelve (la dirección lo lee como devolución): qué faltó por plano y lo que el agente pide. Puro */
-export function avisoDeLaMiradaALaMesa(m: MiradaDelVideo): string {
-  return [
+/** 29-dic · (CC3) `escucha`: lo que oyó el modelo que escuchó el video entero (`escuchaLegible`); va aparte, como dato, para quien rehace (la mesa o el editor) */
+export function avisoDeLaMiradaALaMesa(m: MiradaDelVideo, escucha?: string | null): string {
+  const aviso = [
     'Un agente miró el video terminado (inicio, medio y final de cada plano, contra su rol y su imagen clave) y NO cuenta lo que pide el guion. Rehagan el guion para que el video se filme con esto resuelto:',
     ...m.faltantes.map(lineaDeLaDevolucion),
     ...(m.orden_respetado === false ? ['- el orden de los planos no se respeta'] : []),
     ...(m.por_bloque ?? []).filter((b) => !b.cumple).map(lineaDelBloque),
     ...(m.para_la_mesa ? [`Lo que pide el agente: ${m.para_la_mesa}`] : []),
   ].join('\n').slice(0, 3000)
+  // lo oído va entero, sin recorte (no se recorta lo que lee un agente)
+  return escucha ? `${aviso}\n\nLo que se oyó en la pieza terminada (dato; ustedes deciden si importa):\n${escucha}` : aviso
 }
 
 /** lo que la jefatura lee como contexto: lo que vio el agente, legible */

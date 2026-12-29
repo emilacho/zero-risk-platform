@@ -33,6 +33,8 @@ import { enviarPiezaASlack, leerNotasParaElProductor, piezaParaSlackDeLaBandeja,
 import { briefDeLaCampanaParaRevisar, carpetaParaRevisar } from '../jefatura/revision/carpeta-para-revisar'
 import { adjuntoDelCliente } from '../portero-alimenta/contexto-del-cliente'
 import { sacarCuadros } from './video/cuadros'
+import { sacarTiras } from './video/tiras'
+import { escucharConGemini } from '../gemini/escuchar'
 import { existePorHead, guardarComprobando } from './guardado-comprobado'
 import { pedirPng, type ServicioDeRender } from '../render-html/cliente'
 import { perfilDelAdjunto, type PerfilParaLectores } from '../perfil-del-publico/lectores'
@@ -451,7 +453,7 @@ export function crearPuertos(db: Db, env: Entorno, f: Fetch = fetch, ahora: () =
         if (!base) return { ok: false, error: 'RAILWAY_AGENT_RUNNER_URL no configurado: no se pueden unir los clips' }
         const corto = { '480p': 480, '720p': 720, '1080p': 1080 }[p.resolucion.toLowerCase()] ?? 720
         try {
-          const r = await f(`${base}/video/unir`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-internal-auth': env.internalKey }, body: JSON.stringify({ clips: p.clips, relacion: p.relacion, corto, ...(p.mezcla && (p.mezcla.efectos.length || p.mezcla.voz.length || p.mezcla.musica) ? { mezcla: p.mezcla } : {}), ...(p.encima?.length ? { encima: p.encima } : {}), ...(p.cola_s ? { cola_s: p.cola_s } : {}), ...(p.cuadro_exacto ? { cuadro_exacto: true } : {}) }), signal: AbortSignal.timeout(600000) })
+          const r = await f(`${base}/video/unir`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-internal-auth': env.internalKey }, body: JSON.stringify({ clips: p.clips, relacion: p.relacion, corto, ...(p.mezcla && (p.mezcla.efectos.length || p.mezcla.voz.length || p.mezcla.musica) ? { mezcla: p.mezcla } : {}), ...(p.encima?.length ? { encima: p.encima } : {}), ...(p.cola_s ? { cola_s: p.cola_s } : {}), ...(p.cuadro_exacto ? { cuadro_exacto: true } : {}), ...(p.solo_sonido === true ? { solo_sonido: true } : {}), ...(p.voz_como_llave === true ? { voz_como_llave: true } : {}) }), signal: AbortSignal.timeout(600000) })
           if (!r.ok || (r.headers.get('content-type') ?? '') !== 'video/mp4') { const j = (await r.json().catch(() => ({}))) as Fila; return { ok: false, error: String(j.detail ?? (Array.isArray(j.errores) ? (j.errores as unknown[]).join(' · ') : j.error) ?? `HTTP ${r.status}`) } }
           const bytes = Buffer.from(await r.arrayBuffer())
           return bytes.length ? { ok: true, bytes } : { ok: false, error: 'el unidor devolvió un video vacío' }
@@ -525,6 +527,9 @@ export function crearPuertos(db: Db, env: Entorno, f: Fetch = fetch, ahora: () =
     },
     // 11-nov · los cuadros del video terminado (ffmpeg del servidor; el mismo que saca las capturas de los videos del cerebro)
     sacarCuadros: (bytes, planos) => sacarCuadros({ bytes, planos }),
+    sacarTiras: (bytes, imagenes) => sacarTiras({ bytes, imagenes }),
+    // 29-dic · ORDEN de Emilio (CC3) · el modelo que escucha la pieza terminada (Gemini; sin `GEMINI_API_KEY` no llama y lo dice). Apagado por la plantilla
+    escuchar: (p) => escucharConGemini(p),
     async guardarArchivos(ruta, archivos) {
       // frontera: el bucket `client-websites` es de la WEB del cliente (dueño: CC#4). La oficina escribe SOLO en el suyo; sin `OFICINA_BUCKET` no escribe (falla visible)
       const bucket = (env.bucket ?? '').trim()

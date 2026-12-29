@@ -27,10 +27,11 @@ import { chequeosExactos, fichaConCierreVivo } from './exactos-de-la-ficha'
 import { fechaDeLaFila } from './piezas-por-publicar'
 import { previueloDeLaminas } from './identidad-visual'
 import { armarPedidoL, contextoDeRevisorL, decisionDeReImagenL, ejecutarCodigoL, familiaDeLaminas, procesarValorL, resumenDeCierreL, saltoL, sinLecturaDeMirarL } from './orquestador-laminas'
-import { armarPedidoV, calidadDeLaPieza, calidadEnLaPropuestaEncendida, cabeLaVuelta, contextoDeRevisorV, costoDeVolver, ejecutarCodigoV, quedaVueltaDelPaso, enviarVideo, familiaDeVideo, procesarValorV, resumenDeCierreV, sinLecturaDeMirarV, sinRespuestaDelSubtituladoV, sinLecturaDelDirectorV, sinLecturaDelSubtituladoV, sinLecturaDeRevisarImagenesClaveV, TOPE_POR_VIDEO } from './orquestador-video'
+import { armarPedidoV, calidadDeLaPieza, calidadEnLaPropuestaEncendida, cabeLaVuelta, contextoDeRevisorV, costoDeVolver, ejecutarCodigoV, quedaVueltaDelPaso, enviarVideo, familiaDeVideo, procesarValorV, resumenDeCierreV, sinLecturaDeMirarV, sinRespuestaDelSubtituladoV, sinColocacionV, sinLecturaDelDirectorV, sinLecturaDelSubtituladoV, sinLecturaDeRevisarImagenesClaveV, TOPE_POR_VIDEO } from './orquestador-video'
 import { PASO_DIRIGIR_PLANOS } from './video/director'
 import { PASO_REVISAR_CADA_CLIP, PASO_REVISAR_LOS_REPETIDOS } from './video/cada-clip'
 import { PASO_SUBTITULAR } from './video/subtitulado'
+import { esPasoDeColocar } from './video/efectos-mirando'
 import { avisoDeLaCotizacion, vistaPreviaDelCambio } from './video/cambio'
 import { FUNCION_BORRADOR_VIDEO } from './video/borradores'
 import { alLlegarAlPaso, decidir, FUNCION_APROBAR_PROPUESTAS, metadataDeAvisosDeConcepto, TURNO_DEL_DUENO, type DecisionDelDueno } from './video/aprobacion'
@@ -580,7 +581,7 @@ export function sinLecturaDeMirar(paso: Paso, e: Estado, errores: string[]): Res
 // 20-nov · punto 3 · la mirada del creativo sobre la imagen final también: ilegible, esa vuelta no edita nada y la mirada de otro proveedor juzga lo que hay
 // M14 · el director también: su respuesta ilegible tras el reintento NO tumba el encargo (los clips ya están pagados); se une como salió (`sinLecturaDelDirectorV`)
 // 10-dic · E2 · el agente que subtitula también: su respuesta ilegible tras el reintento NO tumba el encargo; se compone con las palabras del oído (`sinLecturaDelSubtituladoV`)
-const ES_MIRAR = (clave: string): boolean => clave === 'mirar' || clave === 'reimagen_mirar' || clave === PASO_MIRAR_VIDEO || clave === PASO_REVISAR_IMAGENES_CLAVE || clave === PASO_CORREGIR_IMAGEN || clave === PASO_DIRIGIR_PLANOS || clave === PASO_SUBTITULAR || ES_REVISION_DE_CLIPS(clave)
+const ES_MIRAR = (clave: string): boolean => clave === 'mirar' || clave === 'reimagen_mirar' || clave === PASO_MIRAR_VIDEO || clave === PASO_REVISAR_IMAGENES_CLAVE || clave === PASO_CORREGIR_IMAGEN || clave === PASO_DIRIGIR_PLANOS || clave === PASO_SUBTITULAR || ES_REVISION_DE_CLIPS(clave) || esPasoDeColocar(clave)
 // 21-dic · CC5 · la revisión de cada clip también: ilegible tras su reintento, cada clip revisado queda para una persona (ficha que bloquea) y la pieza sigue
 const ES_REVISION_DE_CLIPS = (clave: string): boolean => clave === PASO_REVISAR_CADA_CLIP || clave === PASO_REVISAR_LOS_REPETIDOS
 
@@ -989,6 +990,12 @@ export async function recibirResultado(P: Puertos, encargoId: string, n: number,
   }
   // 10-dic · E2 · 🟡 de CC6 21:01Z · el agente que subtitula volvió SIN respuesta (cortó por su tope de gasto, o error del turno que no es causa externa):
   // los clips ya están pagados y el video está unido, así que el encargo NO cae: se compone con las palabras del oído y el aviso dice por qué. Sin reintento.
+  // 29-dic · M6 A · el agente que coloca los efectos volvió SIN respuesta: ese lote queda en la hoja y el encargo sigue (los efectos se ponen igual)
+  if (esPasoDeColocar(paso.clave) && (res.error || typeof res.texto !== 'string')) {
+    const motivo = res.error ?? 'respuesta vacía'
+    await aplicarResultado(P, enc, pl, sig.indice, { ...sinColocacionV(e, paso.clave, `el agente no respondió (${motivo})`), costo_usd: costo }, { vuelta: sig.vuelta, turno: { ...turnoBase, estado: 'hecho', error: `sin respuesta del agente: ${motivo} · sus efectos quedan en la hoja` }, gastos: gastoModelo, n })
+    return avanzar(P, enc.id)
+  }
   if (paso.clave === PASO_SUBTITULAR && (res.error || typeof res.texto !== 'string')) {
     const motivo = res.error ?? 'respuesta vacía'
     await aplicarResultado(P, enc, pl, sig.indice, { ...sinRespuestaDelSubtituladoV(e, motivo), costo_usd: costo }, { vuelta: sig.vuelta, turno: { ...turnoBase, estado: 'hecho', error: `sin respuesta del agente: ${motivo} · se compone con las palabras del oído` }, gastos: gastoModelo, n })
@@ -1022,7 +1029,7 @@ export async function recibirResultado(P: Puertos, encargoId: string, n: number,
   if (!p.ok && p.accion === 'reintentar') return pedirReintento(p.mensaje_de_error, 'formato: reintento')
   // 11-nov · «mirar» ilegible tras su reintento: la pieza sigue con la imagen SIN juzgar y una ficha que bloquea (una persona mira); nunca se cae el encargo por la forma de la respuesta
   if (!p.ok && ES_MIRAR(paso.clave)) {
-    const sl = ES_REVISION_DE_CLIPS(paso.clave) ? procesarValorV(paso, {}, e, pl)!.res : paso.clave === PASO_CORREGIR_IMAGEN ? sinLecturaDeLaCorreccion(e, p.errores) : familiaDeLaminas(pl) ? sinLecturaDeMirarL(paso, e, p.errores) : paso.clave === PASO_MIRAR_VIDEO ? sinLecturaDeMirarV(e, p.errores) : paso.clave === PASO_DIRIGIR_PLANOS ? sinLecturaDelDirectorV(p.errores) : paso.clave === PASO_SUBTITULAR ? sinLecturaDelSubtituladoV(e, p.errores) : paso.clave === PASO_REVISAR_IMAGENES_CLAVE ? sinLecturaDeRevisarImagenesClaveV(e, p.errores) : sinLecturaDeMirar(paso, e, p.errores)
+    const sl = ES_REVISION_DE_CLIPS(paso.clave) ? procesarValorV(paso, {}, e, pl)!.res : paso.clave === PASO_CORREGIR_IMAGEN ? sinLecturaDeLaCorreccion(e, p.errores) : familiaDeLaminas(pl) ? sinLecturaDeMirarL(paso, e, p.errores) : paso.clave === PASO_MIRAR_VIDEO ? sinLecturaDeMirarV(e, p.errores) : paso.clave === PASO_DIRIGIR_PLANOS ? sinLecturaDelDirectorV(p.errores) : paso.clave === PASO_SUBTITULAR ? sinLecturaDelSubtituladoV(e, p.errores) : esPasoDeColocar(paso.clave) ? sinColocacionV(e, paso.clave, `la respuesta no se pudo leer: ${p.errores.join(' · ')}`) : paso.clave === PASO_REVISAR_IMAGENES_CLAVE ? sinLecturaDeRevisarImagenesClaveV(e, p.errores) : sinLecturaDeMirar(paso, e, p.errores)
     const { [`fmt:${paso.clave}`]: _fm, ...vueltasSinFmt } = e.vueltas
     void _fm
     await aplicarResultado(P, { ...enc, estado_del_motor: { ...e, vueltas: vueltasSinFmt } }, pl, sig.indice, { ...sl, costo_usd: costo }, { vuelta: sig.vuelta, turno: { ...turnoBase, estado: 'hecho', error: `formato ilegible tras ${intentos + 1} intento(s): ${p.errores.slice(0, 2).join(' · ')} · sigue sin juzgar la imagen` }, gastos: gastoModelo, n })
