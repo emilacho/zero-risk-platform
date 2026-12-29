@@ -47,6 +47,8 @@ export const FUNCIONES_REGISTRADAS = [
   'leer_transcripciones',
   // 22-dic · «3D desde foto» (CC4) · el modelo 3D del producto real que pidió la hoja (`video/modelo-3d-del-plano.ts`; gasta en fal: hasta 2 objetos por pieza)
   'modelo_3d',
+  // 22-dic · S4-14 (2) (CC3) · la limpieza de voz de las tomas del cliente: mide y aplica DeepFilterNet en el unidor; no decide (`video/limpieza-de-voz.ts`; US$ 0: corre en nuestro servicio)
+  'limpieza_de_voz',
 ] as const
 /** funciones de código que SÍ gastan (un proveedor de imágenes o de video, no un modelo de texto): su tope puede ser mayor que 0 */
 /** 01-dic · `locucion` gasta cuando la voz del cliente es de pago por uso (OpenAI, DALE de Emilio 12:16Z): su tope también puede ser mayor que 0 */
