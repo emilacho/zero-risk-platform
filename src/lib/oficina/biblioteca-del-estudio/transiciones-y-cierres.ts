@@ -3,17 +3,15 @@
  *  · Bang Motion · Copyright (c) 2026 Bang Tutorial · MIT · commit c1aa65e · solo el texto de las ideas (no se copia código).
  *  · Transiciones: el menú de `references/techniques.md` §4c (9). Cierres: el «Menu penutup» de `references/opener-konsep.md` (14).
  *  · Las aperturas de ese repo (las 17 estructuras) ya están en `motion.ts` (M17d).
- *  · Lo que la fuente rechaza («un bloque plano de color que barre el cuadro», «la misma transición en todos los cortes») va como riesgo, no como regla.
  * Describen, no ordenan. Cómo se animan en la composición es trabajo de CC4 (M4/M7). Puro. US$ 0.
  */
 import type { FichaDelEstudio } from './ficha'
 
 const BANG = 'Bang Motion (MIT, bangtutorial)'
-const REPETIR = 'repetir la misma transición en todos los cortes: la pieza se vuelve predecible'
 
 type Base = Omit<FichaDelEstudio, 'clase' | 'fuente'>
 
-const transicion = (f: Base): FichaDelEstudio => ({ ...f, clase: 'transicion', riesgos: [...f.riesgos, REPETIR], fuente: `${BANG}, menú de transiciones` })
+const transicion = (f: Base): FichaDelEstudio => ({ ...f, clase: 'transicion', fuente: `${BANG}, menú de transiciones` })
 const cierre = (f: Base): FichaDelEstudio => ({ ...f, clase: 'estructura', fuente: `${BANG}, menú de cierres` })
 
 const LOGO_REAL = 'el logo real del cliente: no se inventa ni se redibuja'
@@ -28,7 +26,6 @@ export const FICHAS_DE_TRANSICION_Y_CIERRE: readonly FichaDelEstudio[] = [
     ritmo: 'un empuje que acelera hacia el corte',
     como_se_ve: ['capas que se abren al paso de la cámara', 'lo cercano pasa veloz y desenfocado'],
     pide: { duro: [], ayuda: ['un motivo para entrar: una pantalla, un hueco, una puerta'] },
-    riesgos: ['un acercamiento sin motivo se siente como efecto de choque', 'más de uno por pieza cansa'],
     ejemplos: ['la cámara se mete en la pantalla del celular y sale en la escena siguiente', 'se entra por la vitrina de una tienda'],
     parientes: ['transicion_cambio_de_fondo'],
   }),
@@ -38,7 +35,6 @@ export const FICHAS_DE_TRANSICION_Y_CIERRE: readonly FichaDelEstudio[] = [
     que_logra: ['algo premium y táctil', 'continuidad: un objeto le pasa la posta al otro'],
     como_se_ve: ['tarjetas o paneles con perspectiva', 'un giro de unos 35° que se endereza al llegar'],
     pide: { duro: [], ayuda: ['objetos con forma de tarjeta: una foto, una pantalla, un producto en caja'] },
-    riesgos: ['girar cosas que no tienen grosor se ve de plantilla'],
     ejemplos: ['la tarjeta de un plan da la vuelta y muestra el siguiente', 'fotos del catálogo que entran girando una tras otra'],
     parientes: ['transicion_objeto_por_el_lente'],
   }),
@@ -48,7 +44,6 @@ export const FICHAS_DE_TRANSICION_Y_CIERRE: readonly FichaDelEstudio[] = [
     que_logra: ['un corte de cine', 'un objeto de la marca protagoniza el cambio'],
     como_se_ve: ['el objeto crece de 1 a unas 2,5 veces', 'desenfoque en la dirección del movimiento'],
     pide: { duro: [], ayuda: ['un objeto con volumen que tenga sentido para la marca'] },
-    riesgos: ['un bloque plano de color que barre el cuadro se ve raro y barato'],
     ejemplos: ['la llave del local vuela hacia la cámara y del otro lado aparece el local abierto', 'una tarjeta de vidrio con el precio pasa por delante'],
     parientes: ['transicion_tarjeta_que_gira', 'transicion_cambio_de_fondo'],
   }),
@@ -58,7 +53,6 @@ export const FICHAS_DE_TRANSICION_Y_CIERRE: readonly FichaDelEstudio[] = [
     que_logra: ['un cambio suave y cálido', 'sensación de película'],
     como_se_ve: ['un resplandor que cubre entre el 40 y el 60 % del cuadro, no todo', 'el color del resplandor es el de acento de la marca'],
     pide: { duro: [], ayuda: ['los colores de la marca'] },
-    riesgos: ['una línea de luz que cruza el cuadro se ve barata', 'si tapa todo, parece un fundido a blanco'],
     ejemplos: ['el atardecer en una terraza que pasa al interior de noche', 'un cambio de escena en un video de boda'],
     parientes: ['transicion_cambio_de_fondo'],
   }),
@@ -68,7 +62,6 @@ export const FICHAS_DE_TRANSICION_Y_CIERRE: readonly FichaDelEstudio[] = [
     que_logra: ['la marca presente en el cambio sin decirlo', 'recordación'],
     como_se_ve: ['un hueco con la forma del logo que se agranda', 'la escena nueva se ve adentro antes de llenarlo todo'],
     pide: { duro: [LOGO_REAL], ayuda: ['un logo con forma clara'] },
-    riesgos: ['con un logo de forma débil no se entiende qué es el hueco'],
     ejemplos: ['la letra inicial de la marca se abre y muestra el taller', 'el círculo del logo crece y deja ver el plato'],
     parientes: ['transicion_cambio_de_fondo'],
   }),
@@ -79,7 +72,6 @@ export const FICHAS_DE_TRANSICION_Y_CIERRE: readonly FichaDelEstudio[] = [
     ritmo: 'unos 0,3 s, con dirección que cambia de un uso al siguiente',
     como_se_ve: ['un desplazamiento corto y borroso', 'la dirección alterna entre izquierda y derecha'],
     pide: { duro: [], ayuda: [] },
-    riesgos: ['si deja ver un hueco negro, se lee como «pasar de página»', 'un giro brusco con zoom es lenguaje de editor de video, no de diseño'],
     ejemplos: ['un reel de ofertas que pasa de producto en producto', 'el cambio entre dos jugadas en un video deportivo'],
   }),
   transicion({
@@ -88,7 +80,6 @@ export const FICHAS_DE_TRANSICION_Y_CIERRE: readonly FichaDelEstudio[] = [
     que_logra: ['un paso narrativo: de una idea a la siguiente', 'calma'],
     como_se_ve: ['lo viejo se achica y se nubla', 'lo nuevo entra en foco'],
     pide: { duro: [], ayuda: [] },
-    riesgos: ['lento para piezas de mucho ritmo'],
     ejemplos: ['de la vitrina al detalle del producto', 'del recuerdo al presente en una historia de marca'],
   }),
   transicion({
@@ -98,7 +89,6 @@ export const FICHAS_DE_TRANSICION_Y_CIERRE: readonly FichaDelEstudio[] = [
     ritmo: 'la salida y la entrada se cruzan; ese cruce es lo que da vida',
     como_se_ve: ['salidas rápidas con desenfoque', 'entradas que empiezan antes de que la salida termine'],
     pide: { duro: [], ayuda: [] },
-    riesgos: ['si se cruzan demasiado, el ojo no sabe qué leer'],
     ejemplos: ['los ingredientes salen mientras entra el plato terminado', 'las palabras de una frase se van mientras llega la siguiente'],
   }),
   transicion({
@@ -107,7 +97,6 @@ export const FICHAS_DE_TRANSICION_Y_CIERRE: readonly FichaDelEstudio[] = [
     que_logra: ['marca el inicio de un segmento nuevo', 'el cambio se siente natural, no un salto'],
     como_se_ve: ['un empuje, una tarjeta, un objeto, una luz o una máscara tapa el cuadro', 'al destaparse, el fondo ya es otro'],
     pide: { duro: [], ayuda: [] },
-    riesgos: ['sin algo que tape, el cambio de fondo es un salto brusco'],
     ejemplos: ['de la noche al día en el recorrido de un negocio', 'del problema en gris a la solución en los colores de la marca'],
     parientes: ['transicion_empuje_3d', 'transicion_objeto_por_el_lente', 'transicion_barrido_de_luz', 'transicion_mascara_de_marca'],
   }),
@@ -119,7 +108,6 @@ export const FICHAS_DE_TRANSICION_Y_CIERRE: readonly FichaDelEstudio[] = [
     que_logra: ['la marca como desenlace natural', 'recordación'],
     como_se_ve: ['una transformación continua del objeto al logo'],
     pide: { duro: [LOGO_REAL], ayuda: ['un objeto cuya forma se parezca algo al logo'] },
-    riesgos: ['una transformación forzada se ve torpe'],
     ejemplos: ['la taza de café se convierte en el círculo del logo', 'el camino del recorrido se cierra en la letra de la marca'],
     parientes: ['cierre_camara_se_aleja_y_es_el_logo'],
   }),
@@ -129,7 +117,6 @@ export const FICHAS_DE_TRANSICION_Y_CIERRE: readonly FichaDelEstudio[] = [
     que_logra: ['sorpresa al final', 'la marca contiene la historia'],
     como_se_ve: ['un alejamiento largo', 'la escena entera dibuja el logo'],
     pide: { duro: [LOGO_REAL], ayuda: [] },
-    riesgos: ['si el logo no se reconoce desde lejos, el remate se pierde'],
     ejemplos: ['las mesas del restaurante vistas desde arriba forman el logo', 'las calles del mapa de entregas dibujan la marca'],
     parientes: ['cierre_logo_nace_del_objeto'],
   }),
@@ -139,7 +126,6 @@ export const FICHAS_DE_TRANSICION_Y_CIERRE: readonly FichaDelEstudio[] = [
     que_logra: ['la marca queda dicha sin un cartel aparte', 'remate limpio'],
     como_se_ve: ['una frase corta en pantalla', 'una palabra se desvanece y en su lugar entra el logo'],
     pide: { duro: [LOGO_REAL], ayuda: ['una frase final corta'] },
-    riesgos: ['con una frase larga el cambio pasa desapercibido'],
     ejemplos: ['«Tu casa, más segura con [logo]»', '«El mejor café es [logo]»'],
   }),
   cierre({
@@ -148,7 +134,6 @@ export const FICHAS_DE_TRANSICION_Y_CIERRE: readonly FichaDelEstudio[] = [
     que_logra: ['la acción se ve hecha, no pedida', 'naturalidad'],
     como_se_ve: ['una mano o un cursor presiona un botón real', 'la respuesta del botón cierra la pieza'],
     pide: { duro: [], ayuda: ['un botón o un objeto que tenga sentido presionar'] },
-    riesgos: ['el logo con el llamado apilados al centro se ve de plantilla cuando el brief no pide un llamado explícito'],
     ejemplos: ['se presiona «Reservar» en la pantalla y se confirma la cita', 'el timbre de la tienda suena al tocarlo'],
   }),
   cierre({
@@ -157,7 +142,6 @@ export const FICHAS_DE_TRANSICION_Y_CIERRE: readonly FichaDelEstudio[] = [
     que_logra: ['más reproducciones: el video vuelve a empezar solo', 'sensación de pieza redonda'],
     como_se_ve: ['el final lleva al mismo encuadre del inicio'],
     pide: { duro: [], ayuda: ['pensar el inicio y el final juntos'] },
-    riesgos: ['si el salto se nota, se ve como un error'],
     ejemplos: ['la puerta que se abre al inicio se cierra al final en el mismo plano', 'la taza vacía del final es la del primer cuadro'],
     parientes: ['cierre_eco_de_la_apertura'],
   }),
@@ -168,7 +152,6 @@ export const FICHAS_DE_TRANSICION_Y_CIERRE: readonly FichaDelEstudio[] = [
     ritmo: 'después de mucho movimiento, quietud total',
     como_se_ve: ['todo congelado', 'una frase sola'],
     pide: { duro: [], ayuda: ['una frase final fuerte'] },
-    riesgos: ['con una frase floja, el silencio la deja en evidencia'],
     ejemplos: ['«Sin excusas.» tras un reel de entrenamiento', '«Hecho a mano. Desde 1998.»'],
   }),
   cierre({
@@ -177,7 +160,6 @@ export const FICHAS_DE_TRANSICION_Y_CIERRE: readonly FichaDelEstudio[] = [
     que_logra: ['cierre humano', 'la promesa cumplida se ve'],
     como_se_ve: ['el objeto en su lugar final', 'una mano que lo toma', 'la marca discreta en el objeto'],
     pide: { duro: ['el producto y su etiqueta, los reales del cliente'], ayuda: [] },
-    riesgos: ['sin placa final, quien no vio el inicio no sabe de quién es la pieza'],
     ejemplos: ['el pedido llega a la puerta y una mano lo recibe', 'la planta llega al balcón y alguien la riega'],
     parientes: ['relevo_de_objetos'],
   }),
@@ -187,7 +169,6 @@ export const FICHAS_DE_TRANSICION_Y_CIERRE: readonly FichaDelEstudio[] = [
     que_logra: ['la pieza se siente pensada de principio a fin', 'recordación'],
     como_se_ve: ['el motivo del inicio vuelve al final', 'el cuadro queda vacío como empezó'],
     pide: { duro: [LOGO_REAL], ayuda: [] },
-    riesgos: ['si la apertura fue débil, el eco no se nota'],
     ejemplos: ['la hoja que entró por la izquierda sale por la izquierda convertida en logo'],
     parientes: ['cierre_bucle'],
   }),
@@ -198,7 +179,6 @@ export const FICHAS_DE_TRANSICION_Y_CIERRE: readonly FichaDelEstudio[] = [
     ritmo: 'tipeo, borrado, tipeo y pausa de 2 a 3 s',
     como_se_ve: ['texto que se escribe y se borra en el mismo lugar', 'una pausa larga al final'],
     pide: { duro: ['la dirección web y el nombre, los reales del cliente'], ayuda: [] },
-    riesgos: ['una dirección larga se vuelve lenta de leer'],
     ejemplos: ['de «tutienda.ec» al nombre de la tienda'],
   }),
   cierre({
@@ -207,7 +187,6 @@ export const FICHAS_DE_TRANSICION_Y_CIERRE: readonly FichaDelEstudio[] = [
     que_logra: ['cierre de lanzamiento', 'el producto como protagonista'],
     como_se_ve: ['un teléfono o una computadora girando lento', 'texto que entra palabra por palabra', 'el ícono llena el cuadro y se aleja como remate'],
     pide: { duro: [PANTALLA_REAL], ayuda: ['el ícono de la aplicación'] },
-    riesgos: ['con una interfaz poco atractiva, el pedestal la pone en evidencia'],
     ejemplos: ['la aplicación de reservas gira con su pantalla de inicio', 'la tienda en línea en una tableta'],
   }),
   cierre({
@@ -217,7 +196,6 @@ export const FICHAS_DE_TRANSICION_Y_CIERRE: readonly FichaDelEstudio[] = [
     ritmo: 'un cambio por golpe de música',
     como_se_ve: ['letras enormes de la marca', 'personas que pasan a través o posan en ellas'],
     pide: { duro: [LOGO_REAL, 'si son personas del cliente, sus fotos reales'], ayuda: [] },
-    riesgos: ['funciona cuando la forma de la marca es fuerte como escenario; con una forma débil se pierde', 'es un momento firma: copiar el ejemplo de la fuente lo vuelve un cliché'],
     ejemplos: ['clientes de un gimnasio saltando a través de la inicial de la marca'],
     parientes: ['logo_como_escenario'],
   }),
@@ -227,7 +205,6 @@ export const FICHAS_DE_TRANSICION_Y_CIERRE: readonly FichaDelEstudio[] = [
     que_logra: ['un final con misterio', 'el paso a la marca como destino'],
     como_se_ve: ['un empuje hacia un hueco', 'oscuridad breve', 'el logo del otro lado'],
     pide: { duro: [LOGO_REAL], ayuda: [] },
-    riesgos: ['si ya se usó un empuje en la pieza, repetirlo al final pesa'],
     ejemplos: ['la cerradura de la puerta del local lleva al logo', 'la «O» del nombre se vuelve un túnel'],
     parientes: ['transicion_empuje_3d', 'transicion_mascara_de_marca'],
   }),
@@ -237,7 +214,6 @@ export const FICHAS_DE_TRANSICION_Y_CIERRE: readonly FichaDelEstudio[] = [
     que_logra: ['el producto como ganador', 'cierre con peso'],
     como_se_ve: ['bloques que suben y se unen en una base', 'el objeto que cae y se asienta'],
     pide: { duro: ['el producto real del cliente'], ayuda: [] },
-    riesgos: ['puede verse exagerado para productos cotidianos'],
     ejemplos: ['la zapatilla nueva cae sobre su podio', 'el trofeo del aniversario en su base'],
   }),
   cierre({
@@ -246,7 +222,6 @@ export const FICHAS_DE_TRANSICION_Y_CIERRE: readonly FichaDelEstudio[] = [
     que_logra: ['elegancia', 'la marca como última imagen'],
     como_se_ve: ['un fondo plano del color de la marca', 'el nombre pasa de borroso a nítido', 'anillos suaves alrededor'],
     pide: { duro: ['el nombre y el lema, los reales del cliente'], ayuda: ['los colores de la marca'] },
-    riesgos: ['si la pieza ya fue sobria, el cierre puede sentirse frío'],
     ejemplos: ['el cierre de un video de una firma de abogados', 'una marca de cosmética al final de su anuncio'],
   }),
 ]

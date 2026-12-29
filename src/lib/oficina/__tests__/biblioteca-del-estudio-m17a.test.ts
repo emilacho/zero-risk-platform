@@ -11,7 +11,6 @@ const BASE: FichaDelEstudio = {
   que_logra: ['la emoción se vuelve medible', 'el número se recuerda'],
   como_se_ve: ['número grande y limpio que entra con el momento clave'],
   pide: { duro: ['la cifra real, del material del cliente'], ayuda: ['una acción filmada donde el número tenga sentido'] },
-  riesgos: ['redondear «para que suene»'],
   ejemplos: ['el tiempo de respuesta en un simulacro'],
   fuente: 'carpeta de marketing, «The watch doesn\'t lie»',
 }
@@ -25,7 +24,6 @@ describe('M17a · la forma de la ficha', () => {
     expect(problemasDeLaFicha({ ...BASE, que_es: '' })).toEqual(['«Dato sobre la acción»: falta qué es'])
     expect(problemasDeLaFicha({ ...BASE, que_logra: [' '] })).toEqual(['«Dato sobre la acción»: falta qué logra'])
     expect(problemasDeLaFicha({ ...BASE, como_se_ve: [] })).toEqual(['«Dato sobre la acción»: falta cómo se ve'])
-    expect(problemasDeLaFicha({ ...BASE, riesgos: [] })).toEqual(['«Dato sobre la acción»: falta riesgos'])
     expect(problemasDeLaFicha({ ...BASE, ejemplos: [] })).toEqual(['«Dato sobre la acción»: falta ejemplos'])
     expect(problemasDeLaFicha({ ...BASE, pide: undefined as never })).toEqual(['«Dato sobre la acción»: «qué pide» va con duro y ayuda (pueden ir vacíos)'])
     expect(problemasDeLaFicha({ ...BASE, fuente: '' })).toEqual(['«Dato sobre la acción»: falta la fuente'])
@@ -43,15 +41,15 @@ describe('M17a · la forma de la ficha', () => {
   it('🔴 la ficha describe, no ordena: «cuándo sí / cuándo no», «solo se usa», «se usa cuando» y «obligatorio» no entran', () => {
     const reglamento = '«Dato sobre la acción»: habla como reglamento («cuándo sí / cuándo no», «solo se usa», «obligatorio»); la ficha describe, no ordena'
     expect(problemasDeLaFicha({ ...BASE, que_logra: ['Cuándo sí: clientes con producto'] })).toEqual([reglamento])
-    expect(problemasDeLaFicha({ ...BASE, riesgos: ['cuando no hay cifra'] })).toEqual([])
-    expect(problemasDeLaFicha({ ...BASE, riesgos: ['cuándo no: servicios'] })).toEqual([reglamento])
+    expect(problemasDeLaFicha({ ...BASE, como_se_ve: ['cuando no hay cifra'] })).toEqual([])
+    expect(problemasDeLaFicha({ ...BASE, como_se_ve: ['cuándo no: servicios'] })).toEqual([reglamento])
     expect(problemasDeLaFicha({ ...BASE, como_se_ve: ['solo se usa en lanzamientos'] })).toEqual([reglamento])
     expect(problemasDeLaFicha({ ...BASE, ejemplos: ['se usa cuando hay cifra'] })).toEqual([reglamento])
     expect(problemasDeLaFicha({ ...BASE, pide: { duro: [], ayuda: ['es obligatoria una foto'] } })).toEqual([reglamento])
     expect(problemasDeLaFicha({ ...BASE, ritmo: 'cuando sí / cuando no hay música' })).toEqual([reglamento])
     // 🟡 de CC6 (r4): la palabra entera; «obligatoriamente» no es el rótulo «obligatorio»
-    expect(problemasDeLaFicha({ ...BASE, riesgos: ['se recomienda, no obligatoriamente'] })).toEqual([])
-    expect(problemasDeLaFicha({ ...BASE, riesgos: ['son obligatorios'] })).toEqual([reglamento])
+    expect(problemasDeLaFicha({ ...BASE, ejemplos: ['se recomienda, no obligatoriamente'] })).toEqual([])
+    expect(problemasDeLaFicha({ ...BASE, ejemplos: ['son obligatorios'] })).toEqual([reglamento])
   })
   it('🔴 la biblioteca: ids repetidos y parientes que no existen se dicen', () => {
     expect(problemasDeLaBiblioteca([BASE, { ...BASE, nombre: 'Otra' }])).toEqual(['el id «dato_sobre_la_accion» está repetido'])
@@ -70,7 +68,6 @@ describe('M17a · cómo se lee', () => {
       '- **Ritmo:** golpe de 1 a 2 s',
       '- **Cómo se ve:**', '  - número grande y limpio que entra con el momento clave',
       '- **Qué pide:**', '  - ⛔ la cifra real, del material del cliente', '  - ayuda: una acción filmada donde el número tenga sentido',
-      '- **Riesgos si se usa mal:**', '  - redondear «para que suene»',
       '- **Ejemplos (inspiración, no condiciones):**', '  - el tiempo de respuesta en un simulacro',
       '- **Fuente:** carpeta de marketing, «The watch doesn\'t lie»',
       '- **Parientes:** `billete`',

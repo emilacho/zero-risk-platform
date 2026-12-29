@@ -13,6 +13,7 @@ import { datos, fichaNueva, opinionExterna, reglasParaPrompts, reglasVisuales } 
 import { parsearBrief, planDeOrigen, prohibePersonas, proporcionDelBrief, protagonistasDelBrief, fechaLimiteDelBrief, type BriefLeido } from './brief'
 import { briefEsDelEncargo, claseDeLaFamilia } from './familia-del-brief'
 import { chequeosDePost, type FuentesDelCliente } from './chequeos'
+import { frasesDeIAFueraDelVideo } from './frases-de-ia'
 import { corregirContactoDeLaPieza } from './contacto-ajeno'
 import { comoDataUri, disenoDeAnuncio, textoEnImagenDe, textoEnImagenParaChequear } from './composicion'
 import { encajarAProporcion } from './encaje'
@@ -28,7 +29,9 @@ import { previueloDeLaminas } from './identidad-visual'
 import { armarPedidoL, contextoDeRevisorL, decisionDeReImagenL, ejecutarCodigoL, familiaDeLaminas, procesarValorL, resumenDeCierreL, saltoL, sinLecturaDeMirarL } from './orquestador-laminas'
 import { armarPedidoV, cabeLaVuelta, contextoDeRevisorV, costoDeVolver, ejecutarCodigoV, quedaVueltaDelPaso, enviarVideo, familiaDeVideo, procesarValorV, resumenDeCierreV, sinLecturaDeMirarV, sinRespuestaDelSubtituladoV, sinLecturaDelDirectorV, sinLecturaDelSubtituladoV, sinLecturaDeRevisarImagenesClaveV, TOPE_POR_VIDEO } from './orquestador-video'
 import { PASO_DIRIGIR_PLANOS } from './video/director'
+import { PASO_REVISAR_CADA_CLIP, PASO_REVISAR_LOS_REPETIDOS } from './video/cada-clip'
 import { PASO_SUBTITULAR } from './video/subtitulado'
+import { avisoDeLaCotizacion, vistaPreviaDelCambio } from './video/cambio'
 import { FUNCION_BORRADOR_VIDEO } from './video/borradores'
 import { alLlegarAlPaso, decidir, FUNCION_APROBAR_PROPUESTAS, metadataDeAvisosDeConcepto, TURNO_DEL_DUENO, type DecisionDelDueno } from './video/aprobacion'
 import { PASO_MIRAR_VIDEO } from './video/mirada'
@@ -203,14 +206,14 @@ async function aplicar(P: Puertos, enc: Encargo, pl: Plantilla, indice: number, 
 }
 
 /** los estados en que un encargo ya no pide turnos */
-export const ESTADOS_CERRADOS: readonly string[] = ['cerrado', 'cerrado_por_tope', 'fallido', 'aprobada']
+export const ESTADOS_CERRADOS: readonly string[] = ['cerrado', 'cerrado_por_tope', 'fallido', 'aprobada', 'cotizado']
 
 export async function avanzar(P: Puertos, encargoId: string): Promise<Respuesta> {
   let enc = await P.almacen.leerEncargo(encargoId)
   if (!enc) return r(404, { error: 'encargo_inexistente' })
   const pl = await plantillaDe(P, enc)
   for (let vuelta = 0; vuelta < 80; vuelta++) {
-    if (['cerrado', 'cerrado_por_tope', 'fallido', 'aprobada'].includes(enc.estado)) return r(200, { accion: 'cerrado', estado: enc.estado, con_desacuerdo: enc.con_desacuerdo })
+    if (['cerrado', 'cerrado_por_tope', 'fallido', 'aprobada', 'cotizado'].includes(enc.estado)) return r(200, { accion: 'cerrado', estado: enc.estado, con_desacuerdo: enc.con_desacuerdo })
     const abierto = await P.almacen.turnoAbierto(enc.id)
     if (abierto) {
       // un «siguiente» repetido no abre otro paso: ENTREGA DE NUEVO el mismo pedido (mismo número, misma dispatch_key)
@@ -268,6 +271,15 @@ export async function avanzar(P: Puertos, encargoId: string): Promise<Respuesta>
         }
         const out = await ejecutarCodigo(P, enc, pl, paso)
         if (out.fallido) return fallar(P, enc, out.fallido)
+        // 22-dic · M11 (CC5) · el cambio pedido se cotiza: el paso queda registrado y el encargo cierra `cotizado` (no es fallo, sin alarma); nada más se gasta
+        if (out.cotizado) {
+          enc = await aplicar(P, enc, pl, sig.indice, out.res, { vuelta: sig.vuelta, turno: { paso: paso.clave, tipo: 'codigo', agente: null, dispatch_key: null, cost_usd: 0 } })
+          await P.almacen.guardar({ encargo_id: enc.id, estado_del_motor: enc.estado_del_motor, gasto_usd: enc.gasto_usd, estado: 'cotizado' })
+          // 23-dic · conexión (e) · el dueño se entera en el hilo de la pieza (no es alarma: es una decisión suya)
+          const aviso = avisoDeLaCotizacion((out.res.artefacto as { cotizacion?: unknown } | undefined)?.cotizacion)
+          if (aviso) await P.avisar({ canal: 'hilo', encargo_id: enc.id, texto: aviso, dry_run: enc.dry_run })
+          return r(200, { accion: 'cerrado', estado: 'cotizado', motivo: out.cotizado, gasto_usd: enc.gasto_usd, simulado: enc.dry_run, sala_ref: enc.sala_ref })
+        }
         enc = await aplicar(P, enc, pl, sig.indice, out.res, { vuelta: sig.vuelta, turno: { paso: paso.clave, tipo: 'codigo', agente: null, dispatch_key: null, cost_usd: out.res.costo_usd }, gastos: out.gastos, usos: out.usos, imagen_generada: out.imagen_generada })
         if (paso.funcion === 'cierre') return cerrar(P, enc, pl, false)
         continue
@@ -461,7 +473,7 @@ function armarPedido(enc: Encargo, pl: Plantilla, paso: Paso, e: Estado, errorDe
     return { agente: paso.quien, pedido: pedidoDe(enc, pl, paso, paso.quien, tm, e) }
   }
   // 11-nov · la sala de video: el agente que mira el video tiene su pedido propio (los cuadros y el guion)
-  const tv = familiaDeVideo(pl) && paso.tipo === 'agente' ? armarPedidoV(paso, e, errorDeFormato) : null
+  const tv = familiaDeVideo(pl) && paso.tipo === 'agente' ? armarPedidoV(paso, e, errorDeFormato, pl) : null
   if (tv) return { agente: paso.quien, pedido: pedidoDe(enc, pl, paso, paso.quien, tv, e) }
   const agente = paso.quien === 'dueno_del_donde' ? AGENTE_DEL_TEXTO : paso.quien
   const fichasPropias = paso.clave === 'corrige' || paso.clave === 'decide' || paso.clave === 'decide_imagen' ? fichasQueTocan(e, paso) : []
@@ -557,10 +569,12 @@ export function sinLecturaDeMirar(paso: Paso, e: Estado, errores: string[]): Res
 // 20-nov · punto 3 · la mirada del creativo sobre la imagen final también: ilegible, esa vuelta no edita nada y la mirada de otro proveedor juzga lo que hay
 // M14 · el director también: su respuesta ilegible tras el reintento NO tumba el encargo (los clips ya están pagados); se une como salió (`sinLecturaDelDirectorV`)
 // 10-dic · E2 · el agente que subtitula también: su respuesta ilegible tras el reintento NO tumba el encargo; se compone con las palabras del oído (`sinLecturaDelSubtituladoV`)
-const ES_MIRAR = (clave: string): boolean => clave === 'mirar' || clave === 'reimagen_mirar' || clave === PASO_MIRAR_VIDEO || clave === PASO_REVISAR_IMAGENES_CLAVE || clave === PASO_CORREGIR_IMAGEN || clave === PASO_DIRIGIR_PLANOS || clave === PASO_SUBTITULAR
+const ES_MIRAR = (clave: string): boolean => clave === 'mirar' || clave === 'reimagen_mirar' || clave === PASO_MIRAR_VIDEO || clave === PASO_REVISAR_IMAGENES_CLAVE || clave === PASO_CORREGIR_IMAGEN || clave === PASO_DIRIGIR_PLANOS || clave === PASO_SUBTITULAR || ES_REVISION_DE_CLIPS(clave)
+// 21-dic · CC5 · la revisión de cada clip también: ilegible tras su reintento, cada clip revisado queda para una persona (ficha que bloquea) y la pieza sigue
+const ES_REVISION_DE_CLIPS = (clave: string): boolean => clave === PASO_REVISAR_CADA_CLIP || clave === PASO_REVISAR_LOS_REPETIDOS
 
 // ───────────────────────── funciones de código
-type SalidaCodigo = { res: ResultadoDePaso; gastos?: Cambios['gastos']; usos?: Cambios['usos_de_fotos']; imagen_generada?: boolean; fallido?: string }
+type SalidaCodigo = { res: ResultadoDePaso; gastos?: Cambios['gastos']; usos?: Cambios['usos_de_fotos']; imagen_generada?: boolean; fallido?: string; cotizado?: string }
 
 async function ejecutarCodigo(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso): Promise<SalidaCodigo> {
   const e = enc.estado_del_motor
@@ -688,6 +702,8 @@ async function ejecutarCodigo(P: Puertos, enc: Encargo, pl: Plantilla, paso: Pas
         limites: { pie_de_foto_max: Number(pl.limites.pie_de_foto_max ?? 2200) + (textoEnImagenParaChequear(pz) ? textoEnImagenParaChequear(pz).length + 1 : 0), hashtags_max: Number(pl.limites.hashtags_max ?? 30), limites_verificados: pl.limites.limites_verificados === true },
         prohibidas_del_brief: b.brief.prohibido,
         imagen: { generada: fin.origen === 'generada', declarada_en_bandeja: true },
+        // 22-dic · S4-05 (c) · frases y formas que suenan a IA en el copy del post: apagado salvo `limites.frases_de_ia.fuera_del_video: true`
+        frases_de_ia: ((l) => (l ? { lista: l, donde: 'el pie del post', corto: false } : null))(frasesDeIAFueraDelVideo(pl.limites as unknown as Record<string, unknown>)),
       })
       const prefijo = `chk${e.pasos_ejecutados}`
       return { res: { costo_usd: 0, artefacto: { fichas: fs.length, ...(auto.declarado.length ? { autocorregido: auto.declarado } : {}) }, fichas: fs.map((f, i) => ({ ...f, id: `${prefijo}-${i}` })), reemplazar_fichas: { origen: 'chequeo', donde: ['texto', 'hashtags'] }, ...(auto.declarado.length ? { otros_artefactos: { pieza_post: pz } } : {}) } }
@@ -995,7 +1011,7 @@ export async function recibirResultado(P: Puertos, encargoId: string, n: number,
   if (!p.ok && p.accion === 'reintentar') return pedirReintento(p.mensaje_de_error, 'formato: reintento')
   // 11-nov · «mirar» ilegible tras su reintento: la pieza sigue con la imagen SIN juzgar y una ficha que bloquea (una persona mira); nunca se cae el encargo por la forma de la respuesta
   if (!p.ok && ES_MIRAR(paso.clave)) {
-    const sl = paso.clave === PASO_CORREGIR_IMAGEN ? sinLecturaDeLaCorreccion(e, p.errores) : familiaDeLaminas(pl) ? sinLecturaDeMirarL(paso, e, p.errores) : paso.clave === PASO_MIRAR_VIDEO ? sinLecturaDeMirarV(e, p.errores) : paso.clave === PASO_DIRIGIR_PLANOS ? sinLecturaDelDirectorV(p.errores) : paso.clave === PASO_SUBTITULAR ? sinLecturaDelSubtituladoV(e, p.errores) : paso.clave === PASO_REVISAR_IMAGENES_CLAVE ? sinLecturaDeRevisarImagenesClaveV(e, p.errores) : sinLecturaDeMirar(paso, e, p.errores)
+    const sl = ES_REVISION_DE_CLIPS(paso.clave) ? procesarValorV(paso, {}, e, pl)!.res : paso.clave === PASO_CORREGIR_IMAGEN ? sinLecturaDeLaCorreccion(e, p.errores) : familiaDeLaminas(pl) ? sinLecturaDeMirarL(paso, e, p.errores) : paso.clave === PASO_MIRAR_VIDEO ? sinLecturaDeMirarV(e, p.errores) : paso.clave === PASO_DIRIGIR_PLANOS ? sinLecturaDelDirectorV(p.errores) : paso.clave === PASO_SUBTITULAR ? sinLecturaDelSubtituladoV(e, p.errores) : paso.clave === PASO_REVISAR_IMAGENES_CLAVE ? sinLecturaDeRevisarImagenesClaveV(e, p.errores) : sinLecturaDeMirar(paso, e, p.errores)
     const { [`fmt:${paso.clave}`]: _fm, ...vueltasSinFmt } = e.vueltas
     void _fm
     await aplicarResultado(P, { ...enc, estado_del_motor: { ...e, vueltas: vueltasSinFmt } }, pl, sig.indice, { ...sl, costo_usd: costo }, { vuelta: sig.vuelta, turno: { ...turnoBase, estado: 'hecho', error: `formato ilegible tras ${intentos + 1} intento(s): ${p.errores.slice(0, 2).join(' · ')} · sigue sin juzgar la imagen` }, gastos: gastoModelo, n })
@@ -1260,7 +1276,10 @@ export async function cerrar(P: Puertos, enc: Encargo, pl: Plantilla, parcial: b
     const contenido = { ...(lam ? lam.contenido : { pie_de_foto: pz!.pie_de_foto, hashtags: pz!.hashtags, llamado: pz!.llamado ?? null, nota_para_quien_publica: pz!.nota_para_quien_publica ?? null, imagen: fin ?? null, entrega: ent ? { urls: ent.urls, expires_at: ent.expires_at } : null }), ...(opinion ? { opinion_externa: opinion } : {}) }
     // de dónde viene cada imagen (foto propia · cercana · generada · tipográfica): solo con la plantilla que lo pide
     const origenes = marcaDeOrigenActiva(pl.limites) ? origenesDeImagenes(e, pl.limites) : null
+    // 22-dic · M11 (Lenovo 01:15Z) · la pieza de un cambio por dentro llega como VISTA PREVIA de la pieza de hoy (que sigue pendiente; ver cambio-por-dentro.ts)
+    const vistaPrevia = vistaPreviaDelCambio(e)
     const metadata = { origen: 'oficina', ...(sinSegunda ? { sin_segunda_mirada: true } : {}), familia: enc.familia, parte_id: enc.parte_id, brief_id: enc.brief_id, oficina_encargo_id: enc.id, imagen_generada: generada, con_desacuerdo: conDesacuerdo, desacuerdos, ...(observaciones.length ? { observaciones } : {}), ...(opinion ? { opinion_externa: { texto: opinion.texto.slice(0, 2000), modelo: opinion.modelo, el_autor: opinion.el_autor, por_dueno: opinion.por_dueno } } : {}), ...(imagenPorRehacer(e) ? { imagen_por_rehacer: true } : {}), ...(datos(e, 'respuesta_imagen')?.re_imagen === true ? { re_imagen_hecha: true } : {}), ...metadataDeLaJefatura(e), ...(origenes ? { origen_de_imagenes: origenes.por_imagen, origen_de_imagenes_resumen: origenes.resumen } : {}), ...metadataDeAvisosDeConcepto(e) }
+    if (vistaPrevia) Object.assign(metadata, { vista_previa: vistaPrevia }) // el título lleva el prefijo en la bandeja (adaptadores.ts)
     const s = await P.salida({ client_id: enc.client_id, titulo: lam ? lam.titulo : `Pieza ${enc.brief_id} · ${b.brief.red}`, contenido, metadata })
     if (s.ok) {
       output_id = s.output_id
