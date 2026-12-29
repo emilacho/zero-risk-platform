@@ -220,9 +220,10 @@ export const LINEA_DE_ENSAYO_DE_LA_HOJA = 'Ensayo 3D: ninguno | <la escena en JS
 export const LINEA_DE_MATERIAL_DE_LA_HOJA = 'Material: <id de la toma> <desde–hasta s> o «la frase literal» que cumple este plano (solo de la sección «Material grabado del cliente»; si no hay toma que lo cumpla, escribe: falta)'
 /**
  * 22-dic · ENCARGO de Lenovo · «3D desde foto»: la mesa pide el modelo 3D del producto REAL en el plano que lo necesita (gira, aparece, explota o va en el ensayo).
+ * 29-dic · Emilio 23-dic (por Lenovo 29-dic 07:17Z): la línea describe cada uso y la condición real (la foto real del objeto), sin «solo en» ni «decide tú si».
  * Se hace con la 1.ª foto del plano, que tiene que ser la foto real del producto: la IA no inventa el producto. Cuesta por objeto (se ve en la propuesta).
  */
-export const LINEA_DE_MODELO_3D_DE_LA_HOJA = 'Modelo 3D: ninguno | <qué objeto del cliente> · uso: gira | aparece | explota | ensayo   (decide tú si este plano lo necesita: solo en un plano de producto («Producto: sí») cuya 1.ª foto es la foto real de ese objeto; sirve cuando el producto gira, aparece o se desarma en pantalla, o para ponerlo en el ensayo 3D en vez de un bloque gris; cada objeto cuesta, así que en un plano que no lo muestra de cerca sobra)'
+export const LINEA_DE_MODELO_3D_DE_LA_HOJA = 'Modelo 3D: ninguno | <qué objeto del cliente> · uso: gira | aparece | explota | ensayo   (gira: el producto da la vuelta en pantalla · aparece: entra o se arma en cuadro · explota: se desarma en sus partes · ensayo: va en el ensayo 3D en vez de un bloque gris · se hace con la foto real de ese objeto: la 1.ª foto de un plano con «Producto: sí» · cada objeto cuesta y el costo se ve en la propuesta)'
 const PLANO_DE_LA_HOJA = (n: number, tiempos: string, extra = '', locucion = false, sonido = false, ensayo = false, material = false, /** 21-dic · M1 · `pedido_como_el_video`: cada foto con su papel */ fotoConPapel = false, modelo3d = false) => [
   `## Plano ${n} · ${tiempos}${extra}`,
   'Rol: captar | situar | informar | prueba | giro | conclusion | llamado | ambiente   (guía: si es otro, nómbralo)',

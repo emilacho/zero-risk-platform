@@ -27,11 +27,12 @@ describe('la hoja ofrece «Modelo 3D» solo si la plantilla lo enciende', () => 
   it('es un criterio, no una regla: pide producto con su foto real, dice para qué sirve y que cuesta', () => {
     expect(LINEA_DE_MODELO_3D_DE_LA_HOJA).toMatch(/^Modelo 3D: ninguno \| /)
     expect(LINEA_DE_MODELO_3D_DE_LA_HOJA).toMatch(/uso: gira \| aparece \| explota \| ensayo/)
-    expect(LINEA_DE_MODELO_3D_DE_LA_HOJA).toMatch(/decide tú si este plano lo necesita/)
     expect(LINEA_DE_MODELO_3D_DE_LA_HOJA).toMatch(/«Producto: sí»/)
-    expect(LINEA_DE_MODELO_3D_DE_LA_HOJA).toMatch(/1\.ª foto es la foto real de ese objeto/)
+    expect(LINEA_DE_MODELO_3D_DE_LA_HOJA).toMatch(/se hace con la foto real de ese objeto: la 1\.ª foto de un plano con «Producto: sí»/)
+    for (const uso of ['gira: ', 'aparece: ', 'explota: ', 'ensayo: ']) expect(LINEA_DE_MODELO_3D_DE_LA_HOJA, uso).toContain(uso)
     expect(LINEA_DE_MODELO_3D_DE_LA_HOJA).toMatch(/cada objeto cuesta/)
-    expect(LINEA_DE_MODELO_3D_DE_LA_HOJA).not.toMatch(/\bobligatorio\b|\bsiempre\b/)
+    // 29-dic · Emilio 23-dic: descripción y condición real, sin reglas de uso
+    expect(LINEA_DE_MODELO_3D_DE_LA_HOJA).not.toMatch(/\bobligatorio\b|\bsiempre\b|\bsolo (en|va|vale|si)\b|decide tú si|\bsobra\b/)
   })
   it('la plantilla lo enciende solo con `true` de verdad', () => {
     const con = (video: Record<string, unknown>) => ({ limites: { video } }) as unknown as Parameters<typeof parametrosDelVideo>[0]
@@ -62,7 +63,7 @@ describe('el lector del modelo 3D del plano', () => {
     for (const p of [{ foto_id: 'f-botella' }, { producto: false, foto_id: 'f-botella' }]) {
       const r = leerModelo3dDelPlano('la botella · uso: gira', 3, p)
       expect(r.modelo).toBeNull()
-      expect(r.avisos).toEqual(['plano 3: el modelo 3D de «la botella» solo va en un plano de producto («Producto: sí»): el plano sale sin modelo'])
+      expect(r.avisos).toEqual(['plano 3: el modelo 3D de «la botella» se hace con la foto real del producto y este plano no es de producto («Producto: sí»): sale sin modelo'])
     }
     const r = leerModelo3dDelPlano('la botella · uso: gira', 3, { producto: true })
     expect(r.modelo).toBeNull()
@@ -101,7 +102,7 @@ describe('el traductor deja el modelo en el plano', () => {
     const t = traducir(hoja('Producto: no', 'Foto: foto:f-local', 'Modelo 3D: la botella · uso: gira'))
     expect(t.planos).toHaveLength(2)
     expect(t.planos[0]).not.toHaveProperty('modelo_3d')
-    expect(t.avisos).toContain('plano 1: el modelo 3D de «la botella» solo va en un plano de producto («Producto: sí»): el plano sale sin modelo')
+    expect(t.avisos).toContain('plano 1: el modelo 3D de «la botella» se hace con la foto real del producto y este plano no es de producto («Producto: sí»): sale sin modelo')
   })
   it('sin la línea (la hoja de siempre): ningún plano lleva modelo', () => {
     const t = traducir(hoja('Producto: sí', 'Foto: foto:f-botella'))

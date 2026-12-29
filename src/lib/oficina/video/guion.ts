@@ -246,7 +246,7 @@ export interface ModeloDelPlano {
 
 /**
  * 22-dic · «3D desde foto» (ENCARGO de Lenovo) · el modelo 3D que pide el plano: «la botella · uso: gira».
- * Solo vale en un plano de PRODUCTO con su foto real (la 1.ª del plano): sin eso no hay modelo y se dice por qué. Un uso que no está en la lista no se adivina.
+ * Se hace con la foto real del producto: la 1.ª foto de un plano de PRODUCTO. Sin ella no hay modelo y se dice por qué. Un uso que no está en la lista no se adivina.
  * Sin «uso», va al ensayo (lo más barato de usar: el modelo ya está hecho). Nunca frena la hoja.
  */
 export function leerModelo3dDelPlano(crudo: string, n: number, p: { producto?: boolean; foto_id?: string }): { modelo: ModeloDelPlano | null; avisos: string[] } {
@@ -258,7 +258,7 @@ export function leerModelo3dDelPlano(crudo: string, n: number, p: { producto?: b
   const uso = USOS_DEL_MODELO_3D.find((u) => usoCrudo === u)
   if (!objeto) return { modelo: null, avisos: [`plano ${n}: el modelo 3D no dice qué objeto y el plano sale sin modelo`] }
   if (!uso) return { modelo: null, avisos: [`plano ${n}: el modelo 3D de «${objeto}» pide el uso «${usoCrudo}», que no es ninguno de ${USOS_DEL_MODELO_3D.join(', ')}: el plano sale sin modelo`] }
-  if (p.producto !== true) return { modelo: null, avisos: [`plano ${n}: el modelo 3D de «${objeto}» solo va en un plano de producto («Producto: sí»): el plano sale sin modelo`] }
+  if (p.producto !== true) return { modelo: null, avisos: [`plano ${n}: el modelo 3D de «${objeto}» se hace con la foto real del producto y este plano no es de producto («Producto: sí»): sale sin modelo`] }
   if (!p.foto_id) return { modelo: null, avisos: [`plano ${n}: el modelo 3D de «${objeto}» se hace con la foto real del producto y el plano no trae foto: sale sin modelo`] }
   return { modelo: { objeto, uso, foto_id: p.foto_id }, avisos: [] }
 }
