@@ -204,6 +204,8 @@ export interface ParametrosDelVideo {
   material_grabado?: boolean
   /** 22-dic · Sprint 3 · M10 (c) · «Continúa» en cada plano de la hoja (`limites.video.ultimo_cuadro_continua: true`) */
   ultimo_cuadro_continua?: boolean
+  /** 22-dic · Sprint 3 · M10 (a) · los planos seguidos que continúan van en UNA corrida (`limites.video.corrida_unica: true`): la hoja también lleva «Continúa» */
+  corrida_unica?: boolean
   /** 21-dic · M1 · decisión de Emilio 21:21Z «corregir para que quede como el video» (`limites.video.pedido_como_el_video: true`): cada foto con su papel y «## Lo que no cambia» obligatorio */
   pedido_como_el_video?: boolean
 }
@@ -378,12 +380,12 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
         ...loQueNoCambia(v),
         ...ESTRUCTURA_DE_LA_PIEZA,
         ...estiloDeLaPieza(v.guia),
-        PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true, v.ultimo_cuadro_continua === true),
+        PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true, v.ultimo_cuadro_continua === true || v.corrida_unica === true),
         '## Plano 2 · 3–8 s   (…una sección por plano)',
         ...cierreDeLaPieza(puedeComponerse(v)),
         ...cierreDeLasPropuestas(v.propuestas),
       ]
-    : [...PERSONAJES_DE_LA_PIEZA, ...loQueNoCambia(v), ...ESTRUCTURA_DE_LA_PIEZA, ...estiloDeLaPieza(v.guia), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true, v.ultimo_cuadro_continua === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
+    : [...PERSONAJES_DE_LA_PIEZA, ...loQueNoCambia(v), ...ESTRUCTURA_DE_LA_PIEZA, ...estiloDeLaPieza(v.guia), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true, v.ultimo_cuadro_continua === true || v.corrida_unica === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
   return [
     variasPropuestas
       ? pedidoDePropuestas(v.propuestas, 'del video', 'concepto, duración, red, objetivo y su hoja de planos')
