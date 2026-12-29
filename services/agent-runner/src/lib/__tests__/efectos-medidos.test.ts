@@ -175,7 +175,7 @@ describe('la cabecera de la medida', () => {
   const MEDIDA: MedidaDelSonido = { abajo_db: 6, video_lufs: -20, efectos: [] }
   it('🔴 el unidor recibe la mezcla con `efectos_medidos` y la medida vuelve en la cabecera (JSON codificado)', async () => {
     let recibida: Mezcla | null = null
-    const r = await atenderUnir(pedido, ALMACEN, (async (_c, _a, _h, _f, m, _g, alMedir) => { recibida = m ?? null; alMedir?.(MEDIDA); return Buffer.from('mp4') }) as typeof unir)
+    const r = await atenderUnir(pedido, ALMACEN, (async (_c, _a, _h, _f, m, _g, _o, _correr, alMedir) => { recibida = m ?? null; alMedir?.(MEDIDA); return Buffer.from('mp4') }) as typeof unir)
     expect(recibida!.efectos_medidos).toEqual({ abajo_db: 6 })
     expect(r.codigo).toBe(200)
     const c = (r as { cabeceras: Record<string, string> }).cabeceras
@@ -183,7 +183,7 @@ describe('la cabecera de la medida', () => {
   })
   it('🔴 (k21/k22 de CC7) la plataforma la encuentra con SU nombre y la entiende con SU lector, aunque la medida traiga tildes; viaja solo en ASCII', async () => {
     const conTildes: MedidaDelSonido = { abajo_db: 6, video_lufs: null, efectos: [{ i: 0, en_s: 4, toma_lufs: null, referencia: null, ganancia_db: 0, alcanza: false, causa: 'la pasada de referencia falló (1)', medido: { efecto_lufs: null, referencia_lufs: null, debajo_db: null, en_rango: false } }] }
-    const r = await atenderUnir(pedido, ALMACEN, (async (_c, _a, _h, _f, _m, _g, alMedir) => { alMedir?.(conTildes); return Buffer.from('mp4') }) as typeof unir)
+    const r = await atenderUnir(pedido, ALMACEN, (async (_c, _a, _h, _f, _m, _g, _o, _correr, alMedir) => { alMedir?.(conTildes); return Buffer.from('mp4') }) as typeof unir)
     const c = (r as { cabeceras: Record<string, string> }).cabeceras
     expect(CABECERA_QUE_LEE_LA_PLATAFORMA).toBe('X-Medida-Del-Sonido')
     const h = new Headers(c).get(CABECERA_QUE_LEE_LA_PLATAFORMA)
@@ -226,7 +226,7 @@ describe.skipIf(!FF)('efectos medidos con ffmpeg REAL (el unidor entero)', () =>
     process.env.FFMPEG_BIN = ff
     const salida = join(dir, 'medido.mp4')
     let medida: MedidaDelSonido | null = null
-    try { writeFileSync(salida, await unir(CLIPS, 720, 1280, servir, m, undefined, (x) => { medida = x })) } finally {
+    try { writeFileSync(salida, await unir(CLIPS, 720, 1280, servir, m, undefined, {}, undefined, (x) => { medida = x })) } finally {
       if (antes === undefined) delete process.env.FFMPEG_BIN
       else process.env.FFMPEG_BIN = antes
     }

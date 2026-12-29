@@ -1,5 +1,5 @@
 /**
- * EL DOCUMENTO MAESTRO · sección 7 · POSPRODUCCIÓN (SPRINT 5 · noche del 16-dic · CC5 · US$ 0 · apagado).
+ * EL DOCUMENTO MAESTRO · sección 10 · POSPRODUCCIÓN (SPRINT 5 · noche del 16-dic · CC5 · US$ 0 · apagado).
  *
  * Decide QUÉ pasos de posproducción lleva la pieza y EN QUÉ ORDEN, a partir de lo que el director ya escribió en el documento
  * (la lista de planos y el guion). No juzga el tratamiento: el tratamiento es prosa y juzgarla es de un agente; aquí solo se lee lo que es dato exacto:
@@ -13,7 +13,7 @@
  *   → composición → efectos visuales → subtítulos (los tres en el mismo render; los subtítulos transcriben la voz del video unido · `video/motor-composicion.ts`)
  *   → la mirada (mira el video terminado contra el guion).
  *
- * Herramienta sin camino (decisión de Lenovo n.º 3): el paso NO se quita ni bloquea la pieza: queda marcado y va a Riesgos con su reemplazo.
+ * Herramienta sin camino (decisión de Lenovo n.º 3): el paso NO se quita ni bloquea la pieza: queda marcado con su reemplazo y como aviso para quien aprueba.
  * Puro: sin red, sin base, sin modelo. Nada de la oficina lo llama: queda APAGADO detrás de `documentoMaestroEncendido`.
  */
 import { SIN_CAMINO_SEGUN_EL_LISTADO_1, type DocumentoMaestro, type FilaDePlano, type Posproduccion, type Riesgo } from './contrato'
@@ -30,7 +30,7 @@ export const PASOS_DE_POSPRODUCCION: ReadonlyArray<{ clave: ClaveDePosproduccion
   { clave: 'composicion', titulo: 'Composición (textos de cada plano y cierre con la marca)', codigos: ['B2'], necesita: 'el video unido y los textos del guion', reemplazo: 'se entrega el video unido sin textos encima' },
   { clave: 'efectos_visuales', titulo: 'Efectos visuales por plano', codigos: ['B3'], necesita: 'el efecto elegido por plano', reemplazo: 'los planos salen sin ese efecto' },
   { clave: 'subtitulos', titulo: 'Subtítulos palabra por palabra', codigos: ['B4'], necesita: 'la voz del video unido', reemplazo: 'la pieza sale sin subtítulos' },
-  { clave: 'mirada', titulo: 'La mirada del video contra el guion', codigos: ['B8'], necesita: 'el video terminado y el guion', reemplazo: 'la pieza sale sin la mirada automática y queda marcada en Riesgos' },
+  { clave: 'mirada', titulo: 'La mirada del video contra el guion', codigos: ['B8'], necesita: 'el video terminado y el guion', reemplazo: 'la pieza sale sin la mirada automática y con un aviso para quien aprueba' },
 ]
 
 export interface PasoDePosproduccion {
@@ -54,10 +54,10 @@ export interface OpcionesDePosproduccion {
 }
 
 export interface PosproduccionDelDocumento {
-  /** lo que va en la sección 7 del contrato: las claves, en orden */
+  /** lo que va en la sección 10 del contrato: las claves, en orden */
   seccion: Posproduccion
   detalle: PasoDePosproduccion[]
-  /** lo que la sección 7 suma a la sección 10 */
+  /** los avisos para quien aprueba (23-dic: ya no hay sección de Riesgos) */
   riesgos: Riesgo[]
 }
 

@@ -148,12 +148,14 @@ export async function mezclaDeLaPieza(o: {
   refuerzo?: number | null
   /** 21-dic · M6 · `efectosMedidosEncendido(plantilla)`: gana sobre `refuerzo` */
   medidos?: boolean
+  /** 29-dic · M6 A · `efectosVanDespues(pl)`: los efectos se ponen al final, sobre el video terminado (`poner_efectos`); la primera unión va sin ellos */
+  efectos_despues?: boolean
   planos: PlanoConSonido[]
   clips: ClipEnOrden[]
   kit?: () => Promise<{ ok: true; lock: LockDelKit; urls: Record<string, string> } | { ok: false; error: string }>
 }): Promise<{ mezcla?: MezclaDelUnidor; aviso?: string; avisos: string[] }> {
   const sinMusica = o.musicaPropia ? { aviso: AVISO_SIN_MUSICA } : {}
-  if (!o.encendido) return { ...sinMusica, avisos: [] }
+  if (!o.encendido || o.efectos_despues === true) return { ...sinMusica, avisos: [] }
   if (!o.planos.some((p) => (p.sonido ?? []).length)) return { ...sinMusica, avisos: [] }
   const juntar = (a?: string) => [a, sinMusica.aviso].filter(Boolean).join(' · ') || undefined
   if (!o.kit) return { aviso: juntar('el video sale con el sonido de los clips, sin los efectos: la biblioteca de efectos sonoros no está conectada'), avisos: [] }

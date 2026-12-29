@@ -27,7 +27,7 @@ export interface RecetaDeEfecto {
   /** el nombre con que lo escribe su reel (el guion puede usar cualquiera de los dos) */
   nombre_del_reel: string
   /** de dónde sale: el reel 17 (portada de diario), el reel 08 (índice «In this video», `DgOekXhp5zm`, encargo de Lenovo 1-dic 07:41Z) o las recetas de Bang Motion (`motion`) */
-  reel: '17' | '08' | 'motion'
+  reel: '17' | '08' | 'motion' | 'hyperframes'
   /** la receta en una línea, traducida de la portada del reel */
   receta: string
   necesita: LoQueNecesita
@@ -99,13 +99,50 @@ export const DE_BANG_MOTION: readonly RecetaDeEfecto[] = ([
   { id: 'contador', nombre: 'Contador', nombre_del_reel: 'Counter', receta: 'La cifra del texto sube desde cero hasta el número exacto que dice el texto.', necesita: 'encima', dato: { que: 'la cifra', fuente: 'la_pieza' } },
 ] as Omit<RecetaDeEfecto, 'reel'>[]).map((r) => ({ ...r, reel: 'motion' as const }))
 
-export const CATALOGO_DE_EFECTOS: readonly RecetaDeEfecto[] = [...DEL_REEL_17, ...DEL_REEL_08, ...DE_BANG_MOTION]
+/**
+ * 23-dic · S4-18 (1) · los 4 del boceto del 22-dic (`evidencia/2026-12-22-cc4-s4-18-1-glitch-y-registro/`), con el visto de Emilio (Lenovo 23-dic 05:26Z/05:30Z):
+ * recetas del registro de HyperFrames (Apache-2.0) reescritas en castellano, sin su código; `nombre_del_reel` es el nombre de la pieza en el registro. Se dibujan encima (`efectos-encima.ts`).
+ */
+export const DE_HYPERFRAMES: readonly RecetaDeEfecto[] = ([
+  { id: 'glitch_en_el_corte', nombre: 'Glitch en el corte', nombre_del_reel: 'blocks/glitch', receta: 'En el corte, unas franjas del cuadro se corren de lado y se separan en rojo y cian; el plano que entra aparece entre ellas.', necesita: 'encima', dato: null },
+  { id: 'destello_blanco', nombre: 'Destello blanco', nombre_del_reel: 'blocks/flash-through-white', receta: 'En el corte, el cuadro se llena de blanco un instante y se abre al plano siguiente.', necesita: 'encima', dato: null },
+  { id: 'texto_con_glitch', nombre: 'Texto con glitch', nombre_del_reel: 'components/rgb-glitch-text', receta: 'Un texto corto entra limpio y, por un momento, tiembla con copias roja y cian.', necesita: 'encima', dato: null },
+  { id: 'brillo_que_cruza', nombre: 'Brillo que cruza', nombre_del_reel: 'components/light-sweep-pass', receta: 'Una franja de luz diagonal cruza el cuadro una vez, de un lado al otro.', necesita: 'encima', dato: null },
+] as Omit<RecetaDeEfecto, 'reel'>[]).map((r) => ({ ...r, reel: 'hyperframes' as const }))
+
+export const CATALOGO_DE_EFECTOS: readonly RecetaDeEfecto[] = [...DEL_REEL_17, ...DEL_REEL_08, ...DE_BANG_MOTION, ...DE_HYPERFRAMES]
 
 /** M12 (la pestaña «Reel») es la que separa a la persona del fondo y ubica su cara: lo que lo necesita espera */
 export const esperaAM12 = (r: RecetaDeEfecto): boolean => r.necesita !== 'encima'
 
 /** los efectos que el código ya sabe dibujar · «súmale todo» parte 2a: las recetas de cámara de Bang Motion (los 33 de los reels siguen esperando su boceto) */
 export const EFECTOS_QUE_SE_DIBUJAN: ReadonlySet<string> = new Set<string>(DE_BANG_MOTION.map((r) => r.id))
+
+/**
+ * 23-dic · M4 (1) · arreglo del camino real (CC4): los efectos que dibujan una palabra propia de la pieza (la escribe la mesa: no es un dato del material,
+ * no frena nada). Su palabra viaja en «dato:» («Palabra a lápiz · dato: casero»); antes `leerEfecto` la soltaba porque su receta no muestra un dato
+ * comprobable, y el dibujo avisaba «no dice qué palabra» aunque el guion la trajera.
+ */
+export const LLEVAN_SU_PALABRA: ReadonlySet<string> = new Set<string>(['palabra_a_lapiz', 'papel_que_se_rasga', 'comentario_que_cae', 'texto_con_glitch', 'clavado_en_la_letra', 'portada_de_diario'])
+
+/**
+ * 29-dic · M4 (2b) · las teclas que predicen llevan en «dato:» lo que se escribe y sus tres sugerencias, separadas con «/»:
+ * «Teclas que predicen · dato: almuerzo / almuerzo casero / almuerzo cerca / almuerzo hoy». null = no son cuatro partes con texto. Puro.
+ */
+/** 29-dic · M4 (2b) · la portada de diario lleva en «dato:» la cabecera (el nombre del diario) y el titular: «dato: Diario de la Costa / ABRIMOS EL JUEVES». null = falta uno */
+export function partesDeLaPortada(dato: string): { cabecera: string; titular: string } | null {
+  const [antes, ...despues] = String(dato ?? '').split('/')
+  if (!despues.length) return null
+  const cabecera = antes.trim()
+  const titular = despues.join('/').trim()
+  return cabecera && titular ? { cabecera, titular } : null
+}
+
+export function partesDeLasTeclas(dato: string): { escribe: string; sugerencias: string[] } | null {
+  const ps = String(dato ?? '').split('/').map((x) => x.trim())
+  if (ps.length !== 4 || ps.some((x) => !x)) return null
+  return { escribe: ps[0], sugerencias: ps.slice(1) }
+}
 
 const llave = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[`*_«»"'.]/g, '').replace(/[\s-]+/g, ' ').trim()
 const POR_NOMBRE: ReadonlyMap<string, RecetaDeEfecto> = new Map(CATALOGO_DE_EFECTOS.flatMap((r) => [[llave(r.nombre), r], [llave(r.nombre_del_reel), r], [llave(r.id), r]] as Array<[string, RecetaDeEfecto]>))
@@ -133,7 +170,7 @@ export function leerEfecto(n: number, crudo: string | undefined): LecturaDelEfec
   if (!r) return { efecto: null, aviso: `plano ${n}: el efecto «${nombre}» no está en el catálogo y no se adivina` }
   if (esperaAM12(r)) return { efecto: null, aviso: `plano ${n}: «${r.nombre}» necesita ${r.necesita === 'separar_persona' ? 'separar a la persona del fondo' : 'ubicar la cara'} (M12): no se dibuja todavía` }
   if (r.dato && r.dato.fuente === 'material' && !dato) return { efecto: null, aviso: `plano ${n}: «${r.nombre}» muestra ${r.dato.que} y el plano no trae el dato: no se inventa` }
-  return { efecto: { id: r.id, ...(dato && r.dato ? { dato } : {}) }, aviso: null }
+  return { efecto: { id: r.id, ...(dato && (r.dato || LLEVAN_SU_PALABRA.has(r.id)) ? { dato } : {}) }, aviso: null }
 }
 
 /** las cifras de un texto; los miles escritos con punto, coma o espacio se juntan («1.200», «1 200», «1,200» → «1200»), pero «12, 15» son dos cifras */
@@ -204,6 +241,14 @@ export function frenosDeLosEfectos(
       if (r.dato.fuente === 'cuenta_del_cliente' && !material.hay_datos_de_la_cuenta) { f('no_se_puede', `«${r.nombre}» muestra ${r.dato.que} y no hay datos de la cuenta del cliente`); continue }
       if (r.dato.fuente !== 'material') continue
       if (!e.dato?.trim()) { f('dato_no_real', `«${r.nombre}» muestra ${r.dato.que} y el plano no trae el dato`); continue }
+      // 29-dic · M4 (2b) · las teclas: cada una de las tres sugerencias tiene que estar en el material (lo que se escribe es la palabra de la pieza)
+      if (r.id === 'teclas_que_predicen') {
+        const pt = partesDeLasTeclas(e.dato)
+        if (!pt) { f('dato_no_real', `«${r.nombre}»: el dato no trae lo que se escribe y tres sugerencias («… / … / … / …»)`); continue }
+        const falta = pt.sugerencias.find((x) => !datoEnElMaterial(x, material.hechos).ok)
+        if (falta) f('dato_no_real', `«${r.nombre}»: «${falta}» no está en el material del cliente`)
+        continue
+      }
       if (!datoEnElMaterial(e.dato, material.hechos).ok) f('dato_no_real', `«${r.nombre}»: «${e.dato.trim()}» no está en el material del cliente`)
     }
   }

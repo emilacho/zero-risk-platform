@@ -31,6 +31,12 @@ export const FUNCIONES_REGISTRADAS = [
   'locucion',
   // 01-dic · M16 C2 (CC3) · el ensayo 3D gris de los planos que la mesa decidió ensayar (`video/ensayo-del-plano.ts`; US$ 0: servicio de render propio)
   'ensayo_3d',
+  // 29-dic · ORDEN de Emilio (CC3) · un modelo escucha la pieza terminada (`video/escucha.ts`; apagado: `limites.video.escucha`, tope 0)
+  'escuchar_video',
+  // 29-dic · M6 A (CC3) · cada efecto en su cuadro, mirando el video terminado
+  'tiras_de_efectos', 'poner_efectos',
+  // 21-dic · M16 (C) (CC4) · el gris de cada propuesta, antes de la parada del dueño (`video/ensayo-del-plano.ts`; US$ 0; apagado por `limites.video.ensayo_en_la_propuesta`)
+  'ensayo_3d_propuestas',
   // 13-dic · S4 (CC1) · el material grabado del encargo y la verificación de lo exacto de la lista del montajista (`video/montajista.ts`; US$ 0)
   'leer_material_grabado', 'verificar_cortes',
   // 13-dic · Sprint 4 (CC2) · las descripciones vigentes de los clips grabados, sacadas fuera del encargo (`video/descripciones-del-material.ts`; US$ 0: solo lee)
@@ -39,6 +45,8 @@ export const FUNCIONES_REGISTRADAS = [
   'cortar_y_componer',
   // 13-dic · Sprint 4 (CC3) · las transcripciones vigentes de los clips grabados, sacadas fuera del encargo por el oído (`video/transcripciones-del-material.ts`; US$ 0: solo lee)
   'leer_transcripciones',
+  // 22-dic · S4-14 (2) (CC3) · la limpieza de voz de las tomas del cliente: mide y aplica DeepFilterNet en el unidor; no decide (`video/limpieza-de-voz.ts`; US$ 0: corre en nuestro servicio)
+  'limpieza_de_voz',
 ] as const
 /** funciones de código que SÍ gastan (un proveedor de imágenes o de video, no un modelo de texto): su tope puede ser mayor que 0 */
 /** 01-dic · `locucion` gasta cuando la voz del cliente es de pago por uso (OpenAI, DALE de Emilio 12:16Z): su tope también puede ser mayor que 0 */
@@ -52,8 +60,13 @@ export const ESQUEMAS_REGISTRADOS = [
   'direccion_imagenes.v1', 'prompts_por_ref.v1', 'observacion_imagenes.v1', 'opinion_libre.v1', 'copy_base.v1', 'laminas.v1', 'estructura.v1', 'copy_kit.v1',
   'resolucion_copy_base.v1', 'resolucion_laminas.v1', 'resolucion_copy_kit.v1', 'resolucion_estructura.v1', 'resolucion_solo.v1', 'autorevision.v1', 'mirada_video.v1',
   'revision_imagenes_clave.v1',
+  // 29-dic · M6 A (CC3) · cada efecto en su cuadro (`video/efectos-mirando.ts`)
+  'colocacion_efectos.v1',
   // 30-nov · M14 · el director plano por plano
   'director_planos.v1',
+  // 21-dic · CC5 · la revisión de cada clip apenas sale
+  'revision_clips.v1',
+  'cambio_montaje.v1',
   // 20-nov · punto 3 · el creativo pide cambios sobre la imagen final
   'correccion_imagen.v1',
   // 10-dic · E2 · el agente corrige los subtítulos del oído
