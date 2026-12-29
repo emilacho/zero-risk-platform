@@ -63,6 +63,17 @@ describe('S4-14 (3) · lo que lee el montajista', () => {
       '- v1 · «toma 1»: 0–1.2 s, 1.6–2.7 s, 3.1–10 s',
     ])
   })
+  it('🔴 con VARIOS clips con silencios, salen TODOS, cada uno en su línea y en el orden del material (el clip sin silencios no aparece)', () => {
+    // sabotaje g12 de CC7 (29-dic): `material.slice(0, 1)` sobrevivía porque ninguna prueba armaba dos clips con silencios
+    const v3 = clip({ video_id: 'v3', nombre: 'cocina', duracion_s: 6, palabras: [w('sal', 0.1, 0.5), w('y', 2.0, 2.2)] })
+    const v4 = clip({ video_id: 'v4', nombre: 'cierre', duracion_s: 3, palabras: [w('ven', 1.0, 3.0)] })
+    expect(seccionDeLaGuiaDeCorte([v1, v2, v3, v4]).split('\n').slice(-4)).toEqual([
+      '- Silencios medidos en el material (de más de 0.8 s, en segundos del clip): son candidatos a cortar.',
+      '- v1 · «toma 1»: 0–1.2 s, 1.6–2.7 s, 3.1–10 s',
+      '- v3 · «cocina»: 0.5–2 s, 2.2–6 s',
+      '- v4 · «cierre»: 0–1 s',
+    ])
+  })
   it('🔴 sin silencios medidos lo dice; con muchos en un clip, los lista TODOS (nada se recorta de lo que lee el montajista)', () => {
     expect(seccionDeLaGuiaDeCorte([v2]).split('\n').at(-1)).toBe('- No hay silencios medidos en el material (no hay palabras con tiempo o no hay huecos largos).')
     expect(seccionDeLaGuiaDeCorte([]).split('\n').at(-1)).toBe('- No hay silencios medidos en el material (no hay palabras con tiempo o no hay huecos largos).')
