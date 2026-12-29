@@ -461,7 +461,7 @@ function armarPedido(enc: Encargo, pl: Plantilla, paso: Paso, e: Estado, errorDe
     return { agente: paso.quien, pedido: pedidoDe(enc, pl, paso, paso.quien, tm, e) }
   }
   // 11-nov · la sala de video: el agente que mira el video tiene su pedido propio (los cuadros y el guion)
-  const tv = familiaDeVideo(pl) && paso.tipo === 'agente' ? armarPedidoV(paso, e, errorDeFormato) : null
+  const tv = familiaDeVideo(pl) && paso.tipo === 'agente' ? armarPedidoV(paso, e, errorDeFormato, pl) : null
   if (tv) return { agente: paso.quien, pedido: pedidoDe(enc, pl, paso, paso.quien, tv, e) }
   const agente = paso.quien === 'dueno_del_donde' ? AGENTE_DEL_TEXTO : paso.quien
   const fichasPropias = paso.clave === 'corrige' || paso.clave === 'decide' || paso.clave === 'decide_imagen' ? fichasQueTocan(e, paso) : []
