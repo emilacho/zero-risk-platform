@@ -22,11 +22,16 @@ describe('solo sonido · validación', () => {
   it('un clip entero + efectos → válido, con el modo y sin llave de voz', () => {
     const v = validarUnir(pedido(), ALMACEN)
     expect(v.ok).toBe(true)
-    if (v.ok) expect(v.solo_sonido).toEqual({ voz_como_llave: false })
+    if (v.ok) expect(v.opciones).toEqual({ solo_sonido: { voz_como_llave: false } })
   })
-  it('sin `solo_sonido` → el modo de siempre (null)', () => {
+  it('sin `solo_sonido` → el modo de siempre (opciones vacías)', () => {
     const v = validarUnir({ clips: [final], relacion: '9:16' }, ALMACEN)
-    expect(v.ok && v.solo_sonido).toBeNull()
+    expect(v.ok && v.opciones).toEqual({})
+  })
+  it('🔴 `solo_sonido` con `cuadro_exacto` → error (la imagen se copia, no se vuelve a cortar); `cuadro_exacto: false` sí va', () => {
+    expect(errores(pedido({ cuadro_exacto: true })).join(' ')).toContain('no va con `cuadro_exacto`')
+    const v = validarUnir(pedido({ cuadro_exacto: false }), ALMACEN)
+    expect(v.ok && v.opciones).toEqual({ solo_sonido: { voz_como_llave: false } })
   })
   it('🔴 dos clips → error', () => { expect(errores(pedido({ clips: [final, final] })).join(' ')).toContain('UN solo clip') })
   it('🔴 un corte (`desde`) → error', () => { expect(errores(pedido({ clips: [{ ...final, desde: 1 }] })).join(' ')).toContain('no corta el clip') })
@@ -116,7 +121,7 @@ describe('solo sonido · el largo (🟡 CC6 09:07Z: la placa final)', () => {
       return { codigo: 0, out: '', err: '' }
     }) as never
     const f = (async () => new Response(Buffer.from('bytes'))) as unknown as typeof fetch
-    const out = await unir([{ url: 'https://x/final.mp4', segundos: 2 }], 360, 640, f, { voz: [], musica: null, efectos: [{ url: 'https://x/golpe.wav', en_s: 1, volumen_db: 0 }] }, undefined, { voz_como_llave: false }, correr)
+    const out = await unir([{ url: 'https://x/final.mp4', segundos: 2 }], 360, 640, f, { voz: [], musica: null, efectos: [{ url: 'https://x/golpe.wav', en_s: 1, volumen_db: 0 }] }, undefined, { solo_sonido: { voz_como_llave: false } }, correr)
     expect(String(out)).toBe('mp4')
     const fin = llamadas.find((a) => a.includes('-filter_complex'))!
     expect(fin.slice(fin.indexOf('-t'), fin.indexOf('-t') + 2)).toEqual(['-t', '3'])
@@ -124,19 +129,19 @@ describe('solo sonido · el largo (🟡 CC6 09:07Z: la placa final)', () => {
     // sin medida (el informe no trae la duración): el pedido
     llamadas.length = 0
     const sinMedida = (async (b: string, a: string[]) => (a.includes('-filter_complex') ? (correr as unknown as (b: string, a: string[]) => Promise<unknown>)(b, a) : { codigo: 1, out: '', err: 'Stream #0:0: Video: h264, 360x640' })) as never
-    await unir([{ url: 'https://x/final.mp4', segundos: 2 }], 360, 640, f, { voz: [], musica: null, efectos: [{ url: 'https://x/golpe.wav', en_s: 1, volumen_db: 0 }] }, undefined, { voz_como_llave: false }, sinMedida)
+    await unir([{ url: 'https://x/final.mp4', segundos: 2 }], 360, 640, f, { voz: [], musica: null, efectos: [{ url: 'https://x/golpe.wav', en_s: 1, volumen_db: 0 }] }, undefined, { solo_sonido: { voz_como_llave: false } }, sinMedida)
     const fin2 = llamadas.find((a) => a.includes('-filter_complex'))!
     expect(fin2.slice(fin2.indexOf('-t'), fin2.indexOf('-t') + 2)).toEqual(['-t', '2'])
   })
 })
 
 describe('solo sonido · la ruta', () => {
-  it('pasa el modo al unidor; sin él, el unidor recibe null (lo de siempre)', async () => {
+  it('pasa el modo al unidor en sus opciones; sin él, opciones vacías (lo de siempre)', async () => {
     const vistos: unknown[] = []
     const hacer = (async (...x: unknown[]) => { vistos.push(x[6]); return Buffer.from('mp4') }) as never
     expect((await atenderUnir(pedido(), ALMACEN, hacer)).codigo).toBe(200)
     expect((await atenderUnir({ clips: [final], relacion: '9:16' }, ALMACEN, hacer)).codigo).toBe(200)
-    expect(vistos).toEqual([{ voz_como_llave: false }, null])
+    expect(vistos).toEqual([{ solo_sonido: { voz_como_llave: false } }, {}])
   })
 })
 
@@ -186,7 +191,7 @@ describe.skipIf(!FF)('solo sonido · pasada real con ffmpeg', () => {
       const { readFileSync, writeFileSync } = await import('node:fs')
       const archivos: Record<string, Buffer> = { 'https://x/final.mp4': readFileSync(video), 'https://x/golpe.wav': readFileSync(golpe) }
       const f = (async (u: string) => new Response(archivos[u])) as unknown as typeof fetch
-      const out = await unir([{ url: 'https://x/final.mp4', segundos: 2 }], 360, 640, f, { voz: [], musica: null, efectos: [{ url: 'https://x/golpe.wav', en_s: 1, volumen_db: 0 }] }, undefined, { voz_como_llave: false })
+      const out = await unir([{ url: 'https://x/final.mp4', segundos: 2 }], 360, 640, f, { voz: [], musica: null, efectos: [{ url: 'https://x/golpe.wav', en_s: 1, volumen_db: 0 }] }, undefined, { solo_sonido: { voz_como_llave: false } })
       const sal = join(dir, 'sal.mp4'); writeFileSync(sal, out)
       expect(Math.abs((leerInforme(String(spawnSync(ff, ['-hide_banner', '-i', sal]).stderr)).segundos ?? 0) - 3)).toBeLessThan(0.1)
     } finally {

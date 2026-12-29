@@ -14,6 +14,7 @@ import type { Puertos } from '../puertos'
 import type { Estado, Plantilla } from '../tipos'
 import { componerCortes, leerListaDeCortes, materialDeLosArtefactos, sonidoDeLaLista, VERSION_DE_LA_LISTA_DE_CORTES, type CaraEnPantalla } from './cortes'
 import { musicaPropiaEncendida } from './audio-del-clip'
+import { cuadroExactoEncendido } from './cuadro-exacto'
 import { mezclaDeLaPieza, refuerzoDeLosEfectos, sonidoEncendido } from './mezcla'
 import { efectosVanDespues } from './efectos-mirando'
 import { empezarComposicion, type ComposicionGuardada, type VideoUnido } from './motor-composicion'
@@ -83,7 +84,7 @@ export async function cortarYComponer(
   const sd = sonidoDeLaLista(l.lista)
   const brazo = P.video
   const son = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: musicaPropiaEncendida(pl), refuerzo: refuerzoDeLosEfectos(pl), efectos_despues: efectosVanDespues(pl as Plantilla, sonidoEncendido(pl)), planos: sd.planos, clips: sd.clips, ...(brazo?.kitSonoro ? { kit: () => brazo.kitSonoro!(enc.client_id) } : {}) })
-  const u = await unirElGrabado(P, enc, k.pedido, relacion, resolucion, ahora.getTime(), son.mezcla)
+  const u = await unirElGrabado(P, enc, k.pedido, relacion, resolucion, ahora.getTime(), son.mezcla, cuadroExactoEncendido(pl))
   if (!u.ok) return { res: { costo_usd: 0 }, fallido: u.error }
   const aviso = avisoDelSonidoDelGrabado({ aviso: son.aviso, avisos: [...sd.avisos, ...son.avisos] }, u.aviso_de_sonido)
 

@@ -35,14 +35,16 @@ import { adjuntoDelCliente } from '../portero-alimenta/contexto-del-cliente'
 import { sacarCuadros } from './video/cuadros'
 import { sacarTiras } from './video/tiras'
 import { escucharConGemini } from '../gemini/escuchar'
+import { existePorHead, guardarComprobando } from './guardado-comprobado'
 import { pedirPng, type ServicioDeRender } from '../render-html/cliente'
 import { perfilDelAdjunto, type PerfilParaLectores } from '../perfil-del-publico/lectores'
+import { PREFIJO_DE_LA_VISTA_PREVIA } from './video/cambio'
 
 export const SIN_RECEPCION_DE_LA_CADENA = 'la cadena aún no conecta la recepción del brief y del concepto (T3)'
 
 type Fila = Record<string, unknown>
 type Fetch = typeof fetch
-export interface Entorno { /** 18-nov · la mesa lee el ÍNDICE del cerebro y pide por número (`OFICINA_MESA_INDICE=1`); apagado por omisión: la mesa abre con el pedido de siempre */ mesaIndice?: boolean; /** T3 de CC1: la recepción de la cadena para el brief y el concepto (mientras no exista, la entrega dice «no recibida») */ puertoDeLaCadena?: import('./puertos').PuertoDeLaCadena; /** la mesa lee las notas del dueño (encendida por omisión; `APRENDIZAJE_DEL_DUENO=0` la apaga): cada agente consulta al cerebro al abrirse su turno */ aprendizajeDelDueno?: boolean;/** el segundo cerebro del productor: con esto, el productor lee las notas del dueño y se auto-revisa; sin esto (por omisión) la oficina funciona exactamente como antes */ notasDelDueno?: boolean; baseUrl: string; internalKey: string; /** 11-nov · camino B · el servicio de Railway que encuadra fotos y une clips (`RAILWAY_AGENT_RUNNER_URL`); sin él, el video plano por plano falla visible sin gastar */ runnerUrl?: string; openaiKey?: string; revisorModelo?: string; revisorPrecioEntrada?: number; revisorPrecioSalida?: number; slackToken?: string; slackCanalHilo?: string; slackCanalAlertas?: string; bucket?: string; /** esperas entre reintentos del revisor (ms); por omisión 5 s, 20 s, 60 s */ esperasRevisorMs?: number[]; /** dormir (inyectable en pruebas) */ esperar?: (ms: number) => Promise<void>; /** J8a · para despertar el flujo `jefatura · turno` (la llave de despacho y la base de los webhooks de n8n; sin ellas la revisión se abre igual y la despierta el vigía de la jefatura) */ dispatchKey?: string; n8nWebhookBase?: string; /** la llave de los webhooks del portero (x-portero-key): sale de Doppler, nunca se escribe en un flujo ni en el código */ porteroWebhookKey?: string;/** S2-5 · el servicio de render HTML de Railway (RENDER_HTML_URL + RENDER_HTML_KEY); sin él, el anuncio fijo se dibuja como siempre */ renderHtml?: import('../render-html/cliente').ServicioDeRender | null; /** 29-nov · M5 · el servicio de voz de Railway (VOZ_URL + VOZ_KEY); sin él, la pieza sale sin locución */ voz?: import('../voz/cliente').ServicioDeVoz | null; /** 01-dic · voz a pedido · el servicio `voz-fija` de Railway (VOZ_FIJA_URL + VOZ_FIJA_KEY): las 4 voces fijas de la biblioteca; sin él, esas voces no están conectadas */ vozFija?: import('../voz/voz-fija').ServicioDeVozFija | null; }
+export interface Entorno { /** 18-nov · la mesa lee el ÍNDICE del cerebro y pide por número (`OFICINA_MESA_INDICE=1`); apagado por omisión: la mesa abre con el pedido de siempre */ mesaIndice?: boolean; /** T3 de CC1: la recepción de la cadena para el brief y el concepto (mientras no exista, la entrega dice «no recibida») */ puertoDeLaCadena?: import('./puertos').PuertoDeLaCadena; /** la mesa lee las notas del dueño (encendida por omisión; `APRENDIZAJE_DEL_DUENO=0` la apaga): cada agente consulta al cerebro al abrirse su turno */ aprendizajeDelDueno?: boolean;/** el segundo cerebro del productor: con esto, el productor lee las notas del dueño y se auto-revisa; sin esto (por omisión) la oficina funciona exactamente como antes */ notasDelDueno?: boolean; baseUrl: string; internalKey: string; /** 11-nov · camino B · el servicio de Railway que encuadra fotos y une clips (`RAILWAY_AGENT_RUNNER_URL`); sin él, el video plano por plano falla visible sin gastar */ runnerUrl?: string; openaiKey?: string; revisorModelo?: string; revisorPrecioEntrada?: number; revisorPrecioSalida?: number; slackToken?: string; slackCanalHilo?: string; slackCanalAlertas?: string; bucket?: string; /** esperas entre reintentos del revisor (ms); por omisión 5 s, 20 s, 60 s */ esperasRevisorMs?: number[]; /** dormir (inyectable en pruebas) */ esperar?: (ms: number) => Promise<void>; /** J8a · para despertar el flujo `jefatura · turno` (la llave de despacho y la base de los webhooks de n8n; sin ellas la revisión se abre igual y la despierta el vigía de la jefatura) */ dispatchKey?: string; n8nWebhookBase?: string; /** la llave de los webhooks del portero (x-portero-key): sale de Doppler, nunca se escribe en un flujo ni en el código */ porteroWebhookKey?: string;/** S2-5 · el servicio de render HTML de Railway (RENDER_HTML_URL + RENDER_HTML_KEY); sin él, el anuncio fijo se dibuja como siempre */ renderHtml?: import('../render-html/cliente').ServicioDeRender | null; /** 29-nov · M5 · el servicio de voz de Railway (VOZ_URL + VOZ_KEY); sin él, la pieza sale sin locución */ voz?: import('../voz/cliente').ServicioDeVoz | null; /** 01-dic · voz a pedido · el servicio `voz-fija` de Railway (VOZ_FIJA_URL + VOZ_FIJA_KEY): las 4 voces fijas de la biblioteca; sin él, esas voces no están conectadas */ vozFija?: import('../voz/voz-fija').ServicioDeVozFija | null; /** 22-dic · S4-10 (a) · comprobar con HEAD cada archivo guardado y reintentar una vez (`OFICINA_COMPROBAR_ARCHIVOS=1`); apagado por omisión */ comprobarArchivos?: boolean; }
 
 /** reintentos del revisor GPT (firma de Emilio, 10-oct): espera creciente antes de cada uno */
 export { ESPERAS_DEL_REVISOR_MS }
@@ -215,8 +217,8 @@ export function crearPuertos(db: Db, env: Entorno, f: Fetch = fetch, ahora: () =
     perfilDeVoz: async (clientId: string) => (await import('./video/perfil-de-voz')).leerPerfilDeVoz(db, clientId),
     // 01-dic · voz a pedido: el motor del perfil elige el servicio (Kokoro `services/voz`, Chatterbox `services/voz-fija`, OpenAI de pago por uso); un motor sin su servicio responde «no conectada», sin gastar
     ...(env.voz || env.vozFija || env.openaiKey ? {
-      hablar: async (p: { texto: string; voz: string; velocidad: number; motor: import('../voz/biblioteca').MotorDeVoz; limite_ms: number }) => (await import('../voz/enrutar')).hablarPorMotor({ kokoro: env.voz ?? null, chatterbox: env.vozFija ?? null, openaiKey: env.openaiKey ?? '' }, p, f),
-      adelantarVoz: async (p: { motor: import('../voz/biblioteca').MotorDeVoz; voz: string; textos: string[] }) => (await import('../voz/enrutar')).adelantarPorMotor({ kokoro: env.voz ?? null, chatterbox: env.vozFija ?? null, openaiKey: env.openaiKey ?? '' }, p, f),
+      hablar: async (p: { texto: string; voz: string; velocidad: number; motor: import('../voz/biblioteca').MotorDeVoz; limite_ms: number; controles?: import('../voz/controles').ControlesAplicados }) => (await import('../voz/enrutar')).hablarPorMotor({ kokoro: env.voz ?? null, chatterbox: env.vozFija ?? null, openaiKey: env.openaiKey ?? '' }, p, f),
+      adelantarVoz: async (p: { motor: import('../voz/biblioteca').MotorDeVoz; voz: string; textos: string[]; controles?: import('../voz/controles').ControlesAplicados }) => (await import('../voz/enrutar')).adelantarPorMotor({ kokoro: env.voz ?? null, chatterbox: env.vozFija ?? null, openaiKey: env.openaiKey ?? '' }, p, f),
     } : {}),
     mesa: puertoDeLaMesa(db, (clave) => almacenDeLaCadena().leerConfig(clave)),
     // GO 11-nov «la mesa confía en la familia»: la tabla de formatos la lee SOLO el almacén de la cadena (las tablas `cadena_*` no se nombran aquí)
@@ -451,7 +453,7 @@ export function crearPuertos(db: Db, env: Entorno, f: Fetch = fetch, ahora: () =
         if (!base) return { ok: false, error: 'RAILWAY_AGENT_RUNNER_URL no configurado: no se pueden unir los clips' }
         const corto = { '480p': 480, '720p': 720, '1080p': 1080 }[p.resolucion.toLowerCase()] ?? 720
         try {
-          const r = await f(`${base}/video/unir`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-internal-auth': env.internalKey }, body: JSON.stringify({ clips: p.clips, relacion: p.relacion, corto, ...(p.mezcla && (p.mezcla.efectos.length || p.mezcla.voz.length || p.mezcla.musica) ? { mezcla: p.mezcla } : {}), ...(p.encima?.length ? { encima: p.encima } : {}), ...(p.cola_s ? { cola_s: p.cola_s } : {}), ...(p.solo_sonido === true ? { solo_sonido: true } : {}), ...(p.voz_como_llave === true ? { voz_como_llave: true } : {}) }), signal: AbortSignal.timeout(600000) })
+          const r = await f(`${base}/video/unir`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-internal-auth': env.internalKey }, body: JSON.stringify({ clips: p.clips, relacion: p.relacion, corto, ...(p.mezcla && (p.mezcla.efectos.length || p.mezcla.voz.length || p.mezcla.musica) ? { mezcla: p.mezcla } : {}), ...(p.encima?.length ? { encima: p.encima } : {}), ...(p.cola_s ? { cola_s: p.cola_s } : {}), ...(p.cuadro_exacto ? { cuadro_exacto: true } : {}), ...(p.solo_sonido === true ? { solo_sonido: true } : {}), ...(p.voz_como_llave === true ? { voz_como_llave: true } : {}) }), signal: AbortSignal.timeout(600000) })
           if (!r.ok || (r.headers.get('content-type') ?? '') !== 'video/mp4') { const j = (await r.json().catch(() => ({}))) as Fila; return { ok: false, error: String(j.detail ?? (Array.isArray(j.errores) ? (j.errores as unknown[]).join(' · ') : j.error) ?? `HTTP ${r.status}`) } }
           const bytes = Buffer.from(await r.arrayBuffer())
           return bytes.length ? { ok: true, bytes } : { ok: false, error: 'el unidor devolvió un video vacío' }
@@ -532,15 +534,13 @@ export function crearPuertos(db: Db, env: Entorno, f: Fetch = fetch, ahora: () =
       // frontera: el bucket `client-websites` es de la WEB del cliente (dueño: CC#4). La oficina escribe SOLO en el suyo; sin `OFICINA_BUCKET` no escribe (falla visible)
       const bucket = (env.bucket ?? '').trim()
       if (!bucket) return { ok: false, error: 'OFICINA_BUCKET no configurado: la oficina no escribe en el bucket de la web del cliente' }
-      const urls: Record<string, string> = {}
       const storage = (db as unknown as { storage: { from(b: string): { upload(p: string, b: Buffer, o: Record<string, unknown>): Promise<{ error: { message: string } | null }>; getPublicUrl(p: string): { data: { publicUrl: string } } } } }).storage
-      for (const a of archivos) {
-        const path = `${ruta}/${a.nombre}`
-        const r = await storage.from(bucket).upload(path, a.bytes, { contentType: a.tipo, upsert: false })
-        if (r.error) return { ok: false, error: `${a.nombre}: ${r.error.message}` }
-        urls[a.nombre] = storage.from(bucket).getPublicUrl(path).data.publicUrl
-      }
-      return { ok: true, urls }
+      // 22-dic · S4-10 (a) · con `OFICINA_COMPROBAR_ARCHIVOS=1`, cada archivo se pregunta por HEAD y se sube una vez más si no responde (apagado: como antes)
+      return guardarComprobando({
+        subir: async (path, bytes, tipo, reemplazar) => (await storage.from(bucket).upload(path, bytes, { contentType: tipo, upsert: reemplazar })).error?.message ?? null,
+        urlPublica: (path) => storage.from(bucket).getPublicUrl(path).data.publicUrl,
+        existe: existePorHead(f),
+      }, ruta, archivos, env.comprobarArchivos === true)
     },
     async salida(p) {
       const md = [`# ${p.titulo}`, '', String((p.contenido as { pie_de_foto?: string }).pie_de_foto ?? ''), '', ((p.contenido as { hashtags?: string[] }).hashtags ?? []).join(' '), '', '```json', JSON.stringify(p.contenido, null, 2), '```'].join('\n')
@@ -564,10 +564,13 @@ export function crearPuertos(db: Db, env: Entorno, f: Fetch = fetch, ahora: () =
       if (s.error) return { ok: false, error: s.error.message }
       if (!s.data?.[0]) return { ok: false, error: 'output_id inexistente' }
       if (String(s.data[0].client_id) !== p.client_id) return { ok: false, error: 'output_id de otro cliente' }
-      const r = await db.from('hitl_queue').insert({ client_id: p.client_id, agent_name: 'oficina', risk_type: 'strategic_decision', output_preview: p.vista_previa || p.titulo, type: 'content_piece_review', title: p.titulo, priority: 'medium', status: 'pending', payload: {}, metadata: p.metadata, output_id: p.output_id, expires_at: p.expires_at }).select('id').single()
+      // 22-dic · M11 (Lenovo 01:15Z) · la pieza de un cambio por dentro llega con el prefijo de VISTA PREVIA (la marca la pone el orquestador en `metadata.vista_previa`)
+      const titulo = typeof p.metadata?.vista_previa === 'object' && p.metadata.vista_previa !== null ? PREFIJO_DE_LA_VISTA_PREVIA + p.titulo : p.titulo
+      const r = await db.from('hitl_queue').insert({ client_id: p.client_id, agent_name: 'oficina', risk_type: 'strategic_decision', output_preview: p.vista_previa || p.titulo, type: 'content_piece_review', title: titulo, priority: 'medium', status: 'pending', payload: {}, metadata: p.metadata, output_id: p.output_id, expires_at: p.expires_at }).select('id').single()
       if (r.error) return { ok: false, error: r.error.message }
       const id = String((r.data as Fila).id)
-      await retirarLasSuperadas(db, { hitl_id: id, client_id: p.client_id, metadata: p.metadata }) // regla estructural: la versión anterior de la misma pieza que siga pendiente se retira sola (nunca lanza)
+      // 22-dic · M11 (Lenovo 01:15Z) · una VISTA PREVIA del cambio no retira la pieza de hoy: las dos quedan pendientes hasta que el dueño aplique o descarte
+      if (!p.metadata?.vista_previa) await retirarLasSuperadas(db, { hitl_id: id, client_id: p.client_id, metadata: p.metadata }) // regla estructural: la versión anterior de la misma pieza que siga pendiente se retira sola (nunca lanza)
       // la pieza también llega al Slack de Emilio con sus botones, POR EL CANAL DE ESTA OFICINA (el mismo de sus avisos; regla firmada: cada oficina habla con Emilio por su propio canal, nada de mensajes directos). Un fallo aquí NUNCA frena la bandeja, que sigue siendo la vía de siempre
       if (env.notasDelDueno && env.slackToken) {
         try { const s = await enviarPiezaASlack(db, { baseUrl: env.baseUrl, internalKey: env.internalKey, slackToken: env.slackToken, destino: env.slackCanalHilo ?? CANAL_DE_LA_OFICINA }, await piezaParaSlackDeLaBandeja(db, { hitl_id: id, client_id: p.client_id, output_id: p.output_id, titulo: p.titulo, vista_previa: p.vista_previa, metadata: p.metadata }), f); if (!s.ok) await alarmaDeSlack(`la pieza ${p.titulo.slice(0, 80)}`, env.slackCanalHilo ?? CANAL_DE_LA_OFICINA, s.error) } catch (e) { await alarmaDeSlack('la pieza', env.slackCanalHilo ?? CANAL_DE_LA_OFICINA, e instanceof Error ? e.message : String(e)) } // nunca frena la bandeja

@@ -59,7 +59,7 @@ export interface Encargo {
   tipo_de_grupo: string
   familia: string
   version_encargo: number
-  estado: 'abierto' | 'en_paso' | 'cerrado' | 'cerrado_por_tope' | 'fallido' | 'aprobada'
+  estado: 'abierto' | 'en_paso' | 'cerrado' | 'cerrado_por_tope' | 'fallido' | 'aprobada' | 'cotizado'
   estado_del_motor: Estado
   con_desacuerdo: boolean
   imagen_generada: boolean
@@ -71,7 +71,7 @@ export interface Encargo {
   salida_output_id: string | null
   hitl_queue_id: string | null
 }
-export interface NuevoEncargo { /** 29-nov · M11a · REARMAR: versión siguiente de un video cerrado, con los clips ya pagados en el orden del dueño (ver `rearmar.ts`); sin mesa, sin rondas */ rearmado?: { desde_encargo: string; desde_hitl: string; pedido_por: string }; /** 30-oct · RE-REVISIÓN: encargo nuevo que arranca en los chequeos con los materiales de la última versión cerrada (ver `re-revision.ts`); versión siguiente, sin mesa, sin rondas */ re_revision?: { desde_encargo: string; desde_hitl: string; pedido_por: string }; /** 29-oct · el dueño pidió cambios sobre una pieza cerrada: versión siguiente, fuera del tope de 3 versiones */ cambios_del_dueno?: CambiosDelDueno; /** la causa de un fallo ya corregida: permite reabrir un encargo `fallido` aunque ya haya gastado (tope de versiones intacto) */ reabrir_causa?: string; /** 19-nov · VARIAS CAMPAÑAS · de qué campaña es el encargo (null = sin saberlo: los viejos, o un sobre sin campaña ni fila) */ campana_id?: string | null; client_id: string; parte_id: string; brief_id: string; tipo_de_grupo: string; familia: string; tope_usd: number; dry_run: boolean; prueba: boolean; sala_ref: Record<string, unknown> | null; estado_del_motor: Estado }
+export interface NuevoEncargo { /** 29-nov · M11a · REARMAR: versión siguiente de un video cerrado, con los clips ya pagados en el orden del dueño (ver `rearmar.ts`); sin mesa, sin rondas */ rearmado?: { desde_encargo: string; desde_hitl: string; pedido_por: string; /** 22-dic M11 · nacido de un cambio por dentro (ver `cambio-por-dentro.ts`) */ cambio?: true; ronda?: number; pedido?: string }; /** 30-oct · RE-REVISIÓN: encargo nuevo que arranca en los chequeos con los materiales de la última versión cerrada (ver `re-revision.ts`); versión siguiente, sin mesa, sin rondas */ re_revision?: { desde_encargo: string; desde_hitl: string; pedido_por: string }; /** 29-oct · el dueño pidió cambios sobre una pieza cerrada: versión siguiente, fuera del tope de 3 versiones */ cambios_del_dueno?: CambiosDelDueno; /** la causa de un fallo ya corregida: permite reabrir un encargo `fallido` aunque ya haya gastado (tope de versiones intacto) */ reabrir_causa?: string; /** 19-nov · VARIAS CAMPAÑAS · de qué campaña es el encargo (null = sin saberlo: los viejos, o un sobre sin campaña ni fila) */ campana_id?: string | null; client_id: string; parte_id: string; brief_id: string; tipo_de_grupo: string; familia: string; tope_usd: number; dry_run: boolean; prueba: boolean; sala_ref: Record<string, unknown> | null; estado_del_motor: Estado }
 
 export interface TurnoRegistrado {
   n: number; paso: string; tipo: string; agente: string | null
@@ -219,6 +219,8 @@ export interface PuertoDeVideo {
     /** 29-dic · M6 A · UN clip = el video terminado: la imagen se copia y solo se ponen los efectos (`voz_como_llave`: la locución solo marca cuándo bajan) */
     solo_sonido?: boolean
     voz_como_llave?: boolean
+    /** 22-dic · CC3 · cuadro exacto (`limites.video.cuadro_exacto`, APAGADO): primero 30 cuadros y después el corte (ver `video/cuadro-exacto.ts`) */
+    cuadro_exacto?: true
   }): Promise<{ ok: true; bytes: Buffer } | { ok: false; error: string }>
   /** 10-dic · M6d · el kit sonoro del cliente (fabricado UNA vez por el servicio de voz y guardado en el almacén de la oficina) · nunca lanza · sin el método, la pieza sale sin efectos */
   kitSonoro?(client_id: string): Promise<({ ok: true } & import('../voz/kit').KitDelCliente) | { ok: false; error: string }>
@@ -334,9 +336,9 @@ export interface Puertos {
   /** 29-nov · Sprint 3 · M5 · la voz APROBADA del cliente (`oficina_perfiles_de_voz`, fuera del cerebro); null = no tiene. Opcional: sin él, la pieza sale sin locución */
   perfilDeVoz?(clientId: string): Promise<import('./video/locucion').PerfilDeVoz | null | { error: string }>
   /** 29-nov · Sprint 3 · M5 · el servicio de voz (`services/voz`): un tramo de locución → wav. Opcional: sin él, la pieza sale sin locución. Nunca lanza */
-  hablar?(p: { texto: string; voz: string; velocidad: number; /** 01-dic · voz a pedido: el servicio que lee la voz (Kokoro, Chatterbox u OpenAI) */ motor: import('../voz/biblioteca').MotorDeVoz; /** cuánto puede esperar esta locución (la voz fija tarda minutos y se sondea) */ limite_ms: number }): Promise<import('../voz/cliente').ResultadoDeVoz>
+  hablar?(p: { texto: string; voz: string; velocidad: number; /** 01-dic · voz a pedido: el servicio que lee la voz (Kokoro, Chatterbox u OpenAI) */ motor: import('../voz/biblioteca').MotorDeVoz; /** cuánto puede esperar esta locución (la voz fija tarda minutos y se sondea) */ limite_ms: number; /** 22-dic · S4-16 (b) · expresión e idioma del perfil, ya filtrados por motor */ controles?: import('../voz/controles').ControlesAplicados }): Promise<import('../voz/cliente').ResultadoDeVoz>
   /** 01-dic · voz a pedido · pide de una vez todos los tramos al servicio que tarda (la voz fija), para que vaya adelantando mientras se recoge el primero. Opcional y sin respuesta: si falla, cada tramo se pide igual al recogerlo */
-  adelantarVoz?(p: { motor: import('../voz/biblioteca').MotorDeVoz; voz: string; textos: string[] }): Promise<void>
+  adelantarVoz?(p: { motor: import('../voz/biblioteca').MotorDeVoz; voz: string; textos: string[]; controles?: import('../voz/controles').ControlesAplicados }): Promise<void>
   /** salida `draft` en client_historical_outputs; NO se llama en dry_run */
   salida(p: { client_id: string; titulo: string; contenido: Record<string, unknown>; metadata: Record<string, unknown> }): Promise<{ ok: true; output_id: string } | { ok: false; error: string }>
   /** fila de la bandeja con `output_id` y `expires_at`; NO se llama en dry_run */

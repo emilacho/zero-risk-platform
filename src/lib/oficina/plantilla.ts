@@ -35,6 +35,8 @@ export const FUNCIONES_REGISTRADAS = [
   'escuchar_video',
   // 29-dic · M6 A (CC3) · cada efecto en su cuadro, mirando el video terminado
   'tiras_de_efectos', 'poner_efectos',
+  // 21-dic · M16 (C) (CC4) · el gris de cada propuesta, antes de la parada del dueño (`video/ensayo-del-plano.ts`; US$ 0; apagado por `limites.video.ensayo_en_la_propuesta`)
+  'ensayo_3d_propuestas',
   // 13-dic · S4 (CC1) · el material grabado del encargo y la verificación de lo exacto de la lista del montajista (`video/montajista.ts`; US$ 0)
   'leer_material_grabado', 'verificar_cortes',
   // 13-dic · Sprint 4 (CC2) · las descripciones vigentes de los clips grabados, sacadas fuera del encargo (`video/descripciones-del-material.ts`; US$ 0: solo lee)
@@ -60,6 +62,9 @@ export const ESQUEMAS_REGISTRADOS = [
   'colocacion_efectos.v1',
   // 30-nov · M14 · el director plano por plano
   'director_planos.v1',
+  // 21-dic · CC5 · la revisión de cada clip apenas sale
+  'revision_clips.v1',
+  'cambio_montaje.v1',
   // 20-nov · punto 3 · el creativo pide cambios sobre la imagen final
   'correccion_imagen.v1',
   // 10-dic · E2 · el agente corrige los subtítulos del oído
