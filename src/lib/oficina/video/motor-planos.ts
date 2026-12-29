@@ -163,7 +163,8 @@ export async function unirClips(P: Pick<Puertos, 'video' | 'guardarArchivos'>, e
   let u = await P.video.unir(conMezcla ? { ...base, mezcla } : base)
   let aviso_de_sonido: string | undefined
   if (!u.ok && conMezcla) {
-    aviso_de_sonido = `el video sale con el sonido de los clips, sin los efectos: la mezcla falló (${u.error})`
+    // 21-dic · M5 · si la mezcla traía la voz, también se pierde: el aviso lo nombra
+    aviso_de_sonido = `el video sale con el sonido de los clips, sin ${mezcla?.voz?.length ? 'la locución ni los efectos' : 'los efectos'}: la mezcla falló (${u.error})`
     u = await P.video.unir(base)
   }
   if (!u.ok) return { ok: false, error: `no se pudieron unir los clips: ${u.error}` }
