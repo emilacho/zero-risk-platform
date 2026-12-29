@@ -166,6 +166,15 @@ describe('M10 (c) · el último cuadro (ffmpeg inyectado)', () => {
     expect(esJpeg(Buffer.concat([Buffer.from('89504e47', 'hex'), Buffer.alloc(4000)]))).toBe(false)
     expect(esJpeg(Buffer.from('ffd8ffe0', 'hex'))).toBe(false)
   })
+  it('🔴 u3 de CC7 · ffmpeg «sale bien» pero deja un archivo que no es JPEG (un PNG): ok:false con su causa, nunca un primer cuadro roto', async () => {
+    // el ejecutar falso escribe en la salida (el último argumento) lo que se le da: así se prueba la revisión de `sacarUltimoCuadro`, no solo `esJpeg`
+    const deja = (b: Buffer) => async (_ff: string, args: string[]) => { writeFileSync(args[args.length - 1], b); return { ok: true as const, salida: '' } }
+    const png = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(4000)])
+    expect(await sacarUltimoCuadro({ bytes: Buffer.from('mp4'), hasta_s: 2, ffmpeg: 'ffmpeg', ejecutar: deja(png) })).toEqual({ ok: false, causa: 'el último cuadro no salió como imagen' })
+    // control: el mismo ejecutar con un JPEG sí lo entrega, con sus bytes
+    const jpg = Buffer.concat([Buffer.from('ffd8ffe0', 'hex'), Buffer.alloc(400)])
+    expect(await sacarUltimoCuadro({ bytes: Buffer.from('mp4'), hasta_s: 2, ffmpeg: 'ffmpeg', ejecutar: deja(jpg) })).toEqual({ ok: true, bytes: jpg })
+  })
   const ff = process.env.FFMPEG_PATH || rutaDeFfmpeg()
   it.skipIf(!ff)('🔴 ffmpeg REAL: azul 2 s + rojo 2 s · cortado en el segundo 2 da el último cuadro AZUL; entero, el ROJO', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'm10c-'))
