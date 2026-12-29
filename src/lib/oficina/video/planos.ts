@@ -5,6 +5,7 @@
  * cliente, cualquier cantidad de planos. Puro: sin base, sin red, sin modelo.
  */
 import { createHash } from 'node:crypto'
+import { lineaDeLaEtapa } from './serie'
 import { MODELO_APROBADO, RELACION_POR_FORMATO, RESOLUCION_APROBADA, armarPedidoDePlano, fichaPorOmision, type CatalogoDeModelos } from '../../video/parametros'
 import type { BriefLeido } from '../brief'
 import type { FotoEtiquetada } from '../fotos'
@@ -160,7 +161,7 @@ export function textoDelClip(o: { plano: string; ficha_tecnica: string; no_cambi
 }
 
 export function pedidosPorPlano(o: {
-  guion: Pick<TraduccionDeGuion, 'planos' | 'audio' | 'personajes' | 'no_cambia'>
+  guion: Pick<TraduccionDeGuion, 'planos' | 'audio' | 'personajes' | 'no_cambia' | 'serie'>
   brief: Pick<BriefLeido, 'formato' | 'red'>
   fotos: FotoEtiquetada[]
   clave: string
@@ -181,6 +182,8 @@ export function pedidosPorPlano(o: {
    * y qué se toma de él. El texto de `textoDelVideoDeReferencia` va delante del pedido; sin ensayos, todo como hoy.
    */
   ensayos?: Array<{ n: number; url: string; segundos: number; referencia: VideoDeReferencia }>
+  /** 22-dic · M10 (b) · `limites.video.serie_por_etapas`: cada etapa de la serie lleva su línea (qué cambia, y el encuadre y la luz palabra por palabra) · apagado = como hoy */
+  serie_por_etapas?: boolean
   /** 22-dic · M10 (c) · `limites.video.ultimo_cuadro_continua`: el plano que dice «Continúa» espera al anterior; `cierres` = la imagen de cierre de cada plano largo (respaldo B) */
   continuidad?: { cierres: Array<{ n: number; url: string }> }
   /** 22-dic · M10 (a) · `limites.video.corrida_unica`: los planos seguidos que dicen «Continúa» van en UN clip con un tramo por plano (`corrida.ts`) */
@@ -223,7 +226,9 @@ export function pedidosPorPlano(o: {
     const personajeDe = (es: string) => { const id = personajeDeLaFigura(es, p.personajes ?? []); const f = id ? fichas.find((x) => x.id === id) : undefined; return f ? { nombre: f.nombre, imagenes: ref.imagenes_de[f.id] ?? [] } : null }
     const ensayo = ensayoDelPlano(p.n, o.ensayos, o.pedido_como_el_video === true ? p.ensayo : undefined, personajeDe)
     if (ensayo && !ensayo.ok) { errores.push(...ensayo.errores.map((e) => `plano ${p.n}: ${e}`)); continue }
-    const delante = [ensayo?.texto ?? '', ref.texto].filter(Boolean).join('\n\n')
+    // 22-dic · M10 (b) · la etapa del plano: la MISMA línea que su imagen clave (el clip no ve las otras etapas: el encuadre y la luz se le repiten palabra por palabra)
+    const etapa = o.serie_por_etapas === true && p.etapa && o.guion.serie ? lineaDeLaEtapa(p.etapa, o.guion.serie) : ''
+    const delante = [ensayo?.texto ?? '', ref.texto, etapa].filter(Boolean).join('\n\n')
     // 29-nov · M1 · la ficha técnica y lo que no cambia van delante del texto del plano, sin desplazarlo (`textoDelClip`)
     const conLaPieza = textoDelClip({ plano: miembros ? textoDeLaCorrida(miembros, o.guion.audio, o.musica_propia === true) : ic ? promptDelClip(p, o.guion.audio, undefined, o.musica_propia === true) : promptDelPlano(p, o.guion.audio, undefined, o.musica_propia === true), ficha_tecnica: fichaTecnicaDelClip(p, { total: planos.length, segundos: dura, ...(o.pedido_como_el_video === true ? { relacion: o.relacion ?? RELACION_POR_FORMATO[formato] ?? '9:16', fps: CUADROS_POR_SEGUNDO_DEL_CLIP } : {}) }), no_cambia: loQueNoCambiaDelClip(o.guion.no_cambia), personajes: delante })
     const delClip = conLaPieza.texto
