@@ -20,6 +20,9 @@ export interface Tabla {
 
 // lotes de 1.000 filas: pocas idas y vueltas (cada una cuesta la latencia hasta la base) y memoria aún pequeña
 export const FILAS_POR_LOTE = 1000
+// un lote de filas grandes (p. ej. el estado del motor, hasta ~0,5 MB por fila) se manda en trozos de ~1 MB: el respaldo en partes
+// solo cambia de parte ENTRE trozos, así que el trozo tiene que ser chico frente al margen de la parte (ver partes.ts)
+export const TROZO_MAXIMO = 1_000_000
 
 export function sqlQuote(value: unknown): string {
   if (value === null || value === undefined) return 'NULL'
@@ -67,9 +70,13 @@ export async function volcarTabla(pg: Consulta, tabla: Tabla, escribir: Escribir
       for (const row of lote.rows) {
         const values = cols.map((c) => sqlQuote(row[c])).join(', ')
         texto += `INSERT INTO ${fq} (${colList}) VALUES (${values});\n`
+        if (texto.length >= TROZO_MAXIMO) {
+          await escribir(texto)
+          texto = ''
+        }
       }
       filas += lote.rows.length
-      await escribir(texto)
+      if (texto) await escribir(texto)
     }
     await pg.query('COMMIT')
     enTransaccion = false
@@ -92,6 +99,14 @@ export interface ResultadoVolcado {
   tablas_con_error: Array<{ tabla: string; error: string }>
 }
 
+/** lo que cada parte del respaldo repite al empezar, para que se pueda restaurar sola */
+export const CABECERA_DE_SESION = [
+  `SET statement_timeout = 0;`,
+  `SET client_encoding = 'UTF8';`,
+  `SET standard_conforming_strings = on;`,
+  `SET search_path = public;`,
+].join('\n')
+
 export async function volcarTodo(pg: Consulta, tablas: Tabla[], escribir: Escribir, ahora: () => Date = () => new Date()): Promise<ResultadoVolcado> {
   await escribir(
     [
@@ -100,10 +115,7 @@ export async function volcarTodo(pg: Consulta, tablas: Tabla[], escribir: Escrib
       `-- Tables: ${tablas.length}`,
       `-- Schema DDL (CREATE TABLE / RLS / functions) lives in supabase/migrations/`,
       ``,
-      `SET statement_timeout = 0;`,
-      `SET client_encoding = 'UTF8';`,
-      `SET standard_conforming_strings = on;`,
-      `SET search_path = public;`,
+      CABECERA_DE_SESION,
       ``,
       ``,
     ].join('\n'),

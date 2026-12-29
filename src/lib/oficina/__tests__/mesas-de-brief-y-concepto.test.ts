@@ -627,6 +627,12 @@ describe('el plazo de la mesa entera (vigía)', () => {
     m.M.encargos.get(m.id)!.estado = 'cerrado'
     expect((await vencerMesasPorPlazo(m.M.P, db, a(400))).vencidas).toEqual([])
   })
+  it('🔴 una mesa COTIZADA (M11, 22-dic) tampoco se vuelve a tocar', async () => {
+    const { m, db } = await conMesa('brief')
+    m.M.encargos.get(m.id)!.estado = 'cotizado'
+    expect((await vencerMesasPorPlazo(m.M.P, db, a(400))).vencidas).toEqual([])
+    expect(m.hecho.briefs).toHaveLength(0)
+  })
   it('un error de la base se lanza (no se lee como «ninguna vencida»)', async () => {
     const { m, db } = await conMesa('brief')
     db.fallar['oficina_encargos'] = 'caída'
