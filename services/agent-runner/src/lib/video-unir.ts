@@ -78,11 +78,11 @@ export interface ClipParaUnir {
   /** 13-dic · Sprint 4 (CC4) · material grabado: el segundo DEL CLIP en que empieza el corte. Con él, el clip se lee por rango desde el almacén
    *  (no se baja entero: los originales del cliente pesan cientos de MB). Sin él, lo de siempre: desde el principio. */
   desde?: number
-  /** 22-dic · c) ANIMATIC (CC5 con CC3) · el «clip» es una IMAGEN FIJA (el cuadro del storyboard): se sostiene `segundos` y no trae sonido propio (el sonido es la mezcla) */
-  imagen?: true
   /** 22-dic · S4-14 (2) tramo C (CC3) · la voz limpia elegida para esta toma (m4a de nuestro almacén, mismo tiempo que la toma): reemplaza el sonido
    *  del clip, leída desde el mismo `desde` y solo lo que dura. Solo con `desde` (material grabado). Sin ella, el sonido de la toma, como siempre. */
   audio?: string
+  /** 22-dic · c) ANIMATIC (CC5 con CC3) · el «clip» es una IMAGEN FIJA (el cuadro del storyboard): se sostiene `segundos` y no trae sonido propio (el sonido es la mezcla) */
+  imagen?: true
 }
 
 /**

@@ -33,6 +33,7 @@ import { enviarPiezaASlack, leerNotasParaElProductor, piezaParaSlackDeLaBandeja,
 import { briefDeLaCampanaParaRevisar, carpetaParaRevisar } from '../jefatura/revision/carpeta-para-revisar'
 import { adjuntoDelCliente } from '../portero-alimenta/contexto-del-cliente'
 import { sacarCuadros } from './video/cuadros'
+import { sacarUltimoCuadro } from './video/ultimo-cuadro'
 import { sacarTiras } from './video/tiras'
 import { escucharConGemini } from '../gemini/escuchar'
 import { existePorHead, guardarComprobando } from './guardado-comprobado'
@@ -557,6 +558,8 @@ export function crearPuertos(db: Db, env: Entorno, f: Fetch = fetch, ahora: () =
     },
     // 11-nov · los cuadros del video terminado (ffmpeg del servidor; el mismo que saca las capturas de los videos del cerebro)
     sacarCuadros: (bytes, planos) => sacarCuadros({ bytes, planos }),
+    // 22-dic · M10 (c) · el último cuadro real de un clip (el mismo ffmpeg del servidor)
+    ultimoCuadro: (bytes, hasta_s) => sacarUltimoCuadro({ bytes, hasta_s }),
     sacarTiras: (bytes, imagenes) => sacarTiras({ bytes, imagenes }),
     // 29-dic · ORDEN de Emilio (CC3) · el modelo que escucha la pieza terminada (Gemini; sin `GEMINI_API_KEY` no llama y lo dice). Apagado por la plantilla
     escuchar: (p) => escucharConGemini(p),

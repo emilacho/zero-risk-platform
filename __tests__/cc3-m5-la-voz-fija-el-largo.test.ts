@@ -515,3 +515,42 @@ describe('ola 2 · M5 parte 2 con los controles de la voz (S4-16 b): los dos pas
     expect((s.res.artefacto as { voz: Record<string, unknown> }).voz.controles).toEqual({ expresion: 'viva' })
   })
 })
+
+describe('🟡 CC7 (p4) · lo que cobra la voz de cada propuesta se SUMA en el costo del paso (también cuando una falla)', () => {
+  const PAGO: PerfilDeVoz = { ...PERFIL, motor: 'openai', voz: 'oa_marin' } as PerfilDeVoz
+  /** el servicio de voz cobra 0,01 por tramo grabado; `falla` = ese texto no se graba (y no cobra) */
+  function cobrando(falla?: string) {
+    const pedidos: string[] = []
+    const P = {
+      perfilDeVoz: async () => PAGO,
+      adelantarVoz: async () => {},
+      hablar: async (p: { texto: string }) => {
+        pedidos.push(p.texto)
+        if (p.texto === falla) return { ok: false as const, error: 'servicio de voz 503', reintentar: true }
+        return { ok: true as const, wav: wav(2), duracion_s: 2, costo_usd: 0.01 }
+      },
+      guardarArchivos: async (ruta: string, a: Array<{ nombre: string }>) => ({ ok: true as const, urls: Object.fromEntries(a.map((x) => [x.nombre, `https://almacen/${ruta}/${x.nombre}`])) }),
+    } as unknown as Puertos
+    return { P, pedidos }
+  }
+  it('🔴 las dos propuestas se graban (P1: 2 tramos, P2: 2 tramos): el paso cuesta la SUMA, US$ 0,04', async () => {
+    const x = cobrando()
+    const s = await pasoDeLocucionDeLasPropuestas(x.P, encargo(), ENCENDIDA, MIN, Date.now, 1)
+    expect(art(s).hay_locucion).toBe(true)
+    expect(x.pedidos).toHaveLength(4)
+    expect(s.res.costo_usd).toBe(0.04)
+  })
+  it('🔴 falla la SEGUNDA propuesta (su primer tramo): sale sin voz, pero el costo trae lo ya cobrado de la primera, US$ 0,02', async () => {
+    const x = cobrando('La terraza te espera.')
+    const s = await pasoDeLocucionDeLasPropuestas(x.P, encargo(), ENCENDIDA, MIN, Date.now, 1)
+    expect(art(s).hay_locucion).toBe(false)
+    expect(nuevas(s)).toBeUndefined()
+    expect(s.res.costo_usd).toBe(0.02)
+  })
+  it('🔴 falla el SEGUNDO tramo de la segunda propuesta: lo cobrado de los tres anteriores, US$ 0,03', async () => {
+    const x = cobrando('Reserva hoy.')
+    const s = await pasoDeLocucionDeLasPropuestas(x.P, encargo(), ENCENDIDA, MIN, Date.now, 1)
+    expect(art(s).hay_locucion).toBe(false)
+    expect(s.res.costo_usd).toBe(0.03)
+  })
+})

@@ -71,7 +71,7 @@ export async function encuadrarFotos(P: Pick<Puertos, 'video' | 'guardarArchivos
 }
 
 /** 2 + 3 · cotiza la suma (gratis) y, si cabe en el tope, envía cada plano · devuelve lo enviado */
-export async function cotizarYEnviar(P: Pick<Puertos, 'video'>, enc: { id: string; client_id: string; dry_run: boolean }, planos: PedidoDePlano[], tope: number, n: number): Promise<{ ok: true; enviados: PlanoEnviado[]; simulado: boolean; costo_estimado_usd: number } | { ok: false; motivo: string; /** el envío falló a mitad: los planos que YA salieron (se cobran si terminan) */ enviados?: PlanoEnviado[] }> {
+export async function cotizarYEnviar(P: Pick<Puertos, 'video'>, enc: { id: string; client_id: string; dry_run: boolean }, planos: PedidoDePlano[], tope: number, n: number, /** 22-dic · M10 (c) · los planos que esperan en la cadena: se cotizan con los demás (la suma contra el tope) y su parte del tope queda reservada; no se envían aquí */ retener?: (p: PedidoDePlano) => boolean): Promise<{ ok: true; enviados: PlanoEnviado[]; simulado: boolean; costo_estimado_usd: number; /** 22-dic · M10 (c) · cotizados y sin enviar (esperan a su plano anterior) */ retenidos?: Array<{ pedido: PedidoDePlano; costo_estimado_usd: number }> } | { ok: false; motivo: string; /** el envío falló a mitad: los planos que YA salieron (se cobran si terminan) */ enviados?: PlanoEnviado[] }> {
   const v = P.video
   if (!v) return { ok: false, motivo: 'el puerto del brazo de video no está configurado' }
   const sinGastar = 'no se gastó nada; el encargo queda recuperable'
@@ -94,9 +94,13 @@ export async function cotizarYEnviar(P: Pick<Puertos, 'video'>, enc: { id: strin
   const suma = +costos.reduce((s, x) => s + x, 0).toFixed(4)
   if (suma > tope + 1e-9) return { ok: false, motivo: `los ${planos.length} planos costarían US$ ${suma.toFixed(4)} y el tope del video es US$ ${tope} (${sinGastar})` }
   const enviados: PlanoEnviado[] = []
+  // 22-dic · M10 (c) · lo que espera en la cadena se aparta con su cotización: su parte del tope no la usa nadie más
+  const retenidos = retener ? planos.flatMap((p, i) => (retener(p) ? [{ pedido: p, costo_estimado_usd: costos[i] }] : [])) : []
+  const reservado = retenidos.reduce((s, x) => s + x.costo_estimado_usd, 0)
   for (const [i, p] of planos.entries()) {
+    if (retenidos.some((x) => x.pedido === p)) continue
     // la reserva de cada plano: lo que le queda al video sin contar lo que ya se reservó (nunca más que el tope)
-    const queda = +(tope - enviados.reduce((s, x) => s + x.costo_estimado_usd, 0)).toFixed(4)
+    const queda = +(tope - reservado - enviados.reduce((s, x) => s + x.costo_estimado_usd, 0)).toFixed(4)
     const e = await v.enviar({ pedido: comoPedidoDelBrazo(p), client_id: enc.client_id, encargo_id: enc.id, dry_run: false, tope_usd: queda, ...ctx(enc.id, n) })
     if (!e.ok) {
       // §3 de CC7 · el texto dice lo que pasa de verdad: lo enviado se cobra si termina; el encargo espera a que terminen para anotarlo y el lote incompleto no se une
@@ -105,7 +109,8 @@ export async function cotizarYEnviar(P: Pick<Puertos, 'video'>, enc: { id: strin
     }
     enviados.push({ n: p.n, request_id: e.request_id, costo_estimado_usd: e.costo_estimado_usd || costos[i], segundos: p.segundos, cortar_a_s: p.cortar_a_s, ...deLaPropuesta(p) })
   }
-  return { ok: true, enviados, simulado: false, costo_estimado_usd: +enviados.reduce((s, x) => s + x.costo_estimado_usd, 0).toFixed(4) }
+  if (!retenidos.length) return { ok: true, enviados, simulado: false, costo_estimado_usd: +enviados.reduce((s, x) => s + x.costo_estimado_usd, 0).toFixed(4) }
+  return { ok: true, enviados, simulado: false, costo_estimado_usd: +(enviados.reduce((s, x) => s + x.costo_estimado_usd, 0) + reservado).toFixed(4), retenidos }
 }
 
 /** lo que se sabe de los planos al sondear */
