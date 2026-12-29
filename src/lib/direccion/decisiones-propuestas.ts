@@ -123,7 +123,7 @@ export function propuestasDeLaDecision(enc: { id: string; brief_id: string }, mo
     })
     const ci = num(img?.costo_usd), cv = num(vid?.costo_usd)
     const borrador = ci === null && cv === null ? null : Math.round(((ci ?? 0) + (cv ?? 0)) * 10000) / 10000
-    return { id, nombre: texto(p.nombre) ?? id, concepto: texto(p.concepto), segundos: positivo(p.segundos) ?? positivo(g.segundos), red: texto(p.red), objetivo: texto(p.objetivo), por_que: texto(p.por_que), video_url: url(vid?.url), costo: { borrador_usd: borrador, final_usd: num(fin?.final_usd) }, planos, ...ensayoDeLaTarjeta(p.ensayo, deLaPropuesta(eg, id, i), ...modelo3dDeLaTarjeta(p.modelo_3d)) }
+    return { id, nombre: texto(p.nombre) ?? id, concepto: texto(p.concepto), segundos: positivo(p.segundos) ?? positivo(g.segundos), red: texto(p.red), objetivo: texto(p.objetivo), por_que: texto(p.por_que), video_url: url(vid?.url), costo: { borrador_usd: borrador, final_usd: num(fin?.final_usd) }, planos, ...ensayoDeLaTarjeta(p.ensayo, deLaPropuesta(eg, id, i)), ...modelo3dDeLaTarjeta(p.modelo_3d) }
   })
   const avisos = (Array.isArray(pv.avisos) ? pv.avisos : []).filter((a): a is string => typeof a === 'string')
   return { encargo_id: enc.id, brief_id: enc.brief_id, ronda: num(pv.ronda) ?? 1, quedan_vueltas: quedan, avisos, lista: listaT, ...(calidad ? eleccionDeCalidad({ familia: calidad.familia, pasos, limites: calidad.limites }, { tope_usd: calidad.tope_usd, sala_ref: calidad.sala_ref, estado_del_motor: motor }) : {}) }
