@@ -146,6 +146,22 @@ ESQUEMAS['mirada_video.v1'] = {
     faltantes: { t: 'arr', max: 20, de: { t: 'obj', req: ['que_falta'], props: { plano: { t: 'num', min: 0, max: 60 }, que_falta: str(1, 600), campo: str(0, 80), limite: str(0, 300) } } },
     por_plano: { t: 'arr', max: 40, de: { t: 'obj', req: ['plano', 'se_ve'], props: { plano: { t: 'num', min: 0, max: 60 }, se_ve: str(1, 600) } } },
     para_la_mesa: str(0, 2000),
+    // 21-dic · M8 (CC5) · los bloques de la «## Estructura» en su tiempo; opcional: solo se pide con `bloques_en_la_revision` encendido (ver `video/bloques.ts`)
+    por_bloque: { t: 'arr', max: 12, de: { t: 'obj', req: ['bloque', 'cumple'], props: { bloque: str(1, 80), desde: { t: 'num', min: 0, max: 600 }, hasta: { t: 'num', min: 0, max: 600 }, cumple: { t: 'bool' }, motivo: str(0, 600) } } },
+  },
+}
+// 21-dic · CC5 · la revisión de cada clip apenas sale (ver `video/cada-clip.ts`): JUZGA el agente; el código cuenta intentos y decide qué se repite
+ESQUEMAS['revision_clips.v1'] = {
+  t: 'obj', req: ['por_clip'],
+  props: {
+    por_clip: { t: 'arr', max: 40, de: { t: 'obj', req: ['clip', 'veredicto'], props: { clip: { t: 'num', min: 0, max: 60 }, veredicto: { t: 'enum', v: ['pasa', 'volver_a_generar', 'revision_humana'] }, motivo: str(0, 800) } } },
+  },
+}
+// 29-dic · M6 A · el agente coloca cada efecto mirando las tiras del video terminado (ver `video/efectos-mirando.ts`): JUZGA él; el código verifica lo exacto (`leerColocacion`)
+ESQUEMAS['colocacion_efectos.v1'] = {
+  t: 'obj', req: ['efectos'],
+  props: {
+    efectos: { t: 'arr', max: 90, de: { t: 'obj', req: ['id', 'accion'], props: { id: str(1, 40), accion: { t: 'enum', v: ['mover', 'dejar', 'quitar'] }, cuadro: str(0, 40), golpe_s: { t: 'num', min: 0, max: 3600 }, motivo: str(0, 800) } } },
   },
 }
 // 30-nov · M14 · el director mira cada clip suelto antes de unir (ver `video/director.ts`): JUZGA él; el código lee el veredicto por plano
@@ -169,12 +185,32 @@ ESQUEMAS['lista_de_cortes.v1'] = {
   t: 'obj', req: ['linea'],
   props: {
     duracion_s: { t: 'num', min: 0, max: 600 },
-    linea: { t: 'arr', min: 1, max: 60, de: { t: 'obj', req: ['video_id', 'desde', 'hasta'], props: { orden: { t: 'num', min: 0, max: 200 }, video_id: str(1, 200), desde: { t: 'num', min: -1, max: 36000 }, hasta: { t: 'num', min: -1, max: 36000 }, para_que: str(0, 400), dice: str(0, 1200), sonido: str(0, 600), plano: { t: 'num', min: 1, max: 60 } } } },
+    linea: { t: 'arr', min: 1, max: 60, de: { t: 'obj', req: ['video_id', 'desde', 'hasta'], props: { orden: { t: 'num', min: 0, max: 200 }, video_id: str(1, 200), desde: { t: 'num', min: -1, max: 36000 }, hasta: { t: 'num', min: -1, max: 36000 }, para_que: str(0, 400), dice: str(0, 1200), sonido: str(0, 600), plano: { t: 'num', min: 1, max: 60 }, conserva: { t: 'arr', max: 20, de: { t: 'obj', req: ['en_s', 'motivo'], props: { en_s: { t: 'num', min: 0, max: 36000 }, motivo: str(1, 300) } } } } } },
     encima: { t: 'arr', max: 60, de: { t: 'obj', req: ['video_id', 'desde', 'hasta', 'en_s'], props: { video_id: str(1, 200), desde: { t: 'num', min: -1, max: 36000 }, hasta: { t: 'num', min: -1, max: 36000 }, en_s: { t: 'num', min: -1, max: 600 }, para_que: str(0, 400) } } },
     gancho: { t: 'obj', req: ['texto'], props: { en_s: { t: 'num', min: 0, max: 600 }, texto: str(1, 200) } },
     cierre: { t: 'obj', req: ['texto'], props: { texto: str(1, 200) } },
     notas: { t: 'arr', max: 20, de: str(1, 600) },
     faltantes: { t: 'arr', max: 20, de: str(1, 600) },
+  },
+}
+// 21-dic · CC5 · M11 · «Pedir cambios» por dentro (ver `video/cambio.ts`): el editor elige el camino y, en montaje, devuelve la línea (generado) o la lista (grabado) ENTERA.
+// Lo exacto lo verifica el código después (`revisarLineaEditada` / `verificarLista`); qué camino exige qué lo dice `leerCambio`
+ESQUEMAS['cambio_montaje.v1'] = {
+  t: 'obj', req: ['camino', 'que_hace'],
+  props: {
+    camino: { t: 'enum', v: ['montaje', 'encargo', 'mesa'] },
+    que_hace: { t: 'arr', min: 1, max: 12, de: str(1, 400) },
+    linea: {
+      t: 'obj', req: ['clips'],
+      props: {
+        clips: { t: 'arr', min: 1, max: 60, de: { t: 'obj', req: ['n', 'cortar_a_s'], props: { n: { t: 'num', min: 1, max: 60 }, cortar_a_s: { t: 'num', min: 0, max: 600 } } } },
+        textos: { t: 'arr', max: 40, de: { t: 'obj', req: ['desde', 'hasta', 'texto'], props: { desde: { t: 'num', min: 0, max: 600 }, hasta: { t: 'num', min: 0, max: 600 }, texto: str(1, 200) } } },
+        cierre: { t: 'obj', req: ['titular', 'desde'], props: { titular: str(1, 200), desde: { t: 'num', min: 0, max: 600 } } },
+      },
+    },
+    lista: ESQUEMAS['lista_de_cortes.v1'],
+    encargo: { t: 'obj', req: ['que', 'para_que'], props: { que: str(1, 600), para_que: str(1, 600) } },
+    motivo: str(0, 800),
   },
 }
 // S2-3 · un agente revisa las imágenes clave antes de filmar (ver `video/imagen-clave.ts`): JUZGA él; el código solo lee `coincide`

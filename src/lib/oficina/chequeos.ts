@@ -7,6 +7,7 @@ import { contienePalabra, datosDeContacto, esTelefonoDeLaLista, normalizar } fro
 import type { Ficha } from './tipos'
 import { importesEnTexto, numeroDeImporte } from '@/lib/moneda/por-pais'
 import { frasesDelPublicoSinFuente } from '../perfil-del-publico/lectores'
+import { avisosDeFrasesDeIA } from './frases-de-ia'
 
 export type Registro = 'tuteo' | 'voseo' | 'formal' | 'sin_dato'
 /** lo que el código sabe del cliente (de su manual, su ficha, su carta guardada y sus sedes) */
@@ -39,6 +40,9 @@ export interface ContextoDeChequeo {
   /** palabras que el brief prohíbe además del manual */
   prohibidas_del_brief?: string[]
   imagen?: { generada: boolean; declarada_en_bandeja: boolean }
+  /** 22-dic · S4-05 (c) · las frases y formas que suenan a IA, fuera del video (carrusel y copy). Ausente o null = apagado (como hoy).
+   *  `donde`: cómo se nombra el texto en el aviso; `corto`: lámina o texto en pantalla (ahí también cuenta la raya). Solo avisa, con la reescritura exacta si la hay */
+  frases_de_ia?: { lista: readonly string[]; donde: string; corto: boolean } | null
 }
 
 /** voseo SIN tilde que no se confunde con tuteo (lista cerrada; se aplica solo si el registro es tuteo o no hay dato) */
@@ -123,6 +127,13 @@ export function chequeosDePost(c: ContextoDeChequeo): Ficha[] {
   // 7 · 10-nov · perfil del público T2: una frase entre comillas que el texto le atribuye al público tiene que estar textual en su perfil (aviso, nunca bloqueo)
   if (c.fuentes.perfil_del_publico_texto !== undefined) {
     for (const x of frasesDelPublicoSinFuente(`${texto}\n${c.pieza.llamado ?? ''}`, c.fuentes.perfil_del_publico_texto, c.fuentes.perfil_del_publico_estado === 'no_se_pudo_leer' ? 'no_se_pudo_leer' : 'sin_perfil')) f.push(ficha('texto', 'sugerencia', `frase del público sin fuente: «${x.frase}» (${x.motivo})`, 'perfil del público vigente del cliente', 'quitar la atribución al público o usar una frase del perfil tal cual', n++))
+  }
+  // 8 · 22-dic · S4-05 (c) · frases y formas que suenan a IA en el pie y el llamado (carrusel y copy): aviso, nunca bloqueo, con la reescritura exacta propuesta
+  if (c.frases_de_ia) {
+    const fi = c.frases_de_ia
+    for (const [donde, t] of [[fi.donde, texto], [`el llamado de ${fi.donde}`, c.pieza.llamado ?? '']] as Array<[string, string]>) {
+      for (const a of avisosDeFrasesDeIA(donde, t, fi.lista, { corto: fi.corto })) f.push(ficha('texto', 'sugerencia', a.que, a.contra_que, a.propuesta, n++))
+    }
   }
   return f
 }

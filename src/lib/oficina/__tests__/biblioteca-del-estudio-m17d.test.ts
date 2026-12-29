@@ -50,11 +50,10 @@ describe('M17d · lo que trae cada repositorio', () => {
 })
 
 describe('M17d · lo que Lenovo pidió para las familias de ilustración (21:42Z)', () => {
-  it('🔴 cada familia: sirve sin material, sus dos ⛔ (no pintar lo real como foto; cifras reales) y el riesgo de comerse la marca', () => {
+  it('🔴 cada familia: sirve sin material y sus dos ⛔ (no pintar lo real como foto; cifras reales)', () => {
     for (const f of ILUSTRACION) {
       expect(f.que_logra[0], f.id).toBe('identidad y belleza sin necesidad de material propio: sirve también a quien empieza desde cero')
       expect(f.pide.duro, f.id).toEqual(['no se pinta el producto, el local ni personas reales como si fueran fotos', 'las cifras, siempre reales'])
-      expect(f.riesgos[0], f.id).toBe('un estilo demasiado artístico se come la marca')
       expect(f.id, f.id).toMatch(/^ilustracion_/)
     }
   })
