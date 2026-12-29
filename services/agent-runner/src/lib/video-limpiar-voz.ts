@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { bajar, binarioDeFfmpeg, ejecutar, enCarpeta, enFila, leerInforme } from './video-unir.js'
+import { bajar, binarioDeFfmpeg, ejecutar, ejecutar as ejecutarDeVerdad, enCarpeta, enFila, leerInforme } from './video-unir.js'
 
 export const VERSION_DE_DEEP_FILTER = '0.5.6'
 /** la huella del binario publicado de la versión fijada, por plataforma (release v0.5.6 de Rikorose/DeepFilterNet) */
@@ -115,9 +115,11 @@ export function pcmDelWav(wav: Buffer): Buffer {
 }
 
 /** una toma: medir y las dos salidas. Lanza con el motivo si algo falla (sin salida a medias). */
-export async function limpiarVoz(url: string, f: typeof fetch = fetch, env: NodeJS.ProcessEnv = process.env): Promise<VozLimpia> {
+/** `h`: los programas (ejecutar ffmpeg y DeepFilterNet) y la comprobación de la huella; en producción, los reales. Las pruebas pasan falsos (🟡 CC6 29-dic: d4 y d5) */
+export async function limpiarVoz(url: string, f: typeof fetch = fetch, env: NodeJS.ProcessEnv = process.env, h: { ejecutar?: typeof ejecutar; comprobar?: (bin: string) => Promise<string | null> } = {}): Promise<VozLimpia> {
+  const ejecutar = h.ejecutar ?? ejecutarDeVerdad
   const bin = binarioDeDeepFilter(env)
-  const mal = await comprobarBinario(bin)
+  const mal = await (h.comprobar ?? comprobarBinario)(bin)
   if (mal) throw new Error(mal)
   const huella = HUELLAS_DE_DEEP_FILTER[plataforma()].sha256
   return enFila(() => enCarpeta(async (dir) => {

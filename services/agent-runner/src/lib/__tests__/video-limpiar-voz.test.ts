@@ -152,3 +152,33 @@ describe.skipIf(!hayFfmpeg || !hayDf)('🔴 una toma real, limpiada de verdad (f
     } finally { rmSync(dir, { recursive: true, force: true }) }
   }, 60_000)
 })
+
+// 29-dic · 🟡 CC6 (d4, d5) · los dos frenos, con programas falsos (sin ffmpeg ni DeepFilterNet de verdad)
+describe('los frenos de la toma (programas falsos)', () => {
+  const sirve = (async () => new Response(Buffer.from('mp4'), { status: 200 })) as unknown as typeof fetch
+  const comprobar = async () => null
+  /** un ffmpeg y un DeepFilterNet falsos: `segundos` de la toma y si el m4a sale vacío */
+  const falsos = (o: { segundos: number; vacio?: 'suave' | 'limpia' }) => {
+    const llamadas: string[][] = []
+    const ejecutar = async (bin: string, args: string[]) => {
+      llamadas.push([bin, ...args])
+      if (args.includes('-hide_banner') && !args.includes('-y')) return { codigo: 1, out: '', err: `  Duration: 00:${String(Math.floor(o.segundos / 60)).padStart(2, '0')}:${String(o.segundos % 60).padStart(2, '0')}.00, start: 0.000000\n  Stream #0:1: Audio: aac` }
+      const salida = args[args.length - 1]
+      if (/\.m4a$/.test(salida)) writeFileSync(salida, o.vacio && salida.endsWith(`${o.vacio}.m4a`) ? Buffer.alloc(0) : Buffer.from('m4a'))
+      return { codigo: 0, out: '', err: '' }
+    }
+    return { ejecutar: ejecutar as never, llamadas }
+  }
+  it('🔴 (d4) una toma de 601 s se rechaza ANTES de filtrar: DeepFilterNet no corre', async () => {
+    const x = falsos({ segundos: 601 })
+    await expect(limpiarVoz('https://almacen.test/larga.mp4', sirve, { DEEP_FILTER_BIN: 'deep-filter-falso' }, { ejecutar: x.ejecutar, comprobar })).rejects.toThrow('la toma dura 601 s; se limpian tomas de hasta 600 s')
+    expect(x.llamadas.some((l) => l[0] === 'deep-filter-falso')).toBe(false)
+    expect(x.llamadas).toHaveLength(1)
+  })
+  it('🔴 (d5) una versión que sale de 0 bytes es error con su motivo (nunca viaja vacía)', async () => {
+    const x = falsos({ segundos: 12, vacio: 'suave' })
+    await expect(limpiarVoz('https://almacen.test/t.mp4', sirve, { DEEP_FILTER_BIN: 'deep-filter-falso' }, { ejecutar: x.ejecutar, comprobar })).rejects.toThrow('la versión suave salió vacía')
+    const y = falsos({ segundos: 12, vacio: 'limpia' })
+    await expect(limpiarVoz('https://almacen.test/t.mp4', sirve, { DEEP_FILTER_BIN: 'deep-filter-falso' }, { ejecutar: y.ejecutar, comprobar })).rejects.toThrow('la versión limpia salió vacía')
+  })
+})
