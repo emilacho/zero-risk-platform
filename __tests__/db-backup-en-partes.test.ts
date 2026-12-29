@@ -246,6 +246,14 @@ describe('n8n VHmEAgsBhRd5ymgM · la falla del respaldo llega al aviso', () => {
   it('🔴 el arreglado es exactamente lo que construye el guion desde la foto viva', () => {
     expect(construirFlujo(VIVO)).toEqual(ARREGLADO)
   })
+  it('🔴 la foto viva DESPUÉS de aplicar (CC7, 29-dic 17:23Z) tiene los mismos nodos y conexiones que el arreglado', () => {
+    const APLICADO: Flujo & { active?: boolean } = JSON.parse(fs.readFileSync(path.join(DIR, 'respaldo-VIVO-2026-12-29-aplicado.json'), 'utf8'))
+    const sinLugar = (f: Flujo) => f.nodes.map(({ id, position, ...r }: Nodo & { id?: string; position?: unknown }) => r).sort((p, q) => (p.name < q.name ? -1 : 1))
+    expect(sinLugar(APLICADO)).toEqual(sinLugar(ARREGLADO))
+    expect(APLICADO.connections).toEqual(ARREGLADO.connections)
+    expect(APLICADO.active).toBe(true)
+    expect(nodo(APLICADO, NODO_RESPALDO).onError).toBe('continueRegularOutput')
+  })
   it('🔴 «Execute pg_dump» ya no corta la corrida: un 500 o la falta de respuesta siguen hacia «¿Es una falla?»', () => {
     const r = nodo(ARREGLADO, NODO_RESPALDO)
     expect(r.onError).toBe('continueRegularOutput')
