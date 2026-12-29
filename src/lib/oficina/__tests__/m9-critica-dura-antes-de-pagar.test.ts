@@ -57,6 +57,14 @@ describe('M9 antes · las piezas', () => {
     expect(procesarSalida(GRAVE, 'revision_imagenes_clave.v1', 0, 1).ok).toBe(true)
     expect(procesarSalida(JSON.stringify(COINCIDE), 'revision_imagenes_clave.v1', 0, 1).ok).toBe(true)
     expect(procesarSalida(JSON.stringify({ ...COINCIDE, critica: [{ plano: 1, problema: '' }] }), 'revision_imagenes_clave.v1', 0, 1).ok).toBe(false)
+    // los topes del esquema son los que acotan la ficha sin recorte (G9): 12 puntos y 600 caracteres por campo; uno más, rechazado
+    const punto = (n: number, problema = 'toma floja', que_hacer = 'cambiarla') => ({ plano: n % 3, problema, que_hacer, grave: false })
+    const largo = (critica: unknown[]) => procesarSalida(JSON.stringify({ ...COINCIDE, critica }), 'revision_imagenes_clave.v1', 0, 1).ok
+    expect(largo(Array.from({ length: 12 }, (_, i) => punto(i)))).toBe(true)
+    expect(largo(Array.from({ length: 13 }, (_, i) => punto(i)))).toBe(false)
+    expect(largo([punto(1, 'x'.repeat(600), 'y'.repeat(600))])).toBe(true)
+    expect(largo([punto(1, 'x'.repeat(601))])).toBe(false)
+    expect(largo([punto(1, 'toma floja', 'y'.repeat(601))])).toBe(false)
     const r = leerRevisionDeImagenesClave(JSON.parse(GRAVE))
     expect(r.critica).toEqual([
       { plano: 0, problema: 'arranque flojo: el primer segundo es una fachada quieta', que_hacer: 'abrir con las manos en movimiento', grave: true },
