@@ -47,7 +47,7 @@ import { avisoDeLaRevisionALaMesa, calidadDeLaFase, faseDeProduccion, imagenesCl
 import { aprobacionDe, propuestasDe } from './video/aprobacion'
 import { esCalidadDelVideo, sonFormatosDeLaPieza } from './video/propuestas'
 import { ARTEFACTO_PEDIDO_BORRADOR, avisoDeBorradorIncompleto, borradorActivo, borradoresOmitidos, OMITIDO_APAGADO, FUNCION_BORRADOR_VIDEO, pedidosDeLosBorradores, RESOLUCION_DEL_BORRADOR_POR_OMISION, resolucionDelBorrador, type BorradorDeLaPropuesta, type BorradoresDeVideo } from './video/borradores'
-import { pedidosPorPlano, type PedidoDePlano } from './video/planos'
+import { pedidoComoElVideoEncendido, pedidosPorPlano, type PedidoDePlano } from './video/planos'
 import { cotizarElFinal, type CotizacionFinal } from './video/cotizacion-final'
 import { FUNCION_LOCUCION, pasoDeLocucion } from './video/locucion'
 import { planosParaLosCuadros, ponerZonas, type CaraEnPantalla } from './video/cortes'
@@ -55,6 +55,8 @@ import { cortarYComponer, FUNCION_CORTAR_Y_COMPONER } from './video/paso-grabado
 import { ensayoEncendido, ensayosParaElClip, FUNCION_ENSAYO_3D, FUNCION_ENSAYO_3D_PROPUESTAS, pasoDelEnsayo3d, pasoDelEnsayo3dDeLasPropuestas } from './video/ensayo-del-plano'
 import { FUNCION_DESCRIBIR_CLIPS, pasoDescribirClips } from './video/descripciones-del-material'
 import { FUNCION_LEER_TRANSCRIPCIONES, pasoLeerTranscripciones } from './video/transcripciones-del-material'
+import { ARTEFACTO_LIMPIEZA_DE_VOZ, FUNCION_LIMPIEZA_DE_VOZ, pasoDeLimpiezaDeVoz } from './video/limpieza-de-voz'
+import { limpiezaDeLaLista, tomasDeLaLimpieza } from './video/eleccion-de-limpieza'
 import { audioSoloDeLaEscena, musicaPropiaEncendida } from './video/audio-del-clip'
 import { cuadroExactoEncendido } from './video/cuadro-exacto'
 import { AVISO_LOCUCION_SIN_ARTEFACTO, locucionEncendida, mezclaDeLaPieza, refuerzoDeLosEfectos, sonidoEncendido, vozDeLaPieza, type ClipEnOrden, type MezclaDelUnidor, type PlanoConSonido } from './video/mezcla'
@@ -224,6 +226,8 @@ export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, p
     case FUNCION_CORTAR_Y_COMPONER: return cortarYComponer(P, enc, pl)
     // 13-dic · Sprint 4 (CC3) · las transcripciones de los clips del material grabado (solo lee lo vigente; US$ 0)
     case FUNCION_LEER_TRANSCRIPCIONES: return pasoLeerTranscripciones(P, enc)
+    // 22-dic · S4-14 (2) (CC3) · la limpieza de voz de las tomas: la medida y las versiones suave y limpia (apagada; el agente elige)
+    case FUNCION_LIMPIEZA_DE_VOZ: return pasoDeLimpiezaDeVoz(P, enc, pl)
     default: return { res: { costo_usd: 0 }, fallido: `función de código «${paso.funcion}» sin implementar` }
   }
 }
@@ -490,7 +494,7 @@ async function pedido(P: Puertos, enc: Encargo, pl: Plantilla, e: Estado): Promi
     const ic = imagenesClaveVigentes(e)
     // 01-dic · M16 C2 · los ensayos dibujados viajan solo si el dueño eligió «ensayo 3D» al aprobar
     const ensayos = ensayosParaElClip(e)
-    const pp = pedidosPorPlano({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...(ensayos ? { ensayos } : {}), ...((r) => (r ? { resolucion: r } : {}))(calidadDeLaPieza(pl, e)), ...(ic?.planos?.length ? { imagenesClave: ic.planos.map((x) => ({ n: x.n, url: x.url })) } : {}), ...kitsDeLaHoja(ic?.kits, null), ...mp })
+    const pp = pedidosPorPlano({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...(ensayos ? { ensayos } : {}), ...((r) => (r ? { resolucion: r } : {}))(calidadDeLaPieza(pl, e)), ...(pedidoComoElVideoEncendido(pl) ? { pedido_como_el_video: true } : {}), ...(ic?.planos?.length ? { imagenesClave: ic.planos.map((x) => ({ n: x.n, url: x.url })) } : {}), ...kitsDeLaHoja(ic?.kits, null), ...mp })
     if (!pp.ok) return { res: { costo_usd: 0 }, fallido: `los pedidos por plano no son válidos: ${pp.errores.join(' · ')}` }
     planos = pp.pedidos
   }
@@ -754,7 +758,7 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
   const tandas = prep.map(({ h, planos, personajes }) => {
     const nombradas = planos.flatMap((x) => (x.foto_id ? [{ id: x.foto_id }] : []))
     const aptas: FotoDeReferencia[] = fotosDeReferencia(propias, Array.isArray(cands) ? [...nombradas.filter((n) => cands.some((c) => c.id === n.id && !c.cercana)), ...cands] : nombradas)
-    const { pedidos, no_aptas } = pedidosDeImagenClave({ planos, aptas, proporcion: b.proporcion, rotar: Array.isArray(cands), personajes, propias: propiasRef, no_cambia: h.no_cambia, ...kitsDeLaHoja(kits, h.id) })
+    const { pedidos, no_aptas } = pedidosDeImagenClave({ ...(pedidoComoElVideoEncendido(pl) ? { pedido_como_el_video: true } : {}), planos, aptas, proporcion: b.proporcion, rotar: Array.isArray(cands), personajes, propias: propiasRef, no_cambia: h.no_cambia, ...kitsDeLaHoja(kits, h.id) })
     for (const q of pedidos) if (q.personajes_sin_foto?.length) fichas.push(fichaNueva(clave(h.id, `personaje-sin-foto-${q.n}`), 'chequeo', 'imagen_clave', 'sugerencia', `el plano ${q.n}${deLa(h.id)} muestra a ${q.personajes_sin_foto.map((x) => `«${x}»`).join(', ')} sin foto ni marca de creación nueva: se dibuja nuevo desde su descripción, no como uno que ya existe`, 'hoja de planos de la mesa', 'la mesa puede nombrar su foto o marcarlo «creación nueva»'))
     for (const x of no_aptas) {
       const otra = pedidos.find((q) => q.n === x.n)?.foto
@@ -959,7 +963,9 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string, pl?
     const previa = datos(e, ARTEFACTO_LISTA) as { verificada?: boolean; devolucion?: string } | undefined
     // 16-dic · DECISIÓN de Emilio 18:06Z · el editor monta SEGÚN el guion de la mesa (si la plantilla tiene mesa antes de montar); sin guion, como antes
     const guion = (datos(e, 'guion') as { texto?: unknown } | undefined)?.texto
-    const task = tareaDelMontajista({ brief_texto: b?.brief?.texto ?? '', red: b?.brief?.red ?? '', formato: b?.brief?.formato ?? 'reel', segundos: rangoGuardado(e), material: materialDelEncargo(e), contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', ...(typeof guion === 'string' && guion.trim() ? { guion_texto: guion } : {}), ...(pl && guiaDeCorteEncendida(pl) ? { guia_de_corte: true } : {}), ...(reglasDelEditorEncendidas(pl) ? { reglas: { marcas: marcasLegibles, seccion: SECCION_DE_LAS_REGLAS } } : {}),...(previa?.verificada === false && previa.devolucion ? { devolucion: previa.devolucion } : {}), ...(errorDeFormato ? { errorDeFormato } : {}) })
+    // 23-dic · SPRINT DE CONEXIÓN (a) · S4-14 (2) · la medida de la limpieza de voz de cada toma (CC3); sin medida, la tarea queda como siempre
+    const limpieza = tomasDeLaLimpieza(datos(e, ARTEFACTO_LIMPIEZA_DE_VOZ))
+    const task = tareaDelMontajista({ brief_texto: b?.brief?.texto ?? '', red: b?.brief?.red ?? '', formato: b?.brief?.formato ?? 'reel', segundos: rangoGuardado(e), material: materialDelEncargo(e), contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', ...(typeof guion === 'string' && guion.trim() ? { guion_texto: guion } : {}), ...(pl && guiaDeCorteEncendida(pl) ? { guia_de_corte: true } : {}), ...(reglasDelEditorEncendidas(pl) ? { reglas: { marcas: marcasLegibles, seccion: SECCION_DE_LAS_REGLAS } } : {}),...(previa?.verificada === false && previa.devolucion ? { devolucion: previa.devolucion } : {}), ...(limpieza.medidas.length ? { limpieza } : {}), ...(errorDeFormato ? { errorDeFormato } : {}) })
     return { task, images: [], esquema }
   }
   // 10-dic · E2 · el agente corrige los subtítulos: el borrador del oído, la Locución del guion y las palabras de la marca
@@ -1015,7 +1021,11 @@ export function procesarValorV(paso: Paso, v: Record<string, unknown>, e: Estado
     return { res: { costo_usd: 0, artefacto: { ...d, ...efectos, legible: dictamenLegible(d, 0), del_video: String(cc?.del_video ?? '') } as unknown as Record<string, unknown> } }
   }
   // 13-dic · S4 · la lista del montajista, leída sin corregir nada; la verifica el paso siguiente (`verificar_cortes`)
-  if (paso.clave === PASO_MONTAR) return { res: { costo_usd: 0, artefacto: { ...leerListaDeCortes(v), verificada: false } as unknown as Record<string, unknown> } }
+  // 23-dic · SPRINT DE CONEXIÓN (a) · con la lista va la elección de la limpieza de voz, leída y verificada (la usa `cortar_y_componer` con `audiosParaElCorte`)
+  if (paso.clave === PASO_MONTAR) {
+    const limpieza = limpiezaDeLaLista(v.limpieza, tomasDeLaLimpieza(datos(e, ARTEFACTO_LIMPIEZA_DE_VOZ)))
+    return { res: { costo_usd: 0, artefacto: { ...leerListaDeCortes(v), ...(limpieza ? { limpieza } : {}), verificada: false } as unknown as Record<string, unknown> } }
+  }
   // 10-dic · E2 · la respuesta del agente se guarda TAL CUAL con el video que corrigió; la valida `componer_subtitulos` contra el oído de ESE video
   if (paso.clave === PASO_SUBTITULAR) {
     const vid = datos(e, 'video') as unknown as VideoDelEncargo | undefined
@@ -1194,7 +1204,7 @@ async function enviarBorradores(P: Puertos, enc: Encargo, pl: Plantilla, paso: P
   if (!propuestasDe(e)?.propuestas?.length) return pasa('sin_propuestas')
   if (faseDeProduccion(e) !== 'borrador') return pasa('propuesta_aprobada')
   const b = baseV(e)
-  const arm = pedidosDeLosBorradores({ e, enc, brief: b.brief, fotos: b.F.fotos, relacion: b.proporcion, resolucion, catalogo: catalogoDelEncargo(b), ...(audioSoloDeLaEscena(pl) ? { musica_propia: true } : {}) })
+  const arm = pedidosDeLosBorradores({ e, enc, brief: b.brief, fotos: b.F.fotos, relacion: b.proporcion, resolucion, catalogo: catalogoDelEncargo(b), ...(audioSoloDeLaEscena(pl) ? { musica_propia: true } : {}), ...(pedidoComoElVideoEncendido(pl) ? { pedido_como_el_video: true } : {}) })
   if (!arm.pedidos.length) return { res: { costo_usd: 0, artefacto: { fase: 'borrador', resolucion, costo_usd: 0, propuestas: arm.ids.map((id) => ({ id, url: null, costo_usd: 0, planos: 0, error: arm.errores.find((x) => x.id === id)?.error ?? 'sin planos' })) } satisfies BorradoresDeVideo as unknown as Record<string, unknown> } }
   if (!P.video) return { fallido: 'el puerto del brazo de video no está configurado' }
   const tope = Math.max(0, Math.min(paso.tope_usd, +(pl.limites.tope_encargo_usd - e.gasto_usd).toFixed(4)))

@@ -31,6 +31,7 @@ import { resolverModelo } from './lib/modelo-por-corrida.js'
 import { resolverEsquema } from './lib/salida-estructurada.js'
 import { limitesDelPedido, ecoDeLimites, CAPACIDADES_DEL_CORREDOR } from './lib/mirar-afuera-pedido.js'
 import { anfitrionDelAlmacen, atenderUnir, direccionPermitida, encuadrar, medidas } from './lib/video-unir.js'
+import { limpiarVoz } from './lib/video-limpiar-voz.js'
 
 // SDK 0.3.x (relevo 26) · desde la 0.3.142 los servidores MCP se conectan EN SEGUNDO PLANO: la sesión arranca antes de que estén listos y la primera vuelta podría quedarse sin las herramientas del cerebro.
 // Con `0` el SDK espera como antes (registro de cambios del SDK, 0.3.142). Solo si nadie lo fijó ya.
@@ -132,6 +133,23 @@ app.post('/video/unir', async (req: Request, res: Response) => {
     else res.status(r.codigo).json(r.json)
   } catch (e) {
     res.status(502).json({ error: 'no_se_pudo_unir', detail: (e instanceof Error ? e.message : String(e)).slice(0, 800) })
+  }
+})
+
+// 22-dic · S4-14 (2) · CC3 · LIMPIAR LA VOZ de una toma del cliente con DeepFilterNet (versión y huella fijadas). Mide y aplica; no decide.
+// POST /video/limpiar-voz { url } → { version, huella, medida: { fondo_db, voz_db, distancia_db, picos_del_fondo, nota_de_picos },
+//   salidas: { suave: { tipo, base64 }, limpia: { tipo, base64 } } } · «nada» es el original. Solo baja de nuestro almacén; uno a la vez; US$ 0.
+app.post('/video/limpiar-voz', async (req: Request, res: Response) => {
+  if (!isAuthed(req)) { res.status(401).json({ error: 'unauthorized' }); return }
+  const b = (req.body ?? {}) as Record<string, unknown>
+  const mal = direccionPermitida(b.url, anfitrionDelAlmacen())
+  if (mal) { res.status(400).json({ error: 'pedido_invalido', errores: [mal] }); return }
+  try {
+    const v = await limpiarVoz(String(b.url))
+    const salida = (x: Buffer) => ({ tipo: 'audio/mp4', base64: x.toString('base64') })
+    res.status(200).json({ version: v.version, huella: v.huella, medida: v.medida, salidas: { suave: salida(v.salidas.suave), limpia: salida(v.salidas.limpia) } })
+  } catch (e) {
+    res.status(502).json({ error: 'no_se_pudo_limpiar', detail: e instanceof Error ? e.message : String(e) })
   }
 })
 
