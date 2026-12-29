@@ -98,7 +98,7 @@ export async function pasoDeLocucion(P: Puertos, enc: Encargo, reloj: () => numb
  * 21-dic · M5 parte 2 (P3) · los tramos que `locucion_propuestas` ya grabó para la propuesta APROBADA, si sirven tal cual: la misma voz (motor, voz y velocidad)
  * y los mismos textos plano por plano. Vuelven con los tiempos del guion vigente y su `cabe`. Cualquier diferencia = null (se graba de nuevo).
  */
-export function locucionYaGrabada(e: Encargo['estado_del_motor'], perfil: Pick<PerfilDeVoz, 'motor' | 'voz' | 'velocidad'>, tramos: TramoDeLocucion[]): TramoGrabado[] | null {
+export function locucionYaGrabada(e: Encargo['estado_del_motor'], perfil: Pick<PerfilDeVoz, 'motor' | 'voz' | 'velocidad' | 'expresion' | 'idioma' | 'ritmo'>, tramos: TramoDeLocucion[]): TramoGrabado[] | null {
   const lp = datos(e, 'locucion_propuestas') as { hay_locucion?: unknown; voz?: Partial<PerfilDeVoz>; propuestas?: Array<{ id?: unknown; tramos?: TramoGrabado[] }> } | undefined
   const id = aprobacionDe(e)?.propuesta_id
   if (!lp || lp.hay_locucion !== true || !id || !lp.voz) return null
