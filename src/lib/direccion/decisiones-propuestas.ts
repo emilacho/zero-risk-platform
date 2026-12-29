@@ -8,9 +8,11 @@
  */
 import { esObjeto, texto, type Fila } from './comun'
 import { FUNCION_APROBAR_PROPUESTAS, quedanVueltas } from '../oficina/video/aprobacion'
-import type { Paso } from '../oficina/tipos'
+import type { Paso, Plantilla } from '../oficina/tipos'
 import { ARTEFACTO_PROPUESTAS_IMAGEN, type ClaseDeImagen } from '../oficina/mesa/propuestas-imagen'
 import { efectoPorNombre } from '../oficina/video/efectos'
+import { CALIDADES_DEL_VIDEO, FORMATOS_DE_LA_PIEZA } from '../oficina/video/propuestas'
+import { calidadesQueNoAlcanzan } from '../oficina/video/calidad-que-alcanza'
 export const TITULO_PROPUESTAS = 'Propuestas del video: elige una'
 export const PARA_QUE_PROPUESTAS = 'Eliges el video antes de fabricarlo: la propuesta que apruebes es la que se produce en calidad final, sin otra parada.'
 export const PARA_QUE_CORTO_PROPUESTAS = 'elegir el video'
@@ -32,10 +34,26 @@ export interface PlanoDeLaTarjeta { n: number; desde: number | null; hasta: numb
 export interface EfectoDeLaTarjeta { id: string; nombre: string; dato: string | null }
 /** lo que la mesa no escribió va `null` (nunca 0 ni texto vacío: la tarjeta lo muestra con guion rojo · pedido de CC5) */
 export interface PropuestaDeLaTarjeta { id: string; nombre: string; concepto: string | null; segundos: number | null; red: string | null; objetivo: string | null; por_que: string | null; video_url: string | null; costo: { borrador_usd: number | null; final_usd: number | null } | null; planos: PlanoDeLaTarjeta[]; /** 01-dic · M16 C2 · los planos que la mesa propone ensayar en 3D y el aviso de costo (la tarjeta ofrece «Ensayo 3D» solo si está) */ ensayo?: EnsayoDeLaTarjeta }
-export interface EnsayoDeLaTarjeta { planos: number[]; segundos: number | null; costo_de_lista_usd: number | null; aviso: string }
+export interface EnsayoDeLaTarjeta { planos: number[]; segundos: number | null; costo_de_lista_usd: number | null; aviso: string; /** 21-dic · M16 (C) · CC4 · el video gris de cada plano, dibujado antes de aprobar (`ensayos_3d_propuestas`) · sin él, no va */ videos?: Array<{ n: number; url: string }> }
 export interface TextoDeLaPublicacion { texto_base: string | null; pie_de_foto: string | null; hashtags: string[]; llamado: string | null }
 /** `familia`/`clase` solo en imagen (ausente = video, como hasta hoy); `texto_de_la_publicacion` por propuesta solo en imagen */
-export interface PropuestasDeLaDecision { encargo_id: string; brief_id: string; ronda: number; quedan_vueltas: number; avisos: string[]; lista: Array<PropuestaDeLaTarjeta & { texto_de_la_publicacion?: TextoDeLaPublicacion | null }>; familia?: 'imagen'; clase?: ClaseDeImagen; /** 21-dic · M3 · la prueba de estilos (solo si hay 2 o más versiones con imagen) */ prueba_de_estilos?: PruebaDeEstilosDeLaTarjeta }
+/** 22-dic · (c) · lo que la pantalla ofrece elegir al aprobar (boceto de Emilio 20:52Z). Solo con `limites.video.calidad_en_la_propuesta: true`: sin él, la
+ *  pantalla no muestra los botones (no se ofrece lo que la plataforma ignoraría) */
+export interface EleccionDeCalidad { calidades: string[]; formatos: string[]; /** Lenovo 00:32Z · las que el tope de esta pieza no cubre (el botón lo muestra) */ no_alcanzan: string[] }
+export function eleccionDeCalidad(plantilla: { familia?: unknown; pasos?: unknown; limites?: unknown } | null | undefined, enc?: { tope_usd?: unknown; sala_ref?: unknown; estado_del_motor?: unknown }): { elige_calidad?: EleccionDeCalidad } {
+  const limites = plantilla?.limites
+  const v = esObjeto(limites) && esObjeto(limites.video) ? limites.video : null
+  if (v?.calidad_en_la_propuesta !== true) return {}
+  const calidades = [...CALIDADES_DEL_VIDEO]
+  // sin plantilla o sin tope legibles no se adivina: ninguna se ofrece como segura
+  const tope = Number(enc?.tope_usd)
+  const cruda = Array.isArray(plantilla?.pasos) ? ({ familia: String(plantilla.familia ?? ''), pasos: plantilla.pasos, limites } as unknown as Plantilla) : null
+  const no_alcanzan = cruda && Number.isFinite(tope) && tope > 0
+    ? calidadesQueNoAlcanzan(cruda, { tope_usd: tope, sala_ref: esObjeto(enc?.sala_ref) ? enc.sala_ref : null, estado_del_motor: esObjeto(enc?.estado_del_motor) ? (enc.estado_del_motor as never) : null }, calidades)
+    : calidades
+  return { elige_calidad: { calidades, formatos: [...FORMATOS_DE_LA_PIEZA], no_alcanzan } }
+}
+export interface PropuestasDeLaDecision { /** 22-dic · (c) */ elige_calidad?: EleccionDeCalidad; encargo_id: string; brief_id: string; ronda: number; quedan_vueltas: number; avisos: string[]; lista: Array<PropuestaDeLaTarjeta & { texto_de_la_publicacion?: TextoDeLaPublicacion | null }>; familia?: 'imagen'; clase?: ClaseDeImagen; /** 21-dic · M3 · la prueba de estilos (solo si hay 2 o más versiones con imagen) */ prueba_de_estilos?: PruebaDeEstilosDeLaTarjeta }
 /** 21-dic · M3 · el mismo plano en 2–3 estilos, como lo ve el dueño: cada versión con su estilo, de qué propuesta viene (null = la completó el catálogo) y su imagen */
 export interface PruebaDeEstilosDeLaTarjeta { propuesta: string; plano: number; versiones: Array<{ clave: string; nombre: string; propuesta: string | null; imagen_url: string }> }
 
@@ -50,13 +68,15 @@ export function pruebaDeEstilosDeLaTarjeta(x: unknown): { prueba_de_estilos?: Pr
 }
 
 /** 01-dic · M16 C2 · el ensayo que guardó el traductor de propuestas (`ensayoDeLaPropuesta`), revisado: sin planos o sin aviso, no va */
-function ensayoDeLaTarjeta(x: unknown): { ensayo?: EnsayoDeLaTarjeta } {
+function ensayoDeLaTarjeta(x: unknown, /** 21-dic · M16 (C) · CC4 · lo que dibujó `ensayo_3d_propuestas` para ESTA propuesta */ dibujado?: Fila | null): { ensayo?: EnsayoDeLaTarjeta } {
   if (!esObjeto(x)) return {}
   const planos = (Array.isArray(x.planos) ? x.planos : []).filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n > 0)
   const aviso = typeof x.aviso === 'string' && x.aviso.trim() ? x.aviso.trim() : null
   if (!planos.length || !aviso) return {}
   const noNeg = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null)
-  return { ensayo: { planos, segundos: noNeg(x.segundos), costo_de_lista_usd: noNeg(x.costo_de_lista_usd), aviso } }
+  // los videos: de un plano con ensayo, con dirección https, uno por plano
+  const videos = lista(dibujado?.ensayos).flatMap((y) => { const n = Number(y.n), u = url(y.url); return u && planos.includes(n) ? [{ n, url: u }] : [] }).filter((y, k, a) => a.findIndex((z) => z.n === y.n) === k).sort((a, b) => a.n - b.n)
+  return { ensayo: { planos, segundos: noNeg(x.segundos), costo_de_lista_usd: noNeg(x.costo_de_lista_usd), aviso, ...(videos.length ? { videos } : {}) } }
 }
 
 const lista = (x: unknown): Fila[] => (Array.isArray(x) ? x.filter(esObjeto) : [])
@@ -71,13 +91,15 @@ export const efectosDeLaTarjeta = (x: unknown): EfectoDeLaTarjeta[] =>
 const deLaPropuesta = (filas: Fila[], id: string, i: number): Fila | null => filas.find((f) => f.id === id) ?? (filas.every((f) => f.id === undefined) ? filas[i] ?? null : null)
 
 /** arma lo que muestra la tarjeta. Pura: recibe el estado del motor y los pasos de la plantilla */
-export function propuestasDeLaDecision(enc: { id: string; brief_id: string }, motor: Fila, pasos: Fila[] | null): PropuestasDeLaDecision | null {
+export function propuestasDeLaDecision(enc: { id: string; brief_id: string }, motor: Fila, pasos: Fila[] | null, /** 22-dic · (c) · la plantilla cruda y el encargo (tope, duración) para saber qué calidad alcanza */ calidad?: { familia?: unknown; limites?: unknown; tope_usd?: unknown; sala_ref?: unknown }): PropuestasDeLaDecision | null {
   const pv = datosDe(motor, 'propuestas_video')
   const props = lista(pv?.propuestas)
   if (!pv || !props.length) return propuestasDeImagenDeLaDecision(enc, motor, pasos)
   const ik = lista(datosDe(motor, 'imagenes_clave')?.propuestas)
   const bvd = datosDe(motor, 'borrador_video')
   const bv = lista(bvd?.propuestas)
+  // 21-dic · M16 (C) · CC4 · el gris de cada propuesta, si se dibujó antes de aprobar
+  const eg = lista(datosDe(motor, 'ensayos_3d_propuestas')?.propuestas)
   // M7 · la cotización del final, por propuesta
   const cf = lista(esObjeto(bvd?.cotizacion_final) ? bvd.cotizacion_final.propuestas : null)
   const paso = pasos?.find((p) => p.tipo === 'codigo' && p.funcion === FUNCION_APROBAR_PROPUESTAS)
@@ -98,10 +120,10 @@ export function propuestasDeLaDecision(enc: { id: string; brief_id: string }, mo
     })
     const ci = num(img?.costo_usd), cv = num(vid?.costo_usd)
     const borrador = ci === null && cv === null ? null : Math.round(((ci ?? 0) + (cv ?? 0)) * 10000) / 10000
-    return { id, nombre: texto(p.nombre) ?? id, concepto: texto(p.concepto), segundos: positivo(p.segundos) ?? positivo(g.segundos), red: texto(p.red), objetivo: texto(p.objetivo), por_que: texto(p.por_que), video_url: url(vid?.url), costo: { borrador_usd: borrador, final_usd: num(fin?.final_usd) }, planos, ...ensayoDeLaTarjeta(p.ensayo) }
+    return { id, nombre: texto(p.nombre) ?? id, concepto: texto(p.concepto), segundos: positivo(p.segundos) ?? positivo(g.segundos), red: texto(p.red), objetivo: texto(p.objetivo), por_que: texto(p.por_que), video_url: url(vid?.url), costo: { borrador_usd: borrador, final_usd: num(fin?.final_usd) }, planos, ...ensayoDeLaTarjeta(p.ensayo, deLaPropuesta(eg, id, i)) }
   })
   const avisos = (Array.isArray(pv.avisos) ? pv.avisos : []).filter((a): a is string => typeof a === 'string')
-  return { encargo_id: enc.id, brief_id: enc.brief_id, ronda: num(pv.ronda) ?? 1, quedan_vueltas: quedan, avisos, lista: listaT, ...pruebaDeEstilosDeLaTarjeta(datosDe(motor, 'imagenes_clave')?.prueba_de_estilos) }
+  return { encargo_id: enc.id, brief_id: enc.brief_id, ronda: num(pv.ronda) ?? 1, quedan_vueltas: quedan, avisos, lista: listaT, ...pruebaDeEstilosDeLaTarjeta(datosDe(motor, 'imagenes_clave')?.prueba_de_estilos), ...(calidad ? eleccionDeCalidad({ familia: calidad.familia, pasos, limites: calidad.limites }, { tope_usd: calidad.tope_usd, sala_ref: calidad.sala_ref, estado_del_motor: motor }) : {}) }
 }
 
 const CLASES: readonly ClaseDeImagen[] = ['kit', 'carrusel', 'post_img']
