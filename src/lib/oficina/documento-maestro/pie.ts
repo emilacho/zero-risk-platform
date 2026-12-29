@@ -4,7 +4,7 @@
  * El pie lo escribe la mesa, como hoy (`copy_video` = { pie_de_foto, hashtags }). Aquí solo se CONECTA al contrato, sin un segundo esquema:
  *  · `pieDesdeLaMesa`: el `copy_video` de la mesa (o de la propuesta aprobada) → el pie de la sección 12 (entrega). Ordena sin reescribir:
  *    recorta espacios y quita hashtags vacíos o repetidos (sin mirar mayúsculas ni el «#»). Nunca inventa ni completa texto.
- *  · `copyVideoDesdeElPie`: el pie de la 14 → la forma que ya leen los chequeos y la entrega de hoy (`chequeos.ts` · F3), para que el
+ *  · `copyVideoDesdeElPie`: el pie de la 12 → la forma que ya leen los chequeos y la entrega de hoy (`chequeos.ts` · F3), para que el
  *    documento no abra un camino de revisión aparte: los límites de la red (largo, cantidad de hashtags) los sigue midiendo F3.
  *  · `faltasDelPie`: lo que hace inservible el pie (pie vacío, hashtag con espacios) → avisos para quien aprueba (23-dic: ya no hay sección de Riesgos).
  * Puro: sin red, sin base, sin modelo. Nada de la oficina lo llama: queda APAGADO detrás de `documentoMaestroEncendido`.

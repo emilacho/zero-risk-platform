@@ -70,8 +70,9 @@ export const APRUEBA_EMILIO_DESPUES_DE: ClaveDeSeccion = 'lista_de_planos'
 export const SECCIONES_QUE_VE_EMILIO: readonly ClaveDeSeccion[] = SECCIONES_DEL_DOCUMENTO.filter((s) => s.etapa === 'preproduccion' && s.clave !== 'ficha').map((s) => s.clave)
 
 /**
- * Lo de la 14 que Emilio TAMBIÉN ve en la propuesta. Lenovo, 21-dic 22:05Z (provisional, para que Emilio lo revise en raw/refs/DECISIONES-NOCHE-LENOVO-2026-12-21.md):
- * «Pie y hashtags: se guardan en la 14 y se siguen mostrando en la propuesta (no se le quita a Emilio nada que hoy aprueba)».
+ * Lo de la 12 (entrega) que Emilio TAMBIÉN ve en la propuesta. Lenovo, 21-dic 22:05Z (provisional, para que Emilio lo revise en raw/refs/DECISIONES-NOCHE-LENOVO-2026-12-21.md):
+ * «Pie y hashtags: se guardan en la entrega y se siguen mostrando en la propuesta (no se le quita a Emilio nada que hoy aprueba)».
+ * (Lenovo lo escribió cuando la entrega era la 14; con las 13 secciones del 23-dic es la 12.)
  */
 export const DE_LA_ENTREGA_VE_EMILIO_EN_LA_PROPUESTA = ['pie'] as const
 
