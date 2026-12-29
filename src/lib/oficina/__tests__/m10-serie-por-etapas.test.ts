@@ -11,6 +11,7 @@ import { ejecutarCodigoV } from '../orquestador-video'
 import { VIDEO_MESA } from '../plantillas/video-mesa'
 import { traducirGuion } from '../video/guion'
 import { pedidosPorPlano, type PedidoDePlano } from '../video/planos'
+import { MAX_FOTOS_POR_IMAGEN } from '@/lib/imagen-sobre-foto'
 import { pedidosDeImagenClave, PASO_IMAGENES_CLAVE, PASO_IMAGENES_CLAVE_FINAL, PASO_REVISAR_IMAGENES_CLAVE, type PlanoDeLaHoja } from '../video/imagen-clave'
 import { faltasDeLaSerie, idDeLaGuia, leerEtapa, leerSerie, lineaDeLaEtapa, promptDeLaGuia, QUE_ES_LA_GUIA, seriePorEtapasEncendida, type SerieDeEtapas } from '../video/serie'
 import { convencionDelGuion, SERIE_POR_ETAPAS, VOZ_DEL_GANCHO, type ParametrosDelVideo } from '../mesa/pedidos'
@@ -371,5 +372,51 @@ describe('M10 (b) · en final se reusa la guía del borrador aprobado (sin gasta
     expect(M.llamadas.imagenCalidades.some((x) => String(x.prompt).startsWith(SERIE.guia.generar!))).toBe(false)
     expect(M.llamadas.imagen).toBe(3)
     expect(M.llamadas.imagenFotos).toEqual([idDeLaGuia(null), idDeLaGuia(null), idDeLaGuia(null)])
+  })
+})
+
+describe('M10 (b) · lo que dejó vivo CC5 (i02, o05)', () => {
+  it('🔴 i02 · la guía NUNCA pasa el máximo de fotos del generador: con el tope lleno no entra; con un lugar libre, sí', () => {
+    const g = traducirGuion(HOJA(), { seriePorEtapas: true })
+    const GUIA = { id: idDeLaGuia(null), url: 'https://img.test/guia.png' }
+    const fotos = Array.from({ length: MAX_FOTOS_POR_IMAGEN }, (_, k) => ({ id: `foto-${k + 1}`, url: `https://fotos.test/${k + 1}.jpg` }))
+    const conFotos = (cuantas: number) => (g.planos as PlanoDeLaHoja[]).map((p) => (p.n === 3 ? { ...p, foto_id: fotos[0].id, producto: false, fotos_extra: fotos.slice(1, cuantas).map((f) => f.id) } : p))
+    const plano3 = (cuantas: number) => pedidosDeImagenClave({ planos: conFotos(cuantas), aptas: [fotos[0]], propias: fotos, proporcion: '9:16', serie: g.serie, guia_de_la_serie: GUIA }).pedidos.find((x) => x.n === 3)!
+    // lleno: la base y 15 más = 16; la guía no entra y no se nombra
+    const lleno = plano3(MAX_FOTOS_POR_IMAGEN)
+    expect(1 + lleno.otras_fotos!.length).toBe(MAX_FOTOS_POR_IMAGEN)
+    expect(lleno.otras_fotos!.map((f) => f.id)).not.toContain(GUIA.id)
+    expect(lleno.prompt).not.toContain(QUE_ES_LA_GUIA)
+    // un lugar libre (15): la guía entra la última, justo en el tope
+    const casi = plano3(MAX_FOTOS_POR_IMAGEN - 1)
+    expect(1 + casi.otras_fotos!.length).toBe(MAX_FOTOS_POR_IMAGEN)
+    expect(casi.otras_fotos!.at(-1)?.id).toBe(GUIA.id)
+    expect(casi.prompt).toContain(`Image ${MAX_FOTOS_POR_IMAGEN} is ${QUE_ES_LA_GUIA}.`)
+  })
+  it('🔴 o05 · si el generador falla al dibujar la guía: queda la ficha que lo dice, la serie va solo con su texto y el paso no se cae', async () => {
+    const g = traducirGuion(HOJA(), { seriePorEtapas: true })
+    const pl: Plantilla = { ...VIDEO_MESA, limites: { ...VIDEO_MESA.limites, video: { ...(VIDEO_MESA.limites.video as object), serie_por_etapas: true } } }
+    const PASO_FINAL: Paso = { ...VIDEO_MESA.pasos.find((p) => p.clave === PASO_IMAGENES_CLAVE)!, clave: PASO_IMAGENES_CLAVE_FINAL, salida_artefacto: PASO_IMAGENES_CLAVE_FINAL }
+    const M = crearMemoria({ plantilla: pl })
+    // la primera llamada al generador es la guía (va ANTES de las imágenes clave): esa falla, las demás salen
+    M.imagenFalla = (n) => n === 1
+    const enc = { id: 'enc1', client_id: CLIENTE, brief_id: 'F1-S1-ig-r1', familia: 'video_mesa', dry_run: false, tope_usd: 50, estado_del_motor: {
+      artefactos: {
+        encargo: { version: 1, datos: { brief: { id: 'F1-S1-ig-r1', red: 'Instagram', formato: 'reel', prohibido: [], aprueba: '', texto: 'brief' }, proporcion: '9:16', F: { fotos: FOTOS }, familia: 'video', plataforma: 'instagram-reel', elementos: [], formato_video: 'reel' } },
+        guion: { version: 1, datos: g },
+        aprobacion_propuestas: { version: 1, datos: { propuesta_id: 'P1' } },
+        [PASO_IMAGENES_CLAVE]: { version: 1, datos: { fase: 'borrador', planos: [], propuestas: [], hay_imagenes: false } },
+      },
+      gasto_usd: 0, pasos_ejecutados: 5, fichas: [],
+    } }
+    const r = await ejecutarCodigoV(M.P, enc as never, pl, PASO_FINAL)
+    expect(String(M.llamadas.imagenCalidades[0].prompt)).toBe(promptDeLaGuia(SERIE))
+    expect(JSON.stringify(r.res)).toContain('el generador no devolvió la imagen guía de la serie: proveedor caído')
+    expect(r.fallido).toBeUndefined()
+    // las 3 etapas se piden igual, sin guía de referencia y con la etapa en el texto
+    expect(M.llamadas.imagenFotos.slice(1)).toEqual([null, null, null])
+    const art = r.res.artefacto as { guias_de_serie?: unknown[]; planos: Array<{ prompt: string }> }
+    expect(art.guias_de_serie).toBeUndefined()
+    expect(art.planos.every((q) => q.prompt.includes('Same framing in every stage'))).toBe(true)
   })
 })
