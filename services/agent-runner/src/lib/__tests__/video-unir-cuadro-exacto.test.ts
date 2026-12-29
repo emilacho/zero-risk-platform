@@ -134,3 +134,45 @@ describe.skipIf(!FF)('cuadro exacto con ffmpeg REAL: el segundo elegido en el cl
     } finally { rmSync(dir, { recursive: true, force: true }) }
   }, 240_000)
 })
+
+describe('cuadro exacto · unir() le pasa la opción a ffmpeg (sin ffmpeg: ejecutor falso)', () => {
+  /** el ejecutor falso: describe un clip con sonido y, en la llamada de unir, anota los argumentos y deja el archivo de salida */
+  function ejecutorFalso() {
+    const llamadas: string[][] = []
+    const sondeos: string[] = []
+    const correr = async (_bin: string, args: string[]) => {
+      if (!args.includes('-filter_complex')) { sondeos.push(args[args.length - 1]); return { codigo: 1, out: '', err: 'Stream #0:0: Video: h264, 720x1280\nStream #0:1: Audio: aac' } }
+      llamadas.push(args)
+      writeFileSync(args[args.length - 1], 'mp4')
+      return { codigo: 0, out: '', err: '' }
+    }
+    return { correr, llamadas, sondeos }
+  }
+  const bajarFalso = (async () => new Response(new Uint8Array([1, 2, 3]), { status: 200 })) as unknown as typeof fetch
+  /** en el filtro del clip i, ¿dónde quedan fps y trim? */
+  const orden = (a: string[], i: number) => {
+    const f = grafo(a).split(';').find((x) => x.startsWith(`[${i}:v]`)) as string
+    return { fps: f.indexOf(`fps=${FPS}`), trim: f.indexOf('trim=duration=') }
+  }
+  it('🔴 con cuadro_exacto: true, el argumento que recibe ffmpeg lleva fps ANTES de trim en cada clip', async () => {
+    const e = ejecutorFalso()
+    await unir(CLIPS, 720, 1280, bajarFalso, undefined, undefined, { cuadro_exacto: true }, e.correr)
+    expect(e.llamadas).toHaveLength(1)
+    for (let i = 0; i < CLIPS.length; i++) { const o = orden(e.llamadas[0], i); expect(o.fps).toBeGreaterThan(-1); expect(o.fps).toBeLessThan(o.trim) }
+    // el sondeo del sonido de cada clip también pasa por el ejecutor: los 4 traen sonido, así que no se inventa silencio
+    expect(e.sondeos).toHaveLength(CLIPS.length)
+    expect(e.llamadas[0].join(' ')).not.toContain('anullsrc')
+  })
+  it('🔴 sin la opción (como hoy), trim va ANTES de fps', async () => {
+    const e = ejecutorFalso()
+    await unir(CLIPS, 720, 1280, bajarFalso, undefined, undefined, {}, e.correr)
+    for (let i = 0; i < CLIPS.length; i++) { const o = orden(e.llamadas[0], i); expect(o.trim).toBeGreaterThan(-1); expect(o.trim).toBeLessThan(o.fps) }
+  })
+  it('🔴 de punta a punta: el pedido con cuadro_exacto pasa por atenderUnir → unir → ffmpeg con fps antes de trim', async () => {
+    const e = ejecutorFalso()
+    const r = await atenderUnir({ clips: CLIPS, relacion: '9:16', cuadro_exacto: true }, ALM, (c, an, al, _f, m, g, o) => unir(c, an, al, bajarFalso, m, g, o, e.correr))
+    expect(r.codigo).toBe(200)
+    expect(e.llamadas).toHaveLength(1)
+    for (let i = 0; i < CLIPS.length; i++) { const o = orden(e.llamadas[0], i); expect(o.fps).toBeLessThan(o.trim) }
+  })
+})

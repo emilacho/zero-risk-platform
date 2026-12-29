@@ -430,8 +430,8 @@ export function leerInforme(stderr: string): { audio: boolean; ancho: number | n
 }
 
 /** ¿el clip trae sonido? (`ffmpeg -i` sin salida termina con error, pero describe las pistas) */
-async function tieneAudio(ruta: string): Promise<boolean> {
-  const r = await ejecutar(binarioDeFfmpeg(), ['-hide_banner', '-nostdin', '-i', ruta], 30)
+async function tieneAudio(ruta: string, correr: typeof ejecutar = ejecutar): Promise<boolean> {
+  const r = await correr(binarioDeFfmpeg(), ['-hide_banner', '-nostdin', '-i', ruta], 30)
   return leerInforme(r.err).audio
 }
 
@@ -464,7 +464,8 @@ export async function atenderUnir(cuerpo: unknown, anfitrion: string | null, hac
   return { codigo: 200, bytes, cabeceras: { 'Content-Type': 'video/mp4', 'X-Ancho': String(v.ancho), 'X-Alto': String(v.alto), 'X-Segundos': String(v.grabado.cola_s > 0 ? redondo3(linea + v.grabado.cola_s) : linea) } }
 }
 
-export async function unir(clips: ClipParaUnir[], ancho: number, alto: number, f: typeof fetch = fetch, mezcla: Mezcla = SIN_MEZCLA, grabado: Grabado = SIN_GRABADO, o: OpcionesDeUnir = {}): Promise<Buffer> {
+export async function unir(clips: ClipParaUnir[], ancho: number, alto: number, f: typeof fetch = fetch, mezcla: Mezcla = SIN_MEZCLA, grabado: Grabado = SIN_GRABADO, o: OpcionesDeUnir = {},
+  /** el que corre ffmpeg (las pruebas sin ffmpeg pasan uno falso para ver la llamada; mismo patrón que #1424) */ correr: typeof ejecutar = ejecutar): Promise<Buffer> {
   return enFila(() => enCarpeta(async (dir) => {
     const entradas: string[] = []
     for (const [i, c] of clips.entries()) {
@@ -474,12 +475,12 @@ export async function unir(clips: ClipParaUnir[], ancho: number, alto: number, f
     }
     for (const e of grabado.encima) await comprobarLecturaPorRango(e.url, f)
     const conAudio: boolean[] = []
-    for (const e of entradas) conAudio.push(await tieneAudio(e))
+    for (const e of entradas) conAudio.push(await tieneAudio(e, correr))
     const guardar = async (url: string, nombre: string): Promise<string> => { const ruta = join(dir, nombre); await writeFile(ruta, await bajar(url, f)); return ruta }
     const pistas = hayMezcla(mezcla) ? await bajarPistas(mezcla, guardar) : undefined
     const salida = join(dir, 'unido.mp4')
     const vestido = grabado.encima.length > 0 || grabado.cola_s > 0 ? { g: grabado, encima: grabado.encima.map((e) => e.url) } : undefined
-    const r = await ejecutar(binarioDeFfmpeg(), argumentosDeUnir(entradas, clips, conAudio, ancho, alto, salida, pistas, vestido, o))
+    const r = await correr(binarioDeFfmpeg(), argumentosDeUnir(entradas, clips, conAudio, ancho, alto, salida, pistas, vestido, o))
     if (r.codigo !== 0) throw new Error(`ffmpeg no pudo unir (${r.codigo}): ${r.err.slice(-600)}`)
     return readFile(salida)
   }))
