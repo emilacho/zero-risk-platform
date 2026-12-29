@@ -24,9 +24,9 @@ interface DescripcionDelEfecto {
 const DESCRIPCIONES: Record<string, DescripcionDelEfecto> = {
   indice: {
     que_logra: ['ordena la pieza: quien mira sabe en qué parte va y cuánto falta', 'premia al que se queda: cada punto que se resalta es un pequeño logro'],
-    ritmo: 'acompaña la pieza entera; cambia el resaltado en cada salto de tema',
-    como_se_ve: ['una lista corta en un costado o abajo, con tipografía sobria', 'el punto que suena se enciende y los ya vistos quedan tachados o atenuados'],
-    ayuda: ['una pieza que de verdad tiene partes (pasos, consejos, efectos)', 'nombres cortos para cada parte'],
+    ritmo: 'aparece en su plano y acompaña la pieza hasta el final; el resaltado cambia con cada efecto',
+    como_se_ve: ['un recuadro oscuro y translúcido arriba a la izquierda, titulado «en este video», con el nombre de cada efecto que de verdad sale en la pieza', 'el que está sonando se enciende y se corre un poco a la derecha; los demás quedan atenuados', 'la lista la arma la propia pieza: el plano solo pide «Efecto: Índice que corre» (de 2 a 6 efectos más en la pieza)'],
+    ayuda: ['otros efectos en la pieza para nombrar', 'una pieza que de verdad tiene partes (pasos, consejos, efectos)'],
     ejemplos: ['cinco pasos de una receta', 'los tres errores al elegir un seguro', 'las partes de un recorrido por un local'],
   },
   cursor_vivo: {
@@ -51,7 +51,8 @@ const DESCRIPCIONES: Record<string, DescripcionDelEfecto> = {
   },
   teclas_que_predicen: {
     que_logra: ['complicidad: muestra lo que la gente de verdad busca o pregunta', 'genera curiosidad por la tercera sugerencia'],
-    como_se_ve: ['un teclado o una barra de búsqueda que escribe sola', 'debajo, tres sugerencias que aparecen una tras otra'],
+    ritmo: 'dura 2,6 s al empezar el plano: el teclado sube, escribe en el primer segundo y luego aparecen las sugerencias',
+    como_se_ve: ['un teclado de teléfono que sube desde abajo y una barra de búsqueda blanca que escribe sola; la tecla de cada letra se enciende', 'en la franja de arriba del teclado, tres sugerencias que aparecen una tras otra', 'va en la línea del efecto, lo que se escribe y las tres sugerencias: «Teclas que predicen · dato: almuerzo / almuerzo casero / almuerzo cerca / almuerzo hoy» (hasta 16 letras lo escrito y 22 cada sugerencia)'],
     ayuda: ['las búsquedas o preguntas reales del material (preguntas frecuentes, reseñas, mensajes)', 'un nombre de marca o de producto corto para escribir'],
     ejemplos: ['«cómo elegir…» con tres dudas reales del público', 'el nombre de la marca y lo que más se pregunta de ella'],
     parientes: ['buscador_que_sugiere'],
@@ -76,9 +77,9 @@ const DESCRIPCIONES: Record<string, DescripcionDelEfecto> = {
   },
   clavado_en_la_letra: {
     que_logra: ['transición con sorpresa: de un título al video sin corte', 'hace que una palabra sea la puerta de entrada'],
-    ritmo: 'rápido, de un segundo o menos; funciona como entrada',
-    como_se_ve: ['una palabra grande en pantalla', 'la cámara se acerca y entra por el hueco de una letra hasta el video en vivo'],
-    ayuda: ['una palabra corta con letras de huecos amplios (O, D, A)', 'un video que empiece con buena imagen'],
+    ritmo: 'dura 1,8 s al empezar el plano: la letra se ve un instante y la cámara entra; funciona como entrada',
+    como_se_ve: ['una sola letra enorme calada en el color de la marca: el video se ve por dentro de la letra', 'la cámara se acerca y entra por la letra hasta que el video llena la pantalla', 'la letra va en la línea del efecto: «Clavado en la letra · dato: E» (una letra)', 'va sobre una pieza con video'],
+    ayuda: ['la inicial de la marca o de la palabra clave, de trazo grueso', 'un video que empiece con buena imagen'],
     ejemplos: ['el nombre de la marca que abre a una toma del local', '«HOY» que abre a la oferta del día'],
     parientes: ['papel_que_se_rasga', 'clavado_en_el_cuadro'],
   },
@@ -142,8 +143,9 @@ const DESCRIPCIONES: Record<string, DescripcionDelEfecto> = {
   },
   portada_de_diario: {
     que_logra: ['noticia: lo que se cuenta parece importante', 'un marco que da credibilidad sin decirla'],
-    como_se_ve: ['una portada de diario impresa en una sola tinta', 'la foto principal es el video en vivo'],
-    ayuda: ['un titular corto y verdadero', 'una fecha o un lugar reales'],
+    ritmo: 'dura 2,6 s al empezar el plano: la página se asienta, se lee y la cámara se acerca a la foto hasta volver al video',
+    como_se_ve: ['una página de diario color papel, con la cabecera arriba, dos rayas y el titular', 'la foto principal es el video en vivo, en blanco y negro con trama de imprenta; al final la foto llena la pantalla', 'la cabecera y el titular van en la línea del efecto: «Portada de diario · dato: Diario de la Costa / ABRIMOS EN LA PLAYA» (hasta 24 letras la cabecera y 40 el titular)'],
+    ayuda: ['un titular corto y verdadero', 'una cabecera propia: el nombre de la marca o del barrio', 'una pieza con video'],
     ejemplos: ['la apertura de un local', 'un lanzamiento', 'un logro del equipo'],
   },
   papel_que_se_rasga: {
@@ -310,6 +312,38 @@ const DESCRIPCIONES: Record<string, DescripcionDelEfecto> = {
     ejemplos: ['«1.200 clientes atendidos»', '«35% menos de espera»'],
     parientes: ['resaltar_la_palabra'],
   },
+  // 23-dic · S4-18 (1) · los 4 del registro de HyperFrames (visto de Emilio, Lenovo 05:26Z/05:30Z): una buena descripción de lo que hace, sin reglas de uso
+  glitch_en_el_corte: {
+    que_logra: ['un golpe digital entre dos planos: el cambio se siente, no pasa de largo', 'energía y algo de nervio, de pantalla que falla a propósito'],
+    ritmo: 'dura 0,4 s, con el corte justo al medio: lo más fuerte cae en el corte',
+    como_se_ve: ['seis franjas horizontales del cuadro se corren de lado, cada cuadro distinto', 'el color se separa en rojo y cian en los bordes de las franjas', 'el corte pasa entre las franjas: primero se ve el final de un plano y, al instante, el comienzo del siguiente'],
+    ayuda: ['un corte entre dos planos (va en el corte con el plano siguiente)', 'una pieza con video'],
+    ejemplos: ['el paso del «antes» al «después»', 'entrar a la parte de la oferta', 'un cambio de tema en un video rápido'],
+    parientes: ['destello_blanco', 'texto_con_glitch'],
+  },
+  destello_blanco: {
+    que_logra: ['un cambio luminoso y limpio: el plano siguiente se revela', 'sensación de recuerdo, de foto o de revelación'],
+    ritmo: 'sube a blanco en 0,12 s antes del corte y se abre al plano siguiente en 0,3 s',
+    como_se_ve: ['todo el cuadro se llena de blanco un instante', 'el blanco se desvanece y aparece el plano siguiente'],
+    ayuda: ['un corte entre dos planos (va en el corte con el plano siguiente)'],
+    ejemplos: ['de la vitrina al plato servido', 'abrir el recuerdo de cómo empezó el negocio', 'pasar a la foto del resultado'],
+    parientes: ['glitch_en_el_corte'],
+  },
+  texto_con_glitch: {
+    que_logra: ['una palabra que llama la atención con un temblor digital', 'tono de tecnología, de novedad o de urgencia'],
+    ritmo: 'el texto dura 1,5 s al empezar el plano; tiembla unos 0,4 s a mitad y vuelve limpio',
+    como_se_ve: ['un texto corto en blanco, grueso, en el tercio de abajo', 'por un momento aparecen copias roja y cian corridas que tiemblan', 'la palabra va en la línea del efecto: «Texto con glitch · dato: OFERTA DE HOY» (hasta 18 letras)'],
+    ayuda: ['un texto corto, de una a tres palabras'],
+    ejemplos: ['«OFERTA DE HOY»', '«NUEVO»', '«ÚLTIMOS CUPOS»'],
+    parientes: ['glitch_en_el_corte'],
+  },
+  brillo_que_cruza: {
+    que_logra: ['hace que algo brille: se ve nuevo, pulido, deseable', 'lleva la mirada de un lado al otro del cuadro'],
+    ritmo: 'cruza una vez en 1 s, a mitad del plano; arranca y frena suave',
+    como_se_ve: ['una franja diagonal de luz blanca cruza el cuadro de izquierda a derecha', 'aclara lo que tiene debajo, sin taparlo'],
+    ayuda: ['un plano quieto o lento, con algo que pueda brillar: un producto, un empaque, un vidrio, un metal'],
+    ejemplos: ['una botella sobre la mesa', 'la tarjeta de un servicio', 'el auto recién lavado'],
+  },
 }
 
 const DE_DONDE: Record<FuenteDelDato, string> = {
@@ -326,7 +360,7 @@ function durosDe(r: RecetaDeEfecto): string[] {
   ]
 }
 
-const FUENTE_DEL_EFECTO: Record<RecetaDeEfecto['reel'], string> = { '17': 'reel 17, portada de diario', '08': 'reel 08, índice «In this video»', motion: 'recetas de cámara y de texto de Bang Motion (MIT, reescritas)' }
+const FUENTE_DEL_EFECTO: Record<RecetaDeEfecto['reel'], string> = { '17': 'reel 17, portada de diario', '08': 'reel 08, índice «In this video»', motion: 'recetas de cámara y de texto de Bang Motion (MIT, reescritas)', hyperframes: 'registro de HyperFrames (Apache-2.0, recetas reescritas)' }
 
 /** la ficha de un efecto del catálogo, con la forma de la biblioteca del estudio */
 export function fichaDelEfecto(r: RecetaDeEfecto): FichaDelEstudio {

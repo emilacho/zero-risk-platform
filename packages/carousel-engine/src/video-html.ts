@@ -295,7 +295,7 @@ body{font-family:'${fCuerpo}',sans-serif;-webkit-font-smoothing:antialiased}
   // M4 (1) · los efectos encima: las mitades del corte van justo sobre el video; lo demás, sobre los textos y bajo subtítulos y cierre.
   // Su reloj va antes de la línea (la línea lo llama en cada seek): con efectos, la línea va siempre
   const efectos = efectosEncimaValidos(p.efectos_encima, p.segundos, !fondo && !pintado)
-  const ef = efectos.length ? htmlDeLosEfectos(efectos, { ancho: W, alto: H, segundos: p.segundos, video: p.video, titular: fTitular }) : null
+  const ef = efectos.length ? htmlDeLosEfectos(efectos, { ancho: W, alto: H, segundos: p.segundos, video: p.video, titular: fTitular, cuerpo: familia(d.tipografia.cuerpo), color: color(d.boton.fondo, '#111111') }) : null
   // el fondo pinta en cada seek de la línea: con fondo, la línea va siempre (aunque no haya animaciones)
   const linea = animaciones.length || fondo || ef ? `${fondo ? scriptDelFondo(fondo, W, H) : ''}${ef ? ef.script : ''}${scriptDeLaLinea(animaciones, p.segundos, W, H)}` : ''
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>${css}${cssPiezas}${ef ? ef.css : ''}</style></head><body><div id="raiz" data-composition-id="main" data-start="0" data-duration="${s(p.segundos)}" data-width="${W}" data-height="${H}"${linea ? '' : ' data-no-timeline'}>${base}${ef ? ef.bajo : ''}${textos}${ef ? ef.encima : ''}${subs}${cierre}</div>${linea}</body></html>`

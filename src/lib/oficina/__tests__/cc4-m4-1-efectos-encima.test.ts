@@ -69,7 +69,7 @@ describe('M4 (1) · del guion a los efectos encima (segundos reales, dato, aviso
     expect(cifraDelBillete('años: 35')).toBeNull()
   })
   it('los efectos que todavía no se dibujan encima y los de cámara no son de esta parte', () => {
-    const r = efectosEncimaDeLaPieza([plano(1, 0, 3, { id: 'respira' }, { id: 'indice' }, { id: 'Confeti dorado' })], 3, true)
+    const r = efectosEncimaDeLaPieza([plano(1, 0, 3, { id: 'respira' }, { id: 'muro_de_publicaciones' }, { id: 'Confeti dorado' })], 3, true)
     expect(r).toEqual({ efectos: [], atendidos: new Set(), avisos: [] })
   })
 })
