@@ -10,6 +10,7 @@
 
 import { lineaDeSonidoDeLaHoja } from './sonido'
 import { seccionDeLaGuiaDeCorte } from './guia-de-corte'
+import { seccionDeLaLimpieza, type TomasDeLaLimpieza } from './eleccion-de-limpieza'
 
 export const ESQUEMA_MONTAJE = 'lista_de_cortes.v1'
 /** el paso de la plantilla que monta */
@@ -191,6 +192,8 @@ export function tareaDelMontajista(o: {
   reglas?: { marcas: (m: MaterialDelClip) => string; seccion: string }
   /** 22-dic · S4-14 (3) · la guía de corte (solo con `limites.video.guia_de_corte`) · ausente = el pedido de siempre */
   guia_de_corte?: boolean
+  /** 22-dic · S4-14 (2) · la medida de DeepFilterNet por toma (CC3): el editor elige nada/suave/limpia con su razón · ausente = el pedido de siempre */
+  limpieza?: TomasDeLaLimpieza | null
 }): string {
   return [
     `## La pieza\nUn ${o.formato} para ${o.red}, de ${o.segundos.min} a ${o.segundos.max} s, armado SOLO con el material grabado del cliente que sigue. No se genera ni se inventa nada.`,
@@ -204,6 +207,7 @@ export function tareaDelMontajista(o: {
       : '## Tu trabajo\nArma el montaje: elige las mejores frases entre las tomas, córtalas sin partir palabras, ordénalas para que la historia se entienda y enganche, y pon encima las tomas de apoyo justo cuando se nombra lo que muestran. Si algo que pide el brief no está en el material, dilo en «faltantes».',
     `## Los efectos de sonido (opcional, por tramo de la línea)\nSi un tramo gana con un efecto, escríbelo en su campo «sonido» con este formato: ${lineaDeSonidoDeLaHoja().replace(/^Sonido: /, '')}. Aquí el «plano» es el tramo. Las tomas ya traen su voz: un efecto nunca la tapa; si no suma, no pongas ninguno.`,
     ...(o.reglas ? [o.reglas.seccion] : []),
+    ...(seccionDeLaLimpieza(o.limpieza) ? [seccionDeLaLimpieza(o.limpieza) as string] : []),
     ...(o.devolucion ? [o.devolucion] : []),
     ...(o.errorDeFormato ? [`## Corrige el formato\n${o.errorDeFormato}`] : []),
     `## Formato de tu respuesta\nSolo este JSON:\n${o.contrato}`,

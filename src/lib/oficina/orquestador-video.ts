@@ -57,9 +57,11 @@ import { cortarYComponer, FUNCION_CORTAR_Y_COMPONER } from './video/paso-grabado
 import { ensayoEncendido, ensayosParaElClip, FUNCION_ENSAYO_3D, FUNCION_ENSAYO_3D_PROPUESTAS, pasoDelEnsayo3d, pasoDelEnsayo3dDeLasPropuestas } from './video/ensayo-del-plano'
 import { FUNCION_DESCRIBIR_CLIPS, pasoDescribirClips } from './video/descripciones-del-material'
 import { FUNCION_LEER_TRANSCRIPCIONES, pasoLeerTranscripciones } from './video/transcripciones-del-material'
-import { musicaPropiaEncendida } from './video/audio-del-clip'
+import { ARTEFACTO_LIMPIEZA_DE_VOZ, FUNCION_LIMPIEZA_DE_VOZ, pasoDeLimpiezaDeVoz } from './video/limpieza-de-voz'
+import { limpiezaDeLaLista, tomasDeLaLimpieza } from './video/eleccion-de-limpieza'
+import { audioSoloDeLaEscena, musicaPropiaEncendida } from './video/audio-del-clip'
 import { cuadroExactoEncendido } from './video/cuadro-exacto'
-import { mezclaDeLaPieza, refuerzoDeLosEfectos, sonidoEncendido, type ClipEnOrden, type MezclaDelUnidor, type PlanoConSonido } from './video/mezcla'
+import { AVISO_LOCUCION_SIN_ARTEFACTO, locucionEncendida, mezclaDeLaPieza, refuerzoDeLosEfectos, sonidoEncendido, vozDeLaPieza, type ClipEnOrden, type MezclaDelUnidor, type PlanoConSonido } from './video/mezcla'
 import { artefactoDeColocar, colocacionLegible, CONTRATO_DE_LA_COLOCACION, efectosAColocar, efectosQueSuenan, efectosVanDespues, ESQUEMA_COLOCACION, leerColocacion, loteDelPaso, lotesDeLasTiras, mezclaDeLosColocados, PASO_PONER_EFECTOS, PASO_TIRAS_DE_EFECTOS, tareaDeLaColocacion, type ColocacionJunta, type EfectoAColocar, type ImagenDeLaTira, type LoteDeLaTira } from './video/efectos-mirando'
 import { leerListaDeCortes as leerLaListaDeCortes, sonidoDeLaLista, VERSION_DE_LA_LISTA_DE_CORTES } from './video/cortes'
 import { comoPedidoDelBrazo, cotizarYEnviar, encuadrarFotos, leerPlanos, separarPagados, textoDeLoCobrado, unirClips, type ClipCobrado, type PlanoEnviado } from './video/motor-planos'
@@ -226,6 +228,8 @@ export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, p
     case FUNCION_CORTAR_Y_COMPONER: return cortarYComponer(P, enc, pl)
     // 13-dic · Sprint 4 (CC3) · las transcripciones de los clips del material grabado (solo lee lo vigente; US$ 0)
     case FUNCION_LEER_TRANSCRIPCIONES: return pasoLeerTranscripciones(P, enc)
+    // 22-dic · S4-14 (2) (CC3) · la limpieza de voz de las tomas: la medida y las versiones suave y limpia (apagada; el agente elige)
+    case FUNCION_LIMPIEZA_DE_VOZ: return pasoDeLimpiezaDeVoz(P, enc, pl)
     default: return { res: { costo_usd: 0 }, fallido: `función de código «${paso.funcion}» sin implementar` }
   }
 }
@@ -471,7 +475,8 @@ async function pedido(P: Puertos, enc: Encargo, pl: Plantilla, e: Estado): Promi
   }
   const lim = (pl.limites.video ?? {}) as { resolucion?: string }
   const clave = `${enc.id}:${enc.brief_id}:v${e.artefactos['guion']?.version ?? 1}`
-  const mp = musicaPropiaEncendida(pl) ? { musica_propia: true } : {}
+  // 21-dic · M5 · con locución propia el clip tampoco habla: pide solo el sonido de su escena (como con música propia)
+  const mp = audioSoloDeLaEscena(pl) ? { musica_propia: true } : {}
   const a = armarPedidoDeLaOficina({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...((r) => (r ? { resolucion: r } : {}))(calidadDeLaPieza(pl, e)), ...mp })
   if (!a.ok) return { res: { costo_usd: 0 }, fallido: `el pedido al brazo de video no es válido: ${a.errores.join(' · ')}` }
   const fichas: Ficha[] = []
@@ -962,7 +967,9 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string, pl?
     const previa = datos(e, ARTEFACTO_LISTA) as { verificada?: boolean; devolucion?: string } | undefined
     // 16-dic · DECISIÓN de Emilio 18:06Z · el editor monta SEGÚN el guion de la mesa (si la plantilla tiene mesa antes de montar); sin guion, como antes
     const guion = (datos(e, 'guion') as { texto?: unknown } | undefined)?.texto
-    const task = tareaDelMontajista({ brief_texto: b?.brief?.texto ?? '', red: b?.brief?.red ?? '', formato: b?.brief?.formato ?? 'reel', segundos: rangoGuardado(e), material: materialDelEncargo(e), contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', ...(typeof guion === 'string' && guion.trim() ? { guion_texto: guion } : {}), ...(pl && guiaDeCorteEncendida(pl) ? { guia_de_corte: true } : {}), ...(reglasDelEditorEncendidas(pl) ? { reglas: { marcas: marcasLegibles, seccion: SECCION_DE_LAS_REGLAS } } : {}),...(previa?.verificada === false && previa.devolucion ? { devolucion: previa.devolucion } : {}), ...(errorDeFormato ? { errorDeFormato } : {}) })
+    // 23-dic · SPRINT DE CONEXIÓN (a) · S4-14 (2) · la medida de la limpieza de voz de cada toma (CC3); sin medida, la tarea queda como siempre
+    const limpieza = tomasDeLaLimpieza(datos(e, ARTEFACTO_LIMPIEZA_DE_VOZ))
+    const task = tareaDelMontajista({ brief_texto: b?.brief?.texto ?? '', red: b?.brief?.red ?? '', formato: b?.brief?.formato ?? 'reel', segundos: rangoGuardado(e), material: materialDelEncargo(e), contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', ...(typeof guion === 'string' && guion.trim() ? { guion_texto: guion } : {}), ...(pl && guiaDeCorteEncendida(pl) ? { guia_de_corte: true } : {}), ...(reglasDelEditorEncendidas(pl) ? { reglas: { marcas: marcasLegibles, seccion: SECCION_DE_LAS_REGLAS } } : {}),...(previa?.verificada === false && previa.devolucion ? { devolucion: previa.devolucion } : {}), ...(limpieza.medidas.length ? { limpieza } : {}), ...(errorDeFormato ? { errorDeFormato } : {}) })
     return { task, images: [], esquema }
   }
   // 10-dic · E2 · el agente corrige los subtítulos: el borrador del oído, la Locución del guion y las palabras de la marca
@@ -1018,7 +1025,11 @@ export function procesarValorV(paso: Paso, v: Record<string, unknown>, e: Estado
     return { res: { costo_usd: 0, artefacto: { ...d, ...efectos, legible: dictamenLegible(d, 0), del_video: String(cc?.del_video ?? '') } as unknown as Record<string, unknown> } }
   }
   // 13-dic · S4 · la lista del montajista, leída sin corregir nada; la verifica el paso siguiente (`verificar_cortes`)
-  if (paso.clave === PASO_MONTAR) return { res: { costo_usd: 0, artefacto: { ...leerListaDeCortes(v), verificada: false } as unknown as Record<string, unknown> } }
+  // 23-dic · SPRINT DE CONEXIÓN (a) · con la lista va la elección de la limpieza de voz, leída y verificada (la usa `cortar_y_componer` con `audiosParaElCorte`)
+  if (paso.clave === PASO_MONTAR) {
+    const limpieza = limpiezaDeLaLista(v.limpieza, tomasDeLaLimpieza(datos(e, ARTEFACTO_LIMPIEZA_DE_VOZ)))
+    return { res: { costo_usd: 0, artefacto: { ...leerListaDeCortes(v), ...(limpieza ? { limpieza } : {}), verificada: false } as unknown as Record<string, unknown> } }
+  }
   // 10-dic · E2 · la respuesta del agente se guarda TAL CUAL con el video que corrigió; la valida `componer_subtitulos` contra el oído de ESE video
   if (paso.clave === PASO_SUBTITULAR) {
     const vid = datos(e, 'video') as unknown as VideoDelEncargo | undefined
@@ -1197,7 +1208,7 @@ async function enviarBorradores(P: Puertos, enc: Encargo, pl: Plantilla, paso: P
   if (!propuestasDe(e)?.propuestas?.length) return pasa('sin_propuestas')
   if (faseDeProduccion(e) !== 'borrador') return pasa('propuesta_aprobada')
   const b = baseV(e)
-  const arm = pedidosDeLosBorradores({ e, enc, brief: b.brief, fotos: b.F.fotos, relacion: b.proporcion, resolucion, catalogo: catalogoDelEncargo(b), ...(musicaPropiaEncendida(pl) ? { musica_propia: true } : {}), ...(pedidoComoElVideoEncendido(pl) ? { pedido_como_el_video: true } : {}) })
+  const arm = pedidosDeLosBorradores({ e, enc, brief: b.brief, fotos: b.F.fotos, relacion: b.proporcion, resolucion, catalogo: catalogoDelEncargo(b), ...(audioSoloDeLaEscena(pl) ? { musica_propia: true } : {}), ...(pedidoComoElVideoEncendido(pl) ? { pedido_como_el_video: true } : {}) })
   if (!arm.pedidos.length) return { res: { costo_usd: 0, artefacto: { fase: 'borrador', resolucion, costo_usd: 0, propuestas: arm.ids.map((id) => ({ id, url: null, costo_usd: 0, planos: 0, error: arm.errores.find((x) => x.id === id)?.error ?? 'sin planos' })) } satisfies BorradoresDeVideo as unknown as Record<string, unknown> } }
   if (!P.video) return { fallido: 'el puerto del brazo de video no está configurado' }
   const tope = Math.max(0, Math.min(paso.tope_usd, +(pl.limites.tope_encargo_usd - e.gasto_usd).toFixed(4)))
@@ -1662,7 +1673,17 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   // 22-dic · M10 (a) · el clip de una corrida se reparte en sus planos para los textos y los efectos (el archivo sigue siendo uno); en el rearmado la composición sale de la línea del dueño, la mezcla sí se reparte
   const porPlano = tramosDeLosClips(l.clips, (datos(enc.estado_del_motor, 'pedido_video')?.planos as Array<{ n: number; corrida?: number[] }> | undefined) ?? [], g?.planos ?? [])
   const video = P.video
-  const son = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: !!pl && musicaPropiaEncendida(pl), refuerzo: refuerzoDeLosEfectos(pl), efectos_despues: efectosVanDespues(pl, sonidoEncendido(pl)), planos: g?.planos ?? [], clips: porPlano, ...(video?.kitSonoro ? { kit: () => video.kitSonoro!(enc.client_id) } : {}) })
+  // 21-dic · M5 · con la locución encendida, la voz de la pieza entra como pista propia (apagada = como hoy: la voz que trae cada clip)
+  // 🟡 de CC6 (nada en silencio): encendida y la pieza no trajo el artefacto de la locución → se dice (los clips se pidieron sin voz)
+  const locu = datos(enc.estado_del_motor, 'locucion')
+  // (en seco `pl` es null: la plantilla no se lee y la locución cuenta como apagada; sin aviso)
+  const vz: { voz: Array<{ url: string; en_s: number }>; aviso?: string; avisos: string[] } = !locucionEncendida(pl) ? { voz: [], avisos: [] }
+    : locu === undefined ? { voz: [], aviso: AVISO_LOCUCION_SIN_ARTEFACTO, avisos: [] }
+    : vozDeLaPieza(locu, l.clips)
+  const sonEfectos = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: !!pl && musicaPropiaEncendida(pl), refuerzo: refuerzoDeLosEfectos(pl), efectos_despues: efectosVanDespues(pl, sonidoEncendido(pl)), planos: g?.planos ?? [], clips: porPlano, voz: vz.voz, ...(video?.kitSonoro ? { kit: () => video.kitSonoro!(enc.client_id) } : {}) })
+  // lo de la voz va en el aviso de la pieza (la lista `avisos` es de los efectos de la hoja)
+  const avisoDeVoz = [vz.aviso, ...vz.avisos].filter(Boolean).join(' · ')
+  const son = avisoDeVoz ? { ...sonEfectos, aviso: [sonEfectos.aviso, avisoDeVoz].filter(Boolean).join(' · ') } : sonEfectos
   const u = await unirClips(P, enc, l.clips, rea?.relacion ?? ped?.relacion ?? '9:16', rea?.resolucion ?? ped?.resolucion ?? '720p', ahora.getTime(), 'video-unido', son.mezcla, cuadroExactoEncendido(pl))
   if (!u.ok) return { ok: false, status: 'no_se_unio', error: u.error, cobrado: cobradosDe(l.clips) }
   const avisoDeSonido = avisoDelSonido(son, u.aviso_de_sonido)
