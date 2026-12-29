@@ -148,6 +148,13 @@ ESQUEMAS['mirada_video.v1'] = {
     para_la_mesa: str(0, 2000),
   },
 }
+// 29-dic · M6 A · el agente coloca cada efecto mirando las tiras del video terminado (ver `video/efectos-mirando.ts`): JUZGA él; el código verifica lo exacto (`leerColocacion`)
+ESQUEMAS['colocacion_efectos.v1'] = {
+  t: 'obj', req: ['efectos'],
+  props: {
+    efectos: { t: 'arr', max: 90, de: { t: 'obj', req: ['id', 'accion'], props: { id: str(1, 40), accion: { t: 'enum', v: ['mover', 'dejar', 'quitar'] }, cuadro: str(0, 40), golpe_s: { t: 'num', min: 0, max: 3600 }, motivo: str(0, 800) } } },
+  },
+}
 // 30-nov · M14 · el director mira cada clip suelto antes de unir (ver `video/director.ts`): JUZGA él; el código lee el veredicto por plano
 ESQUEMAS['director_planos.v1'] = {
   t: 'obj', req: ['por_plano'],

@@ -43,6 +43,11 @@ describe('solo sonido · validación', () => {
     expect(errores(pedido({ voz_como_llave: true })).join(' ')).toContain('pide los tramos')
     expect(errores({ clips: [final], relacion: '9:16', voz_como_llave: true }).join(' ')).toContain('va solo con `solo_sonido`')
   })
+  it('🔴 el video terminado puede durar hasta 180 s en este modo; en el de siempre, un clip sigue en 30', () => {
+    expect(errores(pedido({ clips: [{ ...final, segundos: 95 }], mezcla: { voz: [], musica: null, efectos: [efecto(90)] } }))).toEqual([])
+    expect(errores(pedido({ clips: [{ ...final, segundos: 181 }] })).join(' ')).toContain('de 1 a 180')
+    expect(errores({ clips: [{ ...final, segundos: 95 }], relacion: '9:16' }).join(' ')).toContain('de 1 a 30')
+  })
   it('🔴 `solo_sonido` que no es true → error', () => { expect(errores(pedido({ solo_sonido: 'true' })).join(' ')).toContain('es true o no va') })
   it('🔴 un efecto en o después del final → error (quien pide ya lo avisó y no lo manda)', () => { expect(errores(pedido({ mezcla: { voz: [], musica: null, efectos: [efecto(12)] } })).join(' ')).toContain('de 0 a menos de 12') })
 })

@@ -16,6 +16,8 @@ import { join } from 'node:path'
 export const MAX_CLIPS = 30
 export const MAX_BYTES_POR_ARCHIVO = 60 * 1024 * 1024
 export const MAX_SEGUNDOS_POR_CLIP = 30
+/** 29-dic · M6 A · lo más que dura el video terminado que recibe el modo «solo sonido» */
+export const MAX_SEGUNDOS_SOLO_SONIDO = 180
 /** cuánto se funden los sonidos de dos planos seguidos */
 export const FUNDIDO_DE_AUDIO_S = 0.4
 /** el apagado del sonido al final del reel */
@@ -187,7 +189,9 @@ export function validarUnir(b: { clips?: unknown; relacion?: unknown; corto?: un
     const conDesde = o.desde !== undefined
     const d = Number(o.desde)
     const minimo = conDesde ? MIN_SEGUNDOS_DE_UN_CORTE : 1
-    if (!Number.isFinite(s) || s < minimo || s > MAX_SEGUNDOS_POR_CLIP) errores.push(`clip ${i + 1}: \`segundos\` de ${minimo} a ${MAX_SEGUNDOS_POR_CLIP}`)
+    // 29-dic · M6 A · en «solo sonido» el clip es el video TERMINADO: dura lo que la pieza (hasta MAX_SEGUNDOS_SOLO_SONIDO)
+    const maximo = b.solo_sonido === true ? MAX_SEGUNDOS_SOLO_SONIDO : MAX_SEGUNDOS_POR_CLIP
+    if (!Number.isFinite(s) || s < minimo || s > maximo) errores.push(`clip ${i + 1}: \`segundos\` de ${minimo} a ${maximo}`)
     if (conDesde && (!Number.isFinite(d) || d < 0 || d > MAX_DESDE_S)) errores.push(`clip ${i + 1}: \`desde\` de 0 a ${MAX_DESDE_S}`)
     if (!mal && Number.isFinite(s)) salida.push(conDesde ? { url: String(o.url), segundos: s, desde: d } : { url: String(o.url), segundos: s })
   }
