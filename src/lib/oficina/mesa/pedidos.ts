@@ -192,6 +192,8 @@ export interface ParametrosDelVideo {
   estilos?: EstiloDelCatalogo[]
   /** 30-nov · Sprint 3 · M6 (CC3) · la pieza lleva efectos propios (`limites.video.sonido: true`): solo entonces cada plano pide su «Sonido» (papeles del kit) */
   sonido?: boolean
+  /** 21-dic · M17 (CC2) · las voces de la biblioteca de voces entran como fichas a la biblioteca de la mesa (`limites.video.voces_en_la_biblioteca: true`) */
+  voces_en_la_biblioteca?: boolean
   /** 01-dic · M16 C2 (CC3) · la pieza puede llevar ensayo 3D gris (`limites.video.ensayo_3d: true`): solo entonces cada plano ofrece «Ensayo 3D» (la mesa decide si lo usa) */
   ensayo_3d?: boolean
   /** 30-nov · Sprint 3 · M15 · la guía de estilo de la campaña (LO DECIDIDO del brief): estilo, paleta, lente, textura y ritmo que heredan todas sus piezas */
@@ -314,6 +316,15 @@ export function reglasDelEstilo(cat: readonly EstiloDelCatalogo[], variasPropues
       : []),
     ...(!heredado ? ['Catálogo de estilos (clave · nombre — cuándo · receta · ancla):', textoDelCatalogo(cat)] : deLaCampana ? ['El estilo de la campaña (clave · nombre — cuándo · receta · ancla):', textoDelCatalogo([deLaCampana])] : []),
   ].join('\n')
+}
+
+/**
+ * 21-dic · M15 · la mesa de un post o un carrusel recibe la guía de estilo de la campaña: la hereda, no la elige (Emilio 21:37Z). El código, además, cierra cada pedido
+ * de imagen con el bloque fijo (`conLaGuiaDeLaCampana`); esta línea es para que la escena de cada imagen no la contradiga.
+ */
+export function reglaDeLaGuiaEnImagen(g: GuiaDeLaCampana): string {
+  const partes = [...(g.estilo ? [`estilo: ${g.estilo}`] : g.estilo_texto ? [`estilo: ${g.estilo_texto}`] : []), ...(['paleta', 'lente', 'textura'] as const).filter((p) => g[p]).map((p) => `${p}: ${g[p]}`)]
+  return `GUÍA DE ESTILO DE LA CAMPAÑA (la escribió la gran idea una vez y la heredan TODAS las piezas: posts, carruseles y videos) · ${partes.join(' · ')}. La heredas, no la eliges: la escena de cada imagen («Qué se ve:») no la contradice. El código agrega a cada pedido de imagen la paleta, la lente y la textura, palabra por palabra.`
 }
 
 /** 29-nov · Sprint 3 · M1 · la mesa relee su hoja antes de entregarla (OpenMontage A2: borrador → crítica → reescritura, en el mismo turno; no es una vuelta más) */
@@ -652,7 +663,7 @@ export function armarTarea(o: { tipo: TipoDeTurno; agente: string; tarjeta: Tarj
       'Integra lo que aportó el equipo. Decide con criterio: puedes usar, ajustar o descartar cada aporte, pero **cita cuáles usaste y cuáles descartaste, con el motivo**, en la sección “Citas” (referencias A<n>). Cada especialidad del equipo debe aparecer citada.',
       ...(soloEleccion
         ? ['Elige UNA gran idea paraguas entre los caminos del equipo (puedes combinar). Escribe `## Gran idea` (<nombre> · <frase paraguas de 90 días>), por qué la elegiste, y **`## Caminos descartados y por qué`**. Cita lo que usaste y descartaste en `## Citas` (A<n>). Todavía no desarrolles capítulos ni banco: eso es la ronda 2.']
-        : [...(c.tipo === 'video' ? [REGLA_DEL_GANCHO] : []), convencionConPropuestas(c.tipo, c.video, est.imagen?.propuestas)]),
+        : [...(c.tipo === 'video' ? [REGLA_DEL_GANCHO] : []), convencionConPropuestas(c.tipo, c.video, est.imagen?.propuestas), ...(est.guia_de_la_campana ? [reglaDeLaGuiaEnImagen(est.guia_de_la_campana)] : [])]),
       ...(o.extra ? ['', o.extra] : []),
       ...(laCritica ? ['', laCritica] : []),
     ].join('\n'),

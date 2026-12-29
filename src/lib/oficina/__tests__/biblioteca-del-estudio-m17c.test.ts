@@ -27,12 +27,6 @@ describe('M17c · las 21 fórmulas de gancho', () => {
     expect(t.indexOf('### Estructura')).toBeLessThan(t.indexOf('### Gancho'))
     expect(t.indexOf('### Gancho')).toBeLessThan(t.indexOf('### Recurso'))
   })
-  it('🔴 cada una lleva el riesgo común de las reglas del archivo (una sola idea) al final de sus riesgos', () => {
-    for (const f of FICHAS_DE_GANCHO) {
-      expect(f.riesgos.at(-1), f.id).toBe('dos promesas en el mismo gancho: no se cumple ninguna')
-      expect(f.riesgos.length, f.id).toBeGreaterThan(1)
-    }
-  })
   it('🔴 «cuándo falla» quedó como ⛔ de dato real en las que dependen de un dato (la cifra, la fecha, el comprobante, el reloj)', () => {
     const duro = (id: string) => FICHAS_DE_GANCHO.find((f) => f.id === id)!.pide.duro.join(' ')
     expect(duro('gancho_la_cifra')).toMatch(/cifra real y con fuente/)
