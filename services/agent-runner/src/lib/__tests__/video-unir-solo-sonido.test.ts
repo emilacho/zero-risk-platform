@@ -106,6 +106,28 @@ describe('solo sonido · el largo (🟡 CC6 09:07Z: la placa final)', () => {
     expect(largoDeSoloSonido(null, 3.4)).toBe(3.4)
     expect(largoDeSoloSonido(0, 3.4)).toBe(3.4)
   })
+  it('🔴 (🟡 CC7 b26 · sin ffmpeg) `unir` en solo sonido manda a ffmpeg el largo MEDIDO (3), no el pedido (2): la placa final no se corta', async () => {
+    const llamadas: string[][] = []
+    const correr = (async (_bin: string, args: string[]) => {
+      llamadas.push(args)
+      if (!args.includes('-filter_complex')) return { codigo: 1, out: '', err: 'Duration: 00:00:03.00, start: 0.000000\n  Stream #0:0: Video: h264, yuv420p, 360x640, 30 fps\n  Stream #0:1: Audio: aac, 48000 Hz, stereo' }
+      const { writeFile } = await import('node:fs/promises')
+      await writeFile(args[args.length - 1], 'mp4')
+      return { codigo: 0, out: '', err: '' }
+    }) as never
+    const f = (async () => new Response(Buffer.from('bytes'))) as unknown as typeof fetch
+    const out = await unir([{ url: 'https://x/final.mp4', segundos: 2 }], 360, 640, f, { voz: [], musica: null, efectos: [{ url: 'https://x/golpe.wav', en_s: 1, volumen_db: 0 }] }, undefined, { voz_como_llave: false }, correr)
+    expect(String(out)).toBe('mp4')
+    const fin = llamadas.find((a) => a.includes('-filter_complex'))!
+    expect(fin.slice(fin.indexOf('-t'), fin.indexOf('-t') + 2)).toEqual(['-t', '3'])
+    expect(filtro(fin)).toContain('atrim=duration=3[a]')
+    // sin medida (el informe no trae la duración): el pedido
+    llamadas.length = 0
+    const sinMedida = (async (b: string, a: string[]) => (a.includes('-filter_complex') ? (correr as unknown as (b: string, a: string[]) => Promise<unknown>)(b, a) : { codigo: 1, out: '', err: 'Stream #0:0: Video: h264, 360x640' })) as never
+    await unir([{ url: 'https://x/final.mp4', segundos: 2 }], 360, 640, f, { voz: [], musica: null, efectos: [{ url: 'https://x/golpe.wav', en_s: 1, volumen_db: 0 }] }, undefined, { voz_como_llave: false }, sinMedida)
+    const fin2 = llamadas.find((a) => a.includes('-filter_complex'))!
+    expect(fin2.slice(fin2.indexOf('-t'), fin2.indexOf('-t') + 2)).toEqual(['-t', '2'])
+  })
 })
 
 describe('solo sonido · la ruta', () => {
