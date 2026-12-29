@@ -243,7 +243,13 @@ function aplicarCambio(enc: Encargo, paso: Paso, pl?: Plantilla): SalidaCodigoV 
   const c = ((datos(e, ARTEFACTO_CAMBIO) as { leido?: CambioLeido } | undefined)?.leido) ?? { ok: false as const, error: 'no llegó la respuesta del editor' }
   const a = aplicarElCambio(c, s, {
     revisar: (o, ed) => revisarLineaEditada(o, ed) as ReturnType<Parameters<typeof aplicarElCambio>[2]['revisar']>,
-    verificar: (l) => verificarLista(l, materialDelEncargo(e), rangoGuardado(e)),
+    verificar: (l) => {
+      const ex = verificarLista(l, materialDelEncargo(e), rangoGuardado(e))
+      // 23-dic · conexión (c)+(f) · M12 dentro del cambio: lo que queda dentro de un tramo vuelve UNA vez al editor del cambio (después, aviso)
+      const reglas = reglasDelEditorEncendidas(pl) ? reglasQueNoSeCumplen(l.linea ?? [], materialDelEncargo(e)) : []
+      const vuelve = quedaVueltaDelPaso(paso, e)
+      return { errores: [...ex.errores, ...(vuelve ? reglas : [])], avisos: [...ex.avisos, ...(vuelve ? [] : reglas)] }
+    },
   })
   const reemplazar = { origen: 'chequeo' as const, donde: 'cambio' }
   if (a.aplicado) {
@@ -270,7 +276,8 @@ function verificarCortes(enc: Encargo, pl?: Plantilla, paso?: Paso): SalidaCodig
   const exacto = verificarLista(lista, materialDelEncargo(e), rangoGuardado(e))
   // 21-dic · M12 (CC5) · con `reglas_del_editor`: las pausas > 0,8 s y las muletillas que quedaron DENTRO de un tramo vuelven una vez al editor; sin vuelta, quedan de aviso
   const reglas = reglasDelEditorEncendidas(pl) ? reglasQueNoSeCumplen(lista.linea, materialDelEncargo(e)) : []
-  const vuelve = !!paso && quedaVueltaDelPaso(paso, e)
+  // 23-dic · conexión (c)+(f) · tras un cambio aplicado (rearmado) la vuelta iría a `montar`, que el motor salta: las reglas ya las midió `aplicar_cambio`, aquí son aviso
+  const vuelve = !!paso && !datos(e, ARTEFACTO_REARMADO) && quedaVueltaDelPaso(paso, e)
   const r = { errores: [...exacto.errores, ...(vuelve ? reglas : [])], avisos: [...exacto.avisos, ...(vuelve ? [] : reglas)] }
   const avisos = r.avisos.length ? [fichaNueva(`montaje-avisos-${e.pasos_ejecutados}`, 'chequeo', 'montaje', 'sugerencia', r.avisos.join(' · '), 'lista de cortes', 'mirar el corte en el video')] : []
   if (!r.errores.length) return { res: { costo_usd: 0, artefacto: { ...resto, verificada: true, avisos: r.avisos }, fichas: avisos, reemplazar_fichas: reemplazar } }
@@ -826,6 +833,8 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string, pl?
     const task = tareaDelCambio({
       pedido: s.pedido, red: b?.brief?.red ?? '', formato: b?.brief?.formato ?? 'reel', contrato: CONTRATOS_EN_TEXTO[esquema] ?? '',
       ...(s.tipo === 'grabado' ? { lista: s.lista_vigente, material: materialDelEncargo(e) } : { linea: s.linea_vigente }),
+      // 23-dic · conexión (c)+(f) · M12 también dentro del cambio grabado
+      ...(s.tipo === 'grabado' && reglasDelEditorEncendidas(pl) ? { reglas: { marcas: marcasLegibles, seccion: SECCION_DE_LAS_REGLAS } } : {}),
       ...(previo?.aplicado === false && typeof previo.devolucion === 'string' ? { devolucion: previo.devolucion } : {}),
       ...(errorDeFormato ? { errorDeFormato } : {}),
     })

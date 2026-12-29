@@ -56,6 +56,9 @@ export async function pedirCambioPorDentro(P: Puertos, enc: Fila, p: { hitl_id: 
  * Descartar: la vista previa se cierra (`rejected`) y su encargo queda marcado `descartada` (ya no ocupa el lugar de la pieza de hoy).
  */
 export async function decidirVistaPrevia(db: Db, p: { hitl_id: string; accion: 'aplicar' | 'descartar'; reviewer: string }, ahora: () => Date = () => new Date()): Promise<ResultadoDelCambio> {
+  // 🟡 s15 de CC6 (23-dic) · solo «aplicar» aplica y solo «descartar» descarta; cualquier otra cosa se rechaza ANTES de leer la bandeja (nunca cae en «aplicar»)
+  const accion: unknown = p.accion
+  if (accion !== 'aplicar' && accion !== 'descartar') return { status: 400, cuerpo: { error: 'entrada_invalida', errores: ['`accion` debe ser «aplicar» o «descartar»'] } }
   const h = await db.from('hitl_queue').select('id, status, type, title, metadata').eq('id', p.hitl_id).maybeSingle()
   if (h.error) return { status: 500, cuerpo: { error: 'bandeja_error', detalle: h.error.message } }
   const fila = h.data as Fila | null
