@@ -1679,7 +1679,8 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   // (en seco `pl` es null: la plantilla no se lee y la locución cuenta como apagada; sin aviso)
   const vz: { voz: Array<{ url: string; en_s: number }>; aviso?: string; avisos: string[] } = !locucionEncendida(pl) ? { voz: [], avisos: [] }
     : locu === undefined ? { voz: [], aviso: AVISO_LOCUCION_SIN_ARTEFACTO, avisos: [] }
-    : vozDeLaPieza(locu, l.clips)
+    // 29-dic · M10 (a) · pedido de CC7 · por plano (`porPlano`): en una corrida, la voz de cada plano de adentro cae en el inicio de SU plano dentro del clip
+    : vozDeLaPieza(locu, porPlano)
   const sonEfectos = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: !!pl && musicaPropiaEncendida(pl), refuerzo: refuerzoDeLosEfectos(pl), efectos_despues: efectosVanDespues(pl, sonidoEncendido(pl)), planos: g?.planos ?? [], clips: porPlano, voz: vz.voz, ...(video?.kitSonoro ? { kit: () => video.kitSonoro!(enc.client_id) } : {}) })
   // lo de la voz va en el aviso de la pieza (la lista `avisos` es de los efectos de la hoja)
   const avisoDeVoz = [vz.aviso, ...vz.avisos].filter(Boolean).join(' · ')
