@@ -480,10 +480,16 @@ export function leerInforme(stderr: string): { audio: boolean; ancho: number | n
 }
 
 /** ¿el clip trae sonido? (`ffmpeg -i` sin salida termina con error, pero describe las pistas) */
-async function tieneAudio(ruta: string): Promise<boolean> {
+async function informeDe(ruta: string): Promise<ReturnType<typeof leerInforme>> {
   const r = await ejecutar(binarioDeFfmpeg(), ['-hide_banner', '-nostdin', '-i', ruta], 30)
-  return leerInforme(r.err).audio
+  return leerInforme(r.err)
 }
+
+/**
+ * 29-dic · M6 A (🟡 CC6 09:07Z) · en «solo sonido» la salida dura lo que dura el VIDEO, medido: quien pide puede no saber el largo exacto (la placa final
+ * del grabado se suma después de la línea) y un `-t` más corto la cortaría. Sin medida, lo pedido.
+ */
+export const largoDeSoloSonido = (medido: number | null, pedido: number): number => (medido !== null && Number.isFinite(medido) && medido > 0 ? redondo3(medido) : pedido)
 
 async function enCarpeta<T>(trabajo: (dir: string) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'unir-'))
@@ -523,14 +529,15 @@ export async function unir(clips: ClipParaUnir[], ancho: number, alto: number, f
       const ruta = join(dir, `c${i}.mp4`); await writeFile(ruta, await bajar(c.url, f)); entradas.push(ruta)
     }
     for (const e of grabado.encima) await comprobarLecturaPorRango(e.url, f)
-    const conAudio: boolean[] = []
-    for (const e of entradas) conAudio.push(await tieneAudio(e))
+    const informes: Array<ReturnType<typeof leerInforme>> = []
+    for (const e of entradas) informes.push(await informeDe(e))
+    const conAudio = informes.map((x) => x.audio)
     const guardar = async (url: string, nombre: string): Promise<string> => { const ruta = join(dir, nombre); await writeFile(ruta, await bajar(url, f)); return ruta }
     const pistas = hayMezcla(mezcla) ? await bajarPistas(mezcla, guardar) : undefined
     const salida = join(dir, 'unido.mp4')
     const vestido = grabado.encima.length > 0 || grabado.cola_s > 0 ? { g: grabado, encima: grabado.encima.map((e) => e.url) } : undefined
     // 29-dic · M6 A · solo sonido: la imagen del video terminado se copia; solo se ponen los efectos
-    const args = solo && pistas ? argumentosDeSoloSonido(entradas[0], clips[0].segundos, conAudio[0], salida, pistas, solo) : argumentosDeUnir(entradas, clips, conAudio, ancho, alto, salida, pistas, vestido)
+    const args = solo && pistas ? argumentosDeSoloSonido(entradas[0], largoDeSoloSonido(informes[0].segundos, clips[0].segundos), conAudio[0], salida, pistas, solo) : argumentosDeUnir(entradas, clips, conAudio, ancho, alto, salida, pistas, vestido)
     const r = await ejecutar(binarioDeFfmpeg(), args)
     if (r.codigo !== 0) throw new Error(`ffmpeg no pudo unir (${r.codigo}): ${r.err.slice(-600)}`)
     return readFile(salida)

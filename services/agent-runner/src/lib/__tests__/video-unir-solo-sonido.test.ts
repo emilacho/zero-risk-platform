@@ -9,7 +9,7 @@ import { chmodSync, mkdtempSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { argumentosDeSoloSonido, atenderUnir, ejecutar, leerInforme, validarUnir, VOLUMEN, type Mezcla } from '../video-unir.js'
+import { argumentosDeSoloSonido, atenderUnir, ejecutar, largoDeSoloSonido, leerInforme, unir, validarUnir, VOLUMEN, type Mezcla } from '../video-unir.js'
 
 const ALMACEN = 'abcd.supabase.co'
 const url = (n: string) => `https://${ALMACEN}/storage/v1/object/public/oficina/${n}`
@@ -100,6 +100,14 @@ describe('solo sonido · los argumentos exactos', () => {
   })
 })
 
+describe('solo sonido · el largo (🟡 CC6 09:07Z: la placa final)', () => {
+  it('🔴 manda el largo MEDIDO del video; sin medida, el pedido', () => {
+    expect(largoDeSoloSonido(4.9, 3.4)).toBe(4.9)
+    expect(largoDeSoloSonido(null, 3.4)).toBe(3.4)
+    expect(largoDeSoloSonido(0, 3.4)).toBe(3.4)
+  })
+})
+
 describe('solo sonido · la ruta', () => {
   it('pasa el modo al unidor; sin él, el unidor recibe null (lo de siempre)', async () => {
     const vistos: unknown[] = []
@@ -143,5 +151,25 @@ describe.skipIf(!FF)('solo sonido · pasada real con ffmpeg', () => {
       expect(max(vol(0.5))).toBeLessThan(-50)
       expect(max(vol(1.55))).toBeGreaterThan(-30)
     } finally { rmSync(dir, { recursive: true, force: true }) }
+  }, 120_000)
+  it('🔴 (🟡 CC6 09:07Z) el pedido dice 2 s y el video dura 3 (la placa final): la salida dura 3, no se corta', async () => {
+    const ff = FF as string
+    const dir = mkdtempSync(join(tmpdir(), 'solo-sonido-largo-'))
+    const antes = process.env.FFMPEG_BIN
+    process.env.FFMPEG_BIN = ff
+    try {
+      const video = join(dir, 'final.mp4'), golpe = join(dir, 'golpe.wav')
+      expect(spawnSync(ff, ['-hide_banner', '-y', '-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30:duration=3', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', '3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', video]).status).toBe(0)
+      expect(spawnSync(ff, ['-hide_banner', '-y', '-f', 'lavfi', '-i', 'sine=frequency=1000:duration=0.3', golpe]).status).toBe(0)
+      const { readFileSync, writeFileSync } = await import('node:fs')
+      const archivos: Record<string, Buffer> = { 'https://x/final.mp4': readFileSync(video), 'https://x/golpe.wav': readFileSync(golpe) }
+      const f = (async (u: string) => new Response(archivos[u])) as unknown as typeof fetch
+      const out = await unir([{ url: 'https://x/final.mp4', segundos: 2 }], 360, 640, f, { voz: [], musica: null, efectos: [{ url: 'https://x/golpe.wav', en_s: 1, volumen_db: 0 }] }, undefined, { voz_como_llave: false })
+      const sal = join(dir, 'sal.mp4'); writeFileSync(sal, out)
+      expect(Math.abs((leerInforme(String(spawnSync(ff, ['-hide_banner', '-i', sal]).stderr)).segundos ?? 0) - 3)).toBeLessThan(0.1)
+    } finally {
+      if (antes === undefined) delete process.env.FFMPEG_BIN; else process.env.FFMPEG_BIN = antes
+      rmSync(dir, { recursive: true, force: true })
+    }
   }, 120_000)
 })

@@ -290,13 +290,13 @@ function encGrabado(lineas: Array<{ dura: number; sonido?: string }> = DOS, mas:
 }
 
 interface Falsos { unidos: Array<Record<string, unknown>>; tiras: Array<Array<{ plano: number; k: number }>>; pedidos: Array<{ task: string; images: string[] }>; guardados: string[]; llamadas: Array<Record<string, unknown>> }
-function puertos(o: { falla_unir?: boolean; sin_tiras?: boolean; sin_kit?: boolean; duracion?: number } = {}): { P: Puertos; f: Falsos } {
+function puertos(o: { falla_unir?: boolean; sin_tiras?: boolean; sin_kit?: boolean; duracion?: number; /** la imagen que ffmpeg no saca */ falta?: { plano: number; k: number }; /** el nombre que el almacén no devuelve */ pierde?: string } = {}): { P: Puertos; f: Falsos } {
   const f: Falsos = { unidos: [], tiras: [], pedidos: [], guardados: [], llamadas: [] }
   const P = {
     ahora: () => new Date('2026-12-29T12:00:00Z'),
     descargar: async () => MP4,
-    ...(o.sin_tiras ? {} : { sacarTiras: async (_b: Buffer, ims: Array<{ plano: number; k: number }>) => { f.tiras.push(ims.map((x) => ({ plano: x.plano, k: x.k }))); return { duracion_s: o.duracion ?? 3.4, tiras: ims.map((x) => ({ plano: x.plano, k: x.k, bytes: Buffer.from('jpg') })) } } }),
-    guardarArchivos: async (c: string, a: Array<{ nombre: string }>) => { f.guardados.push(c); return { ok: true as const, urls: Object.fromEntries(a.map((x) => [x.nombre, `${ALM}/${c}/${x.nombre}`])) } },
+    ...(o.sin_tiras ? {} : { sacarTiras: async (_b: Buffer, ims: Array<{ plano: number; k: number }>) => { f.tiras.push(ims.map((x) => ({ plano: x.plano, k: x.k }))); return { duracion_s: o.duracion ?? 3.4, tiras: ims.filter((x) => !(o.falta && x.plano === o.falta.plano && x.k === o.falta.k)).map((x) => ({ plano: x.plano, k: x.k, bytes: Buffer.from('jpg') })) } } }),
+    guardarArchivos: async (c: string, a: Array<{ nombre: string }>) => { f.guardados.push(c); return { ok: true as const, urls: Object.fromEntries(a.filter((x) => x.nombre !== o.pierde).map((x) => [x.nombre, `${ALM}/${c}/${x.nombre}`])) } },
     video: {
       ...(o.sin_kit ? {} : { kitSonoro: async () => ({ ok: true, lock: LOCK, urls: URLS, carpeta: 'k', nuevo: false }) }),
       unir: async (p: Record<string, unknown>) => { f.unidos.push(p); return o.falla_unir ? { ok: false as const, error: 'ffmpeg 1' } : { ok: true as const, bytes: MP4 } },
@@ -383,6 +383,29 @@ describe('por el motor · `video_grabado`', () => {
     expect(ec.colocados.filter((c) => c.movido_de !== undefined).map((c) => c.id)).toEqual(['p1-0'])
     expect(ec.legible).toContain('pedido 2: no se pudo usar')
     expect(ec.legible).not.toContain('pedido 1: no se pudo usar')
+  })
+  it('🔴 (🟡 CC6 09:07Z m8) un plano que pierde UNA de sus imágenes no entra al lote: sus efectos en la hoja, con su aviso; los demás sí', async () => {
+    const lineas = Array.from({ length: 3 }, () => ({ dura: 4, sonido: 'hit en 2 s' }))
+    const { P, f } = puertos({ duracion: 12, falta: { plano: 1, k: 2 } })
+    const r = await correr({ P, f, enc: encGrabado(lineas), agente: () => ({ efectos: [{ id: 'p1-0', accion: 'mover', cuadro: 'P1-I1-C1', motivo: 'm' }, { id: 'p2-0', accion: 'mover', cuadro: 'P2-I1-C1', motivo: 'm' }] }) })
+    expect(f.tiras[0].filter((x) => x.plano === 1).length).toBeGreaterThan(1)
+    expect(f.pedidos[0].images.some((u) => /tira-p1-/.test(u))).toBe(false)
+    expect(f.pedidos[0].task).not.toContain('- p1-0 ')
+    const ec = r.video.efectos_colocados as { legible: string; colocados: Array<{ id: string; movido_de?: number }> }
+    expect(ec.legible).toContain('plano 1: no salió su tira completa; sus efectos quedan en el segundo de la hoja')
+    expect(ec.colocados.filter((c) => c.movido_de !== undefined).map((c) => c.id)).toEqual(['p2-0'])
+    expect(ec.colocados.map((c) => c.id)).toContain('p1-0')
+  })
+  it('🔴 (🟡 CC7 09:09Z b14) el ALMACÉN devuelve solo una de las dos imágenes del plano 1: el plano queda fuera con su aviso; ninguna imagen sin dirección', async () => {
+    // plano 1 de 2 s: su tira (0 a 2,25 s) son DOS imágenes
+    const lineas = Array.from({ length: 3 }, () => ({ dura: 2, sonido: 'hit en 1 s' }))
+    const { P, f } = puertos({ duracion: 6, pierde: 'tira-p1-i2.jpg' })
+    const r = await correr({ P, f, enc: encGrabado(lineas), agente: () => ({ efectos: [] }) })
+    expect(f.tiras[0].filter((x) => x.plano === 1)).toHaveLength(2)
+    expect(f.pedidos[0].images.every((u) => typeof u === 'string' && u.startsWith('https://'))).toBe(true)
+    expect(f.pedidos[0].images.some((u) => /tira-p1-/.test(u))).toBe(false)
+    expect(f.pedidos[0].images.some((u) => /tira-p2-/.test(u))).toBe(true)
+    expect((r.video.efectos_colocados as { legible: string }).legible).toContain('plano 1: no salió su tira completa')
   })
   it('🔴 sin el sacador de tiras: no corre el agente y los efectos se ponen IGUAL, en el segundo de la hoja', async () => {
     const { P, f } = puertos({ sin_tiras: true })
