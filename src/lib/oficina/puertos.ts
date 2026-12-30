@@ -221,7 +221,7 @@ export interface PuertoDeVideo {
     voz_como_llave?: boolean
     /** 22-dic · CC3 · cuadro exacto (`limites.video.cuadro_exacto`, APAGADO): primero 30 cuadros y después el corte (ver `video/cuadro-exacto.ts`) */
     cuadro_exacto?: true
-  }): Promise<{ ok: true; bytes: Buffer } | { ok: false; error: string }>
+  }): Promise<{ ok: true; bytes: Buffer; /** 21-dic · M6 · solo con `mezcla.efectos_medidos` */ medida?: import('./video/mezcla').MedidaDelSonido } | { ok: false; error: string }>
   /**
    * 22-dic · S4-14 (2) · CC3 · el unidor limpia la voz de UNA toma del cliente con DeepFilterNet (`POST /video/limpiar-voz`): la medida y las versiones
    * suave y limpia (m4a). Mide y aplica; no decide. Nunca lanza · sin el método, las tomas quedan con su sonido original
