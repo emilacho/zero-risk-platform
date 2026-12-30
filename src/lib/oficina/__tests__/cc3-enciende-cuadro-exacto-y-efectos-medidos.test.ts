@@ -1,7 +1,7 @@
 /**
  * 30-dic · CC3 · filas 17 y 18 de la LISTA de interruptores (Lenovo 21:08Z, grupo (a) «arreglos que no gastan»; reparto de CC7 21:05Z).
- *   17 · 202612302200 enciende `limites.video.cuadro_exacto` en video_mesa y video_grabado (las dos plantillas que unen clips).
- *   18 · 202612302205 enciende `limites.video.efectos_medidos` en video_mesa (el grabado no lo lee).
+ *   17 · 202612302310 enciende `limites.video.cuadro_exacto` en video_mesa y video_grabado (las dos plantillas que unen clips).
+ *   18 · 202612302315 enciende `limites.video.efectos_medidos` en video_mesa (el grabado no lo lee).
  * Prueba en seco, sin base y US$ 0: se lee el SQL y se simula sobre la FOTO de las filas vivas (leídas en solo lectura el 30-dic:
  * video_mesa v14, video_grabado v3). Después, la llave EXACTA que escribe cada migración recorre el camino real con puertos falsos
  * hasta el pedido al unidor. Ojo: en un encargo con `dry_run` la plantilla no se lee (`pl` es null) y los dos interruptores cuentan
@@ -38,8 +38,8 @@ const fila = (x: unknown): Fila => plano(x) as Fila
 const comoPlantilla = (f: Fila) => f as unknown as Plantilla
 
 const MIG = {
-  cuadro: { ida: leer('migrations', '202612302200_oficina_video_enciende_cuadro_exacto.sql'), vuelta: leer('reversas', '202612302200_oficina_video_enciende_cuadro_exacto_REVERSA.sql') },
-  efectos: { ida: leer('migrations', '202612302205_oficina_video_mesa_enciende_efectos_medidos.sql'), vuelta: leer('reversas', '202612302205_oficina_video_mesa_enciende_efectos_medidos_REVERSA.sql') },
+  cuadro: { ida: leer('migrations', '202612302310_oficina_video_enciende_cuadro_exacto.sql'), vuelta: leer('reversas', '202612302310_oficina_video_enciende_cuadro_exacto_REVERSA.sql') },
+  efectos: { ida: leer('migrations', '202612302315_oficina_video_mesa_enciende_efectos_medidos.sql'), vuelta: leer('reversas', '202612302315_oficina_video_mesa_enciende_efectos_medidos_REVERSA.sql') },
 }
 
 // las familias que toca el UPDATE, leídas del WHERE (`g.familia IN (...)` o `g.familia = '...'`)
@@ -82,12 +82,12 @@ describe('las fotos son las filas vivas de hoy (solo lectura, 30-dic)', () => {
       expect(cuadroExactoEncendido(comoPlantilla(f))).toBe(false)
       expect(efectosMedidosEncendido(comoPlantilla(f))).toBe(false)
     }
-    // la guarda de 202612302205: el sonido de la mesa ya está encendido (si no, no habría efectos que medir)
+    // la guarda de 202612302315: el sonido de la mesa ya está encendido (si no, no habría efectos que medir)
     expect(m.limites.video!.sonido).toBe(true)
   })
 })
 
-describe('17 · 202612302200 · cuadro exacto en video_mesa y video_grabado', () => {
+describe('17 · 202612302310 · cuadro exacto en video_mesa y video_grabado', () => {
   it('🔴 sobre las dos filas vivas: SOLO aparece `cuadro_exacto: true`; pasos, indicaciones, activo y las demás llaves quedan iguales; version + 1', () => {
     expect(familiasDelUpdate(MIG.cuadro.ida).sort()).toEqual(['video_grabado', 'video_mesa'])
     for (const antes of [fila(MESA_VIVA), fila(GRABADO_VIVO)]) {
@@ -120,7 +120,7 @@ describe('17 · 202612302200 · cuadro exacto en video_mesa y video_grabado', ()
   })
 })
 
-describe('18 · 202612302205 · efectos medidos solo en video_mesa', () => {
+describe('18 · 202612302315 · efectos medidos solo en video_mesa', () => {
   it('🔴 sobre la fila viva de la mesa: SOLO aparece `efectos_medidos: true`; el grabado no se toca', () => {
     expect(familiasDelUpdate(MIG.efectos.ida)).toEqual(['video_mesa'])
     const antes = fila(MESA_VIVA)

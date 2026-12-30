@@ -1,4 +1,4 @@
--- REVERSA de 202612302205 · APAGA el nivel de los efectos por medida: quita `limites.video.efectos_medidos` de video_mesa (vuelve el nivel de antes).
+-- REVERSA de 202612302315 · APAGA el nivel de los efectos por medida: quita `limites.video.efectos_medidos` de video_mesa (vuelve el nivel de antes).
 -- Solo esa llave; pasos, indicaciones, `activo` y las demás llaves quedan como están. version + 1. Misma guarda de 0 vivos que la ida.
 BEGIN;
 
@@ -15,7 +15,7 @@ BEGIN
     AND NOT EXISTS (SELECT 1 FROM public.oficina_encargos e WHERE e.estado IN ('abierto', 'en_paso') AND e.familia = 'video_mesa');
   GET DIAGNOSTICS n = ROW_COUNT;
   IF n <> 1 THEN
-    RAISE EXCEPTION '202612302205 REVERSA: hay encargos vivos de video_mesa o la llave no estaba (filas cambiadas: %)', n;
+    RAISE EXCEPTION '202612302315 REVERSA: hay encargos vivos de video_mesa o la llave no estaba (filas cambiadas: %)', n;
   END IF;
 END $$;
 
