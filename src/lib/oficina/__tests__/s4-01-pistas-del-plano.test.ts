@@ -11,8 +11,9 @@ import { pedidosPorPlano, promptDelClip, promptDelPlano, type PedidoDePlano } fr
 import { lineaDeAudio } from '../video/audio-del-clip'
 import { pedidosDeImagenClave, promptDeImagenClave, PASO_IMAGENES_CLAVE, PASO_REVISAR_IMAGENES_CLAVE, type PlanoDeLaHoja } from '../video/imagen-clave'
 import { columnasDelClip, faltasDeLasPistas, leerPuntoDeLuz, leerSujeto, LINEAS_DE_PISTAS_DE_LA_HOJA, lineaDelPuntoDeLuz, lineaDelSujeto, pistasDelPlanoEncendidas, sujetoValido } from '../video/pistas'
-import { convencionDelGuion, VOZ_DEL_GANCHO, type ParametrosDelVideo } from '../mesa/pedidos'
+import { convencionDelGuion, RELEER_LA_HOJA, VOZ_DEL_GANCHO, type ParametrosDelVideo } from '../mesa/pedidos'
 import { parametrosDelVideo, traducirPropuestas } from '../video/propuestas'
+import { CURVAS_POR_INTENCION, guiaDeCurvasEnTexto } from '../video/curvas-por-intencion'
 import type { Paso, Plantilla } from '../tipos'
 import { escribirHoja } from '@/lib/cadena/hoja'
 import { abrirEncargo } from '../orquestador'
@@ -148,6 +149,23 @@ describe('S4-01 · la convención de la hoja', () => {
       const on = convencionDelGuion(v({ propuestas, pistas_del_plano: true }))
       for (const l of LINEAS_DE_PISTAS_DE_LA_HOJA) expect(on, String(propuestas)).toContain(l)
       expect(convencionDelGuion(v({ propuestas })).includes('Punto de luz:')).toBe(false)
+    }
+  })
+  it('🔴 S4-06 (b) · encendida, el director lee la tabla intención → curva entera, una sola vez, fuera del bloque de la hoja y sin reglas de uso; apagada, no', () => {
+    for (const propuestas of [1, 3]) {
+      const on = convencionDelGuion(v({ propuestas, pistas_del_plano: true }))
+      expect(on, String(propuestas)).toContain(guiaDeCurvasEnTexto())
+      expect(on.split('### Curvas de movimiento').length - 1).toBe(1)
+      // 29-dic · Lenovo 07:17Z (informe S4 de CC7) · la guía solo describe: ni «usa esta curva» ni «nómbrala y di por qué» (principio de Emilio, 23-dic)
+      expect(on).not.toContain('usa esta curva')
+      const seccion = on.slice(on.indexOf('### Curvas de movimiento')).split('\n').slice(0, guiaDeCurvasEnTexto().split('\n').length).join('\n')
+      expect(seccion).not.toMatch(/nómbrala|di por qué|regla/)
+      // y nada se pega entre la guía y lo que sigue (una regla agregada al lado tampoco entra)
+      expect(on).toContain(guiaDeCurvasEnTexto() + '\n' + RELEER_LA_HOJA)
+      expect(on.indexOf(guiaDeCurvasEnTexto())).toBeGreaterThan(on.lastIndexOf('```'))
+      // 23-dic · principio de Lenovo 05:32Z · el director ve cada curva CON su descripción (cómo se ve), no solo el nombre
+      for (const c of CURVAS_POR_INTENCION) expect(on).toContain(`- **${c.intencion}** · curva \`${c.curva}\`: ${c.como_se_ve}.`)
+      expect(convencionDelGuion(v({ propuestas })).includes('Curvas de movimiento')).toBe(false)
     }
   })
   it('🔴 la plantilla: solo `true` exacto pasa a los parámetros del video', () => {
