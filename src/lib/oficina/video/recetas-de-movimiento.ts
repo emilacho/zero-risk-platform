@@ -16,15 +16,16 @@
  * Nada se adivina: la palabra a resaltar es la que dice el dato del efecto (sin dato, o si no está en el texto, no va y se avisa). El contador
  * solo sube una cifra que el texto ya dice, hasta ese número exacto.
  */
-import type { AnimacionDeCapa } from '../../../../packages/carousel-engine/src/linea-de-animacion'
+import { SEGUNDOS_MINIMOS_DE_ANIMACION, type AnimacionDeCapa } from '../../../../packages/carousel-engine/src/linea-de-animacion'
 import { cifraDeLaPalabra, cuantasPiezas, idDePieza, palabrasDelTexto } from '../../../../packages/carousel-engine/src/texto-en-piezas'
 import { efectoPorNombre, EFECTOS_QUE_SE_DIBUJAN, type EfectoDelPlano } from './efectos'
+import { sujetoValido, type MovimientoDelSujeto } from './pistas'
 import { avisosDeLoQueNoSeDibuja } from './avisos-de-efectos'
 // los avisos viven en un archivo liviano (sin el motor de dibujo) para que el orquestador y el motor no carguen el dibujante al importarlos
 export { avisoDeEfectosQueNoSalen, avisosDeLoQueNoSeDibuja } from './avisos-de-efectos'
 
 /** un plano en la pieza unida: sus segundos reales y los efectos que pidió */
-export interface PlanoConMovimiento { n: number; desde: number; hasta: number; efectos?: readonly EfectoDelPlano[] }
+export interface PlanoConMovimiento { n: number; desde: number; hasta: number; efectos?: readonly EfectoDelPlano[]; /** S4-01 · rediseño #1405 · el movimiento del sujeto (solo viene con `limites.video.pistas_del_plano`) */ sujeto?: MovimientoDelSujeto }
 /** una capa de texto ya dibujada en la pieza (la `n`-ésima es `texto-n`) */
 export interface CapaDeTextoDibujada { desde: number; hasta: number; texto?: string }
 
@@ -53,6 +54,11 @@ export const VALORES_DE_LAS_RECETAS = {
   tipeo: { por_letra: 0.06, del_texto: 0.6 },
   resaltar_la_palabra: { escala: 1.2, espera: 0.3, crece: 0.35 },
   contador: { segundos: 1.2, del_texto: 0.6 },
+  /**
+   * S4-01 · rediseño #1405 · el sujeto: en el corte sube a `base` (un cuadro, no se nota), retrocede antes de salir (anticipa → arranca) y llega pasándose un
+   * poco y asentándose en «frena». NUNCA baja de 1: el fondo de la pieza es negro y por debajo de 1 se ven franjas (🟡 de CC4, 20:32Z)
+   */
+  sujeto: { base: 1.04, retrocede: 1.01, llega: 1.12 },
 } as const
 
 const r4 = (n: number) => Math.round(n * 10000) / 10000
@@ -160,6 +166,26 @@ function recetaDeTexto(id: string, p: PlanoConMovimiento, texto: ReturnType<type
   }
 }
 
+/**
+ * 22-dic · Sprint 4 · S4-01 · rediseño de #1405 (AJUSTE de Lenovo: «el lector principal es la animación por código (curvas tipo Disney: arranque y frenada
+ * suaves, impulso, continuación)»; acordado con CC4 a las 20:23Z): los tres momentos del sujeto mueven la capa `camara` (el clip es un solo video).
+ * en el corte sube a `base` en un cuadro; anticipa → arranca: retrocede un poco sin bajar de 1 (curva «anticipa»); arranca → frena: llega pasándose y se asienta justo en «frena» (curva «rebota»); al final del
+ * plano vuelve a su lugar, como las recetas. La curva sale de la regla, no de la mesa. Puro.
+ */
+export function animacionesDelSujeto(p: PlanoConMovimiento): { anims: AnimacionDeCapa[]; fin: number } | { motivo: string } {
+  const v = sujetoValido(p)
+  if (v === 'sin') return { motivo: 'el plano no trae sujeto' }
+  if (v === 'desordenado') return { motivo: 'sus momentos no van en orden (anticipa, arranca, frena)' }
+  if (v === 'fuera') return { motivo: 'sus momentos se salen del plano' }
+  const s = p.sujeto!
+  // «frena» pegado al final del plano se adelanta lo justo (un cuadro) para que quepa el regreso: sin eso, la línea descarta el regreso y la cámara queda corrida
+  // el primer cuadro del plano es la subida a `base`: «anticipa» arranca después de ella (si el guion lo puso en 0)
+  const a = p.desde + Math.max(s.anticipa_s, SEGUNDOS_DEL_REGRESO), b = p.desde + s.arranca_s, c = Math.min(p.desde + s.frena_s, p.hasta - SEGUNDOS_DEL_REGRESO)
+  if (b - a < SEGUNDOS_MINIMOS_DE_ANIMACION || c - b < SEGUNDOS_MINIMOS_DE_ANIMACION) return { motivo: 'sus tramos son demasiado cortos para verse' }
+  const { base, retrocede, llega } = VALORES_DE_LAS_RECETAS.sujeto
+  return { anims: [cam('escala', p.desde, p.desde + SEGUNDOS_DEL_REGRESO, 1, base, 'lineal'), cam('escala', a, b, base, retrocede, 'anticipa'), cam('escala', b, c, retrocede, llega, 'rebota')], fin: llega }
+}
+
 export interface MovimientoDeLaPieza { animaciones: AnimacionDeCapa[]; avisos: string[]; dibujados: Array<{ n: number; id: string }> }
 
 /**
@@ -190,6 +216,15 @@ export function movimientosDeLaPieza(planos: readonly PlanoConMovimiento[], text
         animaciones.push(cam(prop, p.hasta - SEGUNDOS_DEL_REGRESO, p.hasta, v, prop === 'escala' ? 1 : 0, 'lineal'))
       }
       dibujados.push({ n: p.n, id: r.id })
+    }
+    // S4-01 · rediseño #1405 (CC4 20:23Z) · el sujeto, después de la cámara: si la cámara ya se mueve en el plano, gana la cámara
+    if (p.sujeto) {
+      const x = ya ? { motivo: `la cámara ya hace «${ya}» en ese plano` } : animacionesDelSujeto(p)
+      if ('motivo' in x) avisos.push(`plano ${p.n}: el movimiento del sujeto no se dibuja: ${x.motivo}`)
+      else {
+        animaciones.push(...x.anims, cam('escala', p.hasta - SEGUNDOS_DEL_REGRESO, p.hasta, x.fin, 1, 'lineal'))
+        dibujados.push({ n: p.n, id: 'sujeto' })
+      }
     }
     // 2b · las recetas de texto: una por texto (la primera que llega a ese texto en la pieza)
     for (const e of p.efectos ?? []) {

@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { ejecutarCodigoV } from '../orquestador-video'
 import { VIDEO_MESA } from '../plantillas/video-mesa'
-import { AUDIO_POR_OMISION, AUDIO_SOLO_DE_LA_ESCENA, lineaDeAudio, musicaPropiaEncendida } from '../video/audio-del-clip'
+import { AUDIO_POR_OMISION, AUDIO_SOLO_DE_LA_ESCENA, audioSoloDeLaEscena, lineaDeAudio, musicaPropiaEncendida } from '../video/audio-del-clip'
 import { promptDelGuion, type TraduccionDeGuion } from '../video/guion'
 import { armarPedidoDeLaOficina } from '../video/pedido'
 import { pedidosPorPlano, promptDelClip, promptDelPlano, type PedidoDePlano } from '../video/planos'
@@ -62,6 +62,16 @@ describe('la plantilla la enciende', () => {
     expect(musicaPropiaEncendida(con(true))).toBe(true)
     for (const v of ['true', 1, 'sí', {}, null, false]) expect(musicaPropiaEncendida(con(v)), String(v)).toBe(false)
     expect(musicaPropiaEncendida({ limites: { ...VIDEO_MESA.limites, video: undefined } })).toBe(false)
+  })
+  // 21-dic · M5 · 🟡 de CC6 a #1389: con locución propia el clip tampoco habla (si no, se oyen dos voces)
+  it('M5 · el clip pide solo el sonido de la escena con música propia O con locución propia (solo `true` de verdad)', () => {
+    const v = (o: Record<string, unknown>): Plantilla => ({ ...VIDEO_MESA, limites: { ...VIDEO_MESA.limites, video: { ...(VIDEO_MESA.limites.video as object), ...o } } })
+    expect(audioSoloDeLaEscena(VIDEO_MESA)).toBe(false)
+    expect(audioSoloDeLaEscena(v({ musica_propia: true }))).toBe(true)
+    expect(audioSoloDeLaEscena(v({ locucion: true }))).toBe(true)
+    expect(audioSoloDeLaEscena(v({ locucion: true, musica_propia: true }))).toBe(true)
+    for (const x of ['true', 1, {}, null, false]) expect(audioSoloDeLaEscena(v({ locucion: x })), String(x)).toBe(false)
+    expect(audioSoloDeLaEscena({ limites: { ...VIDEO_MESA.limites, video: undefined } })).toBe(false)
   })
 })
 
@@ -151,6 +161,12 @@ describe('el paso «pedido» de la sala lee la plantilla', () => {
     expect(a.planos!.length).toBe(2)
     for (const p of a.planos!) expect(p.prompt).toContain(`Audio: ${MUSICA_DE_LA_HOJA}`)
   })
+  it('M5 · con locución propia: la toma y cada plano piden solo el sonido de la escena (la voz entra una vez, en la mezcla)', async () => {
+    const a = await correr({ plano_por_plano: true, locucion: true })
+    expect(a.pedido.prompt).toContain(AUDIO_SOLO_DE_LA_ESCENA)
+    expect(a.pedido.prompt).not.toContain(MUSICA_DE_LA_HOJA)
+    for (const p of a.planos!) { expect(p.prompt).toContain(AUDIO_SOLO_DE_LA_ESCENA); expect(p.prompt).not.toContain(MUSICA_DE_LA_HOJA) }
+  })
   it('encendida: la toma y cada plano piden solo el sonido de la escena', async () => {
     const a = await correr({ plano_por_plano: true, musica_propia: true })
     expect(a.pedido.prompt).toContain(AUDIO_SOLO_DE_LA_ESCENA)
@@ -169,7 +185,7 @@ describe('el paso del borrador en video lee la plantilla', () => {
     vuelve_a: { paso: 'mesa', max: 2, si: { tipo: 'si_artefacto', artefacto: 'aprobacion_propuestas', campo: 'vuelve_a_la_mesa', igual: true } },
   }
   const PASO_BORRADOR = pasoDelBorradorDeVideo(10)
-  const plantilla = (musica_propia: boolean): Plantilla => {
+  const plantilla = (musica_propia: boolean, locucion = false): Plantilla => {
     const sin = VIDEO_MESA.pasos.filter((p) => p.clave !== PASO_IMAGENES_CLAVE && p.clave !== PASO_REVISAR_IMAGENES_CLAVE)
     const rev = VIDEO_MESA.pasos.find((p) => p.clave === PASO_REVISAR_IMAGENES_CLAVE)!
     const i = sin.findIndex((p) => p.clave === 'mesa')
@@ -177,12 +193,12 @@ describe('el paso del borrador en video lee la plantilla', () => {
     return {
       ...VIDEO_MESA,
       pasos: [...sin.slice(0, i + 1), PASO_IC, PASO_BORRADOR, PASO_APROBAR, PASO_FINAL, revFinal, ...sin.slice(i + 1)],
-      limites: { ...VIDEO_MESA.limites, tope_encargo_usd: 70, video: { ...(VIDEO_MESA.limites.video as Record<string, unknown>), segundos_min: 6, segundos_max: 15, propuestas: 3, ...(musica_propia ? { musica_propia: true } : {}) } },
+      limites: { ...VIDEO_MESA.limites, tope_encargo_usd: 70, video: { ...(VIDEO_MESA.limites.video as Record<string, unknown>), segundos_min: 6, segundos_max: 15, propuestas: 3, ...(musica_propia ? { musica_propia: true } : {}), ...(locucion ? { locucion: true } : {}) } },
     }
   }
-  const planosDelBorrador = async (musica_propia: boolean): Promise<PedidoDePlano[]> => {
+  const planosDelBorrador = async (musica_propia: boolean, locucion = false): Promise<PedidoDePlano[]> => {
     const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
-    const M = crearMemoria({ parte: escribirHoja(INSUMOS).texto_md, plantilla: plantilla(musica_propia) })
+    const M = crearMemoria({ parte: escribirHoja(INSUMOS).texto_md, plantilla: plantilla(musica_propia, locucion) })
     M.P.mesa = crearMesaEnMemoria(TRAS_2012)
     M.P.video = b.v
     const a = await abrirEncargo(M.P, { cuerpo: { parte_id: PARTE, brief_id: 'F1-S1-ig-r1', dry_run: false, familia: 'video_mesa' }, client_id: CLIENTE, target_step_id: TARGET_STEP_PRODUCIR })
@@ -204,5 +220,9 @@ describe('el paso del borrador en video lee la plantilla', () => {
     const on = await planosDelBorrador(true)
     expect(on.length).toBe(off.length)
     for (const p of on) expect(p.prompt).toContain(AUDIO_SOLO_DE_LA_ESCENA)
+    // 21-dic · M5 · con locución propia, el borrador tampoco habla
+    const voz = await planosDelBorrador(false, true)
+    expect(voz.length).toBe(off.length)
+    for (const p of voz) expect(p.prompt).toContain(AUDIO_SOLO_DE_LA_ESCENA)
   })
 })

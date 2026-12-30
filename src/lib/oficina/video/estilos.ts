@@ -24,6 +24,8 @@ export interface EstiloDelCatalogo {
   receta: string
   /** la frase técnica corta que cierra cada «Prompt de imagen» (reel 23): lo que se ve que causa la calidad, nunca adjetivos vacíos */
   ancla: string
+  /** 22-dic · Sprint 4 · S4-09 (a) · pieza ilustrada o animada (no foto): solo con estos estilos valen las referencias de estilo de la pieza */
+  ilustrado?: true
 }
 
 /** la clave con que la mesa dice «el del manual del cliente» (solo si el manual trae su sección para producir con IA) */
@@ -59,31 +61,31 @@ export const CATALOGO_DE_ESTILOS: readonly EstiloDelCatalogo[] = [
     ancla: 'light motivated by a visible source, deep shadows with detail, foreground depth',
   },
   {
-    clave: 'acuarela', nombre: 'Ilustración en acuarela', cuando: 'lo cálido, artesanal o infantil; una marca con trazo propio',
+    clave: 'acuarela', ilustrado: true, nombre: 'Ilustración en acuarela', cuando: 'lo cálido, artesanal o infantil; una marca con trazo propio',
     aspecto: 'pintado a mano, bordes que se funden, papel visible', luz: 'suave, sin sombras duras', recursos: ['manchas que se expanden', 'trazo de lápiz debajo', 'papel con textura'], ritmo: 'lento',
     receta: 'hand-painted watercolor illustration: soft bleeding edges, visible paper texture, light pencil underdrawing, gentle light without hard shadows',
     ancla: 'visible paper texture, consistent brush strokes, soft color bleeding',
   },
   {
-    clave: 'ilustracion_plana', nombre: 'Ilustración plana', cuando: 'explicar algo, datos, servicios sin producto físico',
+    clave: 'ilustracion_plana', ilustrado: true, nombre: 'Ilustración plana', cuando: 'explicar algo, datos, servicios sin producto físico',
     aspecto: 'formas simples, colores planos de la paleta, sin degradados', luz: 'sin luz realista: sombras planas', recursos: ['formas que se transforman', 'iconos', 'fondo de un solo color'], ritmo: 'medio a rápido',
     receta: 'flat 2D vector illustration: simple geometric shapes, flat color areas from a limited palette, flat shadows, no gradients, no realistic lighting',
     ancla: 'clean vector edges, flat colors from a limited palette, consistent line weight',
   },
   {
-    clave: 'collage', nombre: 'Collage y motion gráfico', cuando: 'lo joven, editorial o de tendencia; mezclar fotos propias con gráfica',
+    clave: 'collage', ilustrado: true, nombre: 'Collage y motion gráfico', cuando: 'lo joven, editorial o de tendencia; mezclar fotos propias con gráfica',
     aspecto: 'recortes de foto y papel, capas, gráfica encima', luz: 'la de cada recorte; sombra dura de papel', recursos: ['recorte con borde blanco', 'capas que entran una tras otra', 'trama de papel'], ritmo: 'rápido',
     receta: 'paper cut-out collage: photo cut-outs with white borders layered on textured paper, hard paper drop shadows, bold graphic shapes',
     ancla: 'clean cut-out edges, visible paper grain, hard drop shadows',
   },
   {
-    clave: '3d_estilizado', nombre: '3D estilizado', cuando: 'personajes o productos creados; algo lúdico o imposible de fotografiar',
+    clave: '3d_estilizado', ilustrado: true, nombre: '3D estilizado', cuando: 'personajes o productos creados; algo lúdico o imposible de fotografiar',
     aspecto: 'formas redondeadas, materiales suaves, como de animación', luz: 'global, suave, con un borde de luz', recursos: ['materiales de arcilla o plástico mate', 'cámara que orbita', 'rebote'], ritmo: 'medio',
     receta: 'stylized 3D render: rounded shapes, soft matte materials, soft global illumination with a rim light, toy-like proportions',
     ancla: 'soft global illumination, consistent matte materials, clean shapes',
   },
   {
-    clave: 'stop_motion', nombre: 'Stop motion', cuando: 'lo artesanal y lo divertido; objetos que se mueven solos',
+    clave: 'stop_motion', ilustrado: true, nombre: 'Stop motion', cuando: 'lo artesanal y lo divertido; objetos que se mueven solos',
     aspecto: 'objetos o plastilina reales, huellas de mano, imperfección', luz: 'de mesa, cálida, con sombras suaves', recursos: ['objetos que aparecen cuadro a cuadro', 'huellas de dedos', 'escenario de cartón'], ritmo: 'medio, entrecortado',
     receta: 'stop-motion look: handmade clay or real objects on a tabletop set, visible fingerprints and imperfections, warm practical light with soft shadows',
     ancla: 'tactile handmade textures, warm practical light, tabletop scale',
@@ -118,6 +120,8 @@ export function catalogoDeEstilos(limites: Record<string, unknown> | null | unde
         recursos: Array.isArray(x.recursos) ? (x.recursos as unknown[]).filter(esTexto).map((r) => r.trim()) : base?.recursos ?? [],
         ritmo: esTexto(x.ritmo) ? x.ritmo.trim() : base?.ritmo ?? '',
         ancla: esTexto(x.ancla) ? x.ancla.trim() : base?.ancla ?? '',
+        // 22-dic · S4-09 (a) · `ilustrado: true|false` en la plantilla manda; sin él, el del estilo del estudio con esa clave
+        ...((typeof x.ilustrado === 'boolean' ? x.ilustrado : base?.ilustrado === true) ? { ilustrado: true as const } : {}),
       })
     }
   }
@@ -140,11 +144,13 @@ export interface EstiloDeLaHoja {
   recurso?: string
   /** los planos donde va el recurso */
   planos_del_recurso?: number[]
+  /** 22-dic · S4-09 (a) · `Referencias de estilo: <id>, <id>` · fotos propias del cliente que muestran el aspecto (2 a 5; solo piezas ilustradas o animadas) */
+  referencias?: string[]
 }
 
 /** «## Estilo»: `Estilo: <clave> · Recurso distintivo: <uno> · En planos: 2, 5` (en una o varias líneas; tolera negritas y viñetas) */
 export function leerEstilo(lineas: string[]): EstiloDeLaHoja | null {
-  let clave = '', recurso = '', planos: number[] = []
+  let clave = '', recurso = '', planos: number[] = [], referencias: string[] = []
   for (const raw of lineas) {
     for (const trozo of raw.replace(/^\s*[-*•]\s+/, '').split(/\s+·\s+/)) {
       const m = /^\*{0,2}([^:*\n]{2,30}?)\*{0,2}\s*:\s*(.+)$/.exec(trozo.trim())
@@ -153,11 +159,12 @@ export function leerEstilo(lineas: string[]): EstiloDeLaHoja | null {
       const v = m[2].replace(/[`*]/g, '').trim()
       if (/^estilo$/.test(k) && !clave) clave = normalizarClave(v.split(/\s+[|(—–]\s*|\s+-\s+/)[0])
       else if (/^recurso( distintivo)?$/.test(k) && !recurso) recurso = v.replace(/\s*\(.*\)\s*$/, '').trim()
+      else if (/^referencias( de estilo)?$/.test(k) && !referencias.length) referencias = [...new Set(v.split(/\s*[,;]\s*|\s+y\s+/).map((x) => x.trim()).filter(Boolean))]
       else if (/^en (los )?planos?$|^planos?( del recurso)?$/.test(k) && !planos.length) planos = [...new Set((v.match(/\d+/g) ?? []).map(Number).filter((n) => n > 0))].sort((a, b) => a - b)
     }
   }
   if (!clave) return null
-  return { clave, ...(recurso ? { recurso } : {}), ...(planos.length ? { planos_del_recurso: planos } : {}) }
+  return { clave, ...(recurso ? { recurso } : {}), ...(planos.length ? { planos_del_recurso: planos } : {}), ...(referencias.length ? { referencias } : {}) }
 }
 
 /**
