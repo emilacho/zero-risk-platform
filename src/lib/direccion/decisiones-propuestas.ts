@@ -54,7 +54,19 @@ export function eleccionDeCalidad(plantilla: { familia?: unknown; pasos?: unknow
     : calidades
   return { elige_calidad: { calidades, formatos: [...FORMATOS_DE_LA_PIEZA], no_alcanzan } }
 }
-export interface PropuestasDeLaDecision { /** 22-dic · (c) */ elige_calidad?: EleccionDeCalidad; encargo_id: string; brief_id: string; ronda: number; quedan_vueltas: number; avisos: string[]; lista: Array<PropuestaDeLaTarjeta & { texto_de_la_publicacion?: TextoDeLaPublicacion | null }>; familia?: 'imagen'; clase?: ClaseDeImagen }
+export interface PropuestasDeLaDecision { /** 22-dic · (c) */ elige_calidad?: EleccionDeCalidad; encargo_id: string; brief_id: string; ronda: number; quedan_vueltas: number; avisos: string[]; lista: Array<PropuestaDeLaTarjeta & { texto_de_la_publicacion?: TextoDeLaPublicacion | null }>; familia?: 'imagen'; clase?: ClaseDeImagen; /** 21-dic · M3 · la prueba de estilos (solo si hay 2 o más versiones con imagen) */ prueba_de_estilos?: PruebaDeEstilosDeLaTarjeta }
+/** 21-dic · M3 · el mismo plano en 2–3 estilos, como lo ve el dueño: cada versión con su estilo, de qué propuesta viene (null = la completó el catálogo) y su imagen */
+export interface PruebaDeEstilosDeLaTarjeta { propuesta: string; plano: number; versiones: Array<{ clave: string; nombre: string; propuesta: string | null; imagen_url: string }> }
+
+/** 21-dic · M3 · la prueba de estilos que dejó `imagenes_clave` (`video/prueba-de-estilos.ts`), revisada: solo las versiones con imagen y estilo; con menos de 2 no hay nada que comparar y no va */
+export function pruebaDeEstilosDeLaTarjeta(x: unknown): { prueba_de_estilos?: PruebaDeEstilosDeLaTarjeta } {
+  if (!esObjeto(x) || typeof x.propuesta !== 'string' || !/^P\d{1,2}$/.test(x.propuesta) || typeof x.plano !== 'number' || !Number.isInteger(x.plano) || x.plano < 1) return {}
+  const versiones = lista(x.versiones).flatMap((v) => {
+    const u = url(v.url), clave = texto(v.clave), nombre = texto(v.nombre)
+    return u && clave && nombre ? [{ clave, nombre, propuesta: typeof v.propuesta === 'string' && /^P\d{1,2}$/.test(v.propuesta) ? v.propuesta : null, imagen_url: u }] : []
+  })
+  return versiones.length >= 2 ? { prueba_de_estilos: { propuesta: x.propuesta, plano: x.plano, versiones } } : {}
+}
 
 /** 01-dic · M16 C2 · el ensayo que guardó el traductor de propuestas (`ensayoDeLaPropuesta`), revisado: sin planos o sin aviso, no va */
 function ensayoDeLaTarjeta(x: unknown, /** 21-dic · M16 (C) · CC4 · lo que dibujó `ensayo_3d_propuestas` para ESTA propuesta */ dibujado?: Fila | null): { ensayo?: EnsayoDeLaTarjeta } {
@@ -126,7 +138,7 @@ export function propuestasDeLaDecision(enc: { id: string; brief_id: string }, mo
     return { id, nombre: texto(p.nombre) ?? id, concepto: texto(p.concepto), segundos: positivo(p.segundos) ?? positivo(g.segundos), red: texto(p.red), objetivo: texto(p.objetivo), por_que: texto(p.por_que), video_url: url(vid?.url), costo: { borrador_usd: borrador, final_usd: num(fin?.final_usd) }, planos, ...ensayoDeLaTarjeta(p.ensayo, deLaPropuesta(eg, id, i)), ...modelo3dDeLaTarjeta(p.modelo_3d) }
   })
   const avisos = (Array.isArray(pv.avisos) ? pv.avisos : []).filter((a): a is string => typeof a === 'string')
-  return { encargo_id: enc.id, brief_id: enc.brief_id, ronda: num(pv.ronda) ?? 1, quedan_vueltas: quedan, avisos, lista: listaT, ...(calidad ? eleccionDeCalidad({ familia: calidad.familia, pasos, limites: calidad.limites }, { tope_usd: calidad.tope_usd, sala_ref: calidad.sala_ref, estado_del_motor: motor }) : {}) }
+  return { encargo_id: enc.id, brief_id: enc.brief_id, ronda: num(pv.ronda) ?? 1, quedan_vueltas: quedan, avisos, lista: listaT, ...pruebaDeEstilosDeLaTarjeta(datosDe(motor, 'imagenes_clave')?.prueba_de_estilos), ...(calidad ? eleccionDeCalidad({ familia: calidad.familia, pasos, limites: calidad.limites }, { tope_usd: calidad.tope_usd, sala_ref: calidad.sala_ref, estado_del_motor: motor }) : {}) }
 }
 
 const CLASES: readonly ClaseDeImagen[] = ['kit', 'carrusel', 'post_img']

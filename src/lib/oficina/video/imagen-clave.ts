@@ -17,6 +17,7 @@ import { MAX_FOTOS_POR_IMAGEN } from '../../imagen-sobre-foto'
 import { faseDeLaProduccion } from './propuestas'
 import { fotoPorId } from '../id-de-foto'
 import { idDeLaCara, idDelKit, queEsElKit, queEsLaCara, tipoDe, type KitDelElemento } from './kit'
+import type { PruebaDeEstilos } from './prueba-de-estilos'
 import { lineaDelPuntoDeLuz } from './pistas'
 import { QUE_ES_LA_GUIA, serieEnLaImagenClave, type SerieDeEtapas } from './serie'
 
@@ -75,7 +76,7 @@ export const llevaDosCuadros = (p: PlanoDeLaHoja): boolean =>
  * el segundo cuadro de un plano largo: el MISMO prompt base (misma escena, misma foto) congelado en el instante en que el plano termina.
  * Así el borrador cuenta el plano entero y el clip tiene adónde llegar.
  */
-export function promptDelCierre(p: PlanoDeLaHoja, o: { total: number; proporcion: string }): string {
+export function promptDelCierre(p: PlanoDeLaHoja, o: { total: number; proporcion: string; estilo?: { receta: string; ancla: string } }): string {
   const fin = esTexto(p.estado_final) ? p.estado_final.trim() : `the moment right after this movement ends: ${String(p.movimiento ?? '').trim()}`
   return [
     // CC7 🟡 (17-nov): el cuerpo heredado no puede pedir a la vez «congela el inicio» y «congela el final»: en el cierre el movimiento es lo que ya pasó
@@ -90,8 +91,20 @@ export function promptDelCierre(p: PlanoDeLaHoja, o: { total: number; proporcion
  * el prompt de la imagen clave: el de la hoja si lo trae; si no, se compone con todo lo que la hoja sabe del plano. Siempre pide un cuadro vertical, sin texto
  * (el texto en pantalla se compone por código) y que se pueda continuar en movimiento (es el primer cuadro del clip).
  */
-export function promptDeImagenClave(p: PlanoDeLaHoja, o: { total: number; proporcion: string }): string {
-  const cuerpo = esTexto(p.prompt_imagen)
+export function promptDeImagenClave(p: PlanoDeLaHoja, o: { total: number; proporcion: string; /** 21-dic · M3 (ii) · el estilo que el dueño eligió en la prueba */ estilo?: { receta: string; ancla: string } }): string {
+  // 21-dic · M3 (ii) · Lenovo 22:55Z: el dueño eligió OTRO estilo en la prueba de estilos → la escena del plano queda igual y solo cambia la capa de estilo
+  //   (reel 24). No se usa el «Prompt de imagen» de la mesa (trae su estilo destilado) ni la luz (es parte del estilo): la escena + la receta elegida
+  const cuerpo = o.estilo
+    ? [
+        esTexto(p.se_ve) ? `Scene: ${p.se_ve.trim()}` : '',
+        esTexto(p.intencion) ? `Intention: ${p.intencion.trim()}` : '',
+        esTexto(p.lente) ? `Lens / shot size: ${p.lente.trim()}` : '',
+        esTexto(p.movimiento) ? `The clip will move like this (freeze the starting instant): ${p.movimiento.trim()}` : '',
+        esTexto(p.estado_final) ? `End state of the shot: ${p.estado_final.trim()}` : '',
+        `Style layer: ${o.estilo.receta.trim()}`,
+        o.estilo.ancla?.trim() ? `Quality anchor: ${o.estilo.ancla.trim()}` : '',
+      ].filter(Boolean).join('\n')
+    : esTexto(p.prompt_imagen)
     ? p.prompt_imagen.trim()
     : [
         esTexto(p.se_ve) ? `Scene: ${p.se_ve.trim()}` : '',
@@ -222,7 +235,7 @@ export function bloqueDeLoQueNoCambia(noCambia: string | undefined): string {
  */
 export const rasgosFijos = (c: Pick<PersonajeDeLaHoja, 'nombre' | 'descripcion'>): string => `«${c.nombre}» has exactly these traits in every shot (keep them identical): ${String(c.descripcion ?? '').trim()}.`
 
-export function pedidosDeImagenClave(o: { /** 21-dic · M1 · `limites.video.pedido_como_el_video`: cada foto con su papel · apagado = como hoy */ pedido_como_el_video?: boolean; planos: PlanoDeLaHoja[]; aptas: FotoDeReferencia[]; proporcion: string; rotar?: boolean; /** 18-nov · los personajes de la hoja */ personajes?: PersonajeDeLaHoja[]; /** 18-nov · las fotos propias con dirección (para las extra y las de los personajes) */ propias?: FotoDeReferencia[]; /** 29-nov · M1 · «## Lo que no cambia» de la hoja */ no_cambia?: string; /** 29-nov · M2 · las láminas de los elementos creados de ESTA hoja */ kits?: Array<{ id: string; url: string; cara?: string }>; /** 22-dic · M10 (b) · la serie por etapas de ESTA hoja y su imagen guía (foto propia o generada) */ serie?: SerieDeEtapas; guia_de_la_serie?: FotoDeReferencia | null }): { pedidos: PedidoDeImagenClave[]; no_aptas: Array<{ n: number; id: string }> } {
+export function pedidosDeImagenClave(o: { /** 21-dic · M1 · `limites.video.pedido_como_el_video`: cada foto con su papel · apagado = como hoy */ pedido_como_el_video?: boolean; /** 21-dic · M3 (ii) · el estilo elegido por el dueño (solo en el final) */ estilo?: { receta: string; ancla: string }; planos: PlanoDeLaHoja[]; aptas: FotoDeReferencia[]; proporcion: string; rotar?: boolean; /** 18-nov · los personajes de la hoja */ personajes?: PersonajeDeLaHoja[]; /** 18-nov · las fotos propias con dirección (para las extra y las de los personajes) */ propias?: FotoDeReferencia[]; /** 29-nov · M1 · «## Lo que no cambia» de la hoja */ no_cambia?: string; /** 29-nov · M2 · las láminas de los elementos creados de ESTA hoja */ kits?: Array<{ id: string; url: string; cara?: string }>; /** 22-dic · M10 (b) · la serie por etapas de ESTA hoja y su imagen guía (foto propia o generada) */ serie?: SerieDeEtapas; guia_de_la_serie?: FotoDeReferencia | null }): { pedidos: PedidoDeImagenClave[]; no_aptas: Array<{ n: number; id: string }> } {
   const fijo = bloqueDeLoQueNoCambia(o.no_cambia)
   const deProducto = o.planos.filter(esPlanoDeProducto)
   const pedidas = deProducto.map((p) => (esTexto(p.foto_id) ? p.foto_id.trim() : null))
@@ -235,7 +248,7 @@ export function pedidosDeImagenClave(o: { /** 21-dic · M1 · `limites.video.ped
   const pedidos = o.planos.map((p) => {
     const producto = esPlanoDeProducto(p)
     const fotoDelPlano = producto ? fotoDe.get(p.n) ?? null : fotoNombradaApta(p, o.aptas)
-    const forma = { total: o.planos.length, proporcion: o.proporcion }
+    const forma = { total: o.planos.length, proporcion: o.proporcion, ...(o.estilo ? { estilo: o.estilo } : {}) }
     // 21-dic · M1 (1) · apagado, el papel de las fotos no viaja: el texto es el de siempre
     const r = fotosDelPlano(o.pedido_como_el_video === true ? p : { ...p, papeles_de_las_fotos: undefined }, fotoDelPlano, o.personajes ?? [], o.propias ?? [], p.fotos_extra?.length || p.personajes?.length ? [] : deLaPieza, o.kits ?? [])
     // 22-dic · M10 (b) · una etapa de la serie: la imagen guía va de referencia (base si el plano no trae foto; si no, detrás de las suyas, si cabe)
@@ -296,6 +309,8 @@ export interface ImagenesClave {
   planos_sin_imagen?: number[]
   /** 29-nov · M2 · las láminas de los elementos creados (solo con el kit encendido y si alguno vuelve en varios planos) */
   kits?: KitDelElemento[]
+  /** 21-dic · M3 · la prueba de estilos del borrador (solo encendida): el mismo plano en 2–3 estilos (`video/prueba-de-estilos.ts`) */
+  prueba_de_estilos?: PruebaDeEstilos
   /** 22-dic · M10 (b) · las imágenes guía GENERADAS de las series por etapas (una por hoja; en final se reusa la de la propuesta aprobada) */
   guias_de_serie?: import('./serie').GuiaDeLaSerieGenerada[]
 }
@@ -317,7 +332,25 @@ export interface RevisionDeImagenesClave {
   coincide: boolean
   por_plano: Array<{ plano: number; coincide: boolean; correccion: string }>
   para_la_mesa: string
+  /** M9 antes · la crítica dura (solo con `limites.video.critica_dura`); sin puntos, la clave no está */
+  critica?: PuntoDeLaCritica[]
 }
+
+/**
+ * 29-dic · M9 «antes» · LA CRÍTICA DURA ANTES DE PAGAR (decisión de Emilio 21-dic 21:29Z · orden 29-dic 07:20 «manda a hacer todo eso»).
+ * Sobre el material barato (las imágenes clave finales, antes de pedir los clips pagados) el mismo revisor mira además la pieza ENTERA como un
+ * director exigente: el arranque, si las tomas aburren, si se ve plástico, y lo que él vea. JUZGA EL AGENTE; el código solo arma el pedido y lee.
+ * Lo que dice va a la mesa (donde trabaja el director), que decide (D9): cualquier punto, leve o grave, la devuelve UNA vez (Lenovo 29-dic 07:15Z), con
+ * la misma vuelta y el mismo tope de la revisión de siempre; `grave` es solo la etiqueta que sugiere el revisor. Nada frena. Apagado (`limites.video.critica_dura` ≠ true) el pedido y el camino son los de hoy.
+ * 0 = la pieza entera (el ritmo, el arranque); n = el plano n.
+ */
+export interface PuntoDeLaCritica { plano: number; problema: string; que_hacer: string; grave: boolean }
+
+/** el interruptor de la crítica dura: DATO de la plantilla; nace apagado */
+export const criticaDuraEncendida = (limites: Record<string, unknown> | undefined): boolean => ((limites?.video ?? {}) as { critica_dura?: unknown }).critica_dura === true
+
+/** lo que se suma al contrato de la revisión con la crítica encendida (el contrato de siempre no cambia) */
+export const CONTRATO_DE_LA_CRITICA = 'y, además, "critica": [{"plano": 0, "problema": "…", "que_hacer": "…", "grave": false}]  (plano 0 = la pieza entera; vacía si no ves nada que valga la pena; grave = tú crees que filmar así sería pagar por algo flojo)'
 
 const txt = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 
@@ -327,8 +360,17 @@ export function leerRevisionDeImagenesClave(v: Record<string, unknown>): Revisio
     .filter((x): x is Record<string, unknown> => !!x && typeof x === 'object')
     .map((x) => ({ plano: Number(x.plano), coincide: x.coincide === true, correccion: txt(x.correccion) }))
     .filter((x) => Number.isFinite(x.plano))
-  return { coincide: v.coincide === true, por_plano, para_la_mesa: txt(v.para_la_mesa) }
+  const critica = (Array.isArray(v.critica) ? v.critica : [])
+    .filter((x): x is Record<string, unknown> => !!x && typeof x === 'object')
+    .map((x) => ({ plano: Number(x.plano), problema: txt(x.problema), que_hacer: txt(x.que_hacer), grave: x.grave === true }))
+    .filter((x) => Number.isFinite(x.plano) && x.problema !== '')
+  return { coincide: v.coincide === true, por_plano, para_la_mesa: txt(v.para_la_mesa), ...(critica.length ? { critica } : {}) }
 }
+
+/** ¿la crítica trae algún punto? Lenovo 29-dic 07:15Z (D9): TODA observación llega al director, también la leve; `grave` es solo la etiqueta que sugiere el revisor, no una puerta */
+export const hayCritica = (r: RevisionDeImagenesClave): boolean => (r.critica ?? []).length > 0
+
+export const lineaDeLaCritica = (p: PuntoDeLaCritica): string => `- ${p.plano > 0 ? `plano ${p.plano}` : 'la pieza entera'}${p.grave ? ' (grave, según el revisor)' : ''}: ${p.problema}${p.que_hacer ? ` → ${p.que_hacer}` : ''}`
 
 const lineaDelPlano = (p: PlanoDeLaHoja): string => {
   const campos = [
@@ -347,7 +389,7 @@ const lineaDelPlano = (p: PlanoDeLaHoja): string => {
  * el pedido al agente: cada imagen clave con su plano y, en los planos de producto, la foto real que la imagen tenía que respetar.
  * JUZGA EL AGENTE: no hay lista de cosas que buscar; el código solo arma el pedido y lee `coincide`.
  */
-export function tareaDeLaRevisionDeImagenesClave(o: { imagenes: ImagenClaveDelPlano[]; planos: PlanoDeLaHoja[]; fotos: Array<{ id: string; url: string }>; brief_texto: string; red: string; contrato: string; errorDeFormato?: string; max?: number }): { task: string; images: string[] } {
+export function tareaDeLaRevisionDeImagenesClave(o: { imagenes: ImagenClaveDelPlano[]; planos: PlanoDeLaHoja[]; fotos: Array<{ id: string; url: string }>; brief_texto: string; red: string; contrato: string; errorDeFormato?: string; max?: number; critica_dura?: boolean }): { task: string; images: string[] } {
   // CC7 (16-nov): el servicio de agentes acepta como mucho MAX_IMAGENES por pedido (la misma constante que valida la puerta). Primero las imágenes clave
   //   (repartidas parejo si no caben todas); cada foto real se muestra UNA vez aunque sea la vara de varios planos, y solo si queda lugar. Lo que no cabe, se dice
   const max = Math.max(1, o.max ?? MAX_IMAGENES)
@@ -373,18 +415,24 @@ export function tareaDeLaRevisionDeImagenesClave(o: { imagenes: ImagenClaveDelPl
     `## La hoja de planos (lo que cada plano tiene que mostrar)\n${o.planos.map(lineaDelPlano).join('\n') || '- (sin planos)'}`,
     `## Las imágenes que te muestro (en orden)${sinImagen.length ? ` · los planos ${sinImagen.join(', ')} no tienen imagen: no los juzgues` : ''}\n${lineas.join('\n') || '- (ninguna)'}`,
     '## Tu trabajo\nMira cada imagen clave contra su plano como lo haría el director antes de filmar: ¿cumple el rol y la intención del plano?, ¿se ve lo que la hoja pide?, en los planos de producto, ¿el producto es el de la foto real (mismo plato u objeto, sin agregados ni cambios)?, ¿hay texto, letras o logos que no deberían estar? Lo importante lo decides tú leyendo la hoja y la fila. Por cada plano di si coincide y, si no, la corrección concreta que el equipo creativo tendría que hacer en la hoja. Si todo coincide, dilo y no inventes defectos.',
+    ...(o.critica_dura ? [SECCION_DE_LA_CRITICA_DURA] : []),
     ...(o.errorDeFormato ? [`## Corrige el formato\n${o.errorDeFormato}`] : []),
-    `## Formato de tu respuesta\nSolo este JSON:\n${o.contrato}`,
+    `## Formato de tu respuesta\nSolo este JSON:\n${o.contrato}${o.critica_dura ? `\n${CONTRATO_DE_LA_CRITICA}` : ''}`,
   ].join('\n\n')
   return { task, images }
 }
 
+/** M9 antes · lo que se le suma al revisor con la crítica encendida: mirar la pieza entera antes de pagar. Los ejemplos son de Emilio (reel 20) y no son una lista */
+export const SECCION_DE_LA_CRITICA_DURA = '## La crítica dura, antes de pagar\nEstas imágenes son baratas; los clips que vienen después, no. Antes de que se paguen, mira la secuencia ENTERA como un director exigente que no quiere pagar por algo flojo. Por ejemplo: un arranque flojo que no engancha en el primer segundo, tomas aburridas (el mismo encuadre una y otra vez, nada que cambie), algo que se ve plástico o falso. Son ejemplos, no una lista: lo que tú veas, con tu criterio. Por cada punto di el plano (0 si es la pieza entera), qué falla, qué haría la mesa y si te parece grave. Todos tus puntos van al director, que decide. Si la pieza está bien, deja la crítica vacía: no inventes defectos para cumplir.'
+
 /** lo que la mesa recibe cuando las imágenes clave vuelven (la dirección lo lee como devolución). Puro */
 export function avisoDeLaRevisionALaMesa(r: RevisionDeImagenesClave): string {
   const malos = r.por_plano.filter((p) => !p.coincide)
+  const critica = r.critica ?? []
   return [
-    'Un agente revisó las imágenes clave (el storyboard) ANTES de filmar y no todas cuentan lo que pide la hoja. Corrijan la hoja de esos planos y vuelvan a integrarla completa:',
+    ...(malos.length || !critica.length ? ['Un agente revisó las imágenes clave (el storyboard) ANTES de filmar y no todas cuentan lo que pide la hoja. Corrijan la hoja de esos planos y vuelvan a integrarla completa:'] : []),
     ...malos.map((p) => `- plano ${p.plano}: ${p.correccion || 'no coincide con la hoja'}`),
+    ...(critica.length ? [`La crítica dura antes de pagar los clips (llegan todos los puntos; «grave» es la etiqueta del revisor: el director decide qué toma; si cambian la hoja, vuelvan a integrarla completa):`, ...critica.map(lineaDeLaCritica)] : []),
     ...(r.para_la_mesa ? [`Lo que pide el agente: ${r.para_la_mesa}`] : []),
   ].join('\n').slice(0, 3000)
 }
@@ -394,5 +442,6 @@ export function revisionLegible(r: RevisionDeImagenesClave): string {
   return [
     `Revisión de las imágenes clave antes de filmar: ${r.coincide ? 'coinciden con la hoja' : 'NO todas coinciden'}.`,
     ...r.por_plano.filter((p) => !p.coincide).map((p) => `- plano ${p.plano}: ${p.correccion || 'no coincide'}`),
+    ...(r.critica?.length ? ['La crítica dura antes de pagar:', ...r.critica.map(lineaDeLaCritica)] : []),
   ].join('\n')
 }
