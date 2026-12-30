@@ -19,7 +19,7 @@ import { avisoDeEfectosQueNoSalen, entradasDeLosTextos, movimientosDeLaPieza } f
 import { efectosEncimaDeLaPieza } from './efectos-encima-de-la-pieza'
 
 /** el lado corto del video según su resolución (el mismo que usa el unidor) */
-export const LADO_CORTO: Record<string, number> = { '480p': 480, '720p': 720, '1080p': 1080 }
+export const LADO_CORTO: Record<string, number> = { '480p': 480, /** 30-dic · S4-14 (9) · la vista previa del cambio */ '540p': 540, '720p': 720, '1080p': 1080 }
 
 /** ancho × alto del video unido a partir de la proporción («9:16», «1:1», «16:9»…) y la resolución · pares (los códecs lo piden) */
 export function medidasDelVideo(relacion: string, resolucion: string): { ancho: number; alto: number } {

@@ -20,6 +20,7 @@ import { efectosVanDespues } from './efectos-mirando'
 import { empezarComposicion, type ComposicionGuardada, type VideoUnido } from './motor-composicion'
 import { esMaterialDePractica, unirElGrabado } from './motor-grabado'
 import { audiosParaElCorte } from './eleccion-de-limpieza'
+import { resolucionDeLaVersion } from './cambio'
 import type { OidoDeLaPieza } from './subtitulado'
 
 export const FUNCION_CORTAR_Y_COMPONER = 'cortar_y_componer'
@@ -82,7 +83,8 @@ export async function cortarYComponer(
 
   const lv = (pl.limites?.video ?? {}) as { relacion?: unknown; resolucion?: unknown }
   const relacion = texto(lv.relacion, RELACION_DEL_GRABADO_POR_OMISION)
-  const resolucion = texto(lv.resolucion, RESOLUCION_DEL_GRABADO_POR_OMISION)
+  // 30-dic · S4-14 (9) · la vista previa de un cambio se arma a 540p (la marca viene en el `rearmado`)
+  const resolucion = resolucionDeLaVersion(e, texto(lv.resolucion, RESOLUCION_DEL_GRABADO_POR_OMISION))
   const ahora = P.ahora()
   // 16-dic · M6d · el sonido del grabado: los efectos de cada corte (`sonido` de la lista) con el kit del cliente, igual que `video_mesa`.
   // En seco (material de práctica) no se pide el kit. Si la mezcla no se puede armar, se une con el sonido de las tomas y queda el aviso.

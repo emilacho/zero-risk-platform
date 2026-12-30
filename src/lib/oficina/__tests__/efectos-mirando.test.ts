@@ -355,6 +355,15 @@ describe('por el motor · `video_grabado`', () => {
     expect(r.fichas[0]).toMatchObject({ gravedad: 'sugerencia' })
     expect(r.fichas[0].que).toContain('también bajan bajo la música del video')
   })
+  // 30-dic · S4-14 (9) · 🟡 CC5 c12 · los efectos sobre el terminado de una vista previa de 540p se ponen a 540p (si no, el unidor la reescala a la de la pieza)
+  it('🔴 S4-14 (9) · la vista previa de 540p: los efectos se ponen sobre el terminado a 540p; sin la marca, a la de la pieza', async () => {
+    for (const [mas, esperada] of [[{ rearmado: { desde_encargo: 'e0', cambio: true, resolucion_de_la_vista_previa: '540p' } }, '540p'], [{}, '720p'], [{ rearmado: { desde_encargo: 'e0', cambio: true, resolucion_de_la_vista_previa: '1080p' } }, '720p']] as const) {
+      const { P, f } = puertos()
+      await correr({ P, f, enc: encGrabado(DOS, mas), agente: () => MUEVE })
+      expect(f.unidos).toHaveLength(1)
+      expect(f.unidos[0]).toMatchObject({ solo_sonido: true, resolucion: esperada })
+    }
+  })
   it('🔴 (🟡 CC6 2) lotes por el motor: 12 cortes de 4 s → 2 pedidos (un paso por lote), ningún plano partido, el agente ve los 12', async () => {
     const lineas = Array.from({ length: 12 }, () => ({ dura: 4, sonido: 'hit en 2 s' }))
     const { P, f } = puertos({ duracion: 48 })
