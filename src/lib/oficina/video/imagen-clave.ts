@@ -317,7 +317,25 @@ export interface RevisionDeImagenesClave {
   coincide: boolean
   por_plano: Array<{ plano: number; coincide: boolean; correccion: string }>
   para_la_mesa: string
+  /** M9 antes · la crítica dura (solo con `limites.video.critica_dura`); sin puntos, la clave no está */
+  critica?: PuntoDeLaCritica[]
 }
+
+/**
+ * 29-dic · M9 «antes» · LA CRÍTICA DURA ANTES DE PAGAR (decisión de Emilio 21-dic 21:29Z · orden 29-dic 07:20 «manda a hacer todo eso»).
+ * Sobre el material barato (las imágenes clave finales, antes de pedir los clips pagados) el mismo revisor mira además la pieza ENTERA como un
+ * director exigente: el arranque, si las tomas aburren, si se ve plástico, y lo que él vea. JUZGA EL AGENTE; el código solo arma el pedido y lee.
+ * Lo que dice va a la mesa (donde trabaja el director), que decide (D9): cualquier punto, leve o grave, la devuelve UNA vez (Lenovo 29-dic 07:15Z), con
+ * la misma vuelta y el mismo tope de la revisión de siempre; `grave` es solo la etiqueta que sugiere el revisor. Nada frena. Apagado (`limites.video.critica_dura` ≠ true) el pedido y el camino son los de hoy.
+ * 0 = la pieza entera (el ritmo, el arranque); n = el plano n.
+ */
+export interface PuntoDeLaCritica { plano: number; problema: string; que_hacer: string; grave: boolean }
+
+/** el interruptor de la crítica dura: DATO de la plantilla; nace apagado */
+export const criticaDuraEncendida = (limites: Record<string, unknown> | undefined): boolean => ((limites?.video ?? {}) as { critica_dura?: unknown }).critica_dura === true
+
+/** lo que se suma al contrato de la revisión con la crítica encendida (el contrato de siempre no cambia) */
+export const CONTRATO_DE_LA_CRITICA = 'y, además, "critica": [{"plano": 0, "problema": "…", "que_hacer": "…", "grave": false}]  (plano 0 = la pieza entera; vacía si no ves nada que valga la pena; grave = tú crees que filmar así sería pagar por algo flojo)'
 
 const txt = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 
@@ -327,8 +345,17 @@ export function leerRevisionDeImagenesClave(v: Record<string, unknown>): Revisio
     .filter((x): x is Record<string, unknown> => !!x && typeof x === 'object')
     .map((x) => ({ plano: Number(x.plano), coincide: x.coincide === true, correccion: txt(x.correccion) }))
     .filter((x) => Number.isFinite(x.plano))
-  return { coincide: v.coincide === true, por_plano, para_la_mesa: txt(v.para_la_mesa) }
+  const critica = (Array.isArray(v.critica) ? v.critica : [])
+    .filter((x): x is Record<string, unknown> => !!x && typeof x === 'object')
+    .map((x) => ({ plano: Number(x.plano), problema: txt(x.problema), que_hacer: txt(x.que_hacer), grave: x.grave === true }))
+    .filter((x) => Number.isFinite(x.plano) && x.problema !== '')
+  return { coincide: v.coincide === true, por_plano, para_la_mesa: txt(v.para_la_mesa), ...(critica.length ? { critica } : {}) }
 }
+
+/** ¿la crítica trae algún punto? Lenovo 29-dic 07:15Z (D9): TODA observación llega al director, también la leve; `grave` es solo la etiqueta que sugiere el revisor, no una puerta */
+export const hayCritica = (r: RevisionDeImagenesClave): boolean => (r.critica ?? []).length > 0
+
+export const lineaDeLaCritica = (p: PuntoDeLaCritica): string => `- ${p.plano > 0 ? `plano ${p.plano}` : 'la pieza entera'}${p.grave ? ' (grave, según el revisor)' : ''}: ${p.problema}${p.que_hacer ? ` → ${p.que_hacer}` : ''}`
 
 const lineaDelPlano = (p: PlanoDeLaHoja): string => {
   const campos = [
@@ -347,7 +374,7 @@ const lineaDelPlano = (p: PlanoDeLaHoja): string => {
  * el pedido al agente: cada imagen clave con su plano y, en los planos de producto, la foto real que la imagen tenía que respetar.
  * JUZGA EL AGENTE: no hay lista de cosas que buscar; el código solo arma el pedido y lee `coincide`.
  */
-export function tareaDeLaRevisionDeImagenesClave(o: { imagenes: ImagenClaveDelPlano[]; planos: PlanoDeLaHoja[]; fotos: Array<{ id: string; url: string }>; brief_texto: string; red: string; contrato: string; errorDeFormato?: string; max?: number }): { task: string; images: string[] } {
+export function tareaDeLaRevisionDeImagenesClave(o: { imagenes: ImagenClaveDelPlano[]; planos: PlanoDeLaHoja[]; fotos: Array<{ id: string; url: string }>; brief_texto: string; red: string; contrato: string; errorDeFormato?: string; max?: number; critica_dura?: boolean }): { task: string; images: string[] } {
   // CC7 (16-nov): el servicio de agentes acepta como mucho MAX_IMAGENES por pedido (la misma constante que valida la puerta). Primero las imágenes clave
   //   (repartidas parejo si no caben todas); cada foto real se muestra UNA vez aunque sea la vara de varios planos, y solo si queda lugar. Lo que no cabe, se dice
   const max = Math.max(1, o.max ?? MAX_IMAGENES)
@@ -373,18 +400,24 @@ export function tareaDeLaRevisionDeImagenesClave(o: { imagenes: ImagenClaveDelPl
     `## La hoja de planos (lo que cada plano tiene que mostrar)\n${o.planos.map(lineaDelPlano).join('\n') || '- (sin planos)'}`,
     `## Las imágenes que te muestro (en orden)${sinImagen.length ? ` · los planos ${sinImagen.join(', ')} no tienen imagen: no los juzgues` : ''}\n${lineas.join('\n') || '- (ninguna)'}`,
     '## Tu trabajo\nMira cada imagen clave contra su plano como lo haría el director antes de filmar: ¿cumple el rol y la intención del plano?, ¿se ve lo que la hoja pide?, en los planos de producto, ¿el producto es el de la foto real (mismo plato u objeto, sin agregados ni cambios)?, ¿hay texto, letras o logos que no deberían estar? Lo importante lo decides tú leyendo la hoja y la fila. Por cada plano di si coincide y, si no, la corrección concreta que el equipo creativo tendría que hacer en la hoja. Si todo coincide, dilo y no inventes defectos.',
+    ...(o.critica_dura ? [SECCION_DE_LA_CRITICA_DURA] : []),
     ...(o.errorDeFormato ? [`## Corrige el formato\n${o.errorDeFormato}`] : []),
-    `## Formato de tu respuesta\nSolo este JSON:\n${o.contrato}`,
+    `## Formato de tu respuesta\nSolo este JSON:\n${o.contrato}${o.critica_dura ? `\n${CONTRATO_DE_LA_CRITICA}` : ''}`,
   ].join('\n\n')
   return { task, images }
 }
 
+/** M9 antes · lo que se le suma al revisor con la crítica encendida: mirar la pieza entera antes de pagar. Los ejemplos son de Emilio (reel 20) y no son una lista */
+export const SECCION_DE_LA_CRITICA_DURA = '## La crítica dura, antes de pagar\nEstas imágenes son baratas; los clips que vienen después, no. Antes de que se paguen, mira la secuencia ENTERA como un director exigente que no quiere pagar por algo flojo. Por ejemplo: un arranque flojo que no engancha en el primer segundo, tomas aburridas (el mismo encuadre una y otra vez, nada que cambie), algo que se ve plástico o falso. Son ejemplos, no una lista: lo que tú veas, con tu criterio. Por cada punto di el plano (0 si es la pieza entera), qué falla, qué haría la mesa y si te parece grave. Todos tus puntos van al director, que decide. Si la pieza está bien, deja la crítica vacía: no inventes defectos para cumplir.'
+
 /** lo que la mesa recibe cuando las imágenes clave vuelven (la dirección lo lee como devolución). Puro */
 export function avisoDeLaRevisionALaMesa(r: RevisionDeImagenesClave): string {
   const malos = r.por_plano.filter((p) => !p.coincide)
+  const critica = r.critica ?? []
   return [
-    'Un agente revisó las imágenes clave (el storyboard) ANTES de filmar y no todas cuentan lo que pide la hoja. Corrijan la hoja de esos planos y vuelvan a integrarla completa:',
+    ...(malos.length || !critica.length ? ['Un agente revisó las imágenes clave (el storyboard) ANTES de filmar y no todas cuentan lo que pide la hoja. Corrijan la hoja de esos planos y vuelvan a integrarla completa:'] : []),
     ...malos.map((p) => `- plano ${p.plano}: ${p.correccion || 'no coincide con la hoja'}`),
+    ...(critica.length ? [`La crítica dura antes de pagar los clips (llegan todos los puntos; «grave» es la etiqueta del revisor: el director decide qué toma; si cambian la hoja, vuelvan a integrarla completa):`, ...critica.map(lineaDeLaCritica)] : []),
     ...(r.para_la_mesa ? [`Lo que pide el agente: ${r.para_la_mesa}`] : []),
   ].join('\n').slice(0, 3000)
 }
@@ -394,5 +427,6 @@ export function revisionLegible(r: RevisionDeImagenesClave): string {
   return [
     `Revisión de las imágenes clave antes de filmar: ${r.coincide ? 'coinciden con la hoja' : 'NO todas coinciden'}.`,
     ...r.por_plano.filter((p) => !p.coincide).map((p) => `- plano ${p.plano}: ${p.correccion || 'no coincide'}`),
+    ...(r.critica?.length ? ['La crítica dura antes de pagar:', ...r.critica.map(lineaDeLaCritica)] : []),
   ].join('\n')
 }
