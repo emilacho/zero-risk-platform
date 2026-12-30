@@ -222,6 +222,8 @@ ESQUEMAS['revision_imagenes_clave.v1'] = {
     coincide: { t: 'bool' },
     por_plano: { t: 'arr', max: 40, de: { t: 'obj', req: ['plano', 'coincide'], props: { plano: { t: 'num', min: 0, max: 60 }, coincide: { t: 'bool' }, correccion: str(0, 600) } } },
     para_la_mesa: str(0, 2000),
+    // 29-dic · M9 antes · la crítica dura (opcional: solo la pide la plantilla con `limites.video.critica_dura`); plano 0 = la pieza entera
+    critica: { t: 'arr', max: 12, de: { t: 'obj', req: ['plano', 'problema'], props: { plano: { t: 'num', min: 0, max: 60 }, problema: str(1, 600), que_hacer: str(0, 600), grave: { t: 'bool' } } } },
   },
 }
 // 20-nov · punto 3 · el creativo mira las imágenes finales y SOLO pide cambios (otro proveedor decide si quedó bien): la versión base y qué cambiar, por imagen
