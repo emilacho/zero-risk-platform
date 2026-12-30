@@ -13,7 +13,7 @@ import { recibirDecisionDelDueno } from '../orquestador'
 import { OBSERVACIONES_MAX, type DecisionDelDueno } from '../video/aprobacion'
 import { esObjeto, rechazo, textoEntre, UUID, type Fila, type Manejador, type Salida } from './comun'
 import { vozDeLaBiblioteca } from '../../voz/biblioteca'
-import { CALIDADES_DEL_VIDEO, FORMATOS_DE_LA_PIEZA, esCalidadDelVideo, sonFormatosDeLaPieza } from '../video/propuestas'
+import { CALIDADES_DEL_VIDEO, FORMATOS_DE_LA_PIEZA, esCalidadDelVideo, esClaveDeEstilo, sonFormatosDeLaPieza } from '../video/propuestas'
 
 const RE_PROPUESTA = /^P\d{1,2}$/
 
@@ -51,7 +51,9 @@ export const propuestasAprobar: Manejador = async (c, { cuerpo }) => {
   // 21-dic · (c) calidad y redes (boceto aprobado por Emilio 20:52Z): un valor que no se puede fabricar se rechaza, no se adivina
   if (cuerpo.calidad !== undefined && !esCalidadDelVideo(cuerpo.calidad)) return rechazo(400, 'entrada_invalida', `\`calidad\` debe ser una de: ${CALIDADES_DEL_VIDEO.join(', ')}`, toca)
   if (cuerpo.formatos !== undefined && !sonFormatosDeLaPieza(cuerpo.formatos)) return rechazo(400, 'entrada_invalida', `\`formatos\` debe ser una lista no vacía y sin repetir de: ${FORMATOS_DE_LA_PIEZA.join(', ')}`, toca)
-  return decidirDesdeElTablero(c, e.encargo_id, { decision: 'aprobar', ronda: e.ronda, propuesta_id: cuerpo.propuesta_id, ...(typeof cuerpo.texto_animado === 'boolean' ? { texto_animado: cuerpo.texto_animado } : {}), ...(typeof cuerpo.ensayo_3d === 'boolean' ? { ensayo_3d: cuerpo.ensayo_3d } : {}), ...(typeof cuerpo.subtitulos === 'boolean' ? { subtitulos: cuerpo.subtitulos } : {}), ...(cuerpo.voz === null || typeof cuerpo.voz === 'string' ? { voz: cuerpo.voz } : {}), ...(esCalidadDelVideo(cuerpo.calidad) ? { calidad: cuerpo.calidad } : {}), ...(sonFormatosDeLaPieza(cuerpo.formatos) ? { formatos: cuerpo.formatos } : {}) }, toca)
+  // 21-dic · M3 (ii) · el estilo elegido en la prueba de estilos: una clave del catálogo (si no está en el catálogo de la pieza, no se usa y queda la ficha)
+  if (cuerpo.estilo !== undefined && !esClaveDeEstilo(cuerpo.estilo)) return rechazo(400, 'entrada_invalida', '`estilo` debe ser la clave de un estilo del catálogo (minúsculas, números y guion bajo)', toca)
+  return decidirDesdeElTablero(c, e.encargo_id, { decision: 'aprobar', ronda: e.ronda, propuesta_id: cuerpo.propuesta_id, ...(typeof cuerpo.texto_animado === 'boolean' ? { texto_animado: cuerpo.texto_animado } : {}), ...(typeof cuerpo.ensayo_3d === 'boolean' ? { ensayo_3d: cuerpo.ensayo_3d } : {}), ...(typeof cuerpo.subtitulos === 'boolean' ? { subtitulos: cuerpo.subtitulos } : {}), ...(cuerpo.voz === null || typeof cuerpo.voz === 'string' ? { voz: cuerpo.voz } : {}), ...(esCalidadDelVideo(cuerpo.calidad) ? { calidad: cuerpo.calidad } : {}), ...(sonFormatosDeLaPieza(cuerpo.formatos) ? { formatos: cuerpo.formatos } : {}), ...(esClaveDeEstilo(cuerpo.estilo) ? { estilo: cuerpo.estilo } : {}) }, toca)
 }
 
 // ───────────────────────── propuestas-cambios (la mesa corrige y vuelve a presentar)
