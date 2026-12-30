@@ -180,7 +180,8 @@ describe('202612310010 · la migración: solo la llave, con reversa y la guarda 
   })
   it('🔴 la ida se niega con la llave ya puesta (no se pisa) o si limites.video no es objeto', () => {
     const s = sinComentarios(IDA)
-    expect(s).toContain(`(SELECT limites->'video' ? 'pedido_como_el_video' FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa') THEN`)
+    expect(s).toContain(`  IF (SELECT limites->'video' ? 'pedido_como_el_video' FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa') THEN
+    RAISE EXCEPTION '202612310010: la llave pedido_como_el_video ya existe; no se pisa';`)
     expect(s).toContain(`(SELECT jsonb_typeof(limites->'video') FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa') IS DISTINCT FROM 'object' THEN`)
   })
 })
