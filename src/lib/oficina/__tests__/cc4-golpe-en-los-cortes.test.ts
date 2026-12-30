@@ -111,6 +111,13 @@ describe('(3) el golpe en cada corte (puro)', () => {
   it('🔴 sin papel (apagado o «no»): los planos quedan como están', () => {
     for (const papel of [null, undefined, 'hit' as never]) expect(conElGolpeEnLosCortes([P(1), P(2)], [{ n: 1 }, { n: 2 }], papel).planos.map((p) => p.sonido)).toEqual([undefined, undefined])
   })
+  it('🔴 (CC6 g4) un plano partido en dos clips seguidos (el animatic): entre sus dos partes no hay corte; el primero sigue sin golpe', () => {
+    const a = conElGolpeEnLosCortes([P(1), P(2)], [{ n: 1 }, { n: 1 }, { n: 2 }], 'whoosh.short')
+    expect(a.planos.map((p) => (p.sonido ?? []).map((e) => e.papel))).toEqual([[], ['whoosh.short']])
+    const b = conElGolpeEnLosCortes([P(1), P(2), P(3)], [{ n: 1 }, { n: 2 }, { n: 2 }, { n: 3 }], 'whoosh.short')
+    expect(b.planos.map((p) => (p.sonido ?? []).length)).toEqual([0, 1, 1])
+    expect([a.avisos, b.avisos]).toEqual([[], []])
+  })
   it('🔴 la corrida es UN clip: adentro no hay corte (clips 1 y 3 → solo el plano 3)', () => {
     const r = conElGolpeEnLosCortes([P(1), P(2), P(3)], [{ n: 1 }, { n: 3 }], 'whoosh.long')
     expect(r.planos.map((p) => (p.sonido ?? []).length)).toEqual([0, 0, 1])
