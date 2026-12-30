@@ -73,7 +73,7 @@ describe('locución encendida sobre la plantilla viva · 1. el director la VE en
   })
   it('🔴 la ficha describe y no obliga: dice que la pieza puede ir sin voz y no trae reglas de uso', () => {
     expect(FICHA_DE_LA_LOCUCION).toContain('Una pieza también puede ir sin voz')
-    expect(FICHA_DE_LA_LOCUCION).not.toMatch(/obligatori|siempre lleva|nunca|solo en|di por qué|decide tú si/i)
+    expect(FICHA_DE_LA_LOCUCION).not.toMatch(/obligatori|\bsiempre\b|\bdebe|nunca|solo en|di por qué|decide tú si/i)
   })
   it('🔴 apagada (la plantilla viva tal como está hoy): ni la ficha ni la línea «Locución:»', async () => {
     const { integrar } = await correr(VIVA, [true, false, false])
