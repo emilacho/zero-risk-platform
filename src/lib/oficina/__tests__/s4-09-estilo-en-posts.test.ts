@@ -48,7 +48,7 @@ const propuesta = (n: number, estilo: string) => [`# Propuesta ${n} · Camino ${
 /** el ingeniero deja una sección por imagen de cada propuesta; `foto`: la que nombra como base de la P1 */
 const ingeniero = (foto?: string) => [1, 2, 3].map((n) => `## P${n}-pieza\nPrompt: ${PROMPT}, take ${n}${n === 1 && foto ? `\nReferencia: foto:${foto}` : ''}`).join('\n\n')
 
-async function correr(o: { plantilla?: Plantilla; estilos?: string[]; aprobar?: string } = {}) {
+async function correr(o: { plantilla?: Plantilla; estilos?: string[]; aprobar?: string; antesDeAprobar?: (enc: Encargo) => void } = {}) {
   const M = crearMemoria({ plantilla: POST_IMG_CON_JEFATURA, config: { familias_activas: ['post_img', 'post_mesa'] }, parte: PARTE_REAL })
   const plantillas: Record<string, { plantilla: Plantilla; activo: boolean }> = { post_img: { plantilla: JSON.parse(JSON.stringify(POST_IMG_CON_JEFATURA)), activo: true }, post_mesa: { plantilla: JSON.parse(JSON.stringify(o.plantilla ?? ENCENDIDA)), activo: true } }
   M.P.almacen.leerPlantilla = async (f) => plantillas[f] ?? null
@@ -70,6 +70,7 @@ async function correr(o: { plantilla?: Plantilla; estilos?: string[]; aprobar?: 
   const parada = r
   const borrador = { n: M.llamadas.imagen, fotos: [...M.llamadas.imagenFotos], otras: M.llamadas.imagenOtras.map((x) => [...x]), prompts: M.llamadas.imagenCalidades.map((c) => c.prompt) }
   const props = (datos(M.encargos.get(id)!.estado_del_motor, ARTEFACTO_PROPUESTAS_IMAGEN)?.propuestas ?? []) as Array<{ id: string; artefactos?: { prompts_validos?: unknown } }>
+  o.antesDeAprobar?.(M.encargos.get(id)!)
   const fin = o.aprobar ? await recibirDecisionDelDueno(M.P, id, { decision: 'aprobar', ronda: 1, propuesta_id: o.aprobar }) : null
   const final = { fotos: M.llamadas.imagenFotos.slice(borrador.n), otras: M.llamadas.imagenOtras.slice(borrador.n), prompts: M.llamadas.imagenCalidades.slice(borrador.n).map((c) => c.prompt) }
   const enc = M.encargos.get(id)!
@@ -283,5 +284,58 @@ describe('el borrador directo: las referencias van DETRÁS de la foto base y las
     await correrBorradorDeImagen(M.P, e as unknown as Encargo, plantillaB, 'carrusel')
     expect(M.llamadas.imagenFotos).toEqual(['780fc5e1'])
     expect(M.llamadas.imagenOtras).toEqual([['8a2feb10', 'ff42157b']])
+  })
+})
+
+
+// 🟡 CC6 30-dic 22:16Z · las 4 pruebas que pidió (o1, b1, e2, t3)
+describe('🟡 CC6 22:16Z · lo que faltaba probar', () => {
+  it('🔴 (o1) la imagen final del post: con la base y 15 fotos más ya está el máximo del generador; las referencias no entran y queda la ficha', async () => {
+    const otras15 = FOTOS.map((f) => f.id).filter((x) => x !== '780fc5e1')
+    const { final, fichas } = await correr({ estilos: [ACUARELA, '', ''], aprobar: 'P1', antesDeAprobar: (enc) => {
+      const a = enc.estado_del_motor.artefactos as Record<string, { datos: Record<string, unknown> }>
+      a.candidatas_foto = { ...(a.candidatas_foto ?? { version: 1 }), datos: { candidatas: FOTOS.map((f) => ({ id: f.id })) } } as never
+      const p1 = (a[ARTEFACTO_PROPUESTAS_IMAGEN].datos.propuestas as Array<{ artefactos: { prompts_validos: { prompts: Array<Record<string, unknown>> } } }>)[0]
+      for (const pr of p1.artefactos.prompts_validos.prompts) Object.assign(pr, { foto_de_referencia: '780fc5e1', otras_fotos_de_referencia: otras15 })
+    } })
+    expect(final.fotos[0]).toBe('780fc5e1')
+    expect(final.otras[0]).toHaveLength(15)
+    expect(final.prompts[0]).not.toMatch(/STYLE references/)
+    const f = fichas.find((x) => x.id.startsWith('imagen-estilo-sin-lugar'))
+    expect(f).toMatchObject({ origen: 'chequeo', donde: 'imagen', gravedad: 'sugerencia' })
+    expect(f!.que).toMatch(/la imagen 1 va sin las referencias de estilo «8a2feb10», «ff42157b»: con las fotos del pedido ya llega al máximo de 16/)
+  })
+  const FS = FOTOS.map((f) => ({ id: f.id, url: f.url }))
+  const plantillaConEstilos = (estilos: unknown[]): Plantilla => ({ ...CARRUSEL_MESA, limites: { ...CARRUSEL_MESA.limites, imagenes_generadas_max: 8, video: { estilos } } as Plantilla['limites'], pasos: [{ clave: 'borrador_imagen', tipo: 'codigo', quien: 'sala', funcion: FUNCION_BORRADOR_IMAGEN, condicion: { tipo: 'siempre' }, entrada: ['mesa'], salida_artefacto: 'borrador_imagen', tope_usd: 1 }] })
+  const encPost = (estilo: unknown, fotos = FS): Encargo => ({
+    id: 'enc-1', client_id: CLIENTE, brief_id: 'B', dry_run: true,
+    estado_del_motor: { ultimo: -1, pasos_ejecutados: 0, gasto_usd: 0, vueltas: {}, fichas: [], artefactos: {
+      encargo: { version: 1, datos: { F: { fotos, marca: { fonts: { family: 'Inter' } }, slug: 'x' }, plataforma: 'instagram' } },
+      candidatas_foto: { version: 1, datos: { candidatas: fotos.map((f) => ({ id: f.id })) } },
+      propuestas_imagen: { version: 1, datos: { ronda: 1, clase: 'post', avisos: [], citas: '', propuestas: [{ id: 'P1', nombre: 'P1', texto: '', laminas: [{ n: 1, rol: 'pieza' }], artefactos: { visual_direction: { imagenes: [{ ref: 'pieza', modo: 'generada' }] }, prompts_validos: { por_ref: { pieza: { prompts: [{ prompt: 'the dish', foto_de_referencia: '780fc5e1' }] } }, estilo } } }] } },
+    } },
+  } as unknown as Encargo)
+  it('🔴 (b1) el borrador lee el catálogo de la PLANTILLA: un estilo ilustrado propio de la plantilla vale, y uno del estudio marcado no ilustrado, no', async () => {
+    const propio = { clave: 'tinta_china', nombre: 'Tinta china', receta: 'brush ink drawing, black on cream paper', ilustrado: true }
+    const M = crearMemoria()
+    const r = await correrBorradorDeImagen(M.P, encPost({ clave: 'tinta_china', referencias: ['8a2feb10', 'ff42157b'] }), plantillaConEstilos([propio]), 'post')
+    expect(M.llamadas.imagenOtras).toEqual([['8a2feb10', 'ff42157b']])
+    expect(r.artefacto.propuestas[0].errores ?? []).toEqual([])
+    const M2 = crearMemoria()
+    const acuarela = CATALOGO_DE_ESTILOS.find((e) => e.clave === 'acuarela')!
+    const r2 = await correrBorradorDeImagen(M2.P, encPost({ clave: 'acuarela', referencias: ['8a2feb10', 'ff42157b'] }), plantillaConEstilos([{ clave: 'acuarela', nombre: acuarela.nombre, receta: acuarela.receta, ilustrado: false }]), 'post')
+    expect(M2.llamadas.imagenOtras).toEqual([[]])
+    expect(r2.artefacto.propuestas[0].errores).toEqual(['la hoja de la propuesta P1 trae referencias de estilo, pero el estilo «acuarela» no es ilustrado ni animado: no se usan (solo valen para piezas ilustradas o animadas)'])
+  })
+  it('🔴 (e2) una referencia que es foto propia SIN dirección no entra, y se avisa', async () => {
+    const sinUrl = FS.map((f) => (f.id === 'ff42157b' ? { id: f.id, url: '' } : f))
+    const M = crearMemoria()
+    const r = await correrBorradorDeImagen(M.P, encPost({ clave: 'acuarela', referencias: ['8a2feb10', 'ff42157b', '062ec4fa'] }, sinUrl), plantillaConEstilos([]), 'post')
+    expect(M.llamadas.imagenOtras).toEqual([['8a2feb10', '062ec4fa']])
+    expect(r.artefacto.propuestas[0].errores).toContain('referencias de estilo de la propuesta P1 que no son fotos propias del cliente y no se usan: ff42157b')
+  })
+  it('🔴 (t3) una sección que dice «estilo» antes de «## Estilo» (p. ej. «## Guía de estilo») no se lee como el estilo', () => {
+    const md = ['## Guía de estilo', 'Estilo: collage', 'Referencias de estilo: 780fc5e1, 062ec4fa', '## Estilo', 'Estilo: acuarela', 'Referencias de estilo: 8a2feb10, ff42157b', '## Pieza', 'Título: El ceviche de hoy', '## Pie', 'Hoy te esperamos.'].join('\n')
+    expect(traducirPieza(md, 'post', { referenciasDeEstilo: true }).estilo).toEqual({ clave: 'acuarela', referencias: ['8a2feb10', 'ff42157b'] })
   })
 })
