@@ -327,7 +327,7 @@ export async function avanzarMesa(P: Puertos, enc0: Encargo, pl: Plantilla, indi
       // T8 · la mesa de video suma las condiciones de la red y el formato del brief de la hoja (`si_instagram`, `si_tiktok_o_reels`) a las del texto (`si_personas`, `si_whimsy`: el brief, el manual o el plan)
       // 19-nov · la tanda B (un solo autor): el modo lo dice la plantilla (dato) y queda congelado al abrir
       const modo = modoDeLaPlantilla(pl.limites)
-      est = { ...estadoInicialDeLaMesa(tipo, dir), ...(modo ? { modo } : {}), ...(tipo === 'video' ? {video: videoConLaGuia(pl, enc) } : {}), ...guiaDeLaPiezaDeImagen(pl, enc, tipo), ...(esDeImagen(tipo) && propuestasDeLaPlantilla(pl) > 1 ? { imagen: { propuestas: propuestasDeLaPlantilla(pl) } } : {}), ...(tipo === 'carrusel' && referenciasDeEstiloEncendidas(pl.limites) ? { referencias_de_estilo: true as const } : {}), ...(esDeLaCadena(tipo) ? { condiciones: marcoDe(enc.estado_del_motor)?.condiciones ?? [] } : (() => { const cx = contextoDe(enc, estadoInicialDeLaMesa(tipo, dir)); const c = [...condicionesDeLaPieza(cx.brief_texto, cx.manual_texto, cx.plan_texto), ...(tipo === 'video' ? condicionesDelVideo(baseDeLaminas(enc.estado_del_motor).brief) : [])]; return c.length ? { condiciones: c } : {} })()) }
+      est = { ...estadoInicialDeLaMesa(tipo, dir), ...(modo ? { modo } : {}), ...(tipo === 'video' ? {video: videoConLaGuia(pl, enc) } : {}), ...guiaDeLaPiezaDeImagen(pl, enc, tipo), ...(esDeImagen(tipo) && propuestasDeLaPlantilla(pl) > 1 ? { imagen: { propuestas: propuestasDeLaPlantilla(pl) } } : {}), ...((tipo === 'carrusel' || tipo === 'post') && referenciasDeEstiloEncendidas(pl.limites) ? { referencias_de_estilo: true as const } : {}), ...(esDeLaCadena(tipo) ? { condiciones: marcoDe(enc.estado_del_motor)?.condiciones ?? [] } : (() => { const cx = contextoDe(enc, estadoInicialDeLaMesa(tipo, dir)); const c = [...condicionesDeLaPieza(cx.brief_texto, cx.manual_texto, cx.plan_texto), ...(tipo === 'video' ? condicionesDelVideo(baseDeLaminas(enc.estado_del_motor).brief) : [])]; return c.length ? { condiciones: c } : {} })()) }
       enc = await guardarMesa(P, enc, est)
     }
     // 24-nov · retomar donde se cayó: `siguiente` sobre una mesa en pausa por causa externa la reanuda. Se quita la pausa y el planificador, con el MISMO libro,
@@ -633,11 +633,10 @@ function artefactosDeImagen(trLeida: Traduccion, tipo: string, ingeniero: string
       const p0 = porRefValidos[g.ref]?.prompts[0]
       if (g.referencia && p0 && !p0.foto_de_referencia) p0.foto_de_referencia = entero(g.referencia)
     }
-    if (tipo === 'carrusel') {
-      otros.copy_carrusel = tr.copy_carrusel as unknown as Record<string, unknown>; otros.laminas = { laminas: tr.laminas }
-      // 22-dic · S4-09 en el carrusel · el estilo de la hoja viaja con los prompts (lo lee el paso de imagen); los ids cortos de las referencias, enteros
-      if (tr.estilo) (otros.prompts_validos as Record<string, unknown>).estilo = { ...tr.estilo, ...(tr.estilo.referencias ? { referencias: tr.estilo.referencias.map(entero) } : {}) }
-    }
+    // 22-dic · S4-09 en el carrusel (30-dic: también en el post) · el estilo de la hoja viaja con los prompts (lo leen el borrador y el paso de imagen);
+    //   los ids cortos de las referencias, enteros. Solo hay `tr.estilo` con el interruptor congelado al abrir
+    if (tr.estilo && (tipo === 'carrusel' || tipo === 'post') && otros.prompts_validos) otros.prompts_validos.estilo = { ...tr.estilo, ...(tr.estilo.referencias ? { referencias: tr.estilo.referencias.map(entero) } : {}) }
+    if (tipo === 'carrusel') { otros.copy_carrusel = tr.copy_carrusel as unknown as Record<string, unknown>; otros.laminas = { laminas: tr.laminas } }
     else if (tipo === 'post') Object.assign(otros, artefactosDeLaFoto(tr, otros))
     else { otros.copy_kit = { elementos: tr.copy_kit }; otros.estructura = { elementos: tr.estructura } }
     return { otros, avisos: avisosDePrompts, hayGeneradas }

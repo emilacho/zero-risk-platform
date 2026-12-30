@@ -443,7 +443,9 @@ function traducir(md: string, tipo: TipoDePieza, o: OpcionesDeTraduccion): Tradu
 
   // 17-nov · la FOTO con mesa (tramo B): UNA pieza · lo que va escrito sobre la imagen (etiqueta, titular, bajada, botón), su imagen y el texto de la publicación
   if (tipo === 'post') {
-    const lineas = cuerpo.flatMap((s) => s.lineas)
+    // 30-dic · S4-09 en el post · con el interruptor, «## Estilo» es del estilo y no de la pieza: sus líneas no cortan los campos
+    const esDelEstilo = (s: Seccion) => o.referenciasDeEstilo === true && /^estilo\b/.test(sinTildes(s.titulo).trim())
+    const lineas = cuerpo.filter((s) => !esDelEstilo(s)).flatMap((s) => s.lineas)
     const leidos = campos(lineas, 'la pieza')
     const c = leidos.valores
     alternativas.push(...leidos.alternativas); avisos.push(...leidos.avisos)
@@ -464,7 +466,7 @@ function traducir(md: string, tipo: TipoDePieza, o: OpcionesDeTraduccion): Tradu
     if (!pie) avisos.push('la dirección no dejó texto de publicación (## Pie): se usa el titular y el texto de la imagen')
     imagenes.push(leerImagen('pieza', c.imagen, { idea: c.concepto || ideaDeLaPieza, que_se_ve: c.que_se_ve, mensaje: titular || pieFinal.slice(0, 120), emocion: c.emocion, ...conObjetivo }))
     const texto_en_imagen = { ...(etiqueta ? { etiqueta } : {}), ...(titular ? { titular } : {}), ...(bajada ? { bajada } : {}), ...(llamado ? { boton: llamado } : {}) }
-    return { ok: true, pie_de_foto: pieFinal, hashtags: tags, imagenes, avisos, ...conObjetivo, ...(alternativas.length ? { alternativas } : {}), pieza_post: { pie_de_foto: pieFinal, hashtags: tags, ...(llamado ? { llamado } : {}), texto_en_imagen } }
+    return { ok: true, pie_de_foto: pieFinal, hashtags: tags, imagenes, avisos, ...conObjetivo, ...(alternativas.length ? { alternativas } : {}), pieza_post: { pie_de_foto: pieFinal, hashtags: tags, ...(llamado ? { llamado } : {}), texto_en_imagen }, ...(o.referenciasDeEstilo === true ? estiloDeLaHoja(todas) : {}) }
   }
 
   // kit de historias · 17-nov · GO Lenovo (a) «el traductor del kit no tira nada»: cada elemento del brief recibe TODAS las secciones que la dirección le escribió, como cuadros

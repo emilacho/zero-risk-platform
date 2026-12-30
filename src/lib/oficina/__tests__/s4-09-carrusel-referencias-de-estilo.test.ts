@@ -72,9 +72,9 @@ describe('la hoja del carrusel (puro)', () => {
     expect(convencionConPropuestas('carrusel', undefined, 3, true)).toMatch(/## Estilo/)
     expect(convencionConPropuestas('carrusel', undefined, 3)).not.toMatch(/## Estilo/)
   })
-  it('el interruptor es del carrusel: el kit y la foto no cambian', () => {
+  // 30-dic · el post también lee la opción desde S4-09 en los posts (s4-09-estilo-en-posts.test.ts); el kit sigue igual
+  it('la opción no toca el kit', () => {
     expect(convencionConPropuestas('kit', undefined, 1, true)).toBe(CONVENCION_DE_LA_PIEZA('kit'))
-    expect(convencionConPropuestas('post', undefined, 1, true)).toBe(CONVENCION_DE_LA_PIEZA('post'))
     expect(convencionConPropuestas('kit', undefined, 3, true)).toBe(convencionConPropuestas('kit', undefined, 3))
   })
   it('el traductor lee «## Estilo» solo con la opción; sin ella, la traducción es la de siempre', () => {

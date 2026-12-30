@@ -456,13 +456,15 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
 }
 
 /** 17-nov · tramo B · la FOTO con mesa: UNA imagen (foto propia, generada o ninguna), lo que va escrito sobre ella y el texto de la publicación. Lo escrito sobre la imagen es opcional: la mesa decide si la foto lleva texto */
-const CONVENCION_DEL_POST = [
+/** 30-dic · S4-09 en el POST · con las referencias de estilo encendidas, la hoja pide «## Estilo» (antes de «## Pieza») y muestra los estilos ilustrados */
+const convencionDelPost = (referenciasDeEstilo = false): string => [
   'Escribe la PIEZA COMPLETA con esta convención ligera (es para quien compone y publica; no es un formulario):',
   '```',
   '## Objetivo',
   '<qué tiene que lograr esta publicación, en una frase> · <el llamado>',
   '## Concepto',
   '<la idea de la pieza, en una frase>',
+  ...(referenciasDeEstilo ? ESTILO_ILUSTRADO_DE_LA_PIEZA('el post') : []),
   '## Pieza',
   'Sobre-título: … (opcional)',
   'Título: … (lo que va escrito sobre la imagen; vacío si la imagen va sin texto)',
@@ -479,14 +481,15 @@ const CONVENCION_DEL_POST = [
   'A5 descarté: <por qué no lo usaste>',
   '```',
   'Lo que escribes en Sobre-título, Título, Texto y Llamado es EXACTAMENTE lo que se compone sobre la imagen: una sola versión final por campo. El pie («## Pie») es el texto de publicación final, sin hashtags (van solo en «## Etiquetas») y con la voz del manual.',
+  ...(referenciasDeEstilo ? [ESTILOS_ILUSTRADOS_EN_TEXTO()] : []),
 ].join('\n')
 
 /** 28-nov · GO Lenovo · lo que va en los campos del cuadro es lo que se ve; la ficha de diseño, las tipografías y las condiciones de publicación tienen otro lugar */
 export const LO_QUE_SE_DIBUJA = 'Lo que escribes en Sobre-título, Título, Texto, Llamado y Firma es EXACTAMENTE lo que se dibuja: una sola versión final por campo, sin tablas, sin markdown y sin notas entre paréntesis. La ficha de diseño (tipografías, tamaños, colores, posiciones) va en «Qué se ve» o «Ambiente»; las alternativas y las condiciones de publicación (fechas, permisos), bajo «## Alternativas» (no se dibujan).'
 
-/** 22-dic · Sprint 4 · S4-09 en el carrusel · «## Estilo» del carrusel: solo si es ilustrado o animado (las referencias de estilo valen solo ahí) */
-export const ESTILO_DEL_CARRUSEL = (): string[] => [
-  '## Estilo   (SOLO si el carrusel es ilustrado o animado; si es de fotos, no escribas esta sección)',
+/** 22-dic · Sprint 4 · S4-09 en el carrusel (y 30-dic en el post) · «## Estilo» de la pieza: solo si es ilustrada o animada (las referencias de estilo valen solo ahí) */
+const ESTILO_ILUSTRADO_DE_LA_PIEZA = (laPieza: string): string[] => [
+  `## Estilo   (SOLO si ${laPieza} es ilustrado o animado; si es de fotos, no escribas esta sección)`,
   `Estilo: ${CATALOGO_DE_ESTILOS.filter((e) => e.ilustrado === true).map((e) => e.clave).join(' | ')}   (uno solo, del catálogo)`,
   LINEA_DE_REFERENCIAS_DE_LA_HOJA,
 ]
@@ -503,7 +506,7 @@ export const CONVENCION_DE_LA_PIEZA = (tipo: TipoDePieza, video?: ParametrosDelV
       '<qué tiene que lograr esta pieza, en una frase> · <el llamado>',
       '## Concepto',
       '<la idea de la pieza entera, en una frase>',
-      ...(referenciasDeEstilo ? ESTILO_DEL_CARRUSEL() : []),
+      ...(referenciasDeEstilo ? ESTILO_ILUSTRADO_DE_LA_PIEZA('el carrusel') : []),
       '## Lámina 1 · hook',
       'Título: …',
       'Texto: …',
@@ -523,7 +526,7 @@ export const CONVENCION_DE_LA_PIEZA = (tipo: TipoDePieza, video?: ParametrosDelV
       'El pie ("## Pie") es el texto de publicación final, sin hashtags (esos van solo en "## Etiquetas", una vez cada uno) y con la voz del manual.',
       ...(referenciasDeEstilo ? [ESTILOS_ILUSTRADOS_EN_TEXTO()] : []),
     ].join('\n')
-  : tipo === 'post' ? CONVENCION_DEL_POST
+  : tipo === 'post' ? convencionDelPost(referenciasDeEstilo)
   : [
       'Escribe la PIEZA COMPLETA con esta convención ligera: una sección por elemento del brief, con su identificador. Si un elemento necesita más de un cuadro (p. ej. un «swipe» a otra imagen), escribe una sección por cuadro con el MISMO identificador («## e01 · cuadro 2»): cada cuadro es una historia más, con el mismo destino, día y hora:',
       '```',
@@ -574,7 +577,7 @@ export function convencionDePropuestasDeImagen(tipo: 'kit' | 'carrusel' | 'post'
 }
 
 /** la convención del turno: con N propuestas de imagen, la de propuestas; si no, la de siempre */
-/** `referenciasDeEstilo` (S4-09 en el carrusel) solo lo lee la convención del carrusel: el kit, la foto y el video no cambian */
+/** `referenciasDeEstilo` (S4-09) solo lo leen las convenciones del carrusel y del post: el kit y el video no cambian */
 export const convencionConPropuestas = (tipo: TipoDePieza, video: ParametrosDelVideo | undefined, propuestasDeImagen: number | undefined, referenciasDeEstilo = false): string =>
   (tipo === 'kit' || tipo === 'carrusel' || tipo === 'post') && (propuestasDeImagen ?? 1) > 1 ? convencionDePropuestasDeImagen(tipo, propuestasDeImagen!, referenciasDeEstilo) : CONVENCION_DE_LA_PIEZA(tipo, video, referenciasDeEstilo)
 

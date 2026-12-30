@@ -27,7 +27,7 @@ import type { Estado, Ficha, Paso, Plantilla } from './tipos'
 import { fotoPorId } from './id-de-foto'
 import { frasesDeIAFueraDelVideo } from './frases-de-ia'
 import { TODAS_LAS_IMAGENES } from './imagenes-de-la-pieza'
-import { conReferenciasDeEstilo, referenciasDeLaPieza } from './video/referencias-de-estilo'
+import { conReferenciasDeEstilo, referenciasDeLaPieza, textoSinLugarParaElEstilo } from './video/referencias-de-estilo'
 import { catalogoDeEstilos, type EstiloDeLaHoja } from './video/estilos'
 
 export type FamiliaDeLaminas = 'carrusel' | 'kit'
@@ -262,6 +262,7 @@ async function imagenRef(P: Puertos, enc: Encargo, pl: Plantilla, esRe = false):
     for (let k = 0; k < prompts.length; k++) {
       // S4-09 · con referencias de estilo, van DETRÁS de la foto y de las otras; lo que se anota como «foto real usada» sigue siendo solo `foto`
       const conE = conReferenciasDeEstilo(prompts[k].prompt, foto ?? null, otras, deEstilo.fotos)
+      if (conE.fuera?.length) fichas.push(fichaNueva(`imagen-estilo-sin-lugar-${intento}-${ref}-${k}`, 'chequeo', 'imagen', 'sugerencia', textoSinLugarParaElEstilo(`la imagen «${ref}» (prompt ${k + 1})`, conE.fuera), 'referencias de estilo de la hoja (S4-09)', 'la imagen sigue el estilo por su prompt'))
       const g = await P.imagen({ prompt: conE.prompt, client_id: enc.client_id, encargo_id: enc.id, dry_run: enc.dry_run, foto: conE.foto ?? undefined, ...(conE.otras?.length ? { otras_fotos: conE.otras } : {}) })
       if (!g.ok) { fichas.push(fichaNueva(`imagen-${intento}-${ref}-${k}`, 'chequeo', 'imagen', 'sugerencia', `el generador no devolvió una imagen para «${ref}» (prompt ${k + 1}): ${g.error}`)); continue }
       if (foto && !g.referencia?.usada) fichas.push(fichaNueva(`imagen-sin-foto-${intento}-${ref}-${k}`, 'chequeo', 'imagen', 'sugerencia', `la imagen «${ref}» (prompt ${k + 1}) se generó sin la foto real «${foto.id}» (${g.referencia?.motivo ?? 'sin motivo'}): el producto puede no ser el del cliente`, 'fotos propias del cliente', 'mirar que el producto sea el real'))
