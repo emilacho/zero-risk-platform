@@ -16,6 +16,7 @@ import { lineaDeSonidoDeLaHoja } from '../video/sonido'
 import { LINEAS_DE_PISTAS_DE_LA_HOJA } from '../video/pistas'
 import { ESCALERA_DE_LA_PIEZA, LISTA_DE_REVISION_DEL_GUION } from '../video/escalera'
 import { LINEA_DE_CONTINUIDAD_DE_LA_HOJA } from '../video/continuidad'
+import { guiaDeCurvasEnTexto } from '../video/curvas-por-intencion'
 import { tareaDelIngeniero, type ImagenARedactar } from './prompts'
 import { lineaDeLaCriticaAlDirigir, seccionDeLaCriticaParaLaDireccion, tareaDeLaCritica } from './critica'
 import { fotosALaVista, fotosDeLaLista, REGLA_DE_LOS_ELEMENTOS_REALES, rotuloDeLaFoto } from './fotos-a-la-vista'
@@ -440,6 +441,8 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
     `La duración la propones tú según el plan, la red y el objetivo de la pieza, ${dura}; los tiempos de cada plano van en su encabezado y suman la duración del video.`,
     'Cada plano cumple UN rol en la historia y da información nueva; el producto entra pronto. Lo que escribes en cada campo es EXACTAMENTE lo que usa el equipo de video: una sola versión final, sin "Variante A/B", sin markdown.',
     ritmoYContinuidad(),
+    // 22-dic · Sprint 4 · S4-06 (b) (tabla de CC4, `9c51265`) · con «Sujeto:» en cada plano, el director lee las curvas que existen, cada una con su intención y cómo se ve (solo describe; 29-dic sin reglas de uso)
+    ...(v.pistas_del_plano === true ? [guiaDeCurvasEnTexto()] : []),
     RELEER_LA_HOJA,
     // 22-dic · S4-03 (a) · la lista de revisión por capas (solo con `limites.video.escalera_de_la_historia`)
     ...(v.escalera_de_la_historia === true ? [LISTA_DE_REVISION_DEL_GUION] : []),
