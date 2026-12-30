@@ -67,7 +67,7 @@ describe('la gemela en código (lo que deja la migración)', () => {
   })
 })
 
-describe('la migración 202612302200 y su gemela en código (ensayada en un Postgres en memoria: 24/24)', () => {
+describe('la migración 202612302200 y su gemela en código (ensayada en un Postgres en memoria: 26/26)', () => {
   const NOMBRE = '202612302200_oficina_video_animatic_encendido'
   const sinComentarios = (s: string) => s.replace(/--.*$/gm, '')
   const sqlCrudo = fs.readFileSync(path.join(RAIZ, `supabase/migrations/${NOMBRE}.sql`), 'utf8')
@@ -77,6 +77,14 @@ describe('la migración 202612302200 y su gemela en código (ensayada en un Post
   const guarda = (cond: string, msg: string) => new RegExp(`${esc(cond)}[^;]*?THEN\\s*RAISE EXCEPTION '[^']*${esc(msg)}`)
   const ifsQueLanzan = (s: string) => ({ ifs: (s.match(/(?<!END )\bIF\b/g) ?? []).length, lanzan: (s.match(/(?<!END )\bIF\b[^;]*?THEN\s*RAISE EXCEPTION/g) ?? []).length })
   const TIPO = "FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa')"
+  /** CC6 21:38Z · molde de las filas 20 y 25: la tabla de encargos bloqueada ANTES del cambio y la condición de 0 vivos DENTRO del UPDATE, con `IF n <> 1` */
+  const frenaConCeroVivos = (s: string) => {
+    const lock = s.indexOf('LOCK TABLE public.oficina_encargos IN SHARE MODE;')
+    expect(s).toContain("SET LOCAL lock_timeout = '5s';")
+    expect(lock).toBeGreaterThan(-1)
+    expect(lock).toBeLessThan(s.indexOf('UPDATE public.oficina_tipos_de_grupo t'))
+    expect(s).toMatch(/WHERE t\.familia = 'video_mesa'\s+AND NOT EXISTS \(SELECT 1 FROM public\.oficina_encargos e WHERE e\.estado IN \('abierto', 'en_paso'\)\);\s+GET DIAGNOSTICS n = ROW_COUNT;\s+IF n <> 1 THEN\s+RAISE EXCEPTION '[^']*hay encargos de la oficina vivos/)
+  }
 
   it('🔴 dice en su cabecera que NO se aplica hasta la conexión de la tarjeta', () => {
     expect(sqlCrudo.split('\n')[0]).toContain('ESCRITA, NO APLICADA')
@@ -94,7 +102,7 @@ describe('la migración 202612302200 y su gemela en código (ensayada en un Post
     expect(sql).toMatch(/version = t\.version \+ 1/)
   })
   it('🔴 las 7 guardas y los 6 post-chequeos LANZAN', () => {
-    expect(sql).toMatch(guarda("e.estado IN ('abierto', 'en_paso')", 'hay encargos de la oficina vivos'))
+    frenaConCeroVivos(sql)
     expect(sql).toMatch(guarda(`WHERE familia = 'video_mesa') IS DISTINCT FROM 1`, 'no hay exactamente una plantilla video_mesa'))
     expect(sql).toMatch(guarda("jsonb_typeof(limites->'video')", 'limites.video no es un objeto'))
     expect(sql).toMatch(guarda("limites->'video' ? 'animatic'", 'limites.video.animatic ya existe; no se pisa'))
@@ -112,8 +120,17 @@ describe('la migración 202612302200 y su gemela en código (ensayada en un Post
     expect(sql).toContain(`coalesce(x.p->>'funcion', '') NOT IN ('animatic', 'animatic_sonido')`)
     expect(`${sql}\n${rev}`).not.toMatch(/(?<!coalesce\()[ex]\.p->>'funcion' NOT IN/)
   })
+  it('🔴 un encargo parado esperando al dueño TAMBIÉN frena la ida y la reversa: el motor guarda la posición por número (CC6 21:38Z)', () => {
+    // sin la excepción de noviembre (servía para topes, fijos al abrir): con 2 pasos más o menos, un encargo parado en `aprobar_propuestas` o después
+    //   quedaría corrido 2 lugares y repetiría pasos ya hechos · el ensayo en pglite lo prueba de verdad (evidencia del vault)
+    for (const s of [sql, rev]) {
+      expect(s).not.toContain('oficina_turnos')
+      expect(s).not.toMatch(/dueno/)
+      expect(s.match(/public\.oficina_encargos e WHERE/g) ?? []).toHaveLength(1)
+    }
+  })
   it('🔴 la reversa: sus 3 guardas y sus 4 post-chequeos LANZAN; quita la llave y los 2 pasos; sube la versión 1', () => {
-    expect(rev).toMatch(guarda("e.estado IN ('abierto', 'en_paso')", 'hay encargos de la oficina vivos'))
+    frenaConCeroVivos(rev)
     expect(rev).toMatch(guarda(`WHERE familia = 'video_mesa') IS DISTINCT FROM 1`, 'no hay exactamente una plantilla video_mesa'))
     expect(rev).toMatch(guarda(`limites->'video'->'animatic' ${TIPO} IS DISTINCT FROM 'true'::jsonb`, 'el animatic no está encendido; nada que apagar'))
     expect(rev).toMatch(guarda("limites->'video' ? 'animatic'", 'el animatic no quedó apagado'))

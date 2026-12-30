@@ -8,19 +8,20 @@
 --     cada propuesta unidas con ese sonido), en ese orden, justo ANTES de `aprobar_propuestas`. Los dos con tope_usd 0: no llaman a proveedores
 --     de pago; el video lo arma el unidor propio del corredor.
 --   No toca los demás pasos, ni las indicaciones, ni las demás llaves de límites. version + 1.
--- Se niega con encargos vivos (salvo los parados esperando al dueño), si no hay exactamente una plantilla video_mesa, si `limites.video` no es un
+-- Se niega con CUALQUIER encargo vivo de la oficina, también los parados esperando al dueño (el motor guarda la posición del encargo por
+--   número y relee la plantilla viva en cada vuelta: 2 pasos nuevos lo correrían 2 lugares · CC6 21:38Z). La tabla de encargos queda bloqueada
+--   hasta el COMMIT y la condición va DENTRO del UPDATE (molde de las filas 20 y 25). También se niega si no hay exactamente una plantilla video_mesa, si `limites.video` no es un
 --   objeto, si la llave `limites.video.animatic` ya existe, si ya hay un paso del animatic, si no hay exactamente un `aprobar_propuestas`, o si
 --   no hay imágenes clave antes de él (el animatic se arma con ellas).
 -- Reversa: reversas/202612302200_oficina_video_animatic_encendido_REVERSA.sql
 BEGIN;
 
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.oficina_encargos IN SHARE MODE;
+SELECT 1 FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa' FOR UPDATE;
+
 DO $$
 BEGIN
-  IF EXISTS (SELECT 1 FROM public.oficina_encargos e WHERE e.estado IN ('abierto', 'en_paso') AND NOT (
-       EXISTS (SELECT 1 FROM public.oficina_turnos t WHERE t.encargo_id = e.id AND t.estado IN ('pendiente', 'corriendo') AND t.tipo = 'dueno')
-       AND NOT EXISTS (SELECT 1 FROM public.oficina_turnos t WHERE t.encargo_id = e.id AND t.estado IN ('pendiente', 'corriendo') AND t.tipo <> 'dueno'))) THEN
-    RAISE EXCEPTION '202612302200: hay encargos de la oficina vivos; esperar a que cierren';
-  END IF;
   IF (SELECT count(*) FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa') IS DISTINCT FROM 1 THEN
     RAISE EXCEPTION '202612302200: no hay exactamente una plantilla video_mesa';
   END IF;
@@ -47,6 +48,9 @@ CREATE TEMP TABLE antes_202612302200 ON COMMIT DROP AS
   SELECT pasos, indicaciones, limites, version FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa';
 
 -- los 2 pasos, IGUALES a PASO_SONIDO_DEL_ANIMATIC y pasoDelAnimatic() del código (la prueba lo compara)
+DO $$
+DECLARE n int;
+BEGIN
 UPDATE public.oficina_tipos_de_grupo t
    SET pasos = (
          SELECT jsonb_agg(x.p ORDER BY x.k) FROM (
@@ -60,7 +64,13 @@ UPDATE public.oficina_tipos_de_grupo t
          ) x),
        limites = jsonb_set(t.limites, '{video}', (t.limites->'video') || '{"animatic": true}'::jsonb),
        version = t.version + 1
- WHERE t.familia = 'video_mesa';
+ WHERE t.familia = 'video_mesa'
+   AND NOT EXISTS (SELECT 1 FROM public.oficina_encargos e WHERE e.estado IN ('abierto', 'en_paso'));
+  GET DIAGNOSTICS n = ROW_COUNT;
+  IF n <> 1 THEN
+    RAISE EXCEPTION '202612302200: hay encargos de la oficina vivos (también los parados esperando al dueño: el motor guarda la posición por número y los pasos nuevos la correrían), esperar a que cierren (filas cambiadas: %)', n;
+  END IF;
+END $$;
 
 DO $$
 BEGIN
