@@ -207,7 +207,7 @@ export interface PuertoDeVideo {
   /** 11-nov · camino B · une los clips en orden, cada uno cortado a `segundos`, con el sonido fundido entre planos */
   unir?(p: {
     /** 13-dic · Sprint 4 (CC4) · `desde`: el corte del material grabado empieza en ese segundo del clip (el unidor lo lee por rango) */
-    clips: Array<{ url: string; segundos: number; desde?: number; /** 22-dic · S4-14 (2) tramo C · la voz limpia elegida de esa toma (solo con `desde`) */ audio?: string }>
+    clips: Array<{ url: string; segundos: number; desde?: number; /** 22-dic · c) animatic (CC5) · una imagen fija que se sostiene `segundos` */ imagen?: true; /** 22-dic · S4-14 (2) tramo C · la voz limpia elegida de esa toma (solo con `desde`) */ audio?: string }>
     relacion: string
     resolucion: string
     /** 10-dic · M6d · los efectos del kit sonoro sobre el sonido de los clips · sin ella, lo de siempre */
@@ -221,7 +221,7 @@ export interface PuertoDeVideo {
     voz_como_llave?: boolean
     /** 22-dic · CC3 · cuadro exacto (`limites.video.cuadro_exacto`, APAGADO): primero 30 cuadros y después el corte (ver `video/cuadro-exacto.ts`) */
     cuadro_exacto?: true
-  }): Promise<{ ok: true; bytes: Buffer } | { ok: false; error: string }>
+  }): Promise<{ ok: true; bytes: Buffer; /** 21-dic · M6 · solo con `mezcla.efectos_medidos` */ medida?: import('./video/mezcla').MedidaDelSonido } | { ok: false; error: string }>
   /**
    * 22-dic · S4-14 (2) · CC3 · el unidor limpia la voz de UNA toma del cliente con DeepFilterNet (`POST /video/limpiar-voz`): la medida y las versiones
    * suave y limpia (m4a). Mide y aplica; no decide. Nunca lanza · sin el método, las tomas quedan con su sonido original

@@ -6,6 +6,8 @@
  * (`vid-<request_id>`); un video que falla, se cancela o se corta por NSFW cierra el encargo FALLIDO visible (nunca se rellena); un video que no vuelve en el plazo también.
  * Todo el contacto con el mundo entra por los puertos (`P.video` es el brazo).
  */
+import { conReferenciasDeEstilo, referenciasDeEstiloEncendidas, referenciasDeLaPieza, textoSinLugarParaElEstilo } from './video/referencias-de-estilo'
+import { catalogoDeEstilos, type EstiloDeLaHoja } from './video/estilos'
 import crypto from 'node:crypto'
 import { datos, fichaNueva } from './ayudas'
 import { formasDeIA, frasesDeIA, frasesEncontradas } from './frases-de-ia'
@@ -43,6 +45,7 @@ import { CONTRATOS_EN_TEXTO } from './pedidos'
 import { fotosDeReferencia, type FotoDeReferencia } from './foto-de-referencia'
 import { fotoPorId } from './id-de-foto'
 import { armarKitEnPiezas, configDelKit,elementosConKit, kitDe, kitsDeLaHoja, promptDelKit, promptDelKitFinal, tipoDe, type KitDelElemento } from './video/kit'
+import { idDeLaGuia, promptDeLaGuia, seriePorEtapasEncendida, type GuiaDeLaSerieGenerada, type SerieDeEtapas } from './video/serie'
 import { avisoDeLaRevisionALaMesa, calidadDeLaFase, faseDeProduccion, imagenesClaveVigentes, leerRevisionDeImagenesClave, pedidosDeImagenClave, PASO_IMAGENES_CLAVE, PASO_REVISAR_IMAGENES_CLAVE, SEGUNDOS_PARA_DOS_CUADROS, tareaDeLaRevisionDeImagenesClave, type ImagenClaveDelPlano, type ImagenesClave, type PlanoDeLaHoja } from './video/imagen-clave'
 import { aprobacionDe, propuestasDe } from './video/aprobacion'
 import { esCalidadDelVideo, sonFormatosDeLaPieza } from './video/propuestas'
@@ -55,6 +58,8 @@ import { FUNCION_LOCUCION, pasoDeLocucion } from './video/locucion'
 import { FUNCION_LOCUCION_PROPUESTAS, pasoDeLocucionDeLasPropuestas } from './video/locucion-de-las-propuestas'
 import { planosParaLosCuadros, ponerZonas, type CaraEnPantalla } from './video/cortes'
 import { cortarYComponer, FUNCION_CORTAR_Y_COMPONER } from './video/paso-grabado'
+import { correrAnimatic, FUNCION_ANIMATIC } from './video/paso-animatic'
+import { FUNCION_SONIDO_DEL_ANIMATIC, pasoDelSonidoDelAnimatic } from './video/animatic-sonido'
 import { ensayoEncendido, ensayosParaElClip, FUNCION_ENSAYO_3D, FUNCION_ENSAYO_3D_PROPUESTAS, pasoDelEnsayo3d, pasoDelEnsayo3dDeLasPropuestas } from './video/ensayo-del-plano'
 import { FUNCION_MODELO_3D, pasoDelModelo3d } from './video/modelo-3d-del-plano'
 import { FUNCION_DESCRIBIR_CLIPS, pasoDescribirClips } from './video/descripciones-del-material'
@@ -63,7 +68,7 @@ import { ARTEFACTO_LIMPIEZA_DE_VOZ, FUNCION_LIMPIEZA_DE_VOZ, pasoDeLimpiezaDeVoz
 import { limpiezaDeLaLista, tomasDeLaLimpieza } from './video/eleccion-de-limpieza'
 import { audioSoloDeLaEscena, musicaPropiaEncendida } from './video/audio-del-clip'
 import { cuadroExactoEncendido } from './video/cuadro-exacto'
-import { AVISO_LOCUCION_SIN_ARTEFACTO, locucionEncendida, mezclaDeLaPieza, refuerzoDeLosEfectos, sonidoEncendido, vozDeLaPieza, type ClipEnOrden, type MezclaDelUnidor, type PlanoConSonido } from './video/mezcla'
+import { AVISO_LOCUCION_SIN_ARTEFACTO, avisosDeLaMedida, efectosMedidosEncendido, locucionEncendida, mezclaDeLaPieza, refuerzoDeLosEfectos, sonidoEncendido, vozDeLaPieza, type ClipEnOrden, type MedidaDelSonido, type MezclaDelUnidor, type PlanoConSonido } from './video/mezcla'
 import { artefactoDeColocar, colocacionLegible, CONTRATO_DE_LA_COLOCACION, efectosAColocar, efectosQueSuenan, efectosVanDespues, ESQUEMA_COLOCACION, leerColocacion, loteDelPaso, lotesDeLasTiras, mezclaDeLosColocados, PASO_PONER_EFECTOS, PASO_TIRAS_DE_EFECTOS, tareaDeLaColocacion, type ColocacionJunta, type EfectoAColocar, type ImagenDeLaTira, type LoteDeLaTira } from './video/efectos-mirando'
 import { leerListaDeCortes as leerLaListaDeCortes, sonidoDeLaLista, VERSION_DE_LA_LISTA_DE_CORTES } from './video/cortes'
 import { comoPedidoDelBrazo, cotizarYEnviar, encuadrarFotos, leerPlanos, separarPagados, textoDeLoCobrado, unirClips, type ClipCobrado, type PlanoEnviado } from './video/motor-planos'
@@ -130,6 +135,8 @@ export interface VideoDelEncargo {
   planos?: Array<{ n: number; request_id: string; costo_usd: number; video_url: string }>
   /** 18-nov · T5 tramo 3 · si se compuso con la marca (y si no, por qué); solo con `limites.video.componer` */
   compuesto?: InfoDelCompuesto
+  /** 21-dic · M6 (CC3) · la medida del sonido de la pieza (`limites.video.efectos_medidos`): todo aquí; a Riesgos solo lo fuera de rango */
+  medida_del_sonido?: MedidaDelSonido
   /** M14 · con el director encendido, el paso `video` deja los clips SUELTOS (sin unir): los mira el director y los une `unir_dirigido` */
   por_unir?: true
   /** 10-dic · E2 · el subtitulado encendido: el paso que une dejó el borrador del oído; lo corrige `subtitular` y lo rinde `componer_subtitulos` */
@@ -236,6 +243,10 @@ export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, p
     case FUNCION_LEER_TRANSCRIPCIONES: return pasoLeerTranscripciones(P, enc)
     // 22-dic · S4-14 (2) (CC3) · la limpieza de voz de las tomas: la medida y las versiones suave y limpia (apagada; el agente elige)
     case FUNCION_LIMPIEZA_DE_VOZ: return pasoDeLimpiezaDeVoz(P, enc, pl)
+    // 22-dic · c) animatic (CC5) · imágenes fijas de cada propuesta con la voz de CC3; US$ 0, apagado por la plantilla
+    case FUNCION_ANIMATIC: return correrAnimatic(P, enc, pl)
+    // 22-dic · c) animatic (CC3) · la pista de sonido del animatic de cada propuesta (tiempos + voz + golpes); US$ 0, apagado por la plantilla
+    case FUNCION_SONIDO_DEL_ANIMATIC: return pasoDelSonidoDelAnimatic(P, enc, pl)
     default: return { res: { costo_usd: 0 }, fallido: `función de código «${paso.funcion}» sin implementar` }
   }
 }
@@ -502,7 +513,7 @@ async function pedido(P: Puertos, enc: Encargo, pl: Plantilla, e: Estado): Promi
     const ic = imagenesClaveVigentes(e)
     // 01-dic · M16 C2 · los ensayos dibujados viajan solo si el dueño eligió «ensayo 3D» al aprobar
     const ensayos = ensayosParaElClip(e)
-    const pp = pedidosPorPlano({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...(ensayos ? { ensayos } : {}), ...((r) => (r ? { resolucion: r } : {}))(calidadDeLaPieza(pl, e)), ...(pedidoComoElVideoEncendido(pl) ? { pedido_como_el_video: true } : {}), ...(ic?.planos?.length ? { imagenesClave: ic.planos.map((x) => ({ n: x.n, url: x.url })) } : {}), ...kitsDeLaHoja(ic?.kits, null), ...mp, ...(corridaUnicaEncendida(pl.limites) ? { corridaUnica: true } : {}), ...(ultimoCuadroContinuaEncendido(pl.limites) ? { continuidad: { cierres: (ic?.planos ?? []).flatMap((x) => (x.imagenes && x.imagenes.length > 1 && x.imagenes[1] ? [{ n: x.n, url: x.imagenes[1] }] : [])) } } : {}) })
+    const pp = pedidosPorPlano({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...(ensayos ? { ensayos } : {}), ...((r) => (r ? { resolucion: r } : {}))(calidadDeLaPieza(pl, e)), ...(pedidoComoElVideoEncendido(pl) ? { pedido_como_el_video: true } : {}), ...(ic?.planos?.length ? { imagenesClave: ic.planos.map((x) => ({ n: x.n, url: x.url })) } : {}), ...kitsDeLaHoja(ic?.kits, null), ...mp, ...(corridaUnicaEncendida(pl.limites) ? { corridaUnica: true } : {}), ...(ultimoCuadroContinuaEncendido(pl.limites) ? { continuidad: { cierres: (ic?.planos ?? []).flatMap((x) => (x.imagenes && x.imagenes.length > 1 && x.imagenes[1] ? [{ n: x.n, url: x.imagenes[1] }] : [])) } } : {}), ...(seriePorEtapasEncendida(pl.limites) ? { serie_por_etapas: true } : {}) })
     if (!pp.ok) return { res: { costo_usd: 0 }, fallido: `los pedidos por plano no son válidos: ${pp.errores.join(' · ')}` }
     planos = pp.pedidos
     // 22-dic · M10 (a) · lo que la corrida dejó sin usar (la imagen propia de un plano de adentro) va como chequeo: nunca en silencio
@@ -559,6 +570,8 @@ function chequeos(e: Estado, pl: Plantilla, enc?: Pick<Encargo, 'sala_ref'>): Sa
     if (typeof lim.tope_por_video_usd === 'number' && v.costo_usd > lim.tope_por_video_usd + 1e-9) nueva('sugerencia', `el video cobró US$ ${v.costo_usd.toFixed(4)}, más que el tope por video (US$ ${lim.tope_por_video_usd})`, TOPE_POR_VIDEO, 'alarma de gasto al cierre: el dinero ya se gastó, la pieza sigue (Lenovo · revisión 2, pregunta 4: no bloquea)')
   }
   for (const a of arr(pv?.avisos_del_guion)) nueva('sugerencia', `el traductor del guion avisó: ${a}`, 'guion de la mesa', 'mirar el video con eso en mente')
+  // 21-dic · M6 (CC3) · P3 de Lenovo: a Riesgos SOLO lo que quedó fuera de rango (o no se pudo medir); lo demás vive en el artefacto del video
+  for (const a of avisosDeLaMedida(v?.medida_del_sonido)) nueva('sugerencia', a, 'medida del sonido (efectos 6 dB bajo la voz; aceptable de 3 a 9)', 'escuchar ese efecto en la pieza; si tapa la voz o no se oye, cambiar su toma o su segundo')
   // 19-nov · G5b · la duración, a la vista del dueño solo cuando hay algo que decir: la idea pidió más que el techo de la cadena, o el guion la subió.
   //   Firma de Emilio (GO Lenovo 15:05 Zúrich): la de por omisión ya no se avisa (es una guarda callada; la idea sin duración la ve la jefatura)
   //   (un encargo abierto antes con el aviso de omisión guardado tampoco lo muestra: `por_omision` manda)
@@ -692,9 +705,14 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
   // 18-nov · cada hoja trae también sus personajes (sus fotos viajan como referencia de la imagen clave)
   // 29-nov · M1 · y lo que no cambia en la pieza (va igual en cada imagen)
   const noCambiaDe = (x: unknown): string | undefined => { const t = (x as { no_cambia?: unknown } | undefined)?.no_cambia; return typeof t === 'string' && t.trim() ? t : undefined }
-  const hojas: Array<{ id: string | null; planos: PlanoDeLaHoja[]; personajes: PersonajeDeLaHoja[]; no_cambia?: string }> = fase === 'final'
-    ? [{ id: null, planos: Array.isArray(g?.planos) ? g.planos : [], personajes: Array.isArray(g?.personajes) ? g.personajes : [], no_cambia: noCambiaDe(g) }]
-    : (propuestasDe(e)?.propuestas ?? []).map((x) => ({ id: x.id, planos: (Array.isArray(x.guion?.planos) ? x.guion.planos : []) as PlanoDeLaHoja[], personajes: Array.isArray(x.guion?.personajes) ? x.guion.personajes : [], no_cambia: noCambiaDe(x.guion) }))
+  // 22-dic · S4-09 (a) · y su estilo (las referencias de estilo de la pieza van en cada lámina e imagen clave)
+  const estiloDe = (x: unknown): EstiloDeLaHoja | undefined => { const t = (x as { estilo?: unknown } | undefined)?.estilo; return t && typeof t === 'object' ? (t as EstiloDeLaHoja) : undefined }
+  // 22-dic · M10 (b) · y su serie por etapas (solo con el interruptor: apagado, una hoja que la traiga se pide como hoy)
+  const conSerie = seriePorEtapasEncendida(pl.limites)
+  const serieDe = (x: unknown): SerieDeEtapas | undefined => { const s = (x as { serie?: SerieDeEtapas } | undefined)?.serie; return conSerie && s && typeof s === 'object' ? s : undefined }
+  const hojas: Array<{ id: string | null; planos: PlanoDeLaHoja[]; personajes: PersonajeDeLaHoja[]; no_cambia?: string; serie?: SerieDeEtapas; estilo?: EstiloDeLaHoja }> = fase === 'final'
+    ? [{ id: null, planos: Array.isArray(g?.planos) ? g.planos : [], personajes: Array.isArray(g?.personajes) ? g.personajes : [], no_cambia: noCambiaDe(g), serie: serieDe(g), estilo: estiloDe(g) }]
+    : (propuestasDe(e)?.propuestas ?? []).map((x) => ({ id: x.id, planos: (Array.isArray(x.guion?.planos) ? x.guion.planos : []) as PlanoDeLaHoja[], personajes: Array.isArray(x.guion?.personajes) ? x.guion.personajes : [], no_cambia: noCambiaDe(x.guion), serie: serieDe(x.guion), estilo: estiloDe(x.guion) }))
   const vacio = (): SalidaCodigoV => ({ res: { costo_usd: 0, artefacto: { fase, calidad, planos: [], ...(fase === 'borrador' ? { propuestas: [] } : {}), hay_imagenes: false } as unknown as Record<string, unknown>, fichas: [fichaNueva(`${prefijo}-sin-planos`, 'chequeo', 'imagen_clave', 'sugerencia', fase === 'borrador' ? 'no hubo imágenes clave: las propuestas de la mesa no traen hojas de planos legibles' : 'no hubo imágenes clave: la hoja no trae planos', fase === 'borrador' ? 'propuestas de la mesa' : 'hoja de planos de la mesa', 'el video sale sin storyboard')], reemplazar_fichas: reemplazar } })
   if (!hojas.some((h) => h.planos.length)) return vacio()
   const propias = fotosPropiasConDireccion(b.F.fotos)
@@ -724,8 +742,14 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
     }
     return r
   }
+  const propiasRef = propias.map((f) => ({ id: f.id, url: f.url }))
+  // 22-dic · S4-09 (a) · las referencias de estilo de cada hoja (apagado o sin referencias: ninguna) · sus avisos van como chequeo
+  const refsEncendidas = referenciasDeEstiloEncendidas(pl.limites)
+  const catalogoE = catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>)
+  const buscarRef = (id: string) => { const f = fotoPorId(propiasRef, id); return f ? { id: f.id, url: f.url } : null }
   const prep = hojas.map((h) => ({
     h,
+    estiloRefs: referenciasDeLaPieza({ encendido: refsEncendidas, estilo: h.estilo, catalogo: catalogoE, buscar: buscarRef, deLa: deLa(h.id) }),
     planos: h.planos.map((x) => ({ ...x, foto_id: idCompleto(x.foto_id), ...(x.fotos_extra?.length ? { fotos_extra: x.fotos_extra.map((f) => idCompleto(f) ?? f) } : {}) })) as PlanoDeLaHoja[],
     personajes: h.personajes.map((c) => ({ ...c, fotos_ids: (c.fotos_ids ?? []).map((f) => idCompleto(f) ?? f) })),
   }))
@@ -735,7 +759,7 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
   const kitCfg = configDelKit(pl.limites as unknown as Record<string, unknown>)
   const kits: KitDelElemento[] = []
   const aprobada = (datos(e, 'aprobacion_propuestas') as { propuesta_id?: string } | undefined)?.propuesta_id ?? null
-  const propiasRef = propias.map((f) => ({ id: f.id, url: f.url }))
+  for (const x of prep) for (const [i, av] of x.estiloRefs.avisos.entries()) fichas.push(fichaNueva(clave(x.h.id, `referencias-de-estilo-${i}`), 'chequeo', 'imagen_clave', 'sugerencia', av, 'referencias de estilo de la hoja (S4-09)', 'las láminas e imágenes clave siguen el estilo escrito en la hoja'))
   if (kitCfg.encendido) {
     for (const x of prep) {
       for (const c of elementosConKit({ personajes: x.personajes, planos: x.planos, tieneFotoReal: (id) => !!fotoPorId(propiasRef, id), min_planos: kitCfg.min_planos, lugares_reales: kitCfg.cuatro_piezas })) {
@@ -759,29 +783,56 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
         const previo = fase === 'final' && aprobada ? kitDe(previa?.kits, c.id, aprobada) : undefined
         const estilo = !previo && c.creacion_nueva ? c.fotos_ids.map((id) => fotoPorId(propiasRef, id)).find((f): f is FotoDeReferencia => !!f) ?? null : null
         const foto: FotoDeReferencia | null = previo ? { id: `kit-${c.id}`, url: previo.url } : estilo
-        const r = await pedir(previo ? promptDelKitFinal(c) : promptDelKit(c, { con_base_de_estilo: !!estilo }), foto, undefined, kitCfg.size)
+        const conE = conReferenciasDeEstilo(previo ? promptDelKitFinal(c) : promptDelKit(c, { con_base_de_estilo: !!estilo }), foto, undefined, x.estiloRefs.fotos)
+        if (conE.fuera?.length) fichas.push(fichaNueva(clave(x.h.id, `estilo-sin-lugar-kit-${c.id}`), 'chequeo', 'imagen_clave', 'sugerencia', textoSinLugarParaElEstilo(`la lámina de «${c.nombre}»${deLa(x.h.id)}`, conE.fuera), 'referencias de estilo de la hoja (S4-09)', 'la lámina sigue el estilo por el texto y las referencias que sí entraron'))
+        const r = await pedir(conE.prompt, conE.foto, conE.otras, kitCfg.size)
         if (!r.ok) { fichas.push(fichaNueva(clave(x.h.id, `falla-kit-${c.id}`), 'chequeo', 'imagen_clave', 'sugerencia', `el generador no devolvió la lámina de «${c.nombre}»${deLa(x.h.id)}: ${r.error}`, 'generador de imágenes', 'se dibuja desde su descripción en cada plano')); continue }
         kits.push({ id: c.id, nombre: c.nombre, tipo: tipoDe(c), url: r.url, propuesta: x.h.id, costo_usd: r.costo_usd, generation_id: r.generation_id, ...(previo?.piezas ? { piezas: previo.piezas } : {}) })
       }
     }
   }
-  const tandas = prep.map(({ h, planos, personajes }) => {
+  // 0b · 22-dic · M10 (b) · la IMAGEN GUÍA de cada serie, ANTES de las imágenes clave: una foto propia se usa tal cual; «generar» se dibuja una vez (dentro del tope
+  //   del paso) y en final se reusa la de la propuesta aprobada (la misma que vio el dueño, sin gastar otra vez). Sin guía, la serie va solo con el texto
+  const guias: GuiaDeLaSerieGenerada[] = []
+  const guiaDe = new Map<string | null, FotoDeReferencia>()
+  for (const x of prep) {
+    const s = x.h.serie
+    if (!s) continue
+    if (s.guia.foto_id) {
+      const f = fotoPorId(propiasRef, idCompleto(s.guia.foto_id) ?? s.guia.foto_id)
+      if (f && f.url) guiaDe.set(x.h.id, { id: f.id, url: f.url })
+      else fichas.push(fichaNueva(clave(x.h.id, 'guia-de-la-serie-sin-foto'), 'chequeo', 'imagen_clave', 'sugerencia', `la imagen guía de la serie${deLa(x.h.id)} es la foto «${s.guia.foto_id}», que no está entre las fotos propias con dirección`, 'hoja de planos de la mesa', 'la serie va solo con su encuadre y su luz'))
+      continue
+    }
+    if (!s.guia.generar) continue
+    const reusada = fase === 'final' && aprobada ? previa?.guias_de_serie?.find((q) => q.propuesta === aprobada) : undefined
+    if (reusada) { guiaDe.set(x.h.id, { id: idDeLaGuia(x.h.id), url: reusada.url }); continue }
+    if (!cabe()) { fichas.push(fichaNueva(clave(x.h.id, 'tope-guia-de-la-serie'), 'chequeo', 'imagen_clave', 'sugerencia', `la serie${deLa(x.h.id)} quedó sin imagen guía: no cabía otra imagen en el tope del paso (US$ ${tope.toFixed(2)})`, 'tope del paso', 'la serie va solo con su encuadre y su luz')); continue }
+    const r = await pedir(promptDeLaGuia(s), null)
+    if (!r.ok) { fichas.push(fichaNueva(clave(x.h.id, 'falla-guia-de-la-serie'), 'chequeo', 'imagen_clave', 'sugerencia', `el generador no devolvió la imagen guía de la serie${deLa(x.h.id)}: ${r.error}`, 'generador de imágenes', 'la serie va solo con su encuadre y su luz')); continue }
+    guiaDe.set(x.h.id, { id: idDeLaGuia(x.h.id), url: r.url })
+    guias.push({ propuesta: x.h.id, url: r.url, costo_usd: r.costo_usd, ...(r.generation_id ? { generation_id: r.generation_id } : {}) })
+  }
+  const tandas = prep.map(({ h, planos, personajes, estiloRefs }) => {
     const nombradas = planos.flatMap((x) => (x.foto_id ? [{ id: x.foto_id }] : []))
     const aptas: FotoDeReferencia[] = fotosDeReferencia(propias, Array.isArray(cands) ? [...nombradas.filter((n) => cands.some((c) => c.id === n.id && !c.cercana)), ...cands] : nombradas)
-    const { pedidos, no_aptas } = pedidosDeImagenClave({ ...(pedidoComoElVideoEncendido(pl) ? { pedido_como_el_video: true } : {}), planos, aptas, proporcion: b.proporcion, rotar: Array.isArray(cands), personajes, propias: propiasRef, no_cambia: h.no_cambia, ...kitsDeLaHoja(kits, h.id) })
+    const { pedidos, no_aptas } = pedidosDeImagenClave({ ...(pedidoComoElVideoEncendido(pl) ? { pedido_como_el_video: true } : {}), planos, aptas, proporcion: b.proporcion, rotar: Array.isArray(cands), personajes, propias: propiasRef, no_cambia: h.no_cambia, ...kitsDeLaHoja(kits, h.id), ...(h.serie ? { serie: h.serie, guia_de_la_serie: guiaDe.get(h.id) ?? null } : {}) })
     for (const q of pedidos) if (q.personajes_sin_foto?.length) fichas.push(fichaNueva(clave(h.id, `personaje-sin-foto-${q.n}`), 'chequeo', 'imagen_clave', 'sugerencia', `el plano ${q.n}${deLa(h.id)} muestra a ${q.personajes_sin_foto.map((x) => `«${x}»`).join(', ')} sin foto ni marca de creación nueva: se dibuja nuevo desde su descripción, no como uno que ya existe`, 'hoja de planos de la mesa', 'la mesa puede nombrar su foto o marcarlo «creación nueva»'))
     for (const x of no_aptas) {
       const otra = pedidos.find((q) => q.n === x.n)?.foto
       fichas.push(fichaNueva(clave(h.id, `foto-no-apta-${x.n}`), 'chequeo', 'imagen_clave', 'sugerencia', `la hoja${deLa(h.id)} pide la foto «${x.id}» para el plano ${x.n}, pero no sirve de referencia (no es propia, no tiene dirección o no muestra el producto): ${otra ? `se usa «${otra.id}»` : 'se genera desde la hoja'}`, 'fotos propias del cliente', 'mirar que el producto sea el real'))
     }
     if (!planos.length) fichas.push(fichaNueva(clave(h.id, 'sin-planos'), 'chequeo', 'imagen_clave', 'sugerencia', `no hubo imágenes clave${deLa(h.id)}: su hoja no trae planos`, 'hoja de planos de la mesa', 'esa propuesta se presenta sin storyboard'))
-    return { id: h.id, planos, pedidos, hechas: [] as ImagenClaveDelPlano[] }
+    return { id: h.id, planos, pedidos, hechas: [] as ImagenClaveDelPlano[], estilo: estiloRefs.fotos }
   })
   // 1 · el arranque de cada plano, propuesta por propuesta
   for (const t of tandas) {
     for (const ped of t.pedidos) {
       if (!cabe()) { fichas.push(fichaNueva(clave(t.id, `tope-${ped.n}`), 'chequeo', 'imagen_clave', 'sugerencia', `el plano ${ped.n}${deLa(t.id)} quedó sin imagen clave: no cabía otra imagen en el tope del paso (US$ ${tope.toFixed(2)}; van US$ ${costo.toFixed(4)})`, 'tope del paso', 'su clip sale desde su foto o su texto')); continue }
-      const r = await pedir(ped.prompt, ped.foto, ped.otras_fotos)
+      // S4-09 (a) · las referencias de estilo van DETRÁS de las fotos del plano; lo que se anota de «foto real usada» sigue siendo solo la del plano
+      const conE = conReferenciasDeEstilo(ped.prompt, ped.foto, ped.otras_fotos, t.estilo)
+      if (conE.fuera?.length) fichas.push(fichaNueva(clave(t.id, `estilo-sin-lugar-${ped.n}`), 'chequeo', 'imagen_clave', 'sugerencia', textoSinLugarParaElEstilo(`la imagen clave del plano ${ped.n}${deLa(t.id)}`, conE.fuera), 'referencias de estilo de la hoja (S4-09)', 'la imagen sigue el estilo por el texto y las referencias que sí entraron'))
+      const r = await pedir(conE.prompt, conE.foto, conE.otras)
       if (!r.ok) { fichas.push(fichaNueva(clave(t.id, `falla-${ped.n}`), 'chequeo', 'imagen_clave', 'sugerencia', `el generador no devolvió la imagen clave del plano ${ped.n}${deLa(t.id)}: ${r.error}`, 'generador de imágenes', 'su clip sale desde su foto o su texto')); continue }
       const usada = !!ped.foto && r.referencia?.usada === true
       if (ped.foto && !usada) fichas.push(fichaNueva(clave(t.id, `sin-foto-${ped.n}`), 'chequeo', 'imagen_clave', 'sugerencia', `la imagen clave del plano ${ped.n}${deLa(t.id)} se generó sin la foto real «${ped.foto.id}» (${r.referencia?.motivo ?? 'sin motivo'}): el producto puede no ser el del cliente`, 'fotos propias del cliente', 'mirar que el producto sea el real'))
@@ -799,7 +850,9 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
       if (fase !== 'borrador' || !ped.prompt_cierre || !h) continue
       if (!cabe()) { fichas.push(fichaNueva(clave(t.id, `tope-cierre-${ped.n}`), 'chequeo', 'imagen_clave', 'sugerencia', `el plano ${ped.n}${deLa(t.id)} dura más de ${SEGUNDOS_PARA_DOS_CUADROS} s y quedó con un solo cuadro: no cabía el de cierre en el tope del paso (US$ ${tope.toFixed(2)})`, 'tope del paso', 'el borrador muestra solo cómo arranca')); continue }
       const foto = h.referencia_usada ? ped.foto : null
-      const r = await pedir(ped.prompt_cierre, foto, foto ? ped.otras_fotos : undefined)
+      const conE = conReferenciasDeEstilo(ped.prompt_cierre, foto, foto ? ped.otras_fotos : undefined, t.estilo)
+      if (conE.fuera?.length) fichas.push(fichaNueva(clave(t.id, `estilo-sin-lugar-cierre-${ped.n}`), 'chequeo', 'imagen_clave', 'sugerencia', textoSinLugarParaElEstilo(`el cuadro de cierre del plano ${ped.n}${deLa(t.id)}`, conE.fuera), 'referencias de estilo de la hoja (S4-09)', 'el cuadro sigue el estilo por el texto y las referencias que sí entraron'))
+      const r = await pedir(conE.prompt, conE.foto, conE.otras)
       if (!r.ok) { fichas.push(fichaNueva(clave(t.id, `falla-cierre-${ped.n}`), 'chequeo', 'imagen_clave', 'sugerencia', `el generador no devolvió el cuadro de cierre del plano ${ped.n}${deLa(t.id)}: ${r.error}`, 'generador de imágenes', 'el borrador muestra solo cómo arranca')); continue }
       ;(h.imagenes ??= [h.url]).push(r.url)
       h.costo_usd = +(h.costo_usd + r.costo_usd).toFixed(6)
@@ -812,10 +865,10 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
   let artefacto: ImagenesClave
   if (fase === 'final') {
     const sin = sinDe(tandas[0])
-    artefacto = { fase, calidad, planos: tandas[0].hechas, hay_imagenes: alguna && !enc.dry_run, ...(enc.dry_run ? { simulado: true } : {}), ...(sin.length ? { planos_sin_imagen: sin } : {}), ...(kits.length ? { kits } : {}) }
+    artefacto = { fase, calidad, planos: tandas[0].hechas, hay_imagenes: alguna && !enc.dry_run, ...(enc.dry_run ? { simulado: true } : {}), ...(sin.length ? { planos_sin_imagen: sin } : {}), ...(kits.length ? { kits } : {}), ...(guias.length ? { guias_de_serie: guias } : {}) }
   } else {
     const propuestas = tandas.map((t) => { const sin = sinDe(t); return { id: t.id as string, planos: t.hechas, costo_usd: +t.hechas.reduce((m, h) => m + h.costo_usd, 0).toFixed(6), ...(sin.length ? { planos_sin_imagen: sin } : {}) } })
-    artefacto = { fase, calidad, planos: [], propuestas, hay_imagenes: false, ...(enc.dry_run ? { simulado: true } : {}), ...(kits.length ? { kits } : {}) }
+    artefacto = { fase, calidad, planos: [], propuestas, hay_imagenes: false, ...(enc.dry_run ? { simulado: true } : {}), ...(kits.length ? { kits } : {}), ...(guias.length ? { guias_de_serie: guias } : {}) }
   }
   return { res: { costo_usd: +costo.toFixed(6), artefacto: artefacto as unknown as Record<string, unknown>, ...(fichas.length ? { fichas } : {}), reemplazar_fichas: reemplazar }, ...(gastos.length ? { gastos } : {}) }
 }
@@ -1214,7 +1267,7 @@ async function enviarBorradores(P: Puertos, enc: Encargo, pl: Plantilla, paso: P
   if (!propuestasDe(e)?.propuestas?.length) return pasa('sin_propuestas')
   if (faseDeProduccion(e) !== 'borrador') return pasa('propuesta_aprobada')
   const b = baseV(e)
-  const arm = pedidosDeLosBorradores({ e, enc, brief: b.brief, fotos: b.F.fotos, relacion: b.proporcion, resolucion, catalogo: catalogoDelEncargo(b), ...(audioSoloDeLaEscena(pl) ? { musica_propia: true } : {}), ...(pedidoComoElVideoEncendido(pl) ? { pedido_como_el_video: true } : {}) })
+  const arm = pedidosDeLosBorradores({ e, enc, brief: b.brief, fotos: b.F.fotos, relacion: b.proporcion, resolucion, catalogo: catalogoDelEncargo(b), ...(audioSoloDeLaEscena(pl) ? { musica_propia: true } : {}), ...(pedidoComoElVideoEncendido(pl) ? { pedido_como_el_video: true } : {}), ...(seriePorEtapasEncendida(pl.limites) ? { serie_por_etapas: true } : {}) })
   if (!arm.pedidos.length) return { res: { costo_usd: 0, artefacto: { fase: 'borrador', resolucion, costo_usd: 0, propuestas: arm.ids.map((id) => ({ id, url: null, costo_usd: 0, planos: 0, error: arm.errores.find((x) => x.id === id)?.error ?? 'sin planos' })) } satisfies BorradoresDeVideo as unknown as Record<string, unknown> } }
   if (!P.video) return { fallido: 'el puerto del brazo de video no está configurado' }
   const tope = Math.max(0, Math.min(paso.tope_usd, +(pl.limites.tope_encargo_usd - e.gasto_usd).toFixed(4)))
@@ -1469,7 +1522,7 @@ export function gastosDelVideo(res: Extract<ResultadoDelBrazo, { ok: true }>, re
 
 /** lo que el brazo entregó (o no): lo trae el vigía tras sondear, o una prueba */
 export type ResultadoDelBrazo =
-  | { ok: true; status: 'completed'; video_url: string; url_proveedor: string | null; costo_usd: number; expires_at: string | null; copia: 'bucket' | 'solo_proveedor'; aviso: string | null; /** camino B · los clips unidos (cada uno es un gasto en el libro) */ planos?: Array<{ n: number; request_id: string; costo_usd: number; video_url: string }>; /** 18-nov · T5 tramo 3 */ compuesto?: InfoDelCompuesto; /** M14 · los clips sueltos, sin unir (el director los mira antes) */ por_unir?: true; /** 10-dic · E2 · el borrador del oído para el agente */ por_subtitular?: true; oido?: OidoDeLaPieza; subtitulado_pendiente?: ComposicionGuardada }
+  | { ok: true; status: 'completed'; video_url: string; url_proveedor: string | null; costo_usd: number; expires_at: string | null; copia: 'bucket' | 'solo_proveedor'; aviso: string | null; /** camino B · los clips unidos (cada uno es un gasto en el libro) */ planos?: Array<{ n: number; request_id: string; costo_usd: number; video_url: string }>; /** 18-nov · T5 tramo 3 */ compuesto?: InfoDelCompuesto; /** 21-dic · M6 */ medida_del_sonido?: MedidaDelSonido; /** M14 · los clips sueltos, sin unir (el director los mira antes) */ por_unir?: true; /** 10-dic · E2 · el borrador del oído para el agente */ por_subtitular?: true; oido?: OidoDeLaPieza; subtitulado_pendiente?: ComposicionGuardada }
   | { ok: false; status: string; error: string; /** 17-nov · §2 de CC7 · camino B: lo que el proveedor YA cobró aunque el video falle */ cobrado?: ClipCobrado[] }
 
 /** 17-nov · S2-4 tramo 4 · lo que vuelve del lote de borradores: uno por propuesta + los clips que se cobraron (un gasto por clip) */
@@ -1504,7 +1557,7 @@ export async function recibirVideo(P: Puertos, encargoId: string, n: number, res
     return fallar(P, { ...enc, estado_del_motor: e2, gasto_usd: e2.gasto_usd }, `el brazo de video no entregó (${res.status}): ${res.error}${textoDeLoCobrado(cobrado)}`)
   }
   const costo = Math.max(0, Number(res.costo_usd) || 0)
-  const v: VideoDelEncargo = { request_id, status: 'completed', simulado: false, video_url: res.por_unir ? null : res.video_url, url_proveedor: res.url_proveedor, copia: res.copia, costo_usd: costo, costo_estimado_usd: envio?.costo_estimado_usd ?? 0, expires_at: res.expires_at, enviado_en: envio?.enviado_en ?? ahora, terminado_en: ahora, aviso: res.aviso, ...(res.planos ? { planos: res.planos } : {}), ...(res.compuesto ? { compuesto: res.compuesto } : {}), ...(res.por_unir ? { por_unir: true as const } : {}), ...(res.por_subtitular ? { por_subtitular: true as const, oido: res.oido, subtitulado_pendiente: res.subtitulado_pendiente } : {}), ...(envio?.director ? { director: envio.director } : {}) }
+  const v: VideoDelEncargo = { request_id, status: 'completed', simulado: false, video_url: res.por_unir ? null : res.video_url, url_proveedor: res.url_proveedor, copia: res.copia, costo_usd: costo, costo_estimado_usd: envio?.costo_estimado_usd ?? 0, expires_at: res.expires_at, enviado_en: envio?.enviado_en ?? ahora, terminado_en: ahora, aviso: res.aviso, ...(res.planos ? { planos: res.planos } : {}), ...(res.compuesto ? { compuesto: res.compuesto } : {}), ...(res.medida_del_sonido ? { medida_del_sonido: res.medida_del_sonido } : {}), ...(res.por_unir ? { por_unir: true as const } : {}), ...(res.por_subtitular ? { por_subtitular: true as const, oido: res.oido, subtitulado_pendiente: res.subtitulado_pendiente } : {}), ...(envio?.director ? { director: envio.director } : {}) }
   const nuevo = registrarPaso(e, pl, sig.indice, { costo_usd: costo, artefacto: v as unknown as Record<string, unknown>, ...(sig.vuelta ? { vuelta: sig.vuelta } : {}) })
   const gastos = gastosDelVideo(res, request_id)
   await P.almacen.guardar({
@@ -1687,7 +1740,7 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
     : locu === undefined ? { voz: [], aviso: AVISO_LOCUCION_SIN_ARTEFACTO, avisos: [] }
     // 29-dic · M10 (a) · pedido de CC7 · por plano (`porPlano`): en una corrida, la voz de cada plano de adentro cae en el inicio de SU plano dentro del clip
     : vozDeLaPieza(locu, porPlano)
-  const sonEfectos = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: !!pl && musicaPropiaEncendida(pl), refuerzo: refuerzoDeLosEfectos(pl), efectos_despues: efectosVanDespues(pl, sonidoEncendido(pl)), planos: g?.planos ?? [], clips: porPlano, voz: vz.voz, ...(video?.kitSonoro ? { kit: () => video.kitSonoro!(enc.client_id) } : {}) })
+  const sonEfectos = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: !!pl && musicaPropiaEncendida(pl), refuerzo: refuerzoDeLosEfectos(pl), medidos: efectosMedidosEncendido(pl), efectos_despues: efectosVanDespues(pl, sonidoEncendido(pl)), planos: g?.planos ?? [], clips: porPlano, voz: vz.voz, ...(video?.kitSonoro ? { kit: () => video.kitSonoro!(enc.client_id) } : {}) })
   // lo de la voz va en el aviso de la pieza (la lista `avisos` es de los efectos de la hoja)
   const avisoDeVoz = [vz.aviso, ...vz.avisos].filter(Boolean).join(' · ')
   const son = avisoDeVoz ? { ...sonEfectos, aviso: [sonEfectos.aviso, avisoDeVoz].filter(Boolean).join(' · ') } : sonEfectos
@@ -1696,7 +1749,7 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   const avisoDeSonido = avisoDelSonido(son, u.aviso_de_sonido)
   const costo = +l.clips.reduce((s, c) => s + c.costo_usd, 0).toFixed(4)
   const vence = l.clips.map((c) => c.expires_at).filter((x): x is string => !!x).sort()[0] ?? null
-  const unido: VideoUnido = { ok: true, status: 'completed', video_url: u.video_url, url_proveedor: null, costo_usd: costo, expires_at: vence, copia: 'bucket', aviso: conAvisosDeContinuidad(avisoDeSonido, envioDe(enc.estado_del_motor)?.avisos_de_continuidad), planos: l.clips.map((c) => ({ n: c.n, request_id: c.request_id, costo_usd: c.costo_usd, video_url: c.video_url })) }
+  const unido: VideoUnido = { ok: true, status: 'completed', video_url: u.video_url, url_proveedor: null, costo_usd: costo, expires_at: vence, copia: 'bucket', aviso: conAvisosDeContinuidad(avisoDeSonido, envioDe(enc.estado_del_motor)?.avisos_de_continuidad), planos: l.clips.map((c) => ({ n: c.n, request_id: c.request_id, costo_usd: c.costo_usd, video_url: c.video_url })), ...(u.medida_del_sonido ? { medida_del_sonido: u.medida_del_sonido } : {}) }
   // 18-nov · T5 tramo 3 · con `componer` encendido el unido pasa por el servicio de render (en seco, nunca: no hay video real)
   if (unido.video_url.startsWith(PREFIJO_DRY)) return unido
   // 21-dic · M4 (2) · 🟡 de CC6/CC7 en #1388 · si la pieza no se compone, los efectos pedidos no salen: se avisa (nada en silencio)
