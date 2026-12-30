@@ -107,6 +107,29 @@ describe('S4-01 · rediseño #1405 · el camino real: del guion guardado a la co
     ])
     expect(a.avisos).toContain('plano 2: el movimiento del sujeto no se dibuja: la cámara ya hace «Cámara que respira» en ese plano')
   })
+  it('🔴 p04 (CC5 30-dic) · en una pieza de 3 planos donde solo el 2 trae sujeto, la animación cae solo en el plano 2, en sus segundos reales', () => {
+    const HOJA3 = [
+      '## Plano 1 · 0–4 s', 'Se ve: la vitrina', 'Punto de luz: la ventana · desde la izquierda · el pan',
+      '## Plano 2 · 4–8 s', 'Se ve: el mostrador', 'Sujeto: la mano toma el pan · anticipa 0,5 · arranca 1 · frena 2,5', 'Punto de luz: la lámpara · desde arriba · la mano',
+      '## Plano 3 · 8–11 s', 'Se ve: la puerta', 'Punto de luz: la calle · desde atrás · la puerta',
+      '## Pie', 'Ven', '## Etiquetas', '#hoy',
+    ].join('\n')
+    // sin preguntas (la mesa ya gastó las suyas), los planos sin «Sujeto:» se avisan y van sin la pista: es el camino real en que solo un plano trae sujeto
+    const g = traducirGuion(HOJA3, { pistasDelPlano: true, maxPreguntas: 0 })
+    expect(g.planos?.map((p) => 'sujeto' in p)).toEqual([false, true, false])
+    expect(g.avisos.some((x) => x.includes('los planos 1, 3 no dicen «Sujeto:»'))).toBe(true)
+    const a = armarVideoCompuesto({ ...entrada(planosParaComponer(g)), clips: [{ n: 1, cortar_a_s: 3.5 }, { n: 2, cortar_a_s: 4 }, { n: 3, cortar_a_s: 3 }] })
+    if (!a.ok) throw new Error(a.motivo)
+    // el plano 2 empieza en 3,5 s (el corte del plano 1): sube a la base en el corte, retrocede (anticipa 0,5 → arranca 1), llega (rebota hasta frena 2,5) y vuelve al final
+    expect(a.pedido.animaciones).toEqual([
+      { capa: 'camara', propiedad: 'escala', desde: 3.5, hasta: r4(3.5 + R), de: 1, a: base, curva: 'lineal' },
+      { capa: 'camara', propiedad: 'escala', desde: 4, hasta: 4.5, de: base, a: retrocede, curva: 'anticipa' },
+      { capa: 'camara', propiedad: 'escala', desde: 4.5, hasta: 6, de: retrocede, a: llega, curva: 'rebota' },
+      { capa: 'camara', propiedad: 'escala', desde: r4(7.5 - R), hasta: 7.5, de: llega, a: 1, curva: 'lineal' },
+    ])
+    expect(a.pedido.animaciones?.every((x) => x.desde >= 3.5 && x.hasta <= 7.5)).toBe(true)
+    expect(a.pedido.animaciones?.find((x) => x.curva === 'anticipa')).toMatchObject({ desde: 4, hasta: 4.5 })
+  })
   it('🔴 apagado: el guion no trae sujeto y el pedido es el de siempre (solo la receta de cámara)', () => {
     const off = traducirGuion(HOJA)
     expect(off.planos?.some((p) => 'sujeto' in p)).toBe(false)
