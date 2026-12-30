@@ -300,4 +300,39 @@ describe('S4-09 (a) · las referencias nunca pasan el máximo de fotos del gener
     expect(f?.que).toBe(textoSinLugarParaElEstilo('la imagen clave del plano 1', [extras[1]]))
     expect(f?.que).toContain('«estilo-extra-2»')
   })
+  // 30-dic · pedido de CC5 (o06): el cuadro de cierre de un plano largo y lleno también deja su ficha
+  it('🔴 o06 · el cuadro de cierre de un plano largo y casi lleno lleva solo las que caben y deja su ficha `estilo-sin-lugar-cierre-…`', async () => {
+    const paso = VIDEO_MESA.pasos.find((p) => p.clave === PASO_IMAGENES_CLAVE)!
+    const extras = [otra(1), otra(2)]
+    const LARGO: PlanoDeLaHoja[] = [{ n: 1, desde: 0, hasta: 8, se_ve: 'la mesa de la panadería', producto: false, foto_id: F0.id, fotos_extra: FOTOS.slice(1, 15).map((f) => f.id), estado_final: 'la mesa ya servida' }]
+    const e = { id: 'enc-1', client_id: 'cli-1', familia: 'video_mesa', dry_run: false, estado_del_motor: {
+      ultimo: 1, pasos_ejecutados: 4, gasto_usd: 3, vueltas: {}, fichas: [],
+      artefactos: {
+        encargo: { version: 1, version_consumida: 1, datos: { brief: { texto: 'FILA', red: 'instagram' }, proporcion: '9:16', F: { fotos: [...FOTOS, ...extras] } } },
+        guion: { version: 1, version_consumida: 0, datos: { planos: LARGO, personajes: [], estilo: ACUARELA(extras.map((f) => f.id)) } },
+        // el cierre de un plano largo es del BORRADOR: va con las propuestas
+        propuestas_video: { version: 1, version_consumida: 1, datos: { ronda: 1, propuestas: [{ id: 'P1', guion: { planos: LARGO, personajes: [], estilo: ACUARELA(extras.map((f) => f.id)) } }] } },
+      },
+    } as unknown as Estado }
+    const M = crearMemoria({})
+    const PL: Plantilla = { ...VIDEO_MESA, limites: { ...VIDEO_MESA.limites, imagen_clave: { ...CALIDAD_DE_IMAGEN_CLAVE, referencias_de_estilo: true } } as never }
+    const s = await ejecutarCodigoV(M.P, e as never, PL, paso)
+    // el arranque y el cierre, los dos con el plano lleno
+    expect(M.llamadas.imagen).toBe(2)
+    expect(M.llamadas.imagenOtras[1]).toEqual([...FOTOS.slice(1, 15).map((f) => f.id), 'estilo-extra-1'])
+    const fichas = (s.res.fichas ?? []) as Array<{ id: string; que: string }>
+    const f = fichas.find((x) => x.id.endsWith('estilo-sin-lugar-cierre-1'))
+    expect(f, JSON.stringify(fichas.map((x) => x.id))).toBeDefined()
+    expect(f!.que.startsWith('el cuadro de cierre del plano 1')).toBe(true)
+    expect(f!.que).toContain('va sin la referencia de estilo «estilo-extra-2»')
+    // y el arranque deja la suya, distinta
+    expect(fichas.some((x) => x.id.endsWith('estilo-sin-lugar-1'))).toBe(true)
+  })
+  // 30-dic · CC5 (o02): la lámina pide con UNA foto a lo más y las referencias son 5 a lo más, así que hoy nunca le falta lugar (su ficha es defensiva).
+  //   Si alguien sube el máximo de referencias hasta no caber junto a la foto de la lámina, esta cae y pide la prueba de la ficha de la lámina.
+  it('🔴 o02 · la lámina (1 foto + hasta MAX_REFERENCIAS_DE_ESTILO) siempre cabe en el máximo del generador', () => {
+    expect(1 + MAX_REFERENCIAS_DE_ESTILO).toBeLessThanOrEqual(MAX_FOTOS_POR_IMAGEN)
+    const refs = Array.from({ length: MAX_REFERENCIAS_DE_ESTILO }, (_, i) => otra(i + 1))
+    expect(conReferenciasDeEstilo('P', foto(F0), undefined, refs).fuera).toBeUndefined()
+  })
 })
