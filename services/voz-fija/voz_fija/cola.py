@@ -16,9 +16,9 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Sequence
 
-from .logica import LIMITES, PedidoDeVoz, a_wav, duracion_s
+from .logica import EXPRESIONES, LIMITES, RITMO, PedidoDeVoz, a_pcm, duracion_s, wav_de_pcm
 
-#: el motor: (texto, voz) → muestras en [-1, 1] a 24 kHz
+#: el motor: (texto, voz, idioma=…, exaggeration=…) → muestras en [-1, 1] a 24 kHz (22-dic · S4-16 (b): idioma y expresión del pedido)
 Motor = Callable[[str, str], Sequence[float]]
 
 
@@ -36,8 +36,13 @@ class Trabajo:
 
 
 class Cola:
-    def __init__(self, motor: Motor, reloj: Callable[[], float] = time.time) -> None:
+    def __init__(self, motor: Motor, reloj: Callable[[], float] = time.time, estirar: Callable[[bytes, float], bytes] | None = None) -> None:
         self._motor = motor
+        # 22-dic · el ritmo (atempo) después de generar; se inyecta para probar sin ffmpeg
+        if estirar is None:
+            from .ritmo import estirar as estirar_con_ffmpeg
+            estirar = estirar_con_ffmpeg
+        self._estirar = estirar
         self._reloj = reloj
         self._trabajos: dict[str, Trabajo] = {}
         self._cerrojo = threading.Lock()
@@ -50,8 +55,8 @@ class Cola:
         with self._cerrojo:
             t = self._trabajos.get(p.clave)
             if t is not None:
-                if (t.pedido.texto, t.pedido.voz) != (p.texto, p.voz):
-                    return 409, {'error': 'esa clave ya es de otro pedido (otro texto u otra voz)'}
+                if (t.pedido.texto, t.pedido.voz, t.pedido.idioma, t.pedido.expresion, t.pedido.ritmo) != (p.texto, p.voz, p.idioma, p.expresion, p.ritmo):
+                    return 409, {'error': 'esa clave ya es de otro pedido (otro texto, otra voz, otro idioma, otra expresión u otro ritmo)'}
                 if t.estado == 'fallo':  # pedirlo otra vez reintenta
                     self._encolar(t)
                     self._hay.notify()
@@ -92,10 +97,19 @@ class Cola:
             p = t.pedido
         t0 = self._reloj()
         try:
-            muestras = list(self._motor(p.texto, p.voz))
+            muestras = list(self._motor(p.texto, p.voz, idioma=p.idioma, exaggeration=EXPRESIONES[p.expresion]))
             error = None if muestras else 'el motor no devolvió audio'
         except Exception as e:  # el motor falló: se anota, el servicio sigue
             muestras, error = [], f'el motor no pudo hablar ({type(e).__name__})'
+        pcm = b''
+        if not error:
+            pcm = a_pcm(muestras)
+            if p.ritmo != RITMO:  # 22-dic · el ritmo, después de generar; si falla, la locución falla (no sale a la velocidad de siempre callada)
+                try:
+                    pcm = self._estirar(pcm, p.ritmo)
+                    error = None if len(pcm) >= 2 else 'el ritmo dejó el audio vacío'
+                except Exception as e:
+                    error = f'no se pudo aplicar el ritmo ({type(e).__name__})'
         ms = int((self._reloj() - t0) * 1000)
         with self._cerrojo:
             t.terminado_en = self._reloj()
@@ -103,7 +117,7 @@ class Cola:
             if error:
                 t.estado, t.error, t.wav, t.duracion_s = 'fallo', error, None, None
             else:
-                t.estado, t.error, t.wav, t.duracion_s = 'listo', None, a_wav(muestras), duracion_s(len(muestras))
+                t.estado, t.error, t.wav, t.duracion_s = 'listo', None, wav_de_pcm(pcm), duracion_s(len(pcm) // 2)
             self._olvidar_viejos()
         return True
 
@@ -132,7 +146,8 @@ class Cola:
             del self._trabajos[terminados.pop(0).pedido.clave]
 
     def _vista(self, t: Trabajo) -> dict:
-        v: dict = {'clave': t.pedido.clave, 'estado': t.estado, 'voz': t.pedido.voz}
+        # 22-dic · S4-16 (b) · el estado dice con qué idioma y expresión se lee: la plataforma no acepta un audio que no los cumpla
+        v: dict = {'clave': t.pedido.clave, 'estado': t.estado, 'voz': t.pedido.voz, 'idioma': t.pedido.idioma, 'expresion': t.pedido.expresion, 'ritmo': t.pedido.ritmo}
         if t.estado == 'en_cola':
             v['delante'] = sum(1 for x in self._trabajos.values() if x.estado == 'generando' or (x.estado == 'en_cola' and x.orden < t.orden))
         if t.estado == 'listo':
