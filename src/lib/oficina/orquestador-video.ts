@@ -69,6 +69,7 @@ import { limpiezaDeLaLista, tomasDeLaLimpieza } from './video/eleccion-de-limpie
 import { audioSoloDeLaEscena, musicaPropiaEncendida } from './video/audio-del-clip'
 import { cuadroExactoEncendido } from './video/cuadro-exacto'
 import { AVISO_LOCUCION_SIN_ARTEFACTO, avisosDeLaMedida, efectosMedidosEncendido, locucionEncendida, mezclaDeLaPieza, refuerzoDeLosEfectos, sonidoEncendido, vozDeLaPieza, type ClipEnOrden, type MedidaDelSonido, type MezclaDelUnidor, type PlanoConSonido } from './video/mezcla'
+import { golpeDeLaPieza } from './video/golpe-del-corte'
 import { artefactoDeColocar, colocacionLegible, CONTRATO_DE_LA_COLOCACION, efectosAColocar, efectosQueSuenan, efectosVanDespues, ESQUEMA_COLOCACION, leerColocacion, loteDelPaso, lotesDeLasTiras, mezclaDeLosColocados, PASO_PONER_EFECTOS, PASO_TIRAS_DE_EFECTOS, tareaDeLaColocacion, type ColocacionJunta, type EfectoAColocar, type ImagenDeLaTira, type LoteDeLaTira } from './video/efectos-mirando'
 import { leerListaDeCortes as leerLaListaDeCortes, sonidoDeLaLista, VERSION_DE_LA_LISTA_DE_CORTES } from './video/cortes'
 import { comoPedidoDelBrazo, cotizarYEnviar, encuadrarFotos, leerPlanos, separarPagados, textoDeLoCobrado, unirClips, type ClipCobrado, type PlanoEnviado } from './video/motor-planos'
@@ -1750,8 +1751,12 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
     : locu === undefined ? { voz: [], aviso: AVISO_LOCUCION_SIN_ARTEFACTO, avisos: [] }
     // 29-dic · M10 (a) · pedido de CC7 · por plano (`porPlano`): en una corrida, la voz de cada plano de adentro cae en el inicio de SU plano dentro del clip
     : vozDeLaPieza(locu, porPlano)
-  const sonEfectos = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: !!pl && musicaPropiaEncendida(pl), refuerzo: refuerzoDeLosEfectos(pl), medidos: efectosMedidosEncendido(pl), efectos_despues: efectosVanDespues(pl, sonidoEncendido(pl)), planos: g?.planos ?? [], clips: porPlano, voz: vz.voz, ...(video?.kitSonoro ? { kit: () => video.kitSonoro!(enc.client_id) } : {}) })
+  // 30-dic · ORDEN (C) · el sonido de los cortes que eligió la propuesta: el papel en el segundo 0 del plano que entra en cada corte (apagado = como hoy)
+  const golpe = golpeDeLaPieza(g, l.clips, pl)
+  const sonEfectos0 = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: !!pl && musicaPropiaEncendida(pl), refuerzo: refuerzoDeLosEfectos(pl), medidos: efectosMedidosEncendido(pl), efectos_despues: efectosVanDespues(pl, sonidoEncendido(pl)), planos: golpe.planos, clips: porPlano, voz: vz.voz, ...(video?.kitSonoro ? { kit: () => video.kitSonoro!(enc.client_id) } : {}) })
   // lo de la voz va en el aviso de la pieza (la lista `avisos` es de los efectos de la hoja)
+  // lo que el golpe no puso va en el aviso de la pieza (no son efectos de la hoja que faltaron)
+  const sonEfectos: { mezcla?: MezclaDelUnidor; aviso?: string; avisos: string[] } = golpe.avisos.length ? { ...sonEfectos0, aviso: [sonEfectos0.aviso, ...golpe.avisos].filter(Boolean).join(' · ') } : sonEfectos0
   const avisoDeVoz = [vz.aviso, ...vz.avisos].filter(Boolean).join(' · ')
   const son = avisoDeVoz ? { ...sonEfectos, aviso: [sonEfectos.aviso, avisoDeVoz].filter(Boolean).join(' · ') } : sonEfectos
   const u = await unirClips(P, enc, l.clips, rea?.relacion ?? ped?.relacion ?? '9:16', rea?.resolucion ?? ped?.resolucion ?? '720p', ahora.getTime(), 'video-unido', son.mezcla, cuadroExactoEncendido(pl))
@@ -2023,7 +2028,7 @@ export function efectosColocadosLegible(e: Estado): string {
   return v?.efectos_colocados && v.efectos_colocados.en_video === v.video_url && typeof v.efectos_colocados.legible === 'string' ? v.efectos_colocados.legible : ''
 }
 /** los planos con su sonido y los clips en el orden de la pieza: la MISMA entrada que la mezcla de hoy (el grabado, de su lista; la mesa, del guion y de lo enviado) */
-export function entradaDeLosEfectos(e: Estado): { planos: PlanoConSonido[]; clips: ClipEnOrden[] } {
+export function entradaDeLosEfectos(e: Estado, pl?: Pick<Plantilla, 'limites'> | null): { planos: PlanoConSonido[]; clips: ClipEnOrden[] } {
   const crudo = datos(e, ARTEFACTO_LISTA)
   if (crudo && crudo.verificada === true) {
     const l = leerLaListaDeCortes({ version: VERSION_DE_LA_LISTA_DE_CORTES, ...crudo })
@@ -2032,7 +2037,8 @@ export function entradaDeLosEfectos(e: Estado): { planos: PlanoConSonido[]; clip
   const g = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
   const rea = lineaRearmada(e)
   const clips = rea ? rea.clips.map((c) => ({ n: c.n, cortar_a_s: c.cortar_a_s })) : [...(envioDe(e)?.planos ?? [])].sort((a, b) => a.n - b.n).map((p) => ({ n: p.n, cortar_a_s: p.cortar_a_s }))
-  return { planos: (g?.planos ?? []) as PlanoConSonido[], clips }
+  // 30-dic · ORDEN (C) · el sonido de los cortes de la propuesta, también cuando los efectos se ponen al final (los avisos los dice la colocación)
+  return { planos: golpeDeLaPieza(g, clips, pl).planos as PlanoConSonido[], clips }
 }
 const fichaDeLosEfectos = (n: number, que: string) => fichaNueva(`efectos-${n}`, 'chequeo', 'efectos', 'sugerencia', que, 'dónde suena cada efecto de sonido', 'lo decide el director; no frena')
 
@@ -2046,7 +2052,7 @@ async function tirasDeEfectos(P: Puertos, enc: Encargo, pl: Plantilla): Promise<
   const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
   if (enc.dry_run || v?.simulado) return { res: { costo_usd: 0, artefacto: { hay_tiras: false, simulado: true } } }
   if (!v?.video_url) return sin('el brazo no entregó un video')
-  const ent = entradaDeLosEfectos(e)
+  const ent = entradaDeLosEfectos(e, pl)
   const total0 = +ent.clips.reduce((s, c) => s + c.cortar_a_s, 0).toFixed(3)
   const a = efectosAColocar(ent.planos, ent.clips, total0)
   if (!a.efectos.length) return sin('la hoja no trae efectos que colocar', false)
@@ -2092,7 +2098,7 @@ async function ponerEfectos(P: Puertos, enc: Encargo, pl: Plantilla): Promise<Sa
   const con = (que: string): SalidaCodigoV => ({ res: { costo_usd: 0, fichas: [fichaDeLosEfectos(n, que)], reemplazar_fichas: reemplazar } })
   const t = tirasDeLaPasada(e)
   const vigentes = t && t.del_video === v.video_url ? t : null
-  const ent = entradaDeLosEfectos(e)
+  const ent = entradaDeLosEfectos(e, pl)
   const total = vigentes?.duracion_s ?? +ent.clips.reduce((s, c) => s + c.cortar_a_s, 0).toFixed(3)
   const a = efectosAColocar(ent.planos, ent.clips, total)
   if (!a.efectos.length) return nada
