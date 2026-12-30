@@ -35,6 +35,11 @@ describe('M3 · la prueba de estilos · las piezas puras', () => {
     const r = estilosDeLaPrueba([{ id: 'P1', estilo: { clave: 'cine' } }, { id: 'P2', estilo: { clave: 'manual' } }, { id: 'P3', estilo: { clave: 'inventado' } }], CATALOGO_DE_ESTILOS, 3)
     expect(r.map((x) => [x.clave, x.propuesta])).toEqual([['cine', 'P1'], [CATALOGO_DE_ESTILOS[0].clave, null]])
     expect(estilosDeLaPrueba([], [cat('cine')], 3)).toEqual([])
+    // 🔴 CC5 #1398 c08 · la única propuesta trae el PRIMER estilo del catálogo: el relleno salta ese y toma el segundo; nunca el mismo dos veces (se pagaría dos veces la misma imagen sin nada que comparar)
+    const primero = CATALOGO_DE_ESTILOS[0].clave
+    const conElPrimero = estilosDeLaPrueba([{ id: 'P1', estilo: { clave: primero } }], CATALOGO_DE_ESTILOS, 3)
+    expect(conElPrimero.map((x) => [x.clave, x.propuesta])).toEqual([[primero, 'P1'], [CATALOGO_DE_ESTILOS[1].clave, null]])
+    expect(new Set(conElPrimero.map((x) => x.clave)).size).toBe(conElPrimero.length)
     // aunque la plantilla agregue un estilo con la clave «manual» al catálogo, no entra: el del manual del cliente no se prueba con una receta de aquí
     const conManual = [{ ...cat('cine'), clave: 'manual', nombre: 'Del manual' }, ...CATALOGO_DE_ESTILOS]
     expect(estilosDeLaPrueba([{ id: 'P1', estilo: { clave: 'manual' } }, { id: 'P2', estilo: { clave: 'cine' } }, { id: 'P3', estilo: { clave: 'documental' } }], conManual, 3).map((x) => x.clave)).toEqual(['cine', 'documental'])
