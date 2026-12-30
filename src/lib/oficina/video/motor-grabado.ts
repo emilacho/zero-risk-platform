@@ -29,7 +29,7 @@ export async function unirElGrabado(
   if (esMaterialDePractica(pedido)) return { ok: true, video_url: VIDEO_SIMULADO_DEL_GRABADO }
   if (!P.video?.unir) return { ok: false, error: 'el unidor de video no está conectado' }
   const base = {
-    clips: pedido.clips.map((c) => ({ url: c.url, desde: c.desde, segundos: c.segundos })),
+    clips: pedido.clips.map((c) => ({ url: c.url, desde: c.desde, segundos: c.segundos, ...(c.audio ? { audio: c.audio } : {}) })),
     relacion,
     resolucion,
     ...(pedido.encima.length ? { encima: pedido.encima } : {}),

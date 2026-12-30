@@ -33,6 +33,12 @@ describe('solo sonido · validación', () => {
     const v = validarUnir(pedido({ cuadro_exacto: false }), ALMACEN)
     expect(v.ok && v.opciones).toEqual({ solo_sonido: { voz_como_llave: false } })
   })
+  it('🔴 ola 2 · `solo_sonido` con `mezcla.efectos_medidos` → error (la pasada de solo sonido no mide); sin la medida sí va', () => {
+    expect(errores(pedido({ mezcla: { voz: [], musica: null, efectos: [efecto(2.3)], efectos_medidos: { abajo_db: 6 } } })).join(' ')).toContain('no va con `mezcla.efectos_medidos`')
+    expect(errores(pedido())).toEqual([])
+    const sinSolo = validarUnir({ clips: [final], relacion: '9:16', mezcla: { voz: [], musica: null, efectos: [efecto(2.3)], efectos_medidos: { abajo_db: 6 } } }, ALMACEN)
+    expect(sinSolo.ok).toBe(true)
+  })
   it('🔴 dos clips → error', () => { expect(errores(pedido({ clips: [final, final] })).join(' ')).toContain('UN solo clip') })
   it('🔴 un corte (`desde`) → error', () => { expect(errores(pedido({ clips: [{ ...final, desde: 1 }] })).join(' ')).toContain('no corta el clip') })
   it('🔴 tomas encima o cola → error', () => {

@@ -80,6 +80,12 @@ export interface ReferenciasDelPlano {
   texto: string
   /** los personajes del plano que viajan solo con su descripción (sin imagen) */
   sin_imagen: string[]
+  /**
+   * 22-dic · M16 (A) · CC4 · qué número de imagen lleva cada personaje en el pedido del clip (por su id), la MISMA cuenta que el texto:
+   * la imagen 1 es el primer cuadro (si hay) y después las de cada personaje, en el orden del plano · el que viaja sin imagen no está
+   * Lo lee `pedidosPorPlano` para decir «the blue figure is «Mesero» (Image 2)».
+   */
+  imagenes_de: Record<string, number[]>
 }
 
 /**
@@ -88,11 +94,12 @@ export interface ReferenciasDelPlano {
  */
 export function referenciasDelPlano(plano: Pick<Plano, 'n' | 'personajes'>, fichas: FichaDePersonaje[], primerCuadro: string | null, max = MAX_IMAGENES_POR_CLIP): ReferenciasDelPlano {
   const ids = plano.personajes ?? []
-  if (!ids.length) return { urls: [], texto: '', sin_imagen: [] }
+  if (!ids.length) return { urls: [], texto: '', sin_imagen: [], imagenes_de: {} }
   const cupo = Math.max(0, max - (primerCuadro ? 1 : 0))
   const urls: string[] = []
   const lineas: string[] = []
   const sin_imagen: string[] = []
+  const imagenes_de: Record<string, number[]> = {}
   for (const id of ids) {
     const f = fichas.find((x) => x.id === id)
     if (!f) continue
@@ -104,6 +111,7 @@ export function referenciasDelPlano(plano: Pick<Plano, 'n' | 'personajes'>, fich
     if (suyas) {
       const primera = desde + (primerCuadro ? 2 : 1)
       const ultima = primera + suyas - 1
+      imagenes_de[f.id] = Array.from({ length: suyas }, (_, k) => primera + k)
       lineas.push(f.foto_real
         ? `Image ${primera} is the real photo of the place «${f.nombre}»${como}: this is the real place; keep it exactly.${suyas > 1 ? ` Image ${ultima} is its reference plate (the same place from other angles); if they differ, the photo is the truth.` : ''}`
         : f.origen === 'kit'
@@ -114,9 +122,9 @@ export function referenciasDelPlano(plano: Pick<Plano, 'n' | 'personajes'>, fich
       lineas.push(`Character «${f.nombre}»${como}. Keep this look identical in every shot.`)
     }
   }
-  if (!lineas.length) return { urls: [], texto: '', sin_imagen }
+  if (!lineas.length) return { urls: [], texto: '', sin_imagen, imagenes_de }
   const inicio = urls.length && primerCuadro ? 'Image 1 is the opening frame of this shot: start from it (same composition, framing and light). ' : ''
-  return { urls, texto: `${inicio}${lineas.join(' ')}${soloReferencia(urls.length, primerCuadro ? 2 : 1)}`, sin_imagen }
+  return { urls, texto: `${inicio}${lineas.join(' ')}${soloReferencia(urls.length, primerCuadro ? 2 : 1)}`, sin_imagen, imagenes_de }
 }
 
 /**

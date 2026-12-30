@@ -10,6 +10,8 @@
 import { fichaPorOmision } from '../../video/parametros'
 import { lineaDeAudio } from './audio-del-clip'
 import { esNotaDelDirector, limpiarPie, limpiarTexto, notasEnCursiva } from '../mesa/traductor'
+import { faltasDeLasPistas, leerPuntoDeLuz, leerSujeto, sujetoValido, type MovimientoDelSujeto, type PuntoDeLuz } from './pistas'
+import { escaleraDeclarada, faltasDeLaEscalera, leerEscalera, leerTension, lineasDeLaEscalera, type EscaleraDeLaPieza, type EscaleraLeida, type TensionDelPlano } from './escalera'
 
 /**
  * 16-nov · Sprint 2 · S2-1 (CC1) · HOJA DE PLANOS · los roles que un plano cumple en la historia (método rea-video, reescrito). Es una GUÍA para la mesa, no una
@@ -24,6 +26,7 @@ import { leerEfectos, type EfectoDelPlano } from './efectos'
 import { avisosDelEstilo, leerEstilo, leerSello, type EstiloDeLaHoja } from './estilos'
 import { efectosDelPlano, type EfectoDelPlano as EfectoDeSonido } from './sonido'
 import { revisarEscena, type EscenaDelPlano } from './ensayo-3d'
+import { esSerie, faltasDeLaSerie, leerEtapa, leerSerie, type EtapaDelPlano, type SerieDeEtapas } from './serie'
 export { ROLES_DEL_PLANO }
 
 /** lo que escribió la dirección → la clave del rol (la misma de la biblioteca de planos de CC4, S2-2) si coincide; si no, el texto tal cual (guía, no lista cerrada) */
@@ -58,6 +61,8 @@ export interface Plano {
   foto_id?: string
   /** 18-nov · las OTRAS fotos que nombra el plano («Foto: foto:a, foto:b»): viajan como referencia detrás de la primera */
   fotos_extra?: string[]
+  /** 21-dic · M1 (1) · el papel de cada foto que nombra el plano: «foto:<id> (úsala para: … · no copies: …)» · solo lo que la mesa escribió con ese formato */
+  papeles_de_las_fotos?: PapelDeLaFoto[]
   // ── Sprint 2 · S2-1 · la hoja de planos (todo opcional: el traductor sigue tolerante; lo que falta se avisa, no se rechaza) ──
   /** el rol del plano en la historia (ver `ROLES_DEL_PLANO`; guía, no lista cerrada) */
   rol?: string
@@ -68,6 +73,8 @@ export interface Plano {
   locucion?: string
   /** 01-dic · M16 C2 (CC3) · el ensayo 3D gris del plano, VERIFICADO (`revisarEscena`); sin campo = el plano no se ensaya. Solo se pide con `limites.video.ensayo_3d: true` */
   ensayo?: EscenaDelPlano
+  /** 22-dic · «3D desde foto» (ENCARGO de Lenovo) · el modelo 3D del producto REAL que pide el plano, hecho con su 1.ª foto. Solo se pide con `limites.video.modelo_3d: true` */
+  modelo_3d?: ModeloDelPlano
   /** 30-nov · Sprint 3 · M6 (CC3) · los efectos del plano: un papel del kit sonoro del cliente y el segundo DENTRO del plano en que cae (verificado por código).
    *  Solo se pide en la hoja con `limites.video.sonido: true` */
   sonido?: EfectoDeSonido[]
@@ -89,6 +96,16 @@ export interface Plano {
   personajes?: string[]
   /** Sprint 3 · M4c-2 · los efectos con nombre que pide el plano (`efectos.ts`), sin tope (30-nov · Emilio): solo los del catálogo que no esperan a M12 y traen su dato cuando lo muestran */
   efectos?: EfectoDelPlano[]
+  /** 22-dic · Sprint 4 · S4-01 (a) · el movimiento del sujeto, aparte de la cámara: qué hace y sus 3 momentos (anticipa, arranca, frena) en segundos dentro del plano; solo con `limites.video.pistas_del_plano` */
+  sujeto?: MovimientoDelSujeto
+  /** 22-dic · Sprint 4 · S4-01 (b) · UN punto de luz del plano (fuente, desde dónde, qué ilumina); solo con `limites.video.pistas_del_plano` */
+  punto_de_luz?: PuntoDeLuz
+  /** 22-dic · M10 (b) · la etapa del plano en la serie de la hoja («Etapa: k de N · lo que cambia»); solo con `limites.video.serie_por_etapas` */
+  etapa?: EtapaDelPlano
+  /** 22-dic · Sprint 4 · S4-03 (e) · la tensión del plano (sube, se mantiene, se suelta): la curva de la pieza; solo con `limites.video.escalera_de_la_historia` */
+  tension?: TensionDelPlano
+  /** 22-dic · Sprint 3 · M10 (c) · «Continúa: sí»: la escena sigue sin corte desde el plano anterior; su clip arranca del último cuadro REAL de ese plano (`continuidad.ts`) · solo con `limites.video.ultimo_cuadro_continua` · lo lee `pedidosPorPlano` */
+  continua?: true
 }
 
 /**
@@ -135,6 +152,10 @@ export interface TraduccionDeGuion {
   estructura?: string
   /** 29-nov · Sprint 3 · M3 · el estilo que eligió la mesa del catálogo (sección «## Estilo»): su clave, su recurso distintivo y en qué planos va */
   estilo?: EstiloDeLaHoja
+  /** 22-dic · M10 (b) · la serie por etapas de la hoja (imagen guía, encuadre y luz fijos), COMPLETA; solo con `limites.video.serie_por_etapas` */
+  serie?: SerieDeEtapas
+  /** 22-dic · Sprint 4 · S4-03 (b, c) · los niveles que declaró la mesa y lo de cada uno (en juego, la pregunta que abre y cierra), completos; solo con `limites.video.escalera_de_la_historia` · lo leen `guionLegible` y la revisión de calidad (solo lo declarado) */
+  escalera?: EscaleraDeLaPieza
 }
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -172,7 +193,7 @@ export function leerSubtitulos(lineas: string[]): TraduccionDeGuion['subtitulos'
   return { energia: e ? (e[1] as 'alta' | 'conversacion' | 'calma') : 'conversacion', ...(i ? { idioma: i[1] } : {}) }
 }
 
-type CampoDelPlano = 'se_ve' | 'movimiento' | 'texto_en_pantalla' | 'foto' | 'rol' | 'dice' | 'intencion' | 'tamano' | 'lente' | 'luz' | 'producto' | 'estado_final' | 'prompt_imagen' | 'prompt_video' | 'personajes' | 'locucion' | 'sonido' | 'efecto' | 'ensayo'
+type CampoDelPlano = 'modelo_3d' | 'se_ve' | 'movimiento' | 'texto_en_pantalla' | 'foto' | 'rol' | 'dice' | 'intencion' | 'tamano' | 'lente' | 'luz' | 'producto' | 'estado_final' | 'prompt_imagen' | 'prompt_video' | 'personajes' | 'locucion' | 'sonido' | 'efecto' | 'ensayo' | 'tension' | 'continua' | 'sujeto' | 'punto_de_luz'
 const CAMPOS: Array<[RegExp, CampoDelPlano]> = [
   [/^(se ve|imagen|descripcion|accion|escena|visual|que se ve)$/, 'se_ve'],
   [/^(movimiento|camara|camara y movimiento|ritmo|movimiento de camara)$/, 'movimiento'],
@@ -185,6 +206,13 @@ const CAMPOS: Array<[RegExp, CampoDelPlano]> = [
   [/^(tamano|tamano de plano|plano|encuadre)$/, 'tamano'],
   [/^(lente|optica|objetivo de camara)$/, 'lente'],
   [/^(luz|iluminacion)$/, 'luz'],
+  // 22-dic · S4-01 (a, b) · las pistas del plano (solo se leen con `limites.video.pistas_del_plano`)
+  [/^(sujeto|movimiento del sujeto)$/, 'sujeto'],
+  [/^(punto de luz|fuente de luz)$/, 'punto_de_luz'],
+  // 22-dic · S4-03 (e) · la tensión del plano (solo se lee con `limites.video.escalera_de_la_historia`)
+  [/^(tension|tension del plano)$/, 'tension'],
+  // 22-dic · M10 (c) · la escena sigue del plano anterior (solo se lee con `limites.video.ultimo_cuadro_continua`)
+  [/^(continua|continua la escena)$/, 'continua'],
   [/^(producto|sale el producto|producto en cuadro)$/, 'producto'],
   [/^(estado final|termina|termina en|como termina|continuidad)$/, 'estado_final'],
   [/^(prompt de imagen|prompt imagen|imagen clave|pedido de imagen)$/, 'prompt_imagen'],
@@ -200,6 +228,8 @@ const CAMPOS: Array<[RegExp, CampoDelPlano]> = [
   [/^(efecto|efecto con nombre|efecto de edicion)$/, 'efecto'],
   // 01-dic · M16 C2 · el ensayo 3D gris del plano (la escena en JSON; la verifica `revisarEscena`)
   [/^(ensayo|ensayo 3d|ensayo gris|ensayo 3d gris|previs)$/, 'ensayo'],
+  // 22-dic · «3D desde foto» · el modelo 3D del producto real del plano
+  [/^(modelo 3d|modelo 3d del producto|3d desde foto|objeto 3d)$/, 'modelo_3d'],
 ]
 
 /** «sí», «si», «yes», «true» → true · «no», «false» → false · otra cosa → sin dato (no se adivina) */
@@ -225,6 +255,36 @@ function partirCamposEnLinea(l: string): string[] {
   const out = [trozos[0]]
   for (const t of trozos.slice(1)) { if (campoAlPrincipio(t)) out.push(t); else out[out.length - 1] += ` · ${t}` }
   return out
+}
+
+/** 22-dic · «3D desde foto» · para qué se pide el modelo: girar, aparecer, desarmarse en pantalla, o ir en el ensayo en vez del bloque gris */
+export const USOS_DEL_MODELO_3D = ['gira', 'aparece', 'explota', 'ensayo'] as const
+export type UsoDelModelo3d = (typeof USOS_DEL_MODELO_3D)[number]
+export interface ModeloDelPlano {
+  /** qué objeto del cliente («la botella», «el casco») */
+  objeto: string
+  uso: UsoDelModelo3d
+  /** la foto REAL del producto con la que se hace (la 1.ª del plano): la IA no inventa el producto */
+  foto_id: string
+}
+
+/**
+ * 22-dic · «3D desde foto» (ENCARGO de Lenovo) · el modelo 3D que pide el plano: «la botella · uso: gira».
+ * Se hace con la foto real del producto: la 1.ª foto de un plano de PRODUCTO. Sin ella no hay modelo y se dice por qué. Un uso que no está en la lista no se adivina.
+ * Sin «uso», va al ensayo (lo más barato de usar: el modelo ya está hecho). Nunca frena la hoja.
+ */
+export function leerModelo3dDelPlano(crudo: string, n: number, p: { producto?: boolean; foto_id?: string }): { modelo: ModeloDelPlano | null; avisos: string[] } {
+  const v = limpiarTexto(String(crudo ?? '').replace(/[`*]/g, ''))
+  if (!v || SIN_ENSAYO.test(sinTildes(v).toLowerCase())) return { modelo: null, avisos: [] }
+  const m = /^(.*?)\s*(?:·|,|;|\|)?\s*\buso\s*:\s*(.+)$/i.exec(v)
+  const objeto = (m ? m[1] : v).replace(/[\s·,;|-]+$/, '').trim()
+  const usoCrudo = m ? sinTildes(m[2]).toLowerCase().trim() : 'ensayo'
+  const uso = USOS_DEL_MODELO_3D.find((u) => usoCrudo === u)
+  if (!objeto) return { modelo: null, avisos: [`plano ${n}: el modelo 3D no dice qué objeto y el plano sale sin modelo`] }
+  if (!uso) return { modelo: null, avisos: [`plano ${n}: el modelo 3D de «${objeto}» pide el uso «${usoCrudo}», que no es ninguno de ${USOS_DEL_MODELO_3D.join(', ')}: el plano sale sin modelo`] }
+  if (p.producto !== true) return { modelo: null, avisos: [`plano ${n}: el modelo 3D de «${objeto}» se hace con la foto real del producto y este plano no es de producto («Producto: sí»): sale sin modelo`] }
+  if (!p.foto_id) return { modelo: null, avisos: [`plano ${n}: el modelo 3D de «${objeto}» se hace con la foto real del producto y el plano no trae foto: sale sin modelo`] }
+  return { modelo: { objeto, uso, foto_id: p.foto_id }, avisos: [] }
 }
 
 /** 01-dic · M16 C2 · «Ensayo 3D: ninguno» (o vacío) = el plano no se ensaya */
@@ -315,6 +375,32 @@ function leerFoto(texto: string | undefined): string | undefined {
 /** la clave de un personaje: su nombre sin tildes, en minúsculas y con guiones */
 export const idDelPersonaje = (nombre: string): string => sinTildes(nombre).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)
 
+/** 21-dic · M1 (1) · para qué se usa una foto del cliente en un plano y qué NO se copia de ella */
+export interface PapelDeLaFoto { foto_id: string; para: string; no_copiar: string }
+
+/** 21-dic · M1 (1) · «foto:abc (úsala para: el lugar y la luz · no copies: la gente)» → [{ foto_id: 'abc', para: 'el lugar y la luz', no_copiar: 'la gente' }] · sin los dos, no hay papel */
+export function leerPapelesDeLasFotos(texto: string | undefined): PapelDeLaFoto[] {
+  const out: PapelDeLaFoto[] = []
+  for (const m of String(texto ?? '').replace(/`/g, '').matchAll(/\bfoto:\s*([A-Za-z0-9_.-]{4,80})\s*\(([^)]*)\)/gi)) {
+    const r = /^\s*[uú]sala\s+(?:solo\s+)?para\s*:\s*(.+?)\s*·\s*no\s+copies\s*:\s*(.+?)\s*$/i.exec(m[2])
+    const para = r ? limpiarTexto(r[1]) : '', no_copiar = r ? limpiarTexto(r[2]) : ''
+    if (para && no_copiar && !out.some((x) => x.foto_id === m[1])) out.push({ foto_id: m[1], para, no_copiar })
+  }
+  return out
+}
+
+/**
+ * 21-dic · M1 (1)(5) · lo que la hoja debe traer con `limites.video.pedido_como_el_video` (decisión de Emilio 21:21Z; Lenovo 22:30Z: el bloque fijo también con un solo plano):
+ * cada foto que nombra un plano, con su papel (para qué se usa y qué no se copia), y «## Lo que no cambia». Devuelve una frase por falta (vacío = cumple).
+ */
+export function faltasDelPedidoComoElVideo(planos: Array<Pick<Plano, 'n' | 'foto_id' | 'fotos_extra' | 'papeles_de_las_fotos'>>, noCambia: string): string[] {
+  const out: string[] = []
+  const sinPapel = planos.filter((p) => [p.foto_id, ...(p.fotos_extra ?? [])].some((id) => id && !(p.papeles_de_las_fotos ?? []).some((x) => x.foto_id === id))).map((p) => p.n)
+  if (sinPapel.length) out.push(`En ${sinPapel.length === 1 ? 'el plano' : 'los planos'} ${sinPapel.join(', ')} hay una foto sin su papel: escribe cada una como «foto:<id> (úsala para: … · no copies: …)».`)
+  if (!noCambia.trim()) out.push('Falta «## Lo que no cambia»: es obligatorio, también con un solo plano.')
+  return out
+}
+
 /** «foto:abc, foto:def y foto:ghi» → ['abc', 'def', 'ghi'] (sin repetir; «ninguna» → []) */
 function leerFotos(texto: string | undefined): string[] {
   const out: string[] = []
@@ -378,6 +464,19 @@ export function leerPersonajes(ss: Array<{ titulo: string; lineas: string[] }>):
   return out
 }
 
+/**
+ * 22-dic · M16 (A) · CC4 · decisión de Emilio 21-dic («figuras simples de color por personaje + lámina + prompt que enlaza figura→referencia»):
+ * a qué personaje DEL PLANO corresponde una figura del ensayo, por lo que la mesa escribió en `es` · la misma clave que la línea «Personajes:»
+ * (sin tildes ni espacios), con o sin el artículo de adelante («el mesero» = «Mesero») · ninguno o más de uno → null (no se adivina). Puro.
+ */
+export function personajeDeLaFigura(es: string, idsDelPlano: readonly string[]): string | null {
+  const id = idDelPersonaje(es)
+  if (!id) return null
+  const claves = [id, id.replace(/^(el|la|los|las|un|una|unos|unas)-/, '')]
+  const hallados = idsDelPlano.filter((x) => claves.includes(x))
+  return hallados.length === 1 ? hallados[0] : null
+}
+
 /** «Ana y Luis», «Ana, Luis», «ninguno» → los ids declarados (por id exacto o por el único que empieza así) y los nombres que no se hallaron */
 function personajesDelPlano(texto: string | undefined, declarados: PersonajeDeLaHoja[]): { ids: string[]; no_hallados: string[] } {
   const ids: string[] = [], no_hallados: string[] = []
@@ -393,14 +492,21 @@ function personajesDelPlano(texto: string | undefined, declarados: PersonajeDeLa
   return { ids, no_hallados }
 }
 
-export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreguntas?: number; /** Sprint 2 · S2-1 · la duración aprobada es DATO de la plantilla (`limites.video.segundos_min/max`); sin ella, la de siempre (8–15 s) */ segundosMin?: number; segundosMax?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente: con ellas se revisa «## Estilo» (sin ellas, se lee pero no se avisa) */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña (clave del catálogo o «manual») */ estiloDeLaCampana?: string } = {}): TraduccionDeGuion {
+export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreguntas?: number; /** Sprint 2 · S2-1 · la duración aprobada es DATO de la plantilla (`limites.video.segundos_min/max`); sin ella, la de siempre (8–15 s) */ segundosMin?: number; segundosMax?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente: con ellas se revisa «## Estilo» (sin ellas, se lee pero no se avisa) */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña (clave del catálogo o «manual») */ estiloDeLaCampana?: string; /** 21-dic · M1 · `limites.video.pedido_como_el_video`: cada foto con su papel y «## Lo que no cambia» obligatorios; si faltan, la hoja vuelve a la mesa */ pedidoComoElVideo?: boolean; /** 22-dic · M10 (c) · `limites.video.ultimo_cuadro_continua`: lee «Continúa» de cada plano */ ultimoCuadroContinua?: boolean; /** 22-dic · M10 (b) · `limites.video.serie_por_etapas` (solo `true` exacto): se lee la serie por etapas */ seriePorEtapas?: boolean; /** 22-dic · S4-03 · `limites.video.escalera_de_la_historia`: lee la escalera y comprueba solo los niveles que la mesa declaró (en juego, pregunta y tensión, giro en el cuerpo) */ escaleraDeLaHistoria?: boolean; /** 22-dic · S4-01 · `limites.video.pistas_del_plano`: lee y comprueba «Sujeto:» y «Punto de luz:» de cada plano */ pistasDelPlano?: boolean } = {}): TraduccionDeGuion {
   const maxP = o.maxPreguntas ?? 1
   const MIN = Number.isFinite(o.segundosMin) && (o.segundosMin as number) > 0 ? Math.round(o.segundosMin as number) : fichaPorOmision().segundos_min
   const MAX = Number.isFinite(o.segundosMax) && (o.segundosMax as number) >= MIN ? Math.round(o.segundosMax as number) : Math.max(MIN, fichaPorOmision().segundos_max)
   const todas = secciones(md)
   const avisos: string[] = []
   let pie = '', audio = '', noCambia = '', estructura = ''
+  // 22-dic · S4-03 · la escalera: solo con el interruptor
+  const conEscalera = o.escaleraDeLaHistoria === true
+  let escaleraCruda: EscaleraLeida = {}
+  const tensionesIlegibles: number[] = []
   let estilo: EstiloDeLaHoja | null = null
+  let serie: SerieDeEtapas | null = null
+  const conSerie = o.seriePorEtapas === true
+  const etapasIlegibles: number[] = []
   let subtitulos: TraduccionDeGuion['subtitulos']
   let tags: string[] = []
   const bloques: Seccion[] = []
@@ -412,7 +518,8 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
     else if (esSubtitulos(s.titulo)) subtitulos = leerSubtitulos(s.lineas)
     else if (esEstilo(s.titulo)) estilo = leerEstilo(s.lineas)
     else if (esLoQueNoCambia(s.titulo)) noCambia = limpiarTexto(s.lineas.join('\n'), true)
-    else if (esEstructura(s.titulo)) estructura = limpiarTexto(s.lineas.join('\n'), true)
+    else if (esEstructura(s.titulo)) { estructura = limpiarTexto(s.lineas.join('\n'), true); if (conEscalera) escaleraCruda = leerEscalera(s.lineas) }
+    else if (conSerie && esSerie(s.titulo)) serie = leerSerie(s.lineas)
     else if (esPlano(s.titulo)) bloques.push(s)
   }
   if (!pie || !tags.length) {
@@ -435,6 +542,9 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
   const sinQueVer: number[] = []
   // 30-nov · M6 · los efectos se verifican DESPUÉS de fijar los tiempos (los planos se reparten o se escalan abajo)
   const sonidos: Array<[Plano, string]> = []
+  // 22-dic · S4-01 · las pistas del plano: solo con el interruptor; lo ilegible se nombra (no se adivina)
+  const conPistas = o.pistasDelPlano === true
+  const pistasIlegibles = { sujeto: [] as number[], luz: [] as number[] }
   bloques.slice(0, 12).forEach((s, i) => {
     const c = campos(s.lineas)
     const seVe = limpiarTexto(c.se_ve ?? c.suelto ?? '', true)
@@ -462,6 +572,9 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
     const fotosDelPlano = /\bfoto:/i.test(String(c.foto ?? '')) ? leerFotos(c.foto) : [leerFoto(c.foto)].filter((x): x is string => !!x)
     if (fotosDelPlano[0]) p.foto_id = fotosDelPlano[0]
     if (fotosDelPlano.length > 1) p.fotos_extra = fotosDelPlano.slice(1)
+    // 21-dic · M1 (1) · el papel de cada foto (solo si la mesa lo escribió con su formato; lo usa la imagen clave con el interruptor encendido)
+    const papeles = leerPapelesDeLasFotos(c.foto)
+    if (papeles.length) p.papeles_de_las_fotos = papeles
     // Sprint 2 · S2-1 · los campos de la hoja (lo que no viene, no se inventa)
     for (const k of ['dice', 'intencion', 'tamano', 'lente', 'luz', 'estado_final'] as const) { const v = limpiarTexto(c[k] ?? ''); if (v) p[k] = v }
     // 29-nov · Sprint 3 · M5 · la voz en off se lee TAL CUAL: sin comillas alrededor; «ninguna», «—» o «sin voz» = el plano no lleva voz; una nota del director no se lee
@@ -486,6 +599,12 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
     for (const k of ['prompt_imagen', 'prompt_video'] as const) { const v = limpiarTexto(c[k] ?? '', true); if (v) p[k] = v }
     const prod = leerSiNo(c.producto)
     if (prod !== undefined) p.producto = prod
+    // 22-dic · «3D desde foto» · después de «Producto» y «Foto»: el modelo solo vale en un plano de producto con su foto real
+    if (c.modelo_3d !== undefined) {
+      const m3 = leerModelo3dDelPlano(c.modelo_3d, i + 1, p)
+      if (m3.modelo) p.modelo_3d = m3.modelo
+      avisos.push(...m3.avisos)
+    }
     if (c.personajes) {
       const q = personajesDelPlano(c.personajes, personajes)
       if (q.ids.length) p.personajes = q.ids
@@ -497,12 +616,39 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
       if (ef.efectos.length) p.efectos = ef.efectos
       avisos.push(...ef.avisos)
     }
+    // 22-dic · M10 (b) · «Etapa: k de N · lo que cambia», en su propia línea; apagado no se lee (la hoja queda como hoy)
+    if (conSerie) {
+      const et = leerEtapa(s.lineas)
+      if (et === 'ilegible') etapasIlegibles.push(i + 1)
+      else if (et) p.etapa = et
+    }
+    if (conEscalera && c.tension !== undefined) { const v = leerTension(limpiarTexto(c.tension)); if (v === 'ilegible') tensionesIlegibles.push(i + 1); else p.tension = v }
+    // 22-dic · M10 (c) · «Continúa: sí | no» (solo con el interruptor); otra cosa se avisa y el plano no continúa
+    if (o.ultimoCuadroContinua === true && c.continua !== undefined) {
+      const si = leerSiNo(c.continua)
+      if (si === undefined) avisos.push(`plano ${i + 1}: «Continúa» va como sí o no; el plano arranca de su propio cuadro`)
+      else if (si) p.continua = true
+    }
+    if (conPistas) {
+      if (c.sujeto !== undefined) { const v = leerSujeto(limpiarTexto(c.sujeto)); if (v === 'ilegible') pistasIlegibles.sujeto.push(i + 1); else p.sujeto = v }
+      if (c.punto_de_luz !== undefined) { const v = leerPuntoDeLuz(limpiarTexto(c.punto_de_luz)); if (v === 'ilegible') pistasIlegibles.luz.push(i + 1); else p.punto_de_luz = v }
+    }
     planos.push(p)
   })
   if (sinQueVer.length && (o.preguntasHechas ?? 0) < maxP) {
     return { ...vacio('planos sin «Se ve»'), pregunta: `En ${sinQueVer.length === 1 ? 'el plano' : 'los planos'} ${sinQueVer.join(', ')} no encuentro qué se ve. ¿Qué muestra ${sinQueVer.length === 1 ? 'ese plano' : 'cada uno'}?` }
   }
   if (!planos.length) return vacio('ningún plano dice qué se ve')
+  // 21-dic · M1 (1)(5) · con el interruptor: lo que falta vuelve a la mesa (una pregunta, con el tope de siempre); sin preguntas, queda el aviso
+  if (o.pedidoComoElVideo === true) {
+    // 22-dic · M16 (A) · CC4 · la figura del ensayo que no es un personaje del plano sale en el pedido solo con su nombre, sin su lámina: se dice
+    for (const p of planos) for (const f of p.ensayo?.figuras ?? []) {
+      if (!personajeDeLaFigura(f.es, p.personajes ?? [])) avisos.push(`plano ${p.n}: la figura de color ${f.color} del ensayo («${f.es}») no es ningún personaje del plano: el pedido del clip la nombra sin su lámina`)
+    }
+    const falta = faltasDelPedidoComoElVideo(planos, noCambia)
+    if (falta.length && (o.preguntasHechas ?? 0) < maxP) return { ...vacio('la hoja no cumple el pedido como el video'), pregunta: `${falta.join(' ')} Corrige la hoja y entrégala completa.` }
+    avisos.push(...falta)
+  }
   if (sinQueVer.length) avisos.push(`${sinQueVer.length} plano(s) sin «Se ve» se descartaron (${sinQueVer.join(', ')})`)
 
   // la duración: la del último plano con tiempos; sin tiempos, el mínimo aprobado repartido en partes iguales
@@ -527,6 +673,27 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
     avisos.push(...r.avisos)
     if (r.efectos.length) p.sonido = r.efectos
   }
+  // 22-dic · S4-03 · la escalera se usa completa o no se usa: lo que falta vuelve a la mesa; sin preguntas, se avisa y la pieza va sin escalera.
+  //   AJUSTE 16:25Z · guía, no reja: se comprueba solo lo que la mesa declaró en «Niveles:»; la tensión de los planos se guarda solo si declaró «arco»
+  let escalera: EscaleraDeLaPieza | undefined
+  if (conEscalera) {
+    const falta = faltasDeLaEscalera({ escalera: escaleraCruda, planos, tensionesIlegibles })
+    if (falta.length && (o.preguntasHechas ?? 0) < maxP) return { ...vacio('escalera incompleta'), pregunta: `La escalera de la historia está incompleta: ${falta.join('; ')}.` }
+    const declarada = falta.length ? null : escaleraDeclarada(escaleraCruda)
+    if (falta.length) for (const x of falta) avisos.push(`escalera: ${x}; la pieza va sin escalera`)
+    if (declarada) escalera = declarada
+    if (!declarada?.niveles.includes('arco')) for (const p of planos) delete p.tension
+  }
+  // 22-dic · M10 (c) · el primer plano no tiene de dónde continuar; el que continúa no abre con su foto (abre el último cuadro del anterior: la foto sigue de referencia)
+  if (planos[0]?.continua) { delete planos[0].continua; avisos.push('el plano 1 no puede continuar de otro plano: arranca de su propio cuadro') }
+  for (const p of planos) if (p.continua && p.foto_id) avisos.push(`plano ${p.n}: continúa del plano anterior, así que su foto no abre el clip (lo abre el último cuadro del plano anterior)`)
+  // 22-dic · S4-01 · las pistas se comprueban con los tiempos ya fijados: lo que falta vuelve a la mesa; sin preguntas, se avisa y el plano va sin la pista que no sirve
+  if (conPistas) {
+    const falta = faltasDeLasPistas(planos, pistasIlegibles)
+    if (falta.length && (o.preguntasHechas ?? 0) < maxP) return { ...vacio('pistas del plano incompletas'), pregunta: `Las pistas de los planos están incompletas: ${falta.join('; ')}. En cada plano escribe «Sujeto: qué hace · anticipa <s> · arranca <s> · frena <s>» y «Punto de luz: fuente · desde dónde · qué ilumina».` }
+    for (const x of falta) avisos.push(`pistas del plano: ${x}; ese plano va sin esa pista`)
+    for (const p of planos) if (sujetoValido(p) !== 'ok') delete p.sujeto
+  }
   const fotos: string[] = []
   for (const p of planos) if (p.foto_id && !fotos.includes(p.foto_id)) fotos.push(p.foto_id)
   // Sprint 2 · S2-1 · la hoja incompleta se AVISA en una sola línea por campo (no un aviso por plano: cada aviso es una sugerencia en los chequeos)
@@ -542,7 +709,17 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
   //   el recurso distintivo es el «Sello» de «## Estructura» (M8): si la línea del estilo no lo trae, se toma de ahí (una sola instrucción para la mesa)
   if (estilo && !estilo.recurso && !estilo.planos_del_recurso && estructura) estilo = { ...estilo, ...leerSello(estructura.split('\n')) }
   if (o.estilos) avisos.push(...avisosDelEstilo({ estilo, planos, claves: o.estilos, ...(o.estiloDeLaCampana ? { deLaCampana: o.estiloDeLaCampana } : {}) }))
-  return { ok: true, planos, segundos: total, audio, pie_de_foto: pie, hashtags: tags, fotos_ids: fotos, avisos, ...(estilo ? { estilo } : {}), ...(personajes.length ? { personajes } : {}), ...(subtitulos ? { subtitulos } : {}), ...(noCambia ? { no_cambia: noCambia } : {}), ...(estructura ? { estructura } : {}) }
+  // 22-dic · M10 (b) · la serie se usa COMPLETA o no se usa: lo que falta vuelve a la mesa (si quedan preguntas) o queda como aviso y la serie no se aplica
+  let serieValida: SerieDeEtapas | null = null
+  if (conSerie) {
+    const falta = faltasDeLaSerie(planos, serie, etapasIlegibles)
+    if (falta.length && (o.preguntasHechas ?? 0) < maxP) return { ...vacio('la serie por etapas está incompleta'), pregunta: `La serie por etapas de la hoja está incompleta: ${falta.join('; ')}. Complétala (o quita la serie y las líneas «Etapa») y entrega la hoja otra vez.` }
+    if (falta.length) {
+      avisos.push(...falta.map((f) => `serie por etapas: ${f}; la serie no se aplica`))
+      for (const p of planos) delete p.etapa
+    } else if (serie) serieValida = serie
+  }
+  return { ok: true, ...(escalera ? { escalera } : {}), planos, segundos: total, audio, pie_de_foto: pie, hashtags: tags, fotos_ids: fotos, avisos, ...(estilo ? { estilo } : {}), ...(personajes.length ? { personajes } : {}), ...(subtitulos ? { subtitulos } : {}), ...(noCambia ? { no_cambia: noCambia } : {}), ...(estructura ? { estructura } : {}), ...(serieValida ? { serie: serieValida } : {}) }
 }
 
 /**
@@ -558,12 +735,14 @@ export function promptDelGuion(t: Pick<TraduccionDeGuion, 'planos' | 'audio' | '
 }
 
 /** el guion legible para quien revisa o aprueba (la jefatura y la hoja de entrega) */
-export function guionLegible(t: Pick<TraduccionDeGuion, 'planos' | 'audio' | 'segundos'> & { personajes?: TraduccionDeGuion['personajes'] }): string {
+export function guionLegible(t: Pick<TraduccionDeGuion, 'planos' | 'audio' | 'segundos'> & { personajes?: TraduccionDeGuion['personajes']; escalera?: TraduccionDeGuion['escalera'] }): string {
   return [
     // Sprint 3 · T2 · los personajes de la pieza (solo si la mesa los escribió)
     ...(t.personajes?.length ? [`Personajes: ${t.personajes.map((x) => `${x.nombre}${x.descripcion ? ` (${x.descripcion})` : ''}`).join(' · ')}`] : []),
+    // 22-dic · S4-03 · la escalera (lo que está en juego, la pregunta que abre y cierra, la curva de tensión): la jefatura y el dueño la leen
+    ...(t.escalera ? lineasDeLaEscalera(t.escalera, t.planos) : []),
     // Sprint 2 · S2-1 · el rol, lo que dice y lo que logra van primero: quien revisa juzga el plano contra lo que tenía que hacer en la historia
-    ...t.planos.map((p) => `Plano ${p.n} · ${p.desde}–${p.hasta} s${p.rol ? ` · ${p.rol}` : ''}${p.dice ? `\n  Dice: ${p.dice}` : ''}${p.intencion ? `\n  Intención: ${p.intencion}` : ''}\n  Se ve: ${p.se_ve}${p.producto === undefined ? '' : `\n  Producto en cuadro: ${p.producto ? 'sí' : 'no'}`}${p.movimiento ? `\n  Movimiento: ${p.movimiento}` : ''}${p.texto_en_pantalla ? `\n  Texto en pantalla: ${p.texto_en_pantalla}` : ''}${p.foto_id ? `\n  Foto de referencia: ${p.foto_id}` : ''}${p.personajes?.length ? `\n  Personajes: ${p.personajes.map((id) => t.personajes?.find((x) => x.id === id)?.nombre ?? id).join(', ')}` : ''}${p.estado_final ? `\n  Termina en: ${p.estado_final}` : ''}`),
+    ...t.planos.map((p) => `Plano ${p.n} · ${p.desde}–${p.hasta} s${p.rol ? ` · ${p.rol}` : ''}${p.dice ? `\n  Dice: ${p.dice}` : ''}${p.intencion ? `\n  Intención: ${p.intencion}` : ''}\n  Se ve: ${p.se_ve}${p.producto === undefined ? '' : `\n  Producto en cuadro: ${p.producto ? 'sí' : 'no'}`}${p.movimiento ? `\n  Movimiento: ${p.movimiento}` : ''}${p.texto_en_pantalla ? `\n  Texto en pantalla: ${p.texto_en_pantalla}` : ''}${p.foto_id ? `\n  Foto de referencia: ${p.foto_id}` : ''}${p.personajes?.length ? `\n  Personajes: ${p.personajes.map((id) => t.personajes?.find((x) => x.id === id)?.nombre ?? id).join(', ')}` : ''}${p.estado_final ? `\n  Termina en: ${p.estado_final}` : ''}${p.tension ? `\n  Tensión: ${p.tension.replace('_', ' ')}` : ''}${p.continua ? '\n  Continúa del plano anterior (arranca de su último cuadro)' : ''}`),
     `Audio: ${t.audio || '(a criterio del modelo: música o ambiente)'}`,
     `Duración: ${t.segundos} s`,
   ].join('\n')

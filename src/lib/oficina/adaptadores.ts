@@ -33,6 +33,8 @@ import { enviarPiezaASlack, leerNotasParaElProductor, piezaParaSlackDeLaBandeja,
 import { briefDeLaCampanaParaRevisar, carpetaParaRevisar } from '../jefatura/revision/carpeta-para-revisar'
 import { adjuntoDelCliente } from '../portero-alimenta/contexto-del-cliente'
 import { sacarCuadros } from './video/cuadros'
+import { CABECERA_DE_LA_MEDIDA, leerMedidaDelSonido } from './video/mezcla'
+import { sacarUltimoCuadro } from './video/ultimo-cuadro'
 import { sacarTiras } from './video/tiras'
 import { escucharConGemini } from '../gemini/escuchar'
 import { existePorHead, guardarComprobando } from './guardado-comprobado'
@@ -83,6 +85,25 @@ export const MEDIDAS_DE_PLATAFORMA: Record<string, { ancho: number; alto: number
  * colores, tipografías, logo y usuario del cliente para dibujar láminas. 21-oct · UN solo lugar: el BLOQUE VISUAL del manual (`visual.capa_grafica`, con procedencia); las columnas viejas (`primary_colors`, `typography`)
  * y la ficha (`brand_colors`, `brand_fonts`, `logo_url`) quedan solo como respaldo, en ese orden. Sin color primario ⇒ null (no se inventa una paleta). Detalle y procedencia: `identidad-visual.ts`.
  */
+/**
+ * 22-dic · S4-14 (2) · CC3 · lo que devuelve `POST /video/limpiar-voz`, leído sin adivinar: la medida con números finitos (los picos pueden faltar: null),
+ * las dos versiones en m4a no vacías y la versión con su huella. Cualquier otra cosa → error con el motivo.
+ */
+export function leerVozLimpia(j: Fila): Awaited<ReturnType<NonNullable<NonNullable<Puertos['video']>['limpiarVoz']>>> {
+  const m = (j.medida ?? {}) as Fila
+  const n = (k: string) => (typeof m[k] === 'number' && Number.isFinite(m[k]) ? (m[k] as number) : null)
+  const fondo = n('fondo_db'), voz = n('voz_db'), distancia = n('distancia_db')
+  if (fondo === null || voz === null || distancia === null) return { ok: false, error: 'el unidor devolvió una medida incompleta' }
+  const picos = m.picos_del_fondo === null ? null : n('picos_del_fondo')
+  if (picos === null && m.picos_del_fondo !== null) return { ok: false, error: 'el unidor devolvió una medida incompleta' }
+  const salidas = (j.salidas ?? {}) as Record<string, Fila | undefined>
+  const audio = (s: Fila | undefined) => (s && s.tipo === 'audio/mp4' && typeof s.base64 === 'string' ? Buffer.from(s.base64, 'base64') : Buffer.alloc(0))
+  const suave = audio(salidas.suave), limpia = audio(salidas.limpia)
+  if (!suave.length || !limpia.length) return { ok: false, error: 'el unidor no devolvió las dos versiones limpias' }
+  if (typeof j.version !== 'string' || typeof j.huella !== 'string' || !/^[0-9a-f]{64}$/.test(j.huella)) return { ok: false, error: 'el unidor no dijo qué versión de DeepFilterNet usó' }
+  return { ok: true, version: j.version, huella: j.huella, medida: { fondo_db: fondo, voz_db: voz, distancia_db: distancia, picos_del_fondo: picos, nota_de_picos: typeof m.nota_de_picos === 'string' ? m.nota_de_picos : '' }, salidas: { suave, limpia } }
+}
+
 export function marcaDelCliente(manual: Fila, cliente: Fila, handles: string[]): MarcaParaRender | null {
   return identidadVisualDelCliente(manual, cliente, handles).marca
 }
@@ -447,6 +468,17 @@ export function crearPuertos(db: Db, env: Entorno, f: Fetch = fetch, ahora: () =
           return bytes.length ? { ok: true, bytes } : { ok: false, error: 'el unidor devolvió una foto vacía' }
         } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) } }
       },
+      /** 22-dic · S4-14 (2) · CC3 · el unidor de Railway (`POST /video/limpiar-voz`): la medida de la toma y sus versiones suave y limpia */
+      async limpiarVoz(p) {
+        const base = (env.runnerUrl ?? '').trim().replace(/\/+$/, '')
+        if (!base) return { ok: false, error: 'RAILWAY_AGENT_RUNNER_URL no configurado: no se puede limpiar la voz de las tomas' }
+        try {
+          const r = await f(`${base}/video/limpiar-voz`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-internal-auth': env.internalKey }, body: JSON.stringify({ url: p.url }), signal: AbortSignal.timeout(600000) })
+          const j = (await r.json().catch(() => ({}))) as Fila
+          if (!r.ok) return { ok: false, error: String(j.detail ?? (Array.isArray(j.errores) ? (j.errores as unknown[]).join(' · ') : j.error) ?? `HTTP ${r.status}`) }
+          return leerVozLimpia(j)
+        } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) } }
+      },
       /** 11-nov · camino B · el unidor de Railway (`POST /video/unir`): los clips en orden, cortados a su plano, con el sonido fundido · devuelve el mp4 */
       async unir(p) {
         const base = (env.runnerUrl ?? '').trim().replace(/\/+$/, '')
@@ -456,7 +488,9 @@ export function crearPuertos(db: Db, env: Entorno, f: Fetch = fetch, ahora: () =
           const r = await f(`${base}/video/unir`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-internal-auth': env.internalKey }, body: JSON.stringify({ clips: p.clips, relacion: p.relacion, corto, ...(p.mezcla && (p.mezcla.efectos.length || p.mezcla.voz.length || p.mezcla.musica) ? { mezcla: p.mezcla } : {}), ...(p.encima?.length ? { encima: p.encima } : {}), ...(p.cola_s ? { cola_s: p.cola_s } : {}), ...(p.cuadro_exacto ? { cuadro_exacto: true } : {}), ...(p.solo_sonido === true ? { solo_sonido: true } : {}), ...(p.voz_como_llave === true ? { voz_como_llave: true } : {}) }), signal: AbortSignal.timeout(600000) })
           if (!r.ok || (r.headers.get('content-type') ?? '') !== 'video/mp4') { const j = (await r.json().catch(() => ({}))) as Fila; return { ok: false, error: String(j.detail ?? (Array.isArray(j.errores) ? (j.errores as unknown[]).join(' · ') : j.error) ?? `HTTP ${r.status}`) } }
           const bytes = Buffer.from(await r.arrayBuffer())
-          return bytes.length ? { ok: true, bytes } : { ok: false, error: 'el unidor devolvió un video vacío' }
+          // 21-dic · M6 · la medida del sonido viaja en una cabecera (JSON codificado); si no se lee, el video sale igual, sin medida
+          const medida = leerMedidaDelSonido(r.headers.get(CABECERA_DE_LA_MEDIDA))
+          return bytes.length ? { ok: true, bytes, ...(medida ? { medida } : {}) } : { ok: false, error: 'el unidor devolvió un video vacío' }
         } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) } }
       },
       /** 10-dic · M6d · el kit sonoro del cliente: el guardado, o se fabrica UNA vez en el servicio de voz y se guarda en el almacén de la oficina */
@@ -527,6 +561,8 @@ export function crearPuertos(db: Db, env: Entorno, f: Fetch = fetch, ahora: () =
     },
     // 11-nov · los cuadros del video terminado (ffmpeg del servidor; el mismo que saca las capturas de los videos del cerebro)
     sacarCuadros: (bytes, planos) => sacarCuadros({ bytes, planos }),
+    // 22-dic · M10 (c) · el último cuadro real de un clip (el mismo ffmpeg del servidor)
+    ultimoCuadro: (bytes, hasta_s) => sacarUltimoCuadro({ bytes, hasta_s }),
     sacarTiras: (bytes, imagenes) => sacarTiras({ bytes, imagenes }),
     // 29-dic · ORDEN de Emilio (CC3) · el modelo que escucha la pieza terminada (Gemini; sin `GEMINI_API_KEY` no llama y lo dice). Apagado por la plantilla
     escuchar: (p) => escucharConGemini(p),

@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { abrirZip, carpetaDelKit, kitDelCliente, leerLock, pedidoDelCliente, semillaDelCliente, SEMILLA_MAX, ZIP_MAX_BYTES, type LockDelKit } from '../src/lib/voz/kit'
-import { AVISO_SIN_MUSICA, BASE_DE_LOS_EFECTOS_DB, MAX_EFECTOS, VOLUMEN_DB_MAX, VOLUMEN_DB_MIN, mezclaDeLaPieza, mezclaDeLosEfectos, NIVELES_DE_LOS_EFECTOS, refuerzoDeLosEfectos, sonidoEncendido, type MezclaDelUnidor } from '../src/lib/oficina/video/mezcla'
+import { AVISO_GANA_LA_MEDIDA, AVISO_SIN_MUSICA, BASE_DE_LOS_EFECTOS_DB, MAX_EFECTOS, VOLUMEN_DB_MAX, VOLUMEN_DB_MIN, mezclaDeLaPieza, mezclaDeLosEfectos, NIVELES_DE_LOS_EFECTOS, refuerzoDeLosEfectos, sonidoEncendido, type MezclaDelUnidor } from '../src/lib/oficina/video/mezcla'
 import { unirClips } from '../src/lib/oficina/video/motor-planos'
 import { avisoDelSonido } from '../src/lib/oficina/orquestador-video'
 import { crearPuertos } from '../src/lib/oficina/adaptadores'
@@ -293,20 +293,20 @@ describe('M6d · el orquestador: el paso final de unir lleva la mezcla y deja el
   const brazo = (o: { estados: (id: string) => unknown }) => ({ v: { async estado(id: string) { return o.estados(id) } } as { estado(id: string): Promise<unknown>; unir?: (p: { mezcla?: MezclaDelUnidor }) => Promise<{ ok: true; bytes: Buffer } | { ok: false; error: string }> } })
   const video: Record<string, unknown> = { ...(VIDEO_MESA.limites.video as Record<string, unknown>), plano_por_plano: true }
   delete video.componer
-  const conSonido = (on: boolean, nivel?: string) => ({ ...VIDEO_MESA, limites: { ...VIDEO_MESA.limites, video: { ...video, ...(on ? { sonido: true } : {}), ...(nivel ? { efectos_nivel: nivel } : {}) } } })
+  const conSonido = (on: boolean, nivel?: string, medidos?: unknown) => ({ ...VIDEO_MESA, limites: { ...VIDEO_MESA.limites, video: { ...video, ...(on ? { sonido: true } : {}), ...(nivel ? { efectos_nivel: nivel } : {}), ...(medidos !== undefined ? { efectos_medidos: medidos } : {}) } } })
   const urls = Object.fromEntries(Object.values(L).flatMap((p) => p.tomas).map((t) => [t, url(t)]))
-  async function correr(o: { sonido: boolean; kit?: 'ok' | 'falla'; mezclaFalla?: boolean; componer?: boolean; enSeco?: boolean; nivel?: string }) {
+  async function correr(o: { sonido: boolean; kit?: 'ok' | 'falla'; mezclaFalla?: boolean; componer?: boolean; enSeco?: boolean; nivel?: string; medidos?: unknown; medida?: unknown }) {
     const b = brazo({ estados: (id) => (o.enSeco ? { ...hecho(Number(id.slice(4))), video_url: `https://dry.invalid/videos/${id}.mp4` } : hecho(Number(id.slice(4)))) })
     let lecturas = 0
     const pedidos: Array<{ mezcla?: MezclaDelUnidor }> = []
     const kits: string[] = []
     const v = b.v as typeof b.v & { kitSonoro?: unknown }
-    v.unir = async (p) => { pedidos.push(p); return o.mezclaFalla && p.mezcla ? { ok: false as const, error: 'ffmpeg 1' } : { ok: true as const, bytes: Buffer.from('mp4') } }
+    v.unir = async (p) => { pedidos.push(p); return o.mezclaFalla && p.mezcla ? { ok: false as const, error: 'ffmpeg 1' } : { ok: true as const, bytes: Buffer.from('mp4'), ...(o.medida && p.mezcla ? { medida: o.medida } : {}) } as { ok: true; bytes: Buffer } }
     if (o.kit) v.kitSonoro = async (c: string) => { kits.push(c); return o.kit === 'ok' ? { ok: true as const, lock: L, urls, carpeta: 'k', nuevo: false } : { ok: false as const, error: 'servicio caído' } }
     const enc = { id: 'enc1', client_id: 'cli1', brief_id: 'b', familia: 'video_mesa', estado_del_motor: { gasto_usd: 0, artefactos: { guion: { version: 1, datos: { planos: [{ n: 1, desde: 0, hasta: 4, sonido: [{ papel: 'hit', en_s: 1 }] }, { n: 2, desde: 4, hasta: 8 }, { n: 3, desde: 8, hasta: 12, sonido: [{ papel: 'pop', en_s: 0.5 }] }] } } } } }
-    const P = { video: v, ahora: () => new Date('2026-11-18T03:00:00Z'), almacen: { async leerPlantilla() { lecturas++; const pl = conSonido(o.sonido, o.nivel); return { plantilla: o.componer ? { ...pl, limites: { ...pl.limites, video: { ...(pl.limites.video as Record<string, unknown>), componer: true } } } : pl } } }, async guardarArchivos(_r: string, a: Array<{ nombre: string }>) { return { ok: true as const, urls: { [a[0].nombre]: `${ALMACEN}/x.mp4` } } } }
+    const P = { video: v, ahora: () => new Date('2026-11-18T03:00:00Z'), almacen: { async leerPlantilla() { lecturas++; const pl = conSonido(o.sonido, o.nivel, o.medidos); return { plantilla: o.componer ? { ...pl, limites: { ...pl.limites, video: { ...(pl.limites.video as Record<string, unknown>), componer: true } } } : pl } } }, async guardarArchivos(_r: string, a: Array<{ nombre: string }>) { return { ok: true as const, urls: { [a[0].nombre]: `${ALMACEN}/x.mp4` } } } }
     const r = await sondearPlanos(P as never, enc as never, enviados3, '2026-11-18T02:58:00Z', new Date('2026-11-18T03:00:00Z'))
-    return { r: r as { ok: boolean; aviso?: string | null; video_url?: string }, pedidos, kits, lecturas }
+    return { r: r as { ok: boolean; aviso?: string | null; video_url?: string; medida_del_sonido?: unknown }, pedidos, kits, lecturas }
   }
   it('🔴 encendido: pide el kit del cliente y la unión lleva los efectos en su segundo del video (plano 3 empieza en 8 s)', async () => {
     const x = await correr({ sonido: true, kit: 'ok' })
@@ -325,6 +325,27 @@ describe('M6d · el orquestador: el paso final de unir lleva la mezcla y deja el
       const x = await correr({ sonido: true, kit: 'ok', nivel })
       expect(x.pedidos[0].mezcla).toBeDefined()
       expect('efectos_sin_bajar' in x.pedidos[0].mezcla!).toBe(false)
+    }
+  })
+  it('🔴 21-dic · M6 · `efectos_medidos: true`: la unión pide la medida (6 dB bajo la voz), sin `efectos_sin_bajar`, y la medida vuelve en el video', async () => {
+    const MEDIDA = { abajo_db: 6, video_lufs: -18, efectos: [{ i: 0, en_s: 1, toma_lufs: -20, referencia: { lufs: -16, de: 'voz' }, ganancia_db: -2, alcanza: true, medido: { efecto_lufs: -22, referencia_lufs: -16, debajo_db: 6, en_rango: true } }] }
+    const x = await correr({ sonido: true, kit: 'ok', medidos: true, medida: MEDIDA })
+    expect(x.pedidos).toHaveLength(1)
+    expect(x.pedidos[0].mezcla?.efectos_medidos).toEqual({ abajo_db: 6 })
+    expect('efectos_sin_bajar' in x.pedidos[0].mezcla!).toBe(false)
+    expect(x.pedidos[0].mezcla?.efectos).toHaveLength(2)
+    expect(x.r).toMatchObject({ ok: true, aviso: null, medida_del_sonido: MEDIDA })
+  })
+  it('🔴 21-dic · M6 · medida Y nivel de oído: gana la medida y el video lo avisa', async () => {
+    const x = await correr({ sonido: true, kit: 'ok', medidos: true, nivel: 'sin_bajar_mas6' })
+    expect(x.pedidos[0].mezcla?.efectos_medidos).toEqual({ abajo_db: 6 })
+    expect('efectos_sin_bajar' in x.pedidos[0].mezcla!).toBe(false)
+    expect(x.r.aviso).toBe(AVISO_GANA_LA_MEDIDA)
+  })
+  it('🔴 21-dic · M6 · apagado (sin la llave, false o "true" en texto): la mezcla de hoy, sin la llave nueva ni medida', async () => {
+    for (const medidos of [undefined, false, 'true', 1]) {
+      const x = await correr({ sonido: true, kit: 'ok', medidos, medida: { abajo_db: 6, video_lufs: null, efectos: [] } })
+      expect(x.pedidos[0].mezcla).toEqual({ voz: [], musica: null, efectos: [{ url: url('hit_1.wav'), en_s: 1, volumen_db: BASE_DE_LOS_EFECTOS_DB - 9 }, { url: url('pop_3.wav'), en_s: 8.504, volumen_db: BASE_DE_LOS_EFECTOS_DB - 8 }] })
     }
   })
   it('🔴 apagado: ni kit ni mezcla, la unión de siempre y sin aviso', async () => {
