@@ -6,6 +6,7 @@
  *  · El traductor sigue tolerante: menos propuestas de las pedidas se AVISA y se presentan las que hay; una propuesta que no se entiende se descarta con aviso.
  * Puro: sin base, sin red, sin modelo.
  */
+import { referenciasDeEstiloEncendidas } from './referencias-de-estilo'
 import type { Estado, Plantilla } from '../tipos'
 import { VIDEO_POR_OMISION, type ParametrosDelVideo } from '../mesa/pedidos'
 import { limpiarTexto, separarTitulosPegados, traeCamposDeLaPieza } from '../mesa/traductor'
@@ -79,7 +80,7 @@ export function parametrosDelVideo(pl: Pick<Plantilla, 'limites'>): ParametrosDe
   const min = Math.min(TECHO_DE_LA_PIEZA_S, ent(v.segundos_min) ?? VIDEO_POR_OMISION.segundos_min)
   // 19-nov · G5 · nunca más que el techo de la pieza (lo que aguanta la cadena), aunque la base diga otra cosa
   const max = Math.min(TECHO_DE_LA_PIEZA_S, Math.max(min, ent(v.segundos_max) ?? VIDEO_POR_OMISION.segundos_max))
-  return { segundos_min: min, segundos_max: max, propuestas: ent(v.propuestas) ?? VIDEO_POR_OMISION.propuestas, ...(v.componer === true ? { componer: true } : {}), ...(v.locucion === true ? { locucion: true } : {}), ...(v.sonido === true ? { sonido: true } : {}), ...(v.ensayo_3d === true ? { ensayo_3d: true } : {}), ...(v.voces_en_la_biblioteca === true ? { voces_en_la_biblioteca: true } : {}), ...(v.material_grabado === true ? { material_grabado: true } : {}), ...(v.pedido_como_el_video === true ? { pedido_como_el_video: true } : {}), ...(v.ultimo_cuadro_continua === true ? { ultimo_cuadro_continua: true } : {}), ...(v.corrida_unica === true ? { corrida_unica: true } : {}),...(Array.isArray(v.estilos) ? { estilos: catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>) } : {}), ...(v.serie_por_etapas === true ? { serie_por_etapas: true } : {}), ...(v.escalera_de_la_historia === true ? { escalera_de_la_historia: true } : {}) }
+  return { segundos_min: min, segundos_max: max, propuestas: ent(v.propuestas) ?? VIDEO_POR_OMISION.propuestas, ...(v.componer === true ? { componer: true } : {}), ...(v.locucion === true ? { locucion: true } : {}), ...(v.sonido === true ? { sonido: true } : {}), ...(v.ensayo_3d === true ? { ensayo_3d: true } : {}), ...(v.voces_en_la_biblioteca === true ? { voces_en_la_biblioteca: true } : {}), ...(v.material_grabado === true ? { material_grabado: true } : {}), ...(v.pedido_como_el_video === true ? { pedido_como_el_video: true } : {}), ...(v.ultimo_cuadro_continua === true ? { ultimo_cuadro_continua: true } : {}), ...(v.corrida_unica === true ? { corrida_unica: true } : {}),...(Array.isArray(v.estilos) ? { estilos: catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>) } : {}), ...(v.serie_por_etapas === true ? { serie_por_etapas: true } : {}), ...(v.escalera_de_la_historia === true ? { escalera_de_la_historia: true } : {}), ...(referenciasDeEstiloEncendidas(pl.limites) ? { referencias_de_estilo: true } : {}) }
 }
 
 const esTituloDePropuesta = (l: string) => /^\s{0,3}#{1,3}\s*(propuesta|opci[oó]n|camino)\s*\d*\b/i.test(l)

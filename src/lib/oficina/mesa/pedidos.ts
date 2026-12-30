@@ -23,6 +23,7 @@ import type { ImagenDelPedido } from '../../imagenes-del-pedido'
 import type { RellenoPendiente } from './de-la-cadena'
 import { TOPE_REAL_DEL_PEDIDO } from '../../limites-de-tamano'
 import { esDeUnAutor, tareaDelAutor } from './un-autor'
+import { LINEA_DE_REFERENCIAS_DE_LA_HOJA } from '../video/referencias-de-estilo'
 import { CATALOGO_DE_ESTILOS, ESTILO_DEL_MANUAL, MAX_PLANOS_DEL_RECURSO, textoDeLaGuia, textoDelCatalogo, type EstiloDelCatalogo, type GuiaDeLaCampana } from '../video/estilos'
 
 export type TipoDeTurno = 'dirigir' | 'aportar' | 'responder' | 'integrar' | 'devolver_citas' | 'rellenar_banco' | 'redactar_prompts' | 'criticar'
@@ -207,6 +208,8 @@ export interface ParametrosDelVideo {
   serie_por_etapas?: boolean
   /** 22-dic · Sprint 4 · S4-03 (a–e) · la escalera de la historia en la hoja (`limites.video.escalera_de_la_historia: true`) */
   escalera_de_la_historia?: boolean
+  /** 22-dic · Sprint 4 · S4-09 (a) · `limites.imagen_clave.referencias_de_estilo: true`: «## Estilo» ofrece «Referencias de estilo» (2 a 5 fotos propias, solo piezas ilustradas) */
+  referencias_de_estilo?: boolean
   /** 22-dic · Sprint 3 · M10 (c) · «Continúa» en cada plano de la hoja (`limites.video.ultimo_cuadro_continua: true`) */
   ultimo_cuadro_continua?: boolean
   /** 22-dic · Sprint 3 · M10 (a) · los planos seguidos que continúan van en UNA corrida (`limites.video.corrida_unica: true`): la hoja también lleva «Continúa» */
@@ -314,9 +317,13 @@ const ESTILO_DE_LA_PIEZA = [
   'Estilo: <clave del catálogo> | manual   (manual: solo si el manual del cliente trae cómo se produce con IA; el «Sello» de «## Estructura» sale de los recursos de este estilo)',
 ]
 /** 30-nov · M15 · con la guía de la campaña, la hoja ya trae su estilo: la mesa lo copia, no lo elige */
-const estiloDeLaPieza = (g?: GuiaDeLaCampana): string[] => g?.estilo
-  ? ['## Estilo   (el de la guía de estilo de la campaña: todas sus piezas lo heredan)', `Estilo: ${g.estilo}   (no lo cambies; el «Sello» de «## Estructura» sale de los recursos de este estilo)`]
-  : ESTILO_DE_LA_PIEZA
+const estiloDeLaPieza = (g?: GuiaDeLaCampana, referencias = false): string[] => [
+  ...(g?.estilo
+    ? ['## Estilo   (el de la guía de estilo de la campaña: todas sus piezas lo heredan)', `Estilo: ${g.estilo}   (no lo cambies; el «Sello» de «## Estructura» sale de los recursos de este estilo)`]
+    : ESTILO_DE_LA_PIEZA),
+  // 22-dic · S4-09 (a) · con el interruptor, las referencias de estilo de la pieza (las lee el paso de imagen clave)
+  ...(referencias ? [LINEA_DE_REFERENCIAS_DE_LA_HOJA] : []),
+]
 
 /** M3 · cómo se usa el catálogo (la mesa ya tiene delante el manual del cliente: con su sección para producir con IA, manda el manual) */
 export function reglasDelEstilo(cat: readonly EstiloDelCatalogo[], variasPropuestas: boolean, guia?: GuiaDeLaCampana): string {
@@ -398,13 +405,13 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
         ...ESTRUCTURA_DE_LA_PIEZA,
         ...(v.serie_por_etapas === true ? SERIE_POR_ETAPAS : []),
         ...(v.escalera_de_la_historia === true ? ESCALERA_DE_LA_PIEZA : []),
-        ...estiloDeLaPieza(v.guia),
+        ...estiloDeLaPieza(v.guia, v.referencias_de_estilo === true),
         PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true, v.ultimo_cuadro_continua === true || v.corrida_unica === true),
         '## Plano 2 · 3–8 s   (…una sección por plano)',
         ...cierreDeLaPieza(puedeComponerse(v)),
         ...cierreDeLasPropuestas(v.propuestas),
       ]
-    : [...PERSONAJES_DE_LA_PIEZA, ...loQueNoCambia(v), ...ESTRUCTURA_DE_LA_PIEZA, ...(v.serie_por_etapas === true ? SERIE_POR_ETAPAS : []), ...(v.escalera_de_la_historia === true ? ESCALERA_DE_LA_PIEZA : []), ...estiloDeLaPieza(v.guia), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true, v.ultimo_cuadro_continua === true || v.corrida_unica === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
+    : [...PERSONAJES_DE_LA_PIEZA, ...loQueNoCambia(v), ...ESTRUCTURA_DE_LA_PIEZA, ...(v.serie_por_etapas === true ? SERIE_POR_ETAPAS : []), ...(v.escalera_de_la_historia === true ? ESCALERA_DE_LA_PIEZA : []), ...estiloDeLaPieza(v.guia, v.referencias_de_estilo === true), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true, v.ultimo_cuadro_continua === true || v.corrida_unica === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
   return [
     variasPropuestas
       ? pedidoDePropuestas(v.propuestas, 'del video', 'concepto, duración, red, objetivo y su hoja de planos')

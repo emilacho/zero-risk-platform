@@ -6,6 +6,8 @@
  * (`vid-<request_id>`); un video que falla, se cancela o se corta por NSFW cierra el encargo FALLIDO visible (nunca se rellena); un video que no vuelve en el plazo también.
  * Todo el contacto con el mundo entra por los puertos (`P.video` es el brazo).
  */
+import { conReferenciasDeEstilo, referenciasDeEstiloEncendidas, referenciasDeLaPieza, textoSinLugarParaElEstilo } from './video/referencias-de-estilo'
+import { catalogoDeEstilos, type EstiloDeLaHoja } from './video/estilos'
 import crypto from 'node:crypto'
 import { datos, fichaNueva } from './ayudas'
 import { formasDeIA, frasesDeIA, frasesEncontradas } from './frases-de-ia'
@@ -700,12 +702,14 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
   // 18-nov · cada hoja trae también sus personajes (sus fotos viajan como referencia de la imagen clave)
   // 29-nov · M1 · y lo que no cambia en la pieza (va igual en cada imagen)
   const noCambiaDe = (x: unknown): string | undefined => { const t = (x as { no_cambia?: unknown } | undefined)?.no_cambia; return typeof t === 'string' && t.trim() ? t : undefined }
+  // 22-dic · S4-09 (a) · y su estilo (las referencias de estilo de la pieza van en cada lámina e imagen clave)
+  const estiloDe = (x: unknown): EstiloDeLaHoja | undefined => { const t = (x as { estilo?: unknown } | undefined)?.estilo; return t && typeof t === 'object' ? (t as EstiloDeLaHoja) : undefined }
   // 22-dic · M10 (b) · y su serie por etapas (solo con el interruptor: apagado, una hoja que la traiga se pide como hoy)
   const conSerie = seriePorEtapasEncendida(pl.limites)
   const serieDe = (x: unknown): SerieDeEtapas | undefined => { const s = (x as { serie?: SerieDeEtapas } | undefined)?.serie; return conSerie && s && typeof s === 'object' ? s : undefined }
-  const hojas: Array<{ id: string | null; planos: PlanoDeLaHoja[]; personajes: PersonajeDeLaHoja[]; no_cambia?: string; serie?: SerieDeEtapas }> = fase === 'final'
-    ? [{ id: null, planos: Array.isArray(g?.planos) ? g.planos : [], personajes: Array.isArray(g?.personajes) ? g.personajes : [], no_cambia: noCambiaDe(g), serie: serieDe(g) }]
-    : (propuestasDe(e)?.propuestas ?? []).map((x) => ({ id: x.id, planos: (Array.isArray(x.guion?.planos) ? x.guion.planos : []) as PlanoDeLaHoja[], personajes: Array.isArray(x.guion?.personajes) ? x.guion.personajes : [], no_cambia: noCambiaDe(x.guion), serie: serieDe(x.guion) }))
+  const hojas: Array<{ id: string | null; planos: PlanoDeLaHoja[]; personajes: PersonajeDeLaHoja[]; no_cambia?: string; serie?: SerieDeEtapas; estilo?: EstiloDeLaHoja }> = fase === 'final'
+    ? [{ id: null, planos: Array.isArray(g?.planos) ? g.planos : [], personajes: Array.isArray(g?.personajes) ? g.personajes : [], no_cambia: noCambiaDe(g), serie: serieDe(g), estilo: estiloDe(g) }]
+    : (propuestasDe(e)?.propuestas ?? []).map((x) => ({ id: x.id, planos: (Array.isArray(x.guion?.planos) ? x.guion.planos : []) as PlanoDeLaHoja[], personajes: Array.isArray(x.guion?.personajes) ? x.guion.personajes : [], no_cambia: noCambiaDe(x.guion), serie: serieDe(x.guion), estilo: estiloDe(x.guion) }))
   const vacio = (): SalidaCodigoV => ({ res: { costo_usd: 0, artefacto: { fase, calidad, planos: [], ...(fase === 'borrador' ? { propuestas: [] } : {}), hay_imagenes: false } as unknown as Record<string, unknown>, fichas: [fichaNueva(`${prefijo}-sin-planos`, 'chequeo', 'imagen_clave', 'sugerencia', fase === 'borrador' ? 'no hubo imágenes clave: las propuestas de la mesa no traen hojas de planos legibles' : 'no hubo imágenes clave: la hoja no trae planos', fase === 'borrador' ? 'propuestas de la mesa' : 'hoja de planos de la mesa', 'el video sale sin storyboard')], reemplazar_fichas: reemplazar } })
   if (!hojas.some((h) => h.planos.length)) return vacio()
   const propias = fotosPropiasConDireccion(b.F.fotos)
@@ -735,8 +739,14 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
     }
     return r
   }
+  const propiasRef = propias.map((f) => ({ id: f.id, url: f.url }))
+  // 22-dic · S4-09 (a) · las referencias de estilo de cada hoja (apagado o sin referencias: ninguna) · sus avisos van como chequeo
+  const refsEncendidas = referenciasDeEstiloEncendidas(pl.limites)
+  const catalogoE = catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>)
+  const buscarRef = (id: string) => { const f = fotoPorId(propiasRef, id); return f ? { id: f.id, url: f.url } : null }
   const prep = hojas.map((h) => ({
     h,
+    estiloRefs: referenciasDeLaPieza({ encendido: refsEncendidas, estilo: h.estilo, catalogo: catalogoE, buscar: buscarRef, deLa: deLa(h.id) }),
     planos: h.planos.map((x) => ({ ...x, foto_id: idCompleto(x.foto_id), ...(x.fotos_extra?.length ? { fotos_extra: x.fotos_extra.map((f) => idCompleto(f) ?? f) } : {}) })) as PlanoDeLaHoja[],
     personajes: h.personajes.map((c) => ({ ...c, fotos_ids: (c.fotos_ids ?? []).map((f) => idCompleto(f) ?? f) })),
   }))
@@ -746,7 +756,7 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
   const kitCfg = configDelKit(pl.limites as unknown as Record<string, unknown>)
   const kits: KitDelElemento[] = []
   const aprobada = (datos(e, 'aprobacion_propuestas') as { propuesta_id?: string } | undefined)?.propuesta_id ?? null
-  const propiasRef = propias.map((f) => ({ id: f.id, url: f.url }))
+  for (const x of prep) for (const [i, av] of x.estiloRefs.avisos.entries()) fichas.push(fichaNueva(clave(x.h.id, `referencias-de-estilo-${i}`), 'chequeo', 'imagen_clave', 'sugerencia', av, 'referencias de estilo de la hoja (S4-09)', 'las láminas e imágenes clave siguen el estilo escrito en la hoja'))
   if (kitCfg.encendido) {
     for (const x of prep) {
       for (const c of elementosConKit({ personajes: x.personajes, planos: x.planos, tieneFotoReal: (id) => !!fotoPorId(propiasRef, id), min_planos: kitCfg.min_planos, lugares_reales: kitCfg.cuatro_piezas })) {
@@ -770,7 +780,9 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
         const previo = fase === 'final' && aprobada ? kitDe(previa?.kits, c.id, aprobada) : undefined
         const estilo = !previo && c.creacion_nueva ? c.fotos_ids.map((id) => fotoPorId(propiasRef, id)).find((f): f is FotoDeReferencia => !!f) ?? null : null
         const foto: FotoDeReferencia | null = previo ? { id: `kit-${c.id}`, url: previo.url } : estilo
-        const r = await pedir(previo ? promptDelKitFinal(c) : promptDelKit(c, { con_base_de_estilo: !!estilo }), foto, undefined, kitCfg.size)
+        const conE = conReferenciasDeEstilo(previo ? promptDelKitFinal(c) : promptDelKit(c, { con_base_de_estilo: !!estilo }), foto, undefined, x.estiloRefs.fotos)
+        if (conE.fuera?.length) fichas.push(fichaNueva(clave(x.h.id, `estilo-sin-lugar-kit-${c.id}`), 'chequeo', 'imagen_clave', 'sugerencia', textoSinLugarParaElEstilo(`la lámina de «${c.nombre}»${deLa(x.h.id)}`, conE.fuera), 'referencias de estilo de la hoja (S4-09)', 'la lámina sigue el estilo por el texto y las referencias que sí entraron'))
+        const r = await pedir(conE.prompt, conE.foto, conE.otras, kitCfg.size)
         if (!r.ok) { fichas.push(fichaNueva(clave(x.h.id, `falla-kit-${c.id}`), 'chequeo', 'imagen_clave', 'sugerencia', `el generador no devolvió la lámina de «${c.nombre}»${deLa(x.h.id)}: ${r.error}`, 'generador de imágenes', 'se dibuja desde su descripción en cada plano')); continue }
         kits.push({ id: c.id, nombre: c.nombre, tipo: tipoDe(c), url: r.url, propuesta: x.h.id, costo_usd: r.costo_usd, generation_id: r.generation_id, ...(previo?.piezas ? { piezas: previo.piezas } : {}) })
       }
@@ -798,7 +810,7 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
     guiaDe.set(x.h.id, { id: idDeLaGuia(x.h.id), url: r.url })
     guias.push({ propuesta: x.h.id, url: r.url, costo_usd: r.costo_usd, ...(r.generation_id ? { generation_id: r.generation_id } : {}) })
   }
-  const tandas = prep.map(({ h, planos, personajes }) => {
+  const tandas = prep.map(({ h, planos, personajes, estiloRefs }) => {
     const nombradas = planos.flatMap((x) => (x.foto_id ? [{ id: x.foto_id }] : []))
     const aptas: FotoDeReferencia[] = fotosDeReferencia(propias, Array.isArray(cands) ? [...nombradas.filter((n) => cands.some((c) => c.id === n.id && !c.cercana)), ...cands] : nombradas)
     const { pedidos, no_aptas } = pedidosDeImagenClave({ ...(pedidoComoElVideoEncendido(pl) ? { pedido_como_el_video: true } : {}), planos, aptas, proporcion: b.proporcion, rotar: Array.isArray(cands), personajes, propias: propiasRef, no_cambia: h.no_cambia, ...kitsDeLaHoja(kits, h.id), ...(h.serie ? { serie: h.serie, guia_de_la_serie: guiaDe.get(h.id) ?? null } : {}) })
@@ -808,13 +820,16 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
       fichas.push(fichaNueva(clave(h.id, `foto-no-apta-${x.n}`), 'chequeo', 'imagen_clave', 'sugerencia', `la hoja${deLa(h.id)} pide la foto «${x.id}» para el plano ${x.n}, pero no sirve de referencia (no es propia, no tiene dirección o no muestra el producto): ${otra ? `se usa «${otra.id}»` : 'se genera desde la hoja'}`, 'fotos propias del cliente', 'mirar que el producto sea el real'))
     }
     if (!planos.length) fichas.push(fichaNueva(clave(h.id, 'sin-planos'), 'chequeo', 'imagen_clave', 'sugerencia', `no hubo imágenes clave${deLa(h.id)}: su hoja no trae planos`, 'hoja de planos de la mesa', 'esa propuesta se presenta sin storyboard'))
-    return { id: h.id, planos, pedidos, hechas: [] as ImagenClaveDelPlano[] }
+    return { id: h.id, planos, pedidos, hechas: [] as ImagenClaveDelPlano[], estilo: estiloRefs.fotos }
   })
   // 1 · el arranque de cada plano, propuesta por propuesta
   for (const t of tandas) {
     for (const ped of t.pedidos) {
       if (!cabe()) { fichas.push(fichaNueva(clave(t.id, `tope-${ped.n}`), 'chequeo', 'imagen_clave', 'sugerencia', `el plano ${ped.n}${deLa(t.id)} quedó sin imagen clave: no cabía otra imagen en el tope del paso (US$ ${tope.toFixed(2)}; van US$ ${costo.toFixed(4)})`, 'tope del paso', 'su clip sale desde su foto o su texto')); continue }
-      const r = await pedir(ped.prompt, ped.foto, ped.otras_fotos)
+      // S4-09 (a) · las referencias de estilo van DETRÁS de las fotos del plano; lo que se anota de «foto real usada» sigue siendo solo la del plano
+      const conE = conReferenciasDeEstilo(ped.prompt, ped.foto, ped.otras_fotos, t.estilo)
+      if (conE.fuera?.length) fichas.push(fichaNueva(clave(t.id, `estilo-sin-lugar-${ped.n}`), 'chequeo', 'imagen_clave', 'sugerencia', textoSinLugarParaElEstilo(`la imagen clave del plano ${ped.n}${deLa(t.id)}`, conE.fuera), 'referencias de estilo de la hoja (S4-09)', 'la imagen sigue el estilo por el texto y las referencias que sí entraron'))
+      const r = await pedir(conE.prompt, conE.foto, conE.otras)
       if (!r.ok) { fichas.push(fichaNueva(clave(t.id, `falla-${ped.n}`), 'chequeo', 'imagen_clave', 'sugerencia', `el generador no devolvió la imagen clave del plano ${ped.n}${deLa(t.id)}: ${r.error}`, 'generador de imágenes', 'su clip sale desde su foto o su texto')); continue }
       const usada = !!ped.foto && r.referencia?.usada === true
       if (ped.foto && !usada) fichas.push(fichaNueva(clave(t.id, `sin-foto-${ped.n}`), 'chequeo', 'imagen_clave', 'sugerencia', `la imagen clave del plano ${ped.n}${deLa(t.id)} se generó sin la foto real «${ped.foto.id}» (${r.referencia?.motivo ?? 'sin motivo'}): el producto puede no ser el del cliente`, 'fotos propias del cliente', 'mirar que el producto sea el real'))
@@ -832,7 +847,9 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
       if (fase !== 'borrador' || !ped.prompt_cierre || !h) continue
       if (!cabe()) { fichas.push(fichaNueva(clave(t.id, `tope-cierre-${ped.n}`), 'chequeo', 'imagen_clave', 'sugerencia', `el plano ${ped.n}${deLa(t.id)} dura más de ${SEGUNDOS_PARA_DOS_CUADROS} s y quedó con un solo cuadro: no cabía el de cierre en el tope del paso (US$ ${tope.toFixed(2)})`, 'tope del paso', 'el borrador muestra solo cómo arranca')); continue }
       const foto = h.referencia_usada ? ped.foto : null
-      const r = await pedir(ped.prompt_cierre, foto, foto ? ped.otras_fotos : undefined)
+      const conE = conReferenciasDeEstilo(ped.prompt_cierre, foto, foto ? ped.otras_fotos : undefined, t.estilo)
+      if (conE.fuera?.length) fichas.push(fichaNueva(clave(t.id, `estilo-sin-lugar-cierre-${ped.n}`), 'chequeo', 'imagen_clave', 'sugerencia', textoSinLugarParaElEstilo(`el cuadro de cierre del plano ${ped.n}${deLa(t.id)}`, conE.fuera), 'referencias de estilo de la hoja (S4-09)', 'el cuadro sigue el estilo por el texto y las referencias que sí entraron'))
+      const r = await pedir(conE.prompt, conE.foto, conE.otras)
       if (!r.ok) { fichas.push(fichaNueva(clave(t.id, `falla-cierre-${ped.n}`), 'chequeo', 'imagen_clave', 'sugerencia', `el generador no devolvió el cuadro de cierre del plano ${ped.n}${deLa(t.id)}: ${r.error}`, 'generador de imágenes', 'el borrador muestra solo cómo arranca')); continue }
       ;(h.imagenes ??= [h.url]).push(r.url)
       h.costo_usd = +(h.costo_usd + r.costo_usd).toFixed(6)
