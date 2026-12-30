@@ -10,7 +10,8 @@ import { armarPedidoV, ejecutarCodigoV, procesarValorV, rangoDelGrabado } from '
 import { VIDEO_GRABADO_BORRADOR } from '../plantillas/video-grabado'
 import { PASO_MONTAR } from '../video/montajista'
 import { conLaLimpiezaDeVoz, FUNCION_LIMPIEZA_DE_VOZ } from '../video/limpieza-de-voz'
-import { audiosParaElCorte, RAZON_SIN_ELECCION } from '../video/eleccion-de-limpieza'
+import { audiosParaElCorte, FICHA_DE_LA_LIMPIEZA, RAZON_SIN_ELECCION } from '../video/eleccion-de-limpieza'
+import FILA_VIVA from './fixtures/video-grabado-fila-viva-2026-12-30.json'
 import { ESQUEMAS, validar } from '../salida'
 import type { Puertos } from '../puertos'
 import type { Estado, Plantilla } from '../tipos'
@@ -111,7 +112,7 @@ describe('CC5 · conexión (a)+(d) · la limpieza de voz en el camino grabado, p
   it('🔴 encendido: el editor VE la medida de cada toma con sonido; la sala LEE su elección; el corte pone la versión elegida', async () => {
     const r = await camino(plConLimpieza(true), { ...LISTA, limpieza: ELECCION })
     // 1 · ve
-    expect(r.pedido.task).toContain('## La limpieza de la voz (una elección por toma, con tu razón)')
+    expect(r.pedido.task).toContain('## La limpieza de la voz (una herramienta de tu caja; tú decides en cada toma)')
     expect(r.pedido.task).toContain('- v1 («toma 1»): fondo entre frases -31.4 dB · picos de voz -12.1 dB · distancia voz–fondo 19.3 dB · picos del fondo 1 (fondo plano)')
     expect(r.pedido.task).toContain('- v2 («plato»): fondo entre frases -24.9 dB')
     expect(r.pedido.task).not.toContain('- v3')
@@ -171,5 +172,65 @@ describe('CC5 · conexión (a)+(d) · la limpieza de voz en el camino grabado, p
       expect(r.clips).toEqual(hoy.clips)
       expect(r.clips.some((c) => 'audio' in c)).toBe(false)
     }
+  })
+})
+
+/**
+ * 30-dic · ENCENDER la limpieza (Emilio vía Lenovo 17:50Z · opción (a), CC7 18:11Z) · EN SECO con la FILA VIVA de `video_grabado`
+ * (foto en solo lectura: `fixtures/video-grabado-fila-viva-2026-12-30.json` · v2 · 15 pasos · sin mesa: quien decide es el editor, paso `montar`).
+ * Lo único que cambia al encender es `limites.video.limpiar_voz: true`: el editor ve la herramienta con su ficha de 5 líneas y decide toma por toma;
+ * la que no lo necesita va en «nada» y sale tal cual. Apagada, el pedido es idéntico al de hoy.
+ */
+describe('CC5 · 30-dic · la limpieza encendida con la plantilla VIVA: el editor la ve con su ficha y decide', () => {
+  const viva = FILA_VIVA as unknown as { familia: string; version: number; pasos: Plantilla['pasos']; limites: Plantilla['limites'] }
+  const plViva = (llave: boolean | undefined): Plantilla => ({
+    ...base,
+    familia: viva.familia,
+    pasos: viva.pasos,
+    limites: { ...viva.limites, video: { ...(viva.limites.video ?? {}), ...(llave === undefined ? {} : { limpiar_voz: llave }) } },
+  }) as Plantilla
+
+  it('🔴 la foto es la fila viva: v2, el paso de la limpieza ya está antes de montar, montar lo hace el editor y hoy la llave no existe', () => {
+    expect(viva.familia).toBe('video_grabado')
+    expect(viva.version).toBe(2)
+    const claves = viva.pasos.map((p) => p.clave)
+    expect(claves.indexOf('limpieza_de_voz')).toBeGreaterThan(-1)
+    expect(claves.indexOf('limpieza_de_voz')).toBeLessThan(claves.indexOf(PASO_MONTAR))
+    expect(pasoDe(plViva(undefined), PASO_MONTAR).quien).toBe('video-editor')
+    expect(claves).not.toContain('mesa')
+    expect((viva.limites.video ?? {}) as Record<string, unknown>).not.toHaveProperty('limpiar_voz')
+  })
+
+  it('🔴 encendida: el editor VE la herramienta con su ficha de 5 líneas y la medida; la sala LEE lo que decide; el corte pone lo elegido y «nada» deja la toma tal cual', async () => {
+    const DECIDE = [
+      { toma: 'v1', eleccion: 'nada', razon: 'la voz ya está 19 dB arriba del fondo y el ruido de la calle es parte del video' },
+      { toma: 'v2', eleccion: 'limpia', razon: 'el fondo es música del local y tapa la frase del cierre' },
+    ]
+    const r = await camino(plViva(true), { ...LISTA, limpieza: DECIDE })
+    // 1 · ve: la herramienta en su caja, con la ficha entera y en orden, y la medida de cada toma
+    expect(r.pedido.task).toContain('## La limpieza de la voz (una herramienta de tu caja; tú decides en cada toma)')
+    expect(r.pedido.task).toContain(FICHA_DE_LA_LIMPIEZA.join('\n'))
+    expect(r.pedido.task).toContain('- v1 («toma 1»): fondo entre frases -31.4 dB')
+    // 2 · lee: la elección del editor, tal cual, incluida la omisión
+    expect(r.montada.limpieza).toEqual({ por_toma: DECIDE.map((x) => ({ ...x, del_agente: true })), descartes: [] })
+    // 3 · camino: el corte pone la limpia en v2 y v1 va con su audio original
+    // los clips de la línea, en orden: v1, v1, v2 → v1 (en «nada») sin audio nuevo; v2 con la versión limpia
+    expect(r.clips.map((c) => (c as { audio?: string }).audio ?? null)).toEqual([null, null, `${ALM}/limpieza-de-voz/enc1/v2-limpia.m4a`])
+  })
+
+  it('🔴 encendida y el editor deja TODO en «nada»: ningún clip lleva audio cambiado (se omite cuando no hace falta)', async () => {
+    const hoy = await camino(plViva(undefined), LISTA)
+    const r = await camino(plViva(true), { ...LISTA, limpieza: [{ toma: 'v1', eleccion: 'nada', razon: 'suena bien' }, { toma: 'v2', eleccion: 'nada', razon: 'el ambiente del local suma' }] })
+    expect(r.pedido.task).toContain(FICHA_DE_LA_LIMPIEZA[0])
+    expect(r.clips).toEqual(hoy.clips)
+  })
+
+  it('🔴 control · con la fila viva tal como está (sin llave) o apagada: el pedido del editor es idéntico y no trae la ficha', async () => {
+    const hoy = await camino(plViva(undefined), LISTA)
+    const apagada = await camino(plViva(false), LISTA)
+    expect(hoy.pedido.task).not.toContain('La limpieza de la voz')
+    expect(hoy.pedido.task).not.toContain(FICHA_DE_LA_LIMPIEZA[0])
+    expect(apagada.pedido.task).toBe(hoy.pedido.task)
+    expect(apagada.clips).toEqual(hoy.clips)
   })
 })

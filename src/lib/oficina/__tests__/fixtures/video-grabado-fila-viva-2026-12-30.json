@@ -1,0 +1,295 @@
+{
+  "leida_en": "2026-12-30T18:20:40.275Z",
+  "de": "oficina_tipos_de_grupo · familia video_grabado (solo lectura, CC5)",
+  "familia": "video_grabado",
+  "version": 2,
+  "activo": false,
+  "pasos": [
+    {
+      "tipo": "codigo",
+      "clave": "abrir",
+      "quien": "sala",
+      "entrada": [],
+      "funcion": "abrir_video",
+      "tope_usd": 0,
+      "condicion": {
+        "tipo": "siempre"
+      },
+      "salida_artefacto": "encargo"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "leer_material",
+      "quien": "sala",
+      "entrada": [
+        "encargo"
+      ],
+      "funcion": "leer_material_grabado",
+      "tope_usd": 0,
+      "condicion": {
+        "tipo": "siempre"
+      },
+      "salida_artefacto": "material_grabado"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "limpieza_de_voz",
+      "quien": "sala",
+      "entrada": [
+        "material_grabado"
+      ],
+      "funcion": "limpieza_de_voz",
+      "tope_usd": 0,
+      "condicion": {
+        "tipo": "siempre"
+      },
+      "salida_artefacto": "limpieza_de_voz"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "transcripciones",
+      "quien": "sala",
+      "entrada": [
+        "material_grabado"
+      ],
+      "funcion": "leer_transcripciones",
+      "tope_usd": 0,
+      "condicion": {
+        "tipo": "siempre"
+      },
+      "salida_artefacto": "transcripciones"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "descripciones",
+      "quien": "sala",
+      "entrada": [
+        "material_grabado"
+      ],
+      "funcion": "describir_clips",
+      "tope_usd": 0,
+      "condicion": {
+        "tipo": "siempre"
+      },
+      "salida_artefacto": "descripciones"
+    },
+    {
+      "tipo": "agente",
+      "clave": "montar",
+      "quien": "video-editor",
+      "salida": {
+        "esquema": "lista_de_cortes.v1",
+        "reintento_formato": 1
+      },
+      "entrada": [
+        "encargo",
+        "material_grabado",
+        "transcripciones",
+        "descripciones"
+      ],
+      "tope_usd": 0.8,
+      "condicion": {
+        "tipo": "siempre"
+      },
+      "salida_artefacto": "lista_de_cortes"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "verificar_cortes",
+      "quien": "sala",
+      "entrada": [
+        "lista_de_cortes",
+        "material_grabado",
+        "transcripciones"
+      ],
+      "funcion": "verificar_cortes",
+      "tope_usd": 0,
+      "vuelve_a": {
+        "si": {
+          "tipo": "si_artefacto",
+          "campo": "verificada",
+          "igual": false,
+          "artefacto": "lista_de_cortes"
+        },
+        "max": 1,
+        "paso": "montar"
+      },
+      "condicion": {
+        "tipo": "siempre"
+      },
+      "salida_artefacto": "lista_de_cortes"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "cortar_y_componer",
+      "quien": "sala",
+      "entrada": [
+        "lista_de_cortes",
+        "material_grabado",
+        "transcripciones",
+        "descripciones"
+      ],
+      "funcion": "cortar_y_componer",
+      "tope_usd": 0,
+      "condicion": {
+        "tipo": "si_artefacto",
+        "campo": "verificada",
+        "igual": true,
+        "artefacto": "lista_de_cortes"
+      },
+      "salida_artefacto": "video"
+    },
+    {
+      "tipo": "agente",
+      "clave": "subtitular",
+      "quien": "video-editor",
+      "salida": {
+        "esquema": "subtitulado.v1",
+        "reintento_formato": 1
+      },
+      "entrada": [
+        "video",
+        "guion"
+      ],
+      "tope_usd": 0.25,
+      "condicion": {
+        "tipo": "si_artefacto",
+        "campo": "por_subtitular",
+        "igual": true,
+        "artefacto": "video"
+      },
+      "salida_artefacto": "subtitulado",
+      "tope_usd_por_segundo": 0.02
+    },
+    {
+      "tipo": "codigo",
+      "clave": "componer_subtitulos",
+      "quien": "sala",
+      "entrada": [
+        "video",
+        "subtitulado"
+      ],
+      "funcion": "video",
+      "tope_usd": 0,
+      "condicion": {
+        "tipo": "si_artefacto",
+        "campo": "por_subtitular",
+        "igual": true,
+        "artefacto": "video"
+      },
+      "salida_artefacto": "video"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "cuadros_video",
+      "quien": "sala",
+      "entrada": [
+        "video",
+        "lista_de_cortes"
+      ],
+      "funcion": "cuadros_video",
+      "tope_usd": 0,
+      "condicion": {
+        "tipo": "si_artefacto",
+        "campo": "verificada",
+        "igual": true,
+        "artefacto": "lista_de_cortes"
+      },
+      "salida_artefacto": "cuadros_video"
+    },
+    {
+      "tipo": "agente",
+      "clave": "mirar_video",
+      "quien": "marketing_video_optimization_specialist",
+      "salida": {
+        "esquema": "mirada_video.v1",
+        "reintento_formato": 1
+      },
+      "entrada": [
+        "cuadros_video",
+        "lista_de_cortes"
+      ],
+      "tope_usd": 0.5,
+      "vuelve_a": {
+        "si": {
+          "tipo": "si_artefacto",
+          "campo": "vuelve_a_la_mesa",
+          "igual": true,
+          "artefacto": "mirada_video"
+        },
+        "max": 1,
+        "paso": "montar"
+      },
+      "condicion": {
+        "tipo": "si_artefacto",
+        "campo": "hay_cuadros",
+        "igual": true,
+        "artefacto": "cuadros_video"
+      },
+      "salida_artefacto": "mirada_video"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "chequeos",
+      "quien": "sala",
+      "entrada": [
+        "video"
+      ],
+      "funcion": "chequeos_video",
+      "tope_usd": 0,
+      "condicion": {
+        "tipo": "siempre"
+      },
+      "salida_artefacto": "chequeos"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "entrega",
+      "quien": "sala",
+      "entrada": [
+        "video",
+        "chequeos"
+      ],
+      "funcion": "empaquetar_entrega_video",
+      "tope_usd": 0,
+      "condicion": {
+        "tipo": "siempre"
+      },
+      "salida_artefacto": "entrega"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "cierre",
+      "quien": "sala",
+      "entrada": [
+        "entrega"
+      ],
+      "funcion": "cierre",
+      "tope_usd": 0,
+      "condicion": {
+        "tipo": "siempre"
+      },
+      "salida_artefacto": "cierre"
+    }
+  ],
+  "limites": {
+    "video": {
+      "componer": true,
+      "relacion": "9:16",
+      "resolucion": "720p",
+      "subtitulado": true,
+      "segundos_max": 45,
+      "segundos_min": 30
+    },
+    "margen": 6,
+    "max_rondas": 2,
+    "plataforma": "instagram-reel",
+    "reuso_dias": 14,
+    "hashtags_max": 30,
+    "pie_de_foto_max": 2200,
+    "tope_encargo_usd": 5,
+    "formato_por_omision": "9:16",
+    "limites_verificados": false,
+    "imagenes_generadas_max": 0
+  }
+}
