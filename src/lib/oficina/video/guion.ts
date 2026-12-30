@@ -10,6 +10,7 @@
 import { fichaPorOmision } from '../../video/parametros'
 import { lineaDeAudio } from './audio-del-clip'
 import { esNotaDelDirector, limpiarPie, limpiarTexto, notasEnCursiva } from '../mesa/traductor'
+import { faltasDeLasPistas, leerPuntoDeLuz, leerSujeto, sujetoValido, type MovimientoDelSujeto, type PuntoDeLuz } from './pistas'
 import { escaleraDeclarada, faltasDeLaEscalera, leerEscalera, leerTension, lineasDeLaEscalera, type EscaleraDeLaPieza, type EscaleraLeida, type TensionDelPlano } from './escalera'
 
 /**
@@ -95,6 +96,10 @@ export interface Plano {
   personajes?: string[]
   /** Sprint 3 · M4c-2 · los efectos con nombre que pide el plano (`efectos.ts`), sin tope (30-nov · Emilio): solo los del catálogo que no esperan a M12 y traen su dato cuando lo muestran */
   efectos?: EfectoDelPlano[]
+  /** 22-dic · Sprint 4 · S4-01 (a) · el movimiento del sujeto, aparte de la cámara: qué hace y sus 3 momentos (anticipa, arranca, frena) en segundos dentro del plano; solo con `limites.video.pistas_del_plano` */
+  sujeto?: MovimientoDelSujeto
+  /** 22-dic · Sprint 4 · S4-01 (b) · UN punto de luz del plano (fuente, desde dónde, qué ilumina); solo con `limites.video.pistas_del_plano` */
+  punto_de_luz?: PuntoDeLuz
   /** 22-dic · M10 (b) · la etapa del plano en la serie de la hoja («Etapa: k de N · lo que cambia»); solo con `limites.video.serie_por_etapas` */
   etapa?: EtapaDelPlano
   /** 22-dic · Sprint 4 · S4-03 (e) · la tensión del plano (sube, se mantiene, se suelta): la curva de la pieza; solo con `limites.video.escalera_de_la_historia` */
@@ -188,7 +193,7 @@ export function leerSubtitulos(lineas: string[]): TraduccionDeGuion['subtitulos'
   return { energia: e ? (e[1] as 'alta' | 'conversacion' | 'calma') : 'conversacion', ...(i ? { idioma: i[1] } : {}) }
 }
 
-type CampoDelPlano = 'modelo_3d' | 'se_ve' | 'movimiento' | 'texto_en_pantalla' | 'foto' | 'rol' | 'dice' | 'intencion' | 'tamano' | 'lente' | 'luz' | 'producto' | 'estado_final' | 'prompt_imagen' | 'prompt_video' | 'personajes' | 'locucion' | 'sonido' | 'efecto' | 'ensayo' | 'tension' | 'continua'
+type CampoDelPlano = 'modelo_3d' | 'se_ve' | 'movimiento' | 'texto_en_pantalla' | 'foto' | 'rol' | 'dice' | 'intencion' | 'tamano' | 'lente' | 'luz' | 'producto' | 'estado_final' | 'prompt_imagen' | 'prompt_video' | 'personajes' | 'locucion' | 'sonido' | 'efecto' | 'ensayo' | 'tension' | 'continua' | 'sujeto' | 'punto_de_luz'
 const CAMPOS: Array<[RegExp, CampoDelPlano]> = [
   [/^(se ve|imagen|descripcion|accion|escena|visual|que se ve)$/, 'se_ve'],
   [/^(movimiento|camara|camara y movimiento|ritmo|movimiento de camara)$/, 'movimiento'],
@@ -201,6 +206,9 @@ const CAMPOS: Array<[RegExp, CampoDelPlano]> = [
   [/^(tamano|tamano de plano|plano|encuadre)$/, 'tamano'],
   [/^(lente|optica|objetivo de camara)$/, 'lente'],
   [/^(luz|iluminacion)$/, 'luz'],
+  // 22-dic · S4-01 (a, b) · las pistas del plano (solo se leen con `limites.video.pistas_del_plano`)
+  [/^(sujeto|movimiento del sujeto)$/, 'sujeto'],
+  [/^(punto de luz|fuente de luz)$/, 'punto_de_luz'],
   // 22-dic · S4-03 (e) · la tensión del plano (solo se lee con `limites.video.escalera_de_la_historia`)
   [/^(tension|tension del plano)$/, 'tension'],
   // 22-dic · M10 (c) · la escena sigue del plano anterior (solo se lee con `limites.video.ultimo_cuadro_continua`)
@@ -484,7 +492,7 @@ function personajesDelPlano(texto: string | undefined, declarados: PersonajeDeLa
   return { ids, no_hallados }
 }
 
-export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreguntas?: number; /** Sprint 2 · S2-1 · la duración aprobada es DATO de la plantilla (`limites.video.segundos_min/max`); sin ella, la de siempre (8–15 s) */ segundosMin?: number; segundosMax?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente: con ellas se revisa «## Estilo» (sin ellas, se lee pero no se avisa) */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña (clave del catálogo o «manual») */ estiloDeLaCampana?: string; /** 21-dic · M1 · `limites.video.pedido_como_el_video`: cada foto con su papel y «## Lo que no cambia» obligatorios; si faltan, la hoja vuelve a la mesa */ pedidoComoElVideo?: boolean; /** 22-dic · M10 (c) · `limites.video.ultimo_cuadro_continua`: lee «Continúa» de cada plano */ ultimoCuadroContinua?: boolean; /** 22-dic · M10 (b) · `limites.video.serie_por_etapas` (solo `true` exacto): se lee la serie por etapas */ seriePorEtapas?: boolean; /** 22-dic · S4-03 · `limites.video.escalera_de_la_historia`: lee la escalera y comprueba solo los niveles que la mesa declaró (en juego, pregunta y tensión, giro en el cuerpo) */ escaleraDeLaHistoria?: boolean } = {}): TraduccionDeGuion {
+export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreguntas?: number; /** Sprint 2 · S2-1 · la duración aprobada es DATO de la plantilla (`limites.video.segundos_min/max`); sin ella, la de siempre (8–15 s) */ segundosMin?: number; segundosMax?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente: con ellas se revisa «## Estilo» (sin ellas, se lee pero no se avisa) */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña (clave del catálogo o «manual») */ estiloDeLaCampana?: string; /** 21-dic · M1 · `limites.video.pedido_como_el_video`: cada foto con su papel y «## Lo que no cambia» obligatorios; si faltan, la hoja vuelve a la mesa */ pedidoComoElVideo?: boolean; /** 22-dic · M10 (c) · `limites.video.ultimo_cuadro_continua`: lee «Continúa» de cada plano */ ultimoCuadroContinua?: boolean; /** 22-dic · M10 (b) · `limites.video.serie_por_etapas` (solo `true` exacto): se lee la serie por etapas */ seriePorEtapas?: boolean; /** 22-dic · S4-03 · `limites.video.escalera_de_la_historia`: lee la escalera y comprueba solo los niveles que la mesa declaró (en juego, pregunta y tensión, giro en el cuerpo) */ escaleraDeLaHistoria?: boolean; /** 22-dic · S4-01 · `limites.video.pistas_del_plano`: lee y comprueba «Sujeto:» y «Punto de luz:» de cada plano */ pistasDelPlano?: boolean } = {}): TraduccionDeGuion {
   const maxP = o.maxPreguntas ?? 1
   const MIN = Number.isFinite(o.segundosMin) && (o.segundosMin as number) > 0 ? Math.round(o.segundosMin as number) : fichaPorOmision().segundos_min
   const MAX = Number.isFinite(o.segundosMax) && (o.segundosMax as number) >= MIN ? Math.round(o.segundosMax as number) : Math.max(MIN, fichaPorOmision().segundos_max)
@@ -534,6 +542,9 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
   const sinQueVer: number[] = []
   // 30-nov · M6 · los efectos se verifican DESPUÉS de fijar los tiempos (los planos se reparten o se escalan abajo)
   const sonidos: Array<[Plano, string]> = []
+  // 22-dic · S4-01 · las pistas del plano: solo con el interruptor; lo ilegible se nombra (no se adivina)
+  const conPistas = o.pistasDelPlano === true
+  const pistasIlegibles = { sujeto: [] as number[], luz: [] as number[] }
   bloques.slice(0, 12).forEach((s, i) => {
     const c = campos(s.lineas)
     const seVe = limpiarTexto(c.se_ve ?? c.suelto ?? '', true)
@@ -618,6 +629,10 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
       if (si === undefined) avisos.push(`plano ${i + 1}: «Continúa» va como sí o no; el plano arranca de su propio cuadro`)
       else if (si) p.continua = true
     }
+    if (conPistas) {
+      if (c.sujeto !== undefined) { const v = leerSujeto(limpiarTexto(c.sujeto)); if (v === 'ilegible') pistasIlegibles.sujeto.push(i + 1); else p.sujeto = v }
+      if (c.punto_de_luz !== undefined) { const v = leerPuntoDeLuz(limpiarTexto(c.punto_de_luz)); if (v === 'ilegible') pistasIlegibles.luz.push(i + 1); else p.punto_de_luz = v }
+    }
     planos.push(p)
   })
   if (sinQueVer.length && (o.preguntasHechas ?? 0) < maxP) {
@@ -672,6 +687,13 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
   // 22-dic · M10 (c) · el primer plano no tiene de dónde continuar; el que continúa no abre con su foto (abre el último cuadro del anterior: la foto sigue de referencia)
   if (planos[0]?.continua) { delete planos[0].continua; avisos.push('el plano 1 no puede continuar de otro plano: arranca de su propio cuadro') }
   for (const p of planos) if (p.continua && p.foto_id) avisos.push(`plano ${p.n}: continúa del plano anterior, así que su foto no abre el clip (lo abre el último cuadro del plano anterior)`)
+  // 22-dic · S4-01 · las pistas se comprueban con los tiempos ya fijados: lo que falta vuelve a la mesa; sin preguntas, se avisa y el plano va sin la pista que no sirve
+  if (conPistas) {
+    const falta = faltasDeLasPistas(planos, pistasIlegibles)
+    if (falta.length && (o.preguntasHechas ?? 0) < maxP) return { ...vacio('pistas del plano incompletas'), pregunta: `Las pistas de los planos están incompletas: ${falta.join('; ')}. En cada plano escribe «Sujeto: qué hace · anticipa <s> · arranca <s> · frena <s>» y «Punto de luz: fuente · desde dónde · qué ilumina».` }
+    for (const x of falta) avisos.push(`pistas del plano: ${x}; ese plano va sin esa pista`)
+    for (const p of planos) if (sujetoValido(p) !== 'ok') delete p.sujeto
+  }
   const fotos: string[] = []
   for (const p of planos) if (p.foto_id && !fotos.includes(p.foto_id)) fotos.push(p.foto_id)
   // Sprint 2 · S2-1 · la hoja incompleta se AVISA en una sola línea por campo (no un aviso por plano: cada aviso es una sugerencia en los chequeos)

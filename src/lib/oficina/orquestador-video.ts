@@ -1783,7 +1783,7 @@ export function planosParaComponer(g: Pick<GuionDeLaMesa, 'planos'> | undefined,
   const quitado = quitadosPorElDirector(director)
   return (g?.planos ?? []).map((p) => {
     const efectos = (p.efectos ?? []).filter((x) => !quitado.has(`${p.n} ${x.id}`))
-    return { n: p.n, texto_en_pantalla: p.texto_en_pantalla, rol: p.rol, desde: p.desde, hasta: p.hasta, texto_entra_s: p.texto_entra_s, texto_sale_s: p.texto_sale_s, ...(efectos.length ? { efectos } : {}) }
+    return { n: p.n, texto_en_pantalla: p.texto_en_pantalla, rol: p.rol, desde: p.desde, hasta: p.hasta, texto_entra_s: p.texto_entra_s, texto_sale_s: p.texto_sale_s, ...(efectos.length ? { efectos } : {}), ...(p.sujeto ? { sujeto: p.sujeto } : {}) }
   })
 }
 

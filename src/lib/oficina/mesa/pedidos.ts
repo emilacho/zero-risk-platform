@@ -13,6 +13,7 @@ import { BRIEF_GUIA_NO_REGLA } from '../brief'
 import { TITULOS_DEL_BRIEF, TITULOS_OBLIGATORIOS_DEL_BRIEF } from '../../cadena/brief-creativo'
 import { fichaPorOmision } from '../../video/parametros'
 import { lineaDeSonidoDeLaHoja } from '../video/sonido'
+import { LINEAS_DE_PISTAS_DE_LA_HOJA } from '../video/pistas'
 import { ESCALERA_DE_LA_PIEZA, LISTA_DE_REVISION_DEL_GUION } from '../video/escalera'
 import { LINEA_DE_CONTINUIDAD_DE_LA_HOJA } from '../video/continuidad'
 import { tareaDelIngeniero, type ImagenARedactar } from './prompts'
@@ -206,6 +207,8 @@ export interface ParametrosDelVideo {
   /** 16-dic · DECISIÓN de Emilio 18:06Z · la pieza se MONTA con el material grabado del cliente (`limites.video.material_grabado: true`): la hoja no se filma ni se genera;
    *  cada plano dice con qué parte del material se arma y el editor de video lo monta según la hoja */
   material_grabado?: boolean
+  /** 22-dic · Sprint 4 · S4-01 (a, b) · cada plano trae «Sujeto:» (con sus 3 momentos) y «Punto de luz:» (`limites.video.pistas_del_plano: true`) */
+  pistas_del_plano?: boolean
   /** 22-dic · M10 (b) · la hoja puede llevar una serie por etapas con imagen guía y encuadre/luz fijos (`limites.video.serie_por_etapas: true`) */
   serie_por_etapas?: boolean
   /** 22-dic · Sprint 4 · S4-03 (a–e) · la escalera de la historia en la hoja (`limites.video.escalera_de_la_historia: true`) */
@@ -237,7 +240,7 @@ export const LINEA_DE_MATERIAL_DE_LA_HOJA = 'Material: <id de la toma> <desde–
  * Se hace con la 1.ª foto del plano, que tiene que ser la foto real del producto: la IA no inventa el producto. Cuesta por objeto (se ve en la propuesta).
  */
 export const LINEA_DE_MODELO_3D_DE_LA_HOJA = 'Modelo 3D: ninguno | <qué objeto del cliente> · uso: gira | aparece | explota | ensayo   (gira: el producto da la vuelta en pantalla · aparece: entra o se arma en cuadro · explota: se desarma en sus partes · ensayo: va en el ensayo 3D en vez de un bloque gris · se hace con la foto real de ese objeto: la 1.ª foto de un plano con «Producto: sí» · cada objeto cuesta y el costo se ve en la propuesta)'
-const PLANO_DE_LA_HOJA = (n: number, tiempos: string, extra = '', locucion = false, sonido = false, ensayo = false, material = false, /** 21-dic · M1 · `pedido_como_el_video`: cada foto con su papel */ fotoConPapel = false, /** 22-dic · M10 (c) · `ultimo_cuadro_continua`: «Continúa» en cada plano */ continua = false, modelo3d = false) => [
+const PLANO_DE_LA_HOJA = (n: number, tiempos: string, extra = '', locucion = false, sonido = false, ensayo = false, material = false, /** 21-dic · M1 · `pedido_como_el_video`: cada foto con su papel */ fotoConPapel = false, /** 22-dic · M10 (c) · `ultimo_cuadro_continua`: «Continúa» en cada plano */ continua = false, modelo3d = false, pistas = false) => [
   `## Plano ${n} · ${tiempos}${extra}`,
   'Rol: captar | situar | informar | prueba | giro | conclusion | llamado | ambiente   (guía: si es otro, nómbralo)',
   'Dice: … (la información NUEVA que da este plano; si no da nada nuevo, sobra)',
@@ -253,6 +256,8 @@ const PLANO_DE_LA_HOJA = (n: number, tiempos: string, extra = '', locucion = fal
   'Producto: sí | no   (¿sale el producto en cuadro?)',
   'Tamaño: … (general, medio, primer plano, detalle) · Lente: … · Luz: …',
   'Movimiento: … (UN solo movimiento de cámara: fija, paneo, acercamiento, cámara en mano…)',
+  // 22-dic · Sprint 4 · S4-01 (a, b) · solo con `limites.video.pistas_del_plano`: el sujeto aparte de la cámara y un punto de luz por plano
+  ...(pistas ? LINEAS_DE_PISTAS_DE_LA_HOJA : []),
   'Termina en: … (cómo queda el cuadro al final: posición, luz, utilería; el plano siguiente lo continúa)',
   // 22-dic · Sprint 3 · M10 (c) · solo con `limites.video.ultimo_cuadro_continua`: la mesa marca qué planos siguen la escena sin corte
   ...(continua ? [LINEA_DE_CONTINUIDAD_DE_LA_HOJA] : []),
@@ -416,12 +421,12 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
         ...(v.serie_por_etapas === true ? SERIE_POR_ETAPAS : []),
         ...(v.escalera_de_la_historia === true ? ESCALERA_DE_LA_PIEZA : []),
         ...estiloDeLaPieza(v.guia, v.referencias_de_estilo === true),
-        PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true, v.ultimo_cuadro_continua === true || v.corrida_unica === true, v.modelo_3d === true),
+        PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true, v.ultimo_cuadro_continua === true || v.corrida_unica === true, v.modelo_3d === true, v.pistas_del_plano === true),
         '## Plano 2 · 3–8 s   (…una sección por plano)',
         ...cierreDeLaPieza(puedeComponerse(v)),
         ...cierreDeLasPropuestas(v.propuestas),
       ]
-    : [...PERSONAJES_DE_LA_PIEZA, ...loQueNoCambia(v), ...ESTRUCTURA_DE_LA_PIEZA, ...(v.serie_por_etapas === true ? SERIE_POR_ETAPAS : []), ...(v.escalera_de_la_historia === true ? ESCALERA_DE_LA_PIEZA : []), ...estiloDeLaPieza(v.guia, v.referencias_de_estilo === true), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true, v.ultimo_cuadro_continua === true || v.corrida_unica === true, v.modelo_3d === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
+    : [...PERSONAJES_DE_LA_PIEZA, ...loQueNoCambia(v), ...ESTRUCTURA_DE_LA_PIEZA, ...(v.serie_por_etapas === true ? SERIE_POR_ETAPAS : []), ...(v.escalera_de_la_historia === true ? ESCALERA_DE_LA_PIEZA : []), ...estiloDeLaPieza(v.guia, v.referencias_de_estilo === true), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true, v.ultimo_cuadro_continua === true || v.corrida_unica === true, v.modelo_3d === true, v.pistas_del_plano === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
   return [
     variasPropuestas
       ? pedidoDePropuestas(v.propuestas, 'del video', 'concepto, duración, red, objetivo y su hoja de planos')
