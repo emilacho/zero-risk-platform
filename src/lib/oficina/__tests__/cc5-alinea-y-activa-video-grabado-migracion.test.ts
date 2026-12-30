@@ -100,7 +100,12 @@ describe(`${N} · alinea video_grabado con el código (sigue apagada)`, () => {
     expect(sinComentarios(REV)).toContain(`jsonb_build_object('video', (g.limites->'video') - 'material_grabado')`)
     expect(REV).toMatch(/tope_encargo_usd = 5\.00,/)
     expect(REV).toMatch(/está encendida; primero la reversa de 202612302221/)
-    expect(sinComentarios(REV)).toContain("AND NOT EXISTS (SELECT 1 FROM public.oficina_encargos e WHERE e.estado IN ('abierto', 'en_paso') AND e.familia = 'video_grabado');")
+    expect(sinComentarios(REV)).toContain("WHERE g.familia = 'video_grabado' AND g.activo = false\n    AND NOT EXISTS (SELECT 1 FROM public.oficina_encargos e WHERE e.familia = 'video_grabado');")
+  })
+  it('🔴 la reversa (quita la mesa y corre las posiciones) se niega con CUALQUIER encargo de video_grabado, no solo los vivos: un «cotizado» vuelve al motor', () => {
+    const s = sinComentarios(REV)
+    expect(s).not.toMatch(/e\.estado IN/)
+    expect(s).toMatch(/IF n <> 1 THEN\s+RAISE EXCEPTION 'REVERSA 202612302220: video_grabado ya tiene encargos o se encendió; si ya corrió, se apaga con la reversa de 202612302221/)
   })
   it('🔴 cada DO $$ tiene su END $$; y no hay signos sueltos fuera de los literales', () => {
     for (const sql of [IDA, REV, ACT, ACTR]) {

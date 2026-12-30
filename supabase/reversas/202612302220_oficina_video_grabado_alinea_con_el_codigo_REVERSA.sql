@@ -1,6 +1,6 @@
 -- REVERSA de 202612302220 · devuelve video_grabado a la v3 sin mesa (pasos, indicaciones, límites y tope de antes) · version + 1 · CC5 · 30-dic
 -- Conserva las llaves de limites.video (limpiar_voz, reglas_del_editor, guia_de_corte); solo quita `material_grabado`, que trajo la ida. No toca `activo` ni la config:
---   si 202612302221 se aplicó, primero va su reversa. GUARDA: apagada, la fila EXACTA que dejó la ida y 0 encargos vivos, dentro del UPDATE.
+--   si 202612302221 se aplicó, primero va su reversa. GUARDA: apagada, la fila EXACTA que dejó la ida y NINGÚN encargo de video_grabado (cualquier estado: un «cotizado» vuelve al motor por posición y quitar la mesa lo correría), dentro del UPDATE. Si ya corrió, el apagado es la reversa de 202612302221, que no mueve pasos.
 BEGIN;
 
 SET LOCAL lock_timeout = '5s';
@@ -32,10 +32,10 @@ BEGIN
       max_rondas = 2,
       version = g.version + 1
   WHERE g.familia = 'video_grabado' AND g.activo = false
-    AND NOT EXISTS (SELECT 1 FROM public.oficina_encargos e WHERE e.estado IN ('abierto', 'en_paso') AND e.familia = 'video_grabado');
+    AND NOT EXISTS (SELECT 1 FROM public.oficina_encargos e WHERE e.familia = 'video_grabado');
   GET DIAGNOSTICS n = ROW_COUNT;
   IF n <> 1 THEN
-    RAISE EXCEPTION 'REVERSA 202612302220: hay encargos vivos de video_grabado o se encendió (filas cambiadas: %)', n;
+    RAISE EXCEPTION 'REVERSA 202612302220: video_grabado ya tiene encargos o se encendió; si ya corrió, se apaga con la reversa de 202612302221 (filas cambiadas: %)', n;
   END IF;
 END $$;
 
