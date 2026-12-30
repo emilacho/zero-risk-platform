@@ -193,6 +193,22 @@ describe('cortar_y_componer: lo que no se ejecuta', () => {
     expect(u[0]).toMatchObject({ relacion: '9:16', resolucion: '720p' })
     expect((r.res.artefacto as unknown as VideoDelGrabado).subtitulado_pendiente.editado?.cierre).toEqual({ desde: 3.4, titular: 'Pide el tuyo' })
   })
+  // 30-dic · S4-14 (9) · CC2 · la vista previa de un cambio: con la marca del `rearmado` se une a 540p; sin ella (u otra cosa), la de la plantilla
+  it('🔴 S4-14 (9) · la versión de un cambio marcada como vista previa se une a 540p (no a la 1080p de la plantilla)', async () => {
+    const u: unknown[] = []
+    const r = await cortarYComponer(P(u), enc({ lista_de_cortes: LISTA, material_grabado: MATERIAL, rearmado: { desde_encargo: 'e0', cambio: true, resolucion_de_la_vista_previa: '540p' } }), { limites: { video: { resolucion: '1080p' } } } as never)
+    expect(r.fallido).toBeUndefined()
+    expect(u[0]).toMatchObject({ resolucion: '540p' })
+    expect((r.res.artefacto as unknown as VideoDelGrabado).resolucion).toBe('540p')
+  })
+  it('🔴 S4-14 (9) · sin la marca, o con otra cosa en ella: la resolución de la plantilla, como hoy', async () => {
+    for (const marca of [undefined, '720p', true]) {
+      const u: unknown[] = []
+      const rea = marca === undefined ? {} : { rearmado: { desde_encargo: 'e0', cambio: true, resolucion_de_la_vista_previa: marca } }
+      await cortarYComponer(P(u), enc({ lista_de_cortes: LISTA, material_grabado: MATERIAL, ...rea }), { limites: { video: { resolucion: '1080p' } } } as never)
+      expect(u[0]).toMatchObject({ resolucion: '1080p' })
+    }
+  })
   it('en seco (material simulado): no sale al unidor y el video queda marcado como simulado', async () => {
     const u: unknown[] = []
     const seco = { clips: MATERIAL.clips.map((c) => ({ ...c, url: c.url.replace(ALM, 'https://dry.invalid') })), faltantes: [] }

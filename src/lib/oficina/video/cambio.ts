@@ -16,6 +16,49 @@ import type { LineaDeLaPieza } from './motor-composicion'
 export const cambiosPorDentroEncendidos = (pl: Pick<Plantilla, 'limites'> | undefined): boolean =>
   !!pl && ((pl.limites.video ?? {}) as { cambios_por_dentro?: unknown }).cambios_por_dentro === true
 
+/**
+ * 30-dic · S4-14 (9) · Emilio 22-dic: «vista previa 540p para "Pedir cambios"» (ORDEN 30-dic, C · CC2). Con `limites.video.vista_previa_540p` en `true`
+ * (y los cambios por dentro encendidos), la versión que sale de un cambio se arma a 540p: es para mirarla antes de aplicarla. APAGADO salvo `true`.
+ */
+export const RESOLUCION_DE_LA_VISTA_PREVIA = '540p'
+export const vistaPreviaA540pEncendida = (pl: Pick<Plantilla, 'limites'> | undefined): boolean =>
+  cambiosPorDentroEncendidos(pl) && ((pl!.limites.video ?? {}) as { vista_previa_540p?: unknown }).vista_previa_540p === true
+/** la marca que deja `aplicar_cambio` en el artefacto `rearmado` cuando esta versión es una vista previa a 540p */
+export const CAMPO_RESOLUCION_DE_LA_VISTA_PREVIA = 'resolucion_de_la_vista_previa'
+/**
+ * Puro. La resolución con la que se arma ESTA versión: la de la vista previa si el cambio la marcó; si no, la de la pieza (`deLaPieza`).
+ * La leen todos los que arman el video (unir, componer, los efectos sobre el terminado y el grabado), así ninguno vuelve a leer la plantilla.
+ */
+export function resolucionDeLaVersion(e: Estado, deLaPieza: string): string {
+  const r = e.artefactos?.[ARTEFACTO_REARMADO_DEL_MOTOR]?.datos as Record<string, unknown> | undefined
+  return r?.[CAMPO_RESOLUCION_DE_LA_VISTA_PREVIA] === RESOLUCION_DE_LA_VISTA_PREVIA ? RESOLUCION_DE_LA_VISTA_PREVIA : deLaPieza
+}
+
+/** la marca del `rearmado` de la versión FINAL (la que sale al aplicar una vista previa de 540p): su valor es el hitl de esa vista previa */
+export const CAMPO_FINAL_DE_LA_VISTA_PREVIA = 'final_de_la_vista_previa'
+/** desde qué paso se vuelve a armar la final: en el grabado `cortar_y_componer` (la lista ya está verificada); en el generado `video` */
+export const pasoDeLaFinal = (pl: Pick<Plantilla, 'pasos'>): string | null =>
+  pl.pasos.some((p) => p.clave === 'cortar_y_componer') ? 'cortar_y_componer' : pl.pasos.some((p) => p.clave === 'video') ? 'video' : null
+/**
+ * Puro. El estado con el que arranca la versión FINAL de un cambio que se vio a 540p: lo de la vista previa ANTES del paso que arma el video
+ * (el pedido del editor, lo aplicado, la lista), sin la marca de 540p y con la de la final; lo de ese paso en adelante se vuelve a producir. US$ 0.
+ */
+export function estadoParaLaFinal(pl: Pick<Plantilla, 'pasos'>, vista: Estado, deHitl: string): { ok: true; estado: Estado } | { ok: false; error: string } {
+  const clave = pasoDeLaFinal(pl)
+  const i = clave ? pl.pasos.findIndex((p) => p.clave === clave) : -1
+  if (i < 0) return { ok: false, error: 'la familia no tiene paso que arme el video' }
+  const re = vista.artefactos?.[ARTEFACTO_REARMADO_DEL_MOTOR]?.datos as Record<string, unknown> | undefined
+  if (!re || re[CAMPO_RESOLUCION_DE_LA_VISTA_PREVIA] !== RESOLUCION_DE_LA_VISTA_PREVIA) return { ok: false, error: 'esa versión no se armó a 540p' }
+  const noSeHereda = new Set(pl.pasos.slice(i).map((p) => p.salida_artefacto))
+  const artefactos: Estado['artefactos'] = {}
+  for (const [k, v] of Object.entries(vista.artefactos ?? {})) if (!noSeHereda.has(k)) artefactos[k] = structuredClone(v)
+  const pv = artefactos['pedido_video']
+  if (pv) { const { envio: _viejo, ...sinEnvio } = pv.datos; artefactos['pedido_video'] = { ...pv, datos: sinEnvio } }
+  const { [CAMPO_RESOLUCION_DE_LA_VISTA_PREVIA]: _540, ...sinMarca } = re
+  artefactos[ARTEFACTO_REARMADO_DEL_MOTOR] = { ...artefactos[ARTEFACTO_REARMADO_DEL_MOTOR], datos: { ...sinMarca, [CAMPO_FINAL_DE_LA_VISTA_PREVIA]: deHitl } }
+  return { ok: true, estado: { ...estadoInicial(), ultimo: i - 1, pasos_ejecutados: i, artefactos } }
+}
+
 export const ESQUEMA_CAMBIO = 'cambio_montaje.v1'
 /** Lenovo 22:30Z resp. 5: regla de Emilio (tope = 2–3× lo estimado); lo real medido el 16-dic fue 0,19 */
 export const TOPE_DE_INTERPRETAR_USD = 0.45
@@ -299,15 +342,17 @@ export function aplicarElCambio(c: CambioLeido, s: CambioPedido, h: {
 
 // ───────────────────────── parte 3 · vista previa y cotizado (Lenovo 22-dic 01:15Z: (1) ✅ la pieza de hoy sigue pendiente; (2) ✅ estado `cotizado`)
 /** lo que lleva la pieza nueva en la bandeja: es una VISTA PREVIA de la pieza `de_hitl` (que sigue pendiente) hasta que el dueño la aplique o la descarte */
-export interface VistaPreviaDelCambio { de_hitl: string; de_encargo: string; pedido: string; que_hace: string[]; que_cambio: string[] }
+export interface VistaPreviaDelCambio { de_hitl: string; de_encargo: string; pedido: string; que_hace: string[]; que_cambio: string[]; /** 30-dic · S4-14 (9) · solo si se armó a 540p */ resolucion?: '540p' }
 
 /** puro: la marca de vista previa, solo si el cambio se aplicó por dentro y sabe de qué pieza de la bandeja sale */
 export function vistaPreviaDelCambio(e: Estado): VistaPreviaDelCambio | null {
   const s = e.artefactos?.[ARTEFACTO_CAMBIO_PEDIDO]?.datos as unknown as CambioPedido | undefined
   const c = e.artefactos?.[ARTEFACTO_CAMBIO]?.datos as { aplicado?: unknown; que_hace?: unknown; que_cambio?: unknown } | undefined
   if (!s?.hay || !s.desde_hitl || c?.aplicado !== true) return null
+  // 30-dic · S4-14 (9) · la versión FINAL (la de la resolución de la pieza, tras aplicar la de 540p) llega como pieza de siempre: retira a las anteriores
+  if ((e.artefactos?.[ARTEFACTO_REARMADO_DEL_MOTOR]?.datos as Record<string, unknown> | undefined)?.[CAMPO_FINAL_DE_LA_VISTA_PREVIA]) return null
   const lista = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
-  return { de_hitl: s.desde_hitl, de_encargo: s.desde_encargo, pedido: s.pedido, que_hace: lista(c.que_hace), que_cambio: lista(c.que_cambio) }
+  return { de_hitl: s.desde_hitl, de_encargo: s.desde_encargo, pedido: s.pedido, que_hace: lista(c.que_hace), que_cambio: lista(c.que_cambio), ...(resolucionDeLaVersion(e, '') === RESOLUCION_DE_LA_VISTA_PREVIA ? { resolucion: RESOLUCION_DE_LA_VISTA_PREVIA } : {}) }
 }
 export const PREFIJO_DE_LA_VISTA_PREVIA = '👁️ VISTA PREVIA DEL CAMBIO · '
 

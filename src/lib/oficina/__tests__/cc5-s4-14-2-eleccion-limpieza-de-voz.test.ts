@@ -3,7 +3,7 @@
  * La medida es de CC3 (artefacto `limpieza_de_voz`, rama `cc3/s4-14-limpiar-voz` `fdec0c5`): el fixture copia su forma (sus pruebas `cc3-s4-14-limpieza-de-voz`).
  */
 import { describe, expect, it } from 'vitest'
-import { audioDeLaToma, audiosElegidos, leerLaLimpieza, medidaLegible, RAZON_SIN_ELECCION, seccionDeLaLimpieza, tomasDeLaLimpieza, type TomaParaElegir } from '../video/eleccion-de-limpieza'
+import { audioDeLaToma, audiosElegidos, FICHA_DE_LA_LIMPIEZA, leerLaLimpieza, medidaLegible, RAZON_SIN_ELECCION, seccionDeLaLimpieza, tomasDeLaLimpieza, type TomaParaElegir } from '../video/eleccion-de-limpieza'
 import { CONTRATO_MONTAJE, ESQUEMA_MONTAJE, tareaDelMontajista } from '../video/montajista'
 import { procesarSalida } from '../salida'
 
@@ -60,13 +60,26 @@ describe('S4-14 (2) · la medida, legible para el editor', () => {
   it('🔴 la sección: las tres versiones, cada toma medida, las que fallaron (no se eligen), la intención de la pieza y el formato', () => {
     const s = seccionDeLaLimpieza(T)!
     const l = s.split('\n')
-    expect(l[0]).toBe('## La limpieza de la voz (una elección por toma, con tu razón)')
-    expect(l[1]).toContain('«nada» (tal cual), «suave» (baja el fondo unos 18 dB y deja algo del ambiente) y «limpia» (quita el fondo casi entero, puede sonar a estudio)')
-    expect(l.slice(2, 5)).toEqual([medidaLegible(PLAYA), medidaLegible(LOCAL), '- v3: no se pudo medir (no se pudo limpiar: se cayó la conexión); va con su audio original, no la elijas'])
-    expect(l[5]).toContain('qué pide la pieza')
-    expect(l[5]).toContain('Una toma sin elección, o sin razón, se queda en «nada».')
+    expect(l[0]).toBe('## La limpieza de la voz (una herramienta de tu caja; tú decides en cada toma)')
+    // 30-dic · la ficha de 5 líneas (Emilio vía Lenovo 17:50Z), entera y en su orden, justo debajo del título
+    expect(l.slice(1, 6)).toEqual([...FICHA_DE_LA_LIMPIEZA])
+    expect(l[1]).toContain('«nada» (tal cual), «suave» (baja el fondo unos 18 dB y deja algo del ambiente) y «limpia» (quita el fondo casi entero; puede sonar a estudio)')
+    expect(l[6]).toBe('Esto midió el código en cada toma:')
+    expect(l.slice(7, 10)).toEqual([medidaLegible(PLAYA), medidaLegible(LOCAL), '- v3: no se pudo medir (no se pudo limpiar: se cayó la conexión); va con su audio original, no la elijas'])
+    expect(l[3]).toContain('qué pide la pieza')
+    expect(l[10]).toContain('Una toma sin elección, o sin razón, se queda en «nada».')
     expect(l.at(-1)).toBe('Ponlo en tu respuesta, en el campo «limpieza»: [{"toma": "<la toma, tal cual aparece arriba antes de los dos puntos>", "eleccion": "nada" | "suave" | "limpia", "razon": "…"}]')
-    expect(l).toHaveLength(7)
+    expect(l).toHaveLength(12)
+  })
+  it('🔴 30-dic · la ficha: las 5 líneas con su rótulo, en orden (qué, para qué, cómo, resultado, quién); «nada» es la forma de dejar la toma tal cual; sin reglas de uso', () => {
+    const rotulos = FICHA_DE_LA_LIMPIEZA.map((x) => /^- \*\*([^*]+):\*\*/.exec(x)?.[1])
+    expect(rotulos).toEqual(['Qué es', 'Para qué sirve', 'Cómo se usa normalmente', 'Qué resultado da', 'Quién la ejecuta'])
+    expect(FICHA_DE_LA_LIMPIEZA[2]).toContain('va en «nada»')
+    expect(FICHA_DE_LA_LIMPIEZA[4]).toContain('la elección es tuya')
+    // la biblioteca describe, el agente decide (Emilio 23-dic): ni en la ficha ni en el resto de la sección hay palabras de regla
+    const s = seccionDeLaLimpieza(T)!.toLowerCase()
+    for (const regla of ['siempre', 'nunca', 'obligatori', 'solo se usa', 'debes', 'tienes que', 'está prohibido']) expect(s).not.toContain(regla)
+    expect(s).not.toContain('elige para cada toma')
   })
   it('🔴 la tarea del editor la lleva después de los efectos y antes del formato; sin medida, la tarea es la de siempre', () => {
     const base = { brief_texto: 'brief', red: 'Instagram', formato: 'reel', segundos: { min: 15, max: 30 }, material: [], contrato: CONTRATO_MONTAJE }
