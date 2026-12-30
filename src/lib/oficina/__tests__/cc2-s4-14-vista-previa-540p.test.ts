@@ -10,7 +10,7 @@ import { TIPO_PIEZA_DE_OFICINA_BANDEJA } from '../cambios-del-dueno'
 import { DbFalsa } from './dbfalsa'
 import { CLIENTE, PARTE } from './memoria'
 import { registrarPaso, siguientePaso } from '../motor'
-import { ejecutarCodigoV, procesarValorV } from '../orquestador-video'
+import { ejecutarCodigoV, enviarVideo, procesarValorV } from '../orquestador-video'
 import { VIDEO_MESA_ENCENDIDA } from '../plantillas/video-mesa'
 import { VIDEO_GRABADO_BORRADOR } from '../plantillas/video-grabado'
 import type { Encargo, Puertos } from '../puertos'
@@ -205,5 +205,40 @@ describe('S4-14 (9) · Aplicar una vista previa de 540p', () => {
     expect(r.cuerpo).toMatchObject({ accion: 'descartado' })
     expect(fila(db, PREVIA).status).toBe('rejected')
     expect(finales(db)).toHaveLength(0)
+  })
+})
+
+// ───── 🟡 CC5 21:53Z · c08 (el adaptador real) y su sonda (la final no vuelve a pagar)
+describe('S4-14 (9) · 🟡 CC5 · el unidor de verdad y el gasto de la final', () => {
+  it('🔴 c08 · el adaptador `unir` manda el lado corto 540 al unidor con «540p» (y 720 / 1080 como siempre)', async () => {
+    const cuerpos: Array<Record<string, unknown>> = []
+    const f = (async (_u: string, init?: RequestInit) => { cuerpos.push(JSON.parse(String(init?.body))); return new Response(new Uint8Array(Buffer.from('mp4')), { status: 200, headers: { 'content-type': 'video/mp4' } }) }) as unknown as typeof fetch
+    const P = crearPuertos({} as never, { baseUrl: 'https://x.test', internalKey: 'k', runnerUrl: 'https://runner.test' }, f)
+    const c = [{ url: 'https://b.test/c1.mp4', segundos: 3 }]
+    for (const resolucion of ['540p', '720p', '1080p']) await P.video!.unir!({ clips: c, relacion: '9:16', resolucion })
+    expect(cuerpos.map((x) => x.corto)).toEqual([540, 720, 1080])
+  })
+  it('🔴 (sonda de CC5) el paso «video» de la final reutiliza los clips ya pagados: no llama a enviar, cuesta US$ 0 y deja atrás el envío viejo', async () => {
+    const PL = conLlave(conCambiosPorDentro(VIDEO_MESA_ENCENDIDA), true)
+    const vista = await aplicado(PL, ANTERIOR, BUENA)
+    vista.artefactos.video = art({ compuesto: { compuesto: true, linea: LINEA } })
+    vista.artefactos.pedido_video = art({ pedido: { relacion: '9:16', resolucion: '720p' }, envio: { request_id: 'viejo' } })
+    const r = estadoParaLaFinal(PL, vista, 'hitl-previa')
+    if (!r.ok) throw new Error(r.error)
+    // el envío viejo (el de la de 540p) no viaja a la final; el pedido sí
+    expect((r.estado.artefactos.pedido_video.datos as Record<string, unknown>).envio).toBeUndefined()
+    expect(r.estado.artefactos.pedido_video.datos).toMatchObject({ pedido: { resolucion: '720p' } })
+    const s = siguientePaso(r.estado, PL)
+    if (s.accion !== 'ejecutar') throw new Error('no ejecuta')
+    let enviados = 0
+    const guardados: unknown[] = []
+    const P = { ahora: () => new Date('2026-12-30T22:00:00Z'), video: { enviar: async () => { enviados++; return { ok: false, error: 'no' } } }, almacen: { guardar: async (x: unknown) => { guardados.push(x); return { ok: true } } } } as unknown as Puertos
+    const out = await enviarVideo(P, { ...enc(r.estado), id: 'enc-final', familia: PL.familia } as never, PL, s.paso)
+    expect(out.fallido).toBeUndefined()
+    expect(enviados).toBe(0)
+    expect(JSON.stringify(out)).toContain('"rearmado":true')
+    expect(JSON.stringify(out)).toContain('"costo_estimado_usd":0')
+    expect(JSON.stringify(guardados)).not.toContain('viejo')
+    expect(JSON.stringify(guardados)).toContain('reutilizado')
   })
 })
