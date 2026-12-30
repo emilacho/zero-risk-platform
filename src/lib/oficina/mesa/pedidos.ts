@@ -375,6 +375,19 @@ export function reglaDeLaGuiaEnImagen(g: GuiaDeLaCampana): string {
 }
 
 /** 29-nov · Sprint 3 · M1 · la mesa relee su hoja antes de entregarla (OpenMontage A2: borrador → crítica → reescritura, en el mismo turno; no es una vuelta más) */
+/**
+ * 30-dic · encender la locución (Emilio 18:49 de su hora, por Lenovo 17:50Z): con `limites.video.locucion` el director sabe que la voz en off está en
+ * su caja de herramientas, cómo se usa y qué da (la ficha de 5 líneas de la caja del director, `CAJA.md` 5.1). Describe, no obliga: la pieza puede ir sin voz.
+ */
+export const FICHA_DE_LA_LOCUCION = [
+  'Voz en off (locución) · está en tu caja de herramientas para esta pieza:',
+  '- Qué es: una voz que narra el video con la voz aprobada del cliente; dice tal cual lo que escribes en «Locución:» de cada plano.',
+  '- Para qué sirve: cuando la pieza explica, cuenta o vende con palabras y la imagen sola no alcanza. Una pieza también puede ir sin voz: entonces cada plano lleva «Locución: ninguna».',
+  '- Cómo se usa normalmente: frases cortas y habladas, una idea por plano, escritas como se pronuncian (cifras y siglas en palabras); una locución normal dice unas 2 a 3 palabras por segundo.',
+  '- Qué resultado da: la voz entra en la mezcla, cada plano se ajusta al largo de su frase y el clip trae solo el sonido de su escena; si la voz no se puede grabar, la pieza sale sin voz, con el largo del guion, y una ficha lo avisa.',
+  '- Quién la ejecuta: las palabras las escribe la mesa en la hoja y quien la integra deja las finales; la grabación, el largo de cada plano y la mezcla los hace el código, con la voz que aprobó el cliente.',
+].join('\n')
+
 export const RELEER_LA_HOJA = 'Antes de entregar, relee cada plano como el modelo que lo va a generar: si alguien que no vio la idea no puede imaginarse el sujeto, lo que hace, la escena y la cámara con solo leerlo, complétalo; cambia cada adjetivo («épico», «premium», «cinematográfico», «impactante») por lo que se ve que lo causa («ángulo bajo, gran angular, sol detrás»); y escribe los rasgos de cada personaje y del producto con las MISMAS palabras en cada plano donde salen (un pronombre o «el mismo personaje» no le basta al modelo).'
 
 /** 17-nov · Sprint 3 · T2 · la ficha de personaje: herramienta opcional (Emilio 11:58 «nada obligatorio»): la mesa la escribe solo si la pieza tiene personajes que vuelven en varios planos */
@@ -441,6 +454,8 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
     `La duración la propones tú según el plan, la red y el objetivo de la pieza, ${dura}; los tiempos de cada plano van en su encabezado y suman la duración del video.`,
     'Cada plano cumple UN rol en la historia y da información nueva; el producto entra pronto. Lo que escribes en cada campo es EXACTAMENTE lo que usa el equipo de video: una sola versión final, sin "Variante A/B", sin markdown.',
     ritmoYContinuidad(),
+    // 30-dic · locución encendida: la ficha de la voz en off en la caja del director (solo con la llave en `true` exacto, igual que la línea «Locución:» del plano)
+    ...(v.locucion === true ? [FICHA_DE_LA_LOCUCION] : []),
     // 22-dic · Sprint 4 · S4-06 (b) (tabla de CC4, `9c51265`) · con «Sujeto:» en cada plano, el director lee las curvas que existen, cada una con su intención y cómo se ve (solo describe; 29-dic sin reglas de uso)
     ...(v.pistas_del_plano === true ? [guiaDeCurvasEnTexto()] : []),
     RELEER_LA_HOJA,
