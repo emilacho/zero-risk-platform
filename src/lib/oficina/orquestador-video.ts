@@ -73,7 +73,7 @@ import { artefactoDeColocar, colocacionLegible, CONTRATO_DE_LA_COLOCACION, efect
 import { leerListaDeCortes as leerLaListaDeCortes, sonidoDeLaLista, VERSION_DE_LA_LISTA_DE_CORTES } from './video/cortes'
 import { comoPedidoDelBrazo, cotizarYEnviar, encuadrarFotos, leerPlanos, separarPagados, textoDeLoCobrado, unirClips, type ClipCobrado, type PlanoEnviado } from './video/motor-planos'
 import { ARTEFACTO_REARMADO, revisarLineaEditada } from './video/linea-editada'
-import { aplicarElCambio, ARTEFACTO_CAMBIO, ARTEFACTO_CAMBIO_PEDIDO, cotizacionDelCambio, ESQUEMA_CAMBIO, leerCambio, PASO_APLICAR_CAMBIO, PASO_INTERPRETAR_CAMBIO, tareaDelCambio, type CambioLeido, type CambioPedido } from './video/cambio'
+import { aplicarElCambio, ARTEFACTO_CAMBIO, ARTEFACTO_CAMBIO_PEDIDO, CAMPO_RESOLUCION_DE_LA_VISTA_PREVIA, cotizacionDelCambio, ESQUEMA_CAMBIO, RESOLUCION_DE_LA_VISTA_PREVIA, resolucionDeLaVersion, vistaPreviaA540pEncendida, leerCambio, PASO_APLICAR_CAMBIO, PASO_INTERPRETAR_CAMBIO, tareaDelCambio, type CambioLeido, type CambioPedido } from './video/cambio'
 import { ARTEFACTO_DEL_DIRECTOR, dictamenLegible, directorEncendido, efectosDeLosPlanos, efectosParaElDirector, efectosQueQuedan, ESQUEMA_DIRECTOR, instantesDelClip, leerDirector, PASO_CUADROS_DE_LOS_CLIPS, PASO_DIRIGIR_PLANOS, PASO_UNIR_DIRIGIDO, planosDirigidos, tareaDelDirector, type ClipParaElDirector, type DictamenDelDirector } from './video/director'
 import { componerConPalabras, empezarComposicion, empezarRearmado, pasoDeComposicion, type LineaDeLaPieza, type ComposicionGuardada, type ContextoDeComposicion, type InfoDelCompuesto, type VideoUnido } from './video/motor-composicion'
 import { ARTEFACTO_SUBTITULADO, ESQUEMA_SUBTITULADO, locucionDeLaPieza, palabrasParaComponer, PASO_COMPONER_SUBTITULOS, PASO_SUBTITULAR, subtituladoEncendido, tareaDelSubtitulado, vocabularioDeLaMarca, type OidoDeLaPieza, type SubtituladoGuardado } from './video/subtitulado'
@@ -311,7 +311,8 @@ function aplicarCambio(enc: Encargo, paso: Paso, pl?: Plantilla): SalidaCodigoV 
   const reemplazar = { origen: 'chequeo' as const, donde: 'cambio' }
   if (a.aplicado) {
     const avisos = a.avisos.length ? [fichaNueva(`cambio-avisos-${e.pasos_ejecutados}`, 'chequeo', 'cambio', 'sugerencia', a.avisos.join(' · '), 'el cambio pedido', 'mirar el video cambiado')] : []
-    const otros: Record<string, Record<string, unknown>> = { [ARTEFACTO_REARMADO]: a.rearmado }
+    // 30-dic · S4-14 (9) · con `vista_previa_540p` la versión del cambio se arma a 540p (la marca la leen unir, componer, efectos y el grabado)
+    const otros: Record<string, Record<string, unknown>> = { [ARTEFACTO_REARMADO]: vistaPreviaA540pEncendida(pl) ? { ...a.rearmado, [CAMPO_RESOLUCION_DE_LA_VISTA_PREVIA]: RESOLUCION_DE_LA_VISTA_PREVIA } : a.rearmado }
     if (a.lista) otros[ARTEFACTO_LISTA] = a.lista as unknown as Record<string, unknown>
     return { res: { costo_usd: 0, artefacto: { leido: c, aplicado: true, que_hace: a.que_hace, que_cambio: a.que_cambio, avisos: a.avisos }, otros_artefactos: otros, fichas: avisos, reemplazar_fichas: reemplazar } }
   }
@@ -1754,7 +1755,7 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
   // lo de la voz va en el aviso de la pieza (la lista `avisos` es de los efectos de la hoja)
   const avisoDeVoz = [vz.aviso, ...vz.avisos].filter(Boolean).join(' · ')
   const son = avisoDeVoz ? { ...sonEfectos, aviso: [sonEfectos.aviso, avisoDeVoz].filter(Boolean).join(' · ') } : sonEfectos
-  const u = await unirClips(P, enc, l.clips, rea?.relacion ?? ped?.relacion ?? '9:16', rea?.resolucion ?? ped?.resolucion ?? '720p', ahora.getTime(), 'video-unido', son.mezcla, cuadroExactoEncendido(pl))
+  const u = await unirClips(P, enc, l.clips, rea?.relacion ?? ped?.relacion ?? '9:16', resolucionDeLaVersion(enc.estado_del_motor, rea?.resolucion ?? ped?.resolucion ?? '720p'), ahora.getTime(), 'video-unido', son.mezcla, cuadroExactoEncendido(pl))
   if (!u.ok) return { ok: false, status: 'no_se_unio', error: u.error, cobrado: cobradosDe(l.clips) }
   const avisoDeSonido = avisoDelSonido(son, u.aviso_de_sonido)
   const costo = +l.clips.reduce((s, c) => s + c.costo_usd, 0).toFixed(4)
@@ -1814,7 +1815,7 @@ async function seguirComponiendo(P: Puertos, enc: Encargo, c: ComposicionGuardad
   const ctx: ContextoDeComposicion = {
     planos: planosParaComponer(g, datos(e, ARTEFACTO_DEL_DIRECTOR)),
     // 13-dic · Sprint 4 · el material grabado no tiene pedido de video: su relación y resolución vienen en el `video`
-    relacion: ped?.relacion ?? vid?.relacion ?? '9:16', resolucion: ped?.resolucion ?? vid?.resolucion ?? '720p',
+    relacion: ped?.relacion ?? vid?.relacion ?? '9:16', resolucion: resolucionDeLaVersion(e, ped?.resolucion ?? vid?.resolucion ?? '720p'),
     subtitulos: g?.subtitulos?.energia ?? null,
     // la plataforma es agnóstica: el idioma de la voz lo escribe la mesa en «## Subtítulos»; si no lo dijo, español y se avisa
     idioma: g?.subtitulos?.idioma ?? 'es',
@@ -2110,7 +2111,7 @@ async function ponerEfectos(P: Puertos, enc: Encargo, pl: Plantilla): Promise<Sa
   const mezcla: MezclaDelUnidor = { voz: [], musica: null, efectos: mz.efectos, ...(typeof refuerzo === 'number' ? { efectos_sin_bajar: { refuerzo_db: refuerzo } } : {}) }
   const ped = datos(e, 'pedido_video')?.pedido as PedidoDeVideoDeLaOficina | undefined
   const rea = lineaRearmada(e)
-  const u = await P.video.unir({ clips: [{ url: v.video_url, segundos: total }], relacion: rea?.relacion ?? ped?.relacion ?? '9:16', resolucion: rea?.resolucion ?? ped?.resolucion ?? '720p', mezcla, solo_sonido: true })
+  const u = await P.video.unir({ clips: [{ url: v.video_url, segundos: total }], relacion: rea?.relacion ?? ped?.relacion ?? '9:16', resolucion: resolucionDeLaVersion(e, rea?.resolucion ?? ped?.resolucion ?? '720p'), mezcla, solo_sonido: true })
   if (!u.ok) return con(`el video sale sin los efectos: no se pudieron poner sobre el video terminado (${u.error})`)
   const nombre = `con-efectos-${P.ahora().getTime()}.mp4`
   const g = await P.guardarArchivos(`oficina/${enc.client_id}/${enc.id}`, [{ nombre, bytes: u.bytes, tipo: 'video/mp4' }])

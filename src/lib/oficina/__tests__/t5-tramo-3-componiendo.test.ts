@@ -14,7 +14,8 @@ import { revisarLineaEditada } from '../video/linea-editada'
 import { sondearPlanos, sondearVideos } from '../orquestador-video'
 import { TARGET_STEP_PRODUCIR } from '../sobre'
 import type { PuertoDeComposicionDeVideo, EstadoDelTrabajoDeRender } from '../puertos'
-import type { Plantilla } from '../tipos'
+import { ARTEFACTO_REARMADO, type Plantilla } from '../tipos'
+import { CAMPO_RESOLUCION_DE_LA_VISTA_PREVIA, RESOLUCION_DE_LA_VISTA_PREVIA } from '../video/cambio'
 import { ARTEFACTO_DEL_DIRECTOR } from '../video/director'
 import { AVISO_SIN_MUSICA } from '../video/mezcla'
 import { MINUTOS_PARA_RENDIR, NOMBRE_DEL_UNIDO, PEDIDOS_DE_RENDER_MAX, type InfoDelCompuesto, type LineaDeLaPieza } from '../video/motor-composicion'
@@ -547,6 +548,47 @@ describe('M11a · la versión rearmada (🟡 CC5)', () => {
     const corriendo = [...(x.M.turnos.get(id2)?.values() ?? [])].filter((t) => t.tipo === 'brazo' && t.estado === 'corriendo')
     expect(corriendo).toHaveLength(0)
     expect(x.M.turnos.get(id2)?.size ?? 0).toBeGreaterThanOrEqual(turnosAntes)
+  })
+})
+
+// ───── 30-dic · S4-14 (9) · CC2 · la vista previa del cambio a 540p: unir y componer leen la marca del `rearmado`; sin la marca, la resolución de la pieza
+describe('S4-14 (9) · la versión de un cambio con la marca de vista previa se arma a 540p', () => {
+  async function armada(marca: unknown) {
+    const s = servicio()
+    const x = await hastaElBrazo({ servicio: s.S })
+    await x.vuelta(1); await x.vuelta(2)
+    const original = lineaGuardada(x.enc().estado_del_motor)!
+    const rev = revisarLineaEditada(original, { ...original, clips: [original.clips[2], original.clips[0]], cierre: { ...original.cierre!, desde: 5 } })
+    if (!rev.ok) throw new Error(rev.errores.join('; '))
+    const sem = estadoParaRearmar(PLANTILLA_C, x.enc().estado_del_motor, rev.linea, x.id)
+    if (!sem.ok) throw new Error(sem.error)
+    if (marca !== undefined) (sem.estado.artefactos[ARTEFACTO_REARMADO].datos as Record<string, unknown>)[CAMPO_RESOLUCION_DE_LA_VISTA_PREVIA] = marca
+    const e0 = x.enc()
+    const c = await x.M.P.almacen.crearEncargo({ client_id: e0.client_id, parte_id: e0.parte_id, brief_id: e0.brief_id, tipo_de_grupo: e0.tipo_de_grupo, familia: e0.familia, tope_usd: e0.tope_usd, dry_run: false, prueba: false, sala_ref: null, estado_del_motor: sem.estado, rearmado: { desde_encargo: x.id, desde_hitl: 'h', pedido_por: 'emilio' } } as never)
+    if (!c.ok) throw new Error(c.error)
+    const id2 = c.encargo.id
+    const resoluciones: string[] = []
+    const unir = x.M.P.video!.unir!
+    x.M.P.video!.unir = async (p) => { resoluciones.push(p.resolucion); return unir(p) }
+    const antes = s.reg.rendir.length
+    const r = await avanzar(x.M.P, id2)
+    const n2 = Number((r.cuerpo.turno as { n: number }).n)
+    await sondearVideos(x.M.P, [{ encargo_id: id2, n: n2, paso: 'video', inicio: '2026-11-18T04:00:00Z' }], new Date('2026-11-18T04:01:00Z'))
+    await sondearVideos(x.M.P, [{ encargo_id: id2, n: n2, paso: 'video', inicio: '2026-11-18T04:00:00Z' }], new Date('2026-11-18T04:02:00Z'))
+    const p = s.reg.rendir[antes]
+    return { resoluciones, medidas: p ? { ancho: p.ancho, alto: p.alto } : null }
+  }
+  it('🔴 con la marca 540p: se une a 540p y se compone a 540 × 960 (9:16)', async () => {
+    const { resoluciones, medidas } = await armada(RESOLUCION_DE_LA_VISTA_PREVIA)
+    expect(resoluciones).toEqual(['540p'])
+    expect(medidas).toEqual({ ancho: 540, alto: 960 })
+  })
+  it('🔴 sin la marca (o con otra cosa): la resolución de la pieza, 720p y 720 × 1280, como hoy', async () => {
+    for (const marca of [undefined, '1080p', true]) {
+      const { resoluciones, medidas } = await armada(marca)
+      expect(resoluciones).toEqual(['720p'])
+      expect(medidas).toEqual({ ancho: 720, alto: 1280 })
+    }
   })
 })
 
