@@ -18,6 +18,8 @@ import { faseDeLaProduccion } from './propuestas'
 import { fotoPorId } from '../id-de-foto'
 import { idDeLaCara, idDelKit, queEsElKit, queEsLaCara, tipoDe, type KitDelElemento } from './kit'
 import type { PruebaDeEstilos } from './prueba-de-estilos'
+import { lineaDelPuntoDeLuz } from './pistas'
+import { QUE_ES_LA_GUIA, serieEnLaImagenClave, type SerieDeEtapas } from './serie'
 
 export const PASO_IMAGENES_CLAVE = 'imagenes_clave'
 /** el mismo paso con la propuesta aprobada (orden acordado con CC1: mesa → imagenes_clave → borrador_video → aprobar_propuestas → imagenes_clave_final → pedido…) */
@@ -115,6 +117,8 @@ export function promptDeImagenClave(p: PlanoDeLaHoja, o: { total: number; propor
   return [
     `Key frame for shot ${p.n} of ${o.total} of a short vertical video (${o.proporcion}). It will be the first frame of the clip of this shot.${esTexto(p.rol) ? ` Narrative role of the shot: ${p.rol.trim()}.` : ''}`,
     cuerpo,
+    // 22-dic · S4-01 (b) · el punto de luz del plano (solo con `limites.video.pistas_del_plano`): el primer cuadro ya lleva la luz que sigue el clip
+    p.punto_de_luz ? lineaDelPuntoDeLuz(p.punto_de_luz) : '',
     // 18-nov · segunda opinión de GPT (CC6): «premium» estaba en el envoltorio de TODOS los prompts y es palabra prohibida de un manual. El envoltorio fijo no
     //   lleva adjetivos de marca: el estilo lo pone la hoja de la mesa (que sí lee el manual del cliente)
     // 19-nov · AVISO Lenovo (Emilio 16:32): tampoco «Photographic and realistic». El estilo de cada imagen sale del manual del cliente («cómo se produce con IA»)
@@ -231,7 +235,7 @@ export function bloqueDeLoQueNoCambia(noCambia: string | undefined): string {
  */
 export const rasgosFijos = (c: Pick<PersonajeDeLaHoja, 'nombre' | 'descripcion'>): string => `«${c.nombre}» has exactly these traits in every shot (keep them identical): ${String(c.descripcion ?? '').trim()}.`
 
-export function pedidosDeImagenClave(o: { /** 21-dic · M1 · `limites.video.pedido_como_el_video`: cada foto con su papel · apagado = como hoy */ pedido_como_el_video?: boolean; /** 21-dic · M3 (ii) · el estilo elegido por el dueño (solo en el final) */ estilo?: { receta: string; ancla: string }; planos: PlanoDeLaHoja[]; aptas: FotoDeReferencia[]; proporcion: string; rotar?: boolean; /** 18-nov · los personajes de la hoja */ personajes?: PersonajeDeLaHoja[]; /** 18-nov · las fotos propias con dirección (para las extra y las de los personajes) */ propias?: FotoDeReferencia[]; /** 29-nov · M1 · «## Lo que no cambia» de la hoja */ no_cambia?: string; /** 29-nov · M2 · las láminas de los elementos creados de ESTA hoja */ kits?: Array<{ id: string; url: string; cara?: string }> }): { pedidos: PedidoDeImagenClave[]; no_aptas: Array<{ n: number; id: string }> } {
+export function pedidosDeImagenClave(o: { /** 21-dic · M1 · `limites.video.pedido_como_el_video`: cada foto con su papel · apagado = como hoy */ pedido_como_el_video?: boolean; /** 21-dic · M3 (ii) · el estilo elegido por el dueño (solo en el final) */ estilo?: { receta: string; ancla: string }; planos: PlanoDeLaHoja[]; aptas: FotoDeReferencia[]; proporcion: string; rotar?: boolean; /** 18-nov · los personajes de la hoja */ personajes?: PersonajeDeLaHoja[]; /** 18-nov · las fotos propias con dirección (para las extra y las de los personajes) */ propias?: FotoDeReferencia[]; /** 29-nov · M1 · «## Lo que no cambia» de la hoja */ no_cambia?: string; /** 29-nov · M2 · las láminas de los elementos creados de ESTA hoja */ kits?: Array<{ id: string; url: string; cara?: string }>; /** 22-dic · M10 (b) · la serie por etapas de ESTA hoja y su imagen guía (foto propia o generada) */ serie?: SerieDeEtapas; guia_de_la_serie?: FotoDeReferencia | null }): { pedidos: PedidoDeImagenClave[]; no_aptas: Array<{ n: number; id: string }> } {
   const fijo = bloqueDeLoQueNoCambia(o.no_cambia)
   const deProducto = o.planos.filter(esPlanoDeProducto)
   const pedidas = deProducto.map((p) => (esTexto(p.foto_id) ? p.foto_id.trim() : null))
@@ -247,11 +251,20 @@ export function pedidosDeImagenClave(o: { /** 21-dic · M1 · `limites.video.ped
     const forma = { total: o.planos.length, proporcion: o.proporcion, ...(o.estilo ? { estilo: o.estilo } : {}) }
     // 21-dic · M1 (1) · apagado, el papel de las fotos no viaja: el texto es el de siempre
     const r = fotosDelPlano(o.pedido_como_el_video === true ? p : { ...p, papeles_de_las_fotos: undefined }, fotoDelPlano, o.personajes ?? [], o.propias ?? [], p.fotos_extra?.length || p.personajes?.length ? [] : deLaPieza, o.kits ?? [])
-    const mas = (s: string) => [s, fijo, r.texto].filter(Boolean).join('\n')
+    // 22-dic · M10 (b) · una etapa de la serie: la imagen guía va de referencia (base si el plano no trae foto; si no, detrás de las suyas, si cabe)
+    //   y la línea de la etapa con el encuadre y la luz palabra por palabra. Sin etapa o sin serie: nada (como hoy)
+    const se = serieEnLaImagenClave(p, o.serie, o.guia_de_la_serie)
+    let base = r.base, otras = r.otras, rolDeLaGuia = ''
+    if (se.guia && !base) { base = se.guia; rolDeLaGuia = `Reference image: Image 1 is ${QUE_ES_LA_GUIA}.` }
+    else if (se.guia && base && 1 + otras.length < MAX_FOTOS_POR_IMAGEN && ![base, ...otras].some((f) => f.id === se.guia!.id)) {
+      otras = [...otras, se.guia]
+      rolDeLaGuia = `${r.texto.includes('Reference images') ? '' : 'Image 1 is the real photo chosen for this shot. '}Image ${otras.length + 1} is ${QUE_ES_LA_GUIA}.`
+    }
+    const mas = (s: string) => [s, fijo, r.texto, rolDeLaGuia, se.linea].filter(Boolean).join('\n')
     return {
-      n: p.n, prompt: mas(promptDeImagenClave(p, forma)), foto: r.base, sin_foto_apta: producto && !fotoDelPlano,
+      n: p.n, prompt: mas(promptDeImagenClave(p, forma)), foto: base, sin_foto_apta: producto && !fotoDelPlano,
       ...(llevaDosCuadros(p) ? { prompt_cierre: mas(promptDelCierre(p, forma)) } : {}),
-      ...(r.otras.length ? { otras_fotos: r.otras } : {}), ...(r.sin_foto.length ? { personajes_sin_foto: r.sin_foto } : {}),
+      ...(otras.length ? { otras_fotos: otras } : {}), ...(r.sin_foto.length ? { personajes_sin_foto: r.sin_foto } : {}),
     }
   })
   return { pedidos, no_aptas: porFoto.no_aptas.map(({ i, id }) => ({ n: deProducto[i].n, id })) }
@@ -298,6 +311,8 @@ export interface ImagenesClave {
   kits?: KitDelElemento[]
   /** 21-dic · M3 · la prueba de estilos del borrador (solo encendida): el mismo plano en 2–3 estilos (`video/prueba-de-estilos.ts`) */
   prueba_de_estilos?: PruebaDeEstilos
+  /** 22-dic · M10 (b) · las imágenes guía GENERADAS de las series por etapas (una por hoja; en final se reusa la de la propuesta aprobada) */
+  guias_de_serie?: import('./serie').GuiaDeLaSerieGenerada[]
 }
 
 /**

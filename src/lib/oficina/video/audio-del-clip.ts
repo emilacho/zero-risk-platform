@@ -21,6 +21,16 @@ export function lineaDeAudio(audio: string, musicaPropia = false): string {
   return audio ? `Audio: ${audio}` : AUDIO_POR_OMISION
 }
 
+/**
+ * 21-dic · M5 (🟡 de CC6 a #1389: «Seedance sigue inventando su voz en cada clip» y se oirían dos voces) · el clip pide SOLO el sonido de su escena
+ * cuando la pieza trae música propia O locución propia: la voz entra una sola vez sobre el video unido, como la música. Mismo renglón, mismo precedente.
+ * Ninguna de las dos encendida = el renglón de siempre (la huella de los clips ya pagados no cambia).
+ */
+export const audioSoloDeLaEscena = (pl: Pick<Plantilla, 'limites'>): boolean => {
+  const v = (pl.limites.video ?? {}) as { musica_propia?: unknown; locucion?: unknown }
+  return v.musica_propia === true || v.locucion === true
+}
+
 /** 30-nov · M6 · la plantilla dice si la pieza trae música propia (solo `true` de verdad la enciende) */
 export const musicaPropiaEncendida = (pl: Pick<Plantilla, 'limites'>): boolean =>
   ((pl.limites.video ?? {}) as { musica_propia?: unknown }).musica_propia === true

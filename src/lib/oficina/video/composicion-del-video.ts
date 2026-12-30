@@ -14,6 +14,7 @@ import { capasDeTexto, NOMBRE_DE_VIDEO, SEGUNDOS_DE_CIERRE, type CierreDelVideo,
 import type { DisenoDeAnuncio, TextoDeAnuncio } from '../../../../packages/carousel-engine/src/anuncio'
 import { avisoDeDiseno, leerTextoEnPantalla } from './texto-en-pantalla'
 import type { EfectoDelPlano } from './efectos'
+import type { MovimientoDelSujeto } from './pistas'
 import { avisoDeEfectosQueNoSalen, entradasDeLosTextos, movimientosDeLaPieza } from './recetas-de-movimiento'
 import { efectosEncimaDeLaPieza } from './efectos-encima-de-la-pieza'
 
@@ -39,6 +40,8 @@ export interface PlanoParaComponer {
   desde?: number; hasta?: number
   /** M4a · cuándo entra y sale el texto, en segundos desde el inicio del plano (ya leídos por el traductor del guion) */
   texto_entra_s?: number; texto_sale_s?: number
+  /** S4-01 · rediseño #1405 · el movimiento del sujeto del plano (el guion solo lo trae con `limites.video.pistas_del_plano`) */
+  sujeto?: MovimientoDelSujeto
   /** «súmale todo» parte 2a · los efectos con nombre del plano (del guion guardado); las recetas de cámara se dibujan con la línea de animación */
   efectos?: EfectoDelPlano[]
 }
@@ -88,8 +91,9 @@ const redondo = (x: number) => Math.round(x * 1000) / 1000
  */
 function conMovimientos(pedido: PedidoDeVideoCompuesto, x: EntradaDelVideoCompuesto, clips: ClipParaComponer[], avisos: string[]): PedidoDeVideoCompuesto {
   const efectos = new Map(x.planos.map((p) => [p.n, p.efectos ?? []]))
+  const sujetos = new Map(x.planos.flatMap((p) => (p.sujeto ? [[p.n, p.sujeto] as const] : [])))
   let t = 0
-  const planos = clips.map((c) => { const desde = redondo(t); t += c.cortar_a_s; return { n: c.n, desde, hasta: redondo(t), efectos: efectos.get(c.n) ?? [] } })
+  const planos = clips.map((c) => { const desde = redondo(t); t += c.cortar_a_s; const sujeto = sujetos.get(c.n); return { n: c.n, desde, hasta: redondo(t), efectos: efectos.get(c.n) ?? [], ...(sujeto ? { sujeto } : {}) } })
   const capas = capasDeTexto(pedido)
   // M4 (1) · con el interruptor, los efectos encima (los del boceto del 30-nov); apagado, ni se calculan (el pedido queda como siempre)
   const enc = x.efectos_encima === true ? efectosEncimaDeLaPieza(planos, pedido.segundos, pedido.video !== '') : null

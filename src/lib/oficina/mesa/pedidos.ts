@@ -13,6 +13,10 @@ import { BRIEF_GUIA_NO_REGLA } from '../brief'
 import { TITULOS_DEL_BRIEF, TITULOS_OBLIGATORIOS_DEL_BRIEF } from '../../cadena/brief-creativo'
 import { fichaPorOmision } from '../../video/parametros'
 import { lineaDeSonidoDeLaHoja } from '../video/sonido'
+import { LINEAS_DE_PISTAS_DE_LA_HOJA } from '../video/pistas'
+import { ESCALERA_DE_LA_PIEZA, LISTA_DE_REVISION_DEL_GUION } from '../video/escalera'
+import { LINEA_DE_CONTINUIDAD_DE_LA_HOJA } from '../video/continuidad'
+import { guiaDeCurvasEnTexto } from '../video/curvas-por-intencion'
 import { tareaDelIngeniero, type ImagenARedactar } from './prompts'
 import { lineaDeLaCriticaAlDirigir, seccionDeLaCriticaParaLaDireccion, tareaDeLaCritica } from './critica'
 import { fotosALaVista, fotosDeLaLista, REGLA_DE_LOS_ELEMENTOS_REALES, rotuloDeLaFoto } from './fotos-a-la-vista'
@@ -21,6 +25,7 @@ import type { ImagenDelPedido } from '../../imagenes-del-pedido'
 import type { RellenoPendiente } from './de-la-cadena'
 import { TOPE_REAL_DEL_PEDIDO } from '../../limites-de-tamano'
 import { esDeUnAutor, tareaDelAutor } from './un-autor'
+import { LINEA_DE_REFERENCIAS_DE_LA_HOJA } from '../video/referencias-de-estilo'
 import { CATALOGO_DE_ESTILOS, ESTILO_DEL_MANUAL, MAX_PLANOS_DEL_RECURSO, textoDeLaGuia, textoDelCatalogo, type EstiloDelCatalogo, type GuiaDeLaCampana } from '../video/estilos'
 
 export type TipoDeTurno = 'dirigir' | 'aportar' | 'responder' | 'integrar' | 'devolver_citas' | 'rellenar_banco' | 'redactar_prompts' | 'criticar'
@@ -196,11 +201,25 @@ export interface ParametrosDelVideo {
   voces_en_la_biblioteca?: boolean
   /** 01-dic · M16 C2 (CC3) · la pieza puede llevar ensayo 3D gris (`limites.video.ensayo_3d: true`): solo entonces cada plano ofrece «Ensayo 3D» (la mesa decide si lo usa) */
   ensayo_3d?: boolean
+  /** 22-dic · ENCARGO de Lenovo (Emilio 08:30 Zúrich) · «3D desde foto» (`limites.video.modelo_3d: true`): solo entonces cada plano ofrece «Modelo 3D» (la mesa decide si lo usa) */
+  modelo_3d?: boolean
   /** 30-nov · Sprint 3 · M15 · la guía de estilo de la campaña (LO DECIDIDO del brief): estilo, paleta, lente, textura y ritmo que heredan todas sus piezas */
   guia?: GuiaDeLaCampana
   /** 16-dic · DECISIÓN de Emilio 18:06Z · la pieza se MONTA con el material grabado del cliente (`limites.video.material_grabado: true`): la hoja no se filma ni se genera;
    *  cada plano dice con qué parte del material se arma y el editor de video lo monta según la hoja */
   material_grabado?: boolean
+  /** 22-dic · Sprint 4 · S4-01 (a, b) · cada plano trae «Sujeto:» (con sus 3 momentos) y «Punto de luz:» (`limites.video.pistas_del_plano: true`) */
+  pistas_del_plano?: boolean
+  /** 22-dic · M10 (b) · la hoja puede llevar una serie por etapas con imagen guía y encuadre/luz fijos (`limites.video.serie_por_etapas: true`) */
+  serie_por_etapas?: boolean
+  /** 22-dic · Sprint 4 · S4-03 (a–e) · la escalera de la historia en la hoja (`limites.video.escalera_de_la_historia: true`) */
+  escalera_de_la_historia?: boolean
+  /** 22-dic · Sprint 4 · S4-09 (a) · `limites.imagen_clave.referencias_de_estilo: true`: «## Estilo» ofrece «Referencias de estilo» (2 a 5 fotos propias, solo piezas ilustradas) */
+  referencias_de_estilo?: boolean
+  /** 22-dic · Sprint 3 · M10 (c) · «Continúa» en cada plano de la hoja (`limites.video.ultimo_cuadro_continua: true`) */
+  ultimo_cuadro_continua?: boolean
+  /** 22-dic · Sprint 3 · M10 (a) · los planos seguidos que continúan van en UNA corrida (`limites.video.corrida_unica: true`): la hoja también lleva «Continúa» */
+  corrida_unica?: boolean
   /** 21-dic · M1 · decisión de Emilio 21:21Z «corregir para que quede como el video» (`limites.video.pedido_como_el_video: true`): cada foto con su papel y «## Lo que no cambia» obligatorio */
   pedido_como_el_video?: boolean
 }
@@ -216,7 +235,13 @@ export const LINEA_DE_ENSAYO_DE_LA_HOJA = 'Ensayo 3D: ninguno | <la escena en JS
 /** el plano de la HOJA (Sprint 2 · S2-1): lo que se pide por plano; el traductor tolera lo que falte y lo avisa */
 /** 16-dic · DECISIÓN de Emilio 18:06Z · solo con material grabado: con qué parte del material se arma el plano (el editor monta según esto; lo que no esté, va a faltantes) */
 export const LINEA_DE_MATERIAL_DE_LA_HOJA = 'Material: <id de la toma> <desde–hasta s> o «la frase literal» que cumple este plano (solo de la sección «Material grabado del cliente»; si no hay toma que lo cumpla, escribe: falta)'
-const PLANO_DE_LA_HOJA = (n: number, tiempos: string, extra = '', locucion = false, sonido = false, ensayo = false, material = false, /** 21-dic · M1 · `pedido_como_el_video`: cada foto con su papel */ fotoConPapel = false) => [
+/**
+ * 22-dic · ENCARGO de Lenovo · «3D desde foto»: la mesa pide el modelo 3D del producto REAL en el plano que lo necesita (gira, aparece, explota o va en el ensayo).
+ * 29-dic · Emilio 23-dic (por Lenovo 29-dic 07:17Z): la línea describe cada uso y la condición real (la foto real del objeto), sin «solo en» ni «decide tú si».
+ * Se hace con la 1.ª foto del plano, que tiene que ser la foto real del producto: la IA no inventa el producto. Cuesta por objeto (se ve en la propuesta).
+ */
+export const LINEA_DE_MODELO_3D_DE_LA_HOJA = 'Modelo 3D: ninguno | <qué objeto del cliente> · uso: gira | aparece | explota | ensayo   (gira: el producto da la vuelta en pantalla · aparece: entra o se arma en cuadro · explota: se desarma en sus partes · ensayo: va en el ensayo 3D en vez de un bloque gris · se hace con la foto real de ese objeto: la 1.ª foto de un plano con «Producto: sí» · cada objeto cuesta y el costo se ve en la propuesta)'
+const PLANO_DE_LA_HOJA = (n: number, tiempos: string, extra = '', locucion = false, sonido = false, ensayo = false, material = false, /** 21-dic · M1 · `pedido_como_el_video`: cada foto con su papel */ fotoConPapel = false, /** 22-dic · M10 (c) · `ultimo_cuadro_continua`: «Continúa» en cada plano */ continua = false, modelo3d = false, pistas = false) => [
   `## Plano ${n} · ${tiempos}${extra}`,
   'Rol: captar | situar | informar | prueba | giro | conclusion | llamado | ambiente   (guía: si es otro, nómbralo)',
   'Dice: … (la información NUEVA que da este plano; si no da nada nuevo, sobra)',
@@ -232,11 +257,17 @@ const PLANO_DE_LA_HOJA = (n: number, tiempos: string, extra = '', locucion = fal
   'Producto: sí | no   (¿sale el producto en cuadro?)',
   'Tamaño: … (general, medio, primer plano, detalle) · Lente: … · Luz: …',
   'Movimiento: … (UN solo movimiento de cámara: fija, paneo, acercamiento, cámara en mano…)',
+  // 22-dic · Sprint 4 · S4-01 (a, b) · solo con `limites.video.pistas_del_plano`: el sujeto aparte de la cámara y un punto de luz por plano
+  ...(pistas ? LINEAS_DE_PISTAS_DE_LA_HOJA : []),
   'Termina en: … (cómo queda el cuadro al final: posición, luz, utilería; el plano siguiente lo continúa)',
+  // 22-dic · Sprint 3 · M10 (c) · solo con `limites.video.ultimo_cuadro_continua`: la mesa marca qué planos siguen la escena sin corte
+  ...(continua ? [LINEA_DE_CONTINUIDAD_DE_LA_HOJA] : []),
   'Texto en pantalla: … (solo si lo lleva; literal, corto: se compone en edición, la IA no lo escribe)',
   // 30-nov · Sprint 3 · M4c-4 · decisión de Emilio 17:15Z/17:32Z: la mesa propone el efecto por plano (paleta, no menú; sin tope); el director lo revisa (M14) y Emilio lo ve en la lámina (M7)
   'Efecto: <nombre de un efecto de la biblioteca del estudio> · dato: <la cifra tal como está en el material, si el efecto muestra una> | ninguno   (opcional; varios se separan con «;»; un efecto que muestra un dato va solo con una cifra que esté en el material: sin ella, ninguno. Por qué lo elegiste va en tu «Por qué»)',
   fotoConPapel ? LINEA_DE_FOTO_CON_PAPEL : 'Foto: foto:<id de una foto propia>, foto:<id> · <por qué la elegiste, en una frase> | ninguna   (en todo plano que muestre un elemento real del cliente: producto o plato, el local, un uniforme, un empaque; la 1.ª es el cuadro, las demás van de referencia)',
+  // 22-dic · «3D desde foto» · solo con `limites.video.modelo_3d`: va después de «Foto» porque se hace con esa foto
+  ...(modelo3d ? [LINEA_DE_MODELO_3D_DE_LA_HOJA] : []),
   'Personajes: <los nombres de «## Personajes» que salen en este plano> | ninguno   (solo si la pieza tiene personajes; un personaje de la marca que sale en cuadro va aquí)',
   'Prompt de imagen: … (en inglés: el cuadro clave del plano con sus 5 partes: el sujeto con sus rasgos, lo que hace, la escena, dónde está en el cuadro y su profundidad (adelante, medio, fondo) y la cámara (altura, ángulo, lente, foco); con el tipo de imagen y el estilo que fija el manual del cliente para producir con IA (si el manual no trae esa sección, su DIRECCIÓN DE FOTOGRAFÍA), sin texto en la imagen)',
   'Prompt de video: … (en inglés: desde ese cuadro, por tramos de segundos dentro del plano, cada tramo con cámara + acción + escenario, p. ej. «[0–2 s] slow push-in as steam rises from the bowl · [2–4 s] …»; y cómo termina. No vuelvas a describir lo que ya está en el cuadro: solo lo que se mueve. Cada tramo empieza en la posición en que terminó el anterior y el último termina dentro del plano. Escribe la acción como física, no con adjetivos: cómo se acerca, el contacto, la fuerza y cómo se recupera, y lo blando con su retraso (la tela, el vapor o el pelo se asientan un instante después). Cámara de rodaje real (trípode, riel, grúa, en mano), un solo movimiento dominante; si es fija, que no derive. El sonido del plano, solo lo que la escena produce y nombrado en positivo («the sizzle of the pan, cutlery, room tone»), en la misma línea del tramo y sin «:»; nunca «sin música» ni instrumentos o géneros (la música va una sola vez sobre el video unido))',
@@ -265,6 +296,18 @@ const LO_QUE_NO_CAMBIA = [
  * 29-nov · Sprint 3 · M8 (bloques con tiempo) + A3 de OpenMontage (apertura, momento clave, cierre y un solo sello) · el arco de la pieza ANTES de los planos.
  * Guía, no reja: los bloques los nombra la mesa si la pieza no es problema → solución.
  */
+/**
+ * 22-dic · M10 (b) · Emilio 21:30Z: «series por etapas con imagen guía y encuadre/luz fijos» (reel 27: «la primera imagen es el contorno de la casa terminada…
+ * en las 12 etapas no cambian ni el encuadre ni la luz»). Opcional para la mesa; solo se ofrece con `limites.video.serie_por_etapas`.
+ */
+export const SERIE_POR_ETAPAS = [
+  '## Serie por etapas   (opcional: solo si varios planos SEGUIDOS muestran el MISMO sujeto en etapas: lo que se construye, se arma o se transforma; si no, no escribas esta sección)',
+  'Imagen guía: foto:<id> | generar: <el resultado terminado, p. ej. el contorno o el boceto de lo que se construye>',
+  'Encuadre: <el mismo en todas las etapas: dónde está la cámara, a qué altura, qué entra en cuadro>',
+  'Luz: <la misma en todas las etapas>',
+  '(y en cada plano de la serie, su propia línea «Etapa: 2 de 4 · <lo que cambia en esta etapa>», de 1 a N y en planos seguidos; lo demás no cambia: el código copia el encuadre y la luz palabra por palabra en cada imagen y cada clip, y la imagen guía va de referencia en cada etapa)',
+]
+
 const ESTRUCTURA_DE_LA_PIEZA = [
   '## Estructura   (el arco de la pieza antes de los planos; guía, no formulario)',
   'Bloques: Gancho 0–3 s · Problema … · Solución … · Llamado …   (cada bloque con sus segundos, que suman la duración; si la pieza no es problema → solución, nombra los suyos)',
@@ -290,9 +333,13 @@ const ESTILO_DE_LA_PIEZA = [
   'Estilo: <clave del catálogo> | manual   (manual: solo si el manual del cliente trae cómo se produce con IA; el «Sello» de «## Estructura» sale de los recursos de este estilo)',
 ]
 /** 30-nov · M15 · con la guía de la campaña, la hoja ya trae su estilo: la mesa lo copia, no lo elige */
-const estiloDeLaPieza = (g?: GuiaDeLaCampana): string[] => g?.estilo
-  ? ['## Estilo   (el de la guía de estilo de la campaña: todas sus piezas lo heredan)', `Estilo: ${g.estilo}   (no lo cambies; el «Sello» de «## Estructura» sale de los recursos de este estilo)`]
-  : ESTILO_DE_LA_PIEZA
+const estiloDeLaPieza = (g?: GuiaDeLaCampana, referencias = false): string[] => [
+  ...(g?.estilo
+    ? ['## Estilo   (el de la guía de estilo de la campaña: todas sus piezas lo heredan)', `Estilo: ${g.estilo}   (no lo cambies; el «Sello» de «## Estructura» sale de los recursos de este estilo)`]
+    : ESTILO_DE_LA_PIEZA),
+  // 22-dic · S4-09 (a) · con el interruptor, las referencias de estilo de la pieza (las lee el paso de imagen clave)
+  ...(referencias ? [LINEA_DE_REFERENCIAS_DE_LA_HOJA] : []),
+]
 
 /** M3 · cómo se usa el catálogo (la mesa ya tiene delante el manual del cliente: con su sección para producir con IA, manda el manual) */
 export function reglasDelEstilo(cat: readonly EstiloDelCatalogo[], variasPropuestas: boolean, guia?: GuiaDeLaCampana): string {
@@ -372,13 +419,15 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
         ...PERSONAJES_DE_LA_PIEZA,
         ...loQueNoCambia(v),
         ...ESTRUCTURA_DE_LA_PIEZA,
-        ...estiloDeLaPieza(v.guia),
-        PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true),
+        ...(v.serie_por_etapas === true ? SERIE_POR_ETAPAS : []),
+        ...(v.escalera_de_la_historia === true ? ESCALERA_DE_LA_PIEZA : []),
+        ...estiloDeLaPieza(v.guia, v.referencias_de_estilo === true),
+        PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true, v.ultimo_cuadro_continua === true || v.corrida_unica === true, v.modelo_3d === true, v.pistas_del_plano === true),
         '## Plano 2 · 3–8 s   (…una sección por plano)',
         ...cierreDeLaPieza(puedeComponerse(v)),
         ...cierreDeLasPropuestas(v.propuestas),
       ]
-    : [...PERSONAJES_DE_LA_PIEZA, ...loQueNoCambia(v), ...ESTRUCTURA_DE_LA_PIEZA, ...estiloDeLaPieza(v.guia), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
+    : [...PERSONAJES_DE_LA_PIEZA, ...loQueNoCambia(v), ...ESTRUCTURA_DE_LA_PIEZA, ...(v.serie_por_etapas === true ? SERIE_POR_ETAPAS : []), ...(v.escalera_de_la_historia === true ? ESCALERA_DE_LA_PIEZA : []), ...estiloDeLaPieza(v.guia, v.referencias_de_estilo === true), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true, v.ultimo_cuadro_continua === true || v.corrida_unica === true, v.modelo_3d === true, v.pistas_del_plano === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
   return [
     variasPropuestas
       ? pedidoDePropuestas(v.propuestas, 'del video', 'concepto, duración, red, objetivo y su hoja de planos')
@@ -392,7 +441,11 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
     `La duración la propones tú según el plan, la red y el objetivo de la pieza, ${dura}; los tiempos de cada plano van en su encabezado y suman la duración del video.`,
     'Cada plano cumple UN rol en la historia y da información nueva; el producto entra pronto. Lo que escribes en cada campo es EXACTAMENTE lo que usa el equipo de video: una sola versión final, sin "Variante A/B", sin markdown.',
     ritmoYContinuidad(),
+    // 22-dic · Sprint 4 · S4-06 (b) (tabla de CC4, `9c51265`) · con «Sujeto:» en cada plano, el director lee las curvas que existen, cada una con su intención y cómo se ve (solo describe; 29-dic sin reglas de uso)
+    ...(v.pistas_del_plano === true ? [guiaDeCurvasEnTexto()] : []),
     RELEER_LA_HOJA,
+    // 22-dic · S4-03 (a) · la lista de revisión por capas (solo con `limites.video.escalera_de_la_historia`)
+    ...(v.escalera_de_la_historia === true ? [LISTA_DE_REVISION_DEL_GUION] : []),
     reglasDelEstilo(v.estilos ?? CATALOGO_DE_ESTILOS, variasPropuestas, v.guia),
     `El Plano 1 es el gancho y hay UNO solo${variasPropuestas ? ' por propuesta' : ''}: el que propuso ${VOZ_DEL_GANCHO} e integró ${QUIEN_INTEGRA_EL_GANCHO}. Si en el tablero hay dos ganchos, ${variasPropuestas ? 'cada propuesta lleva uno y los demás se citan' : `el guion lleva el de ${VOZ_DEL_GANCHO} y el otro se cita como descartado`}.`,
     'Las fotos propias del cliente son la referencia de lo que muestran (nómbrala en «Foto:»): en qué plano va cada una lo decides tú, también en los de ambiente (la fachada, el local, el equipo). No inventes textos, precios ni sellos en pantalla que no estén en el brief, el manual o el material del portero. Se pueden mostrar personas y rostros generados; nunca la cara de una persona real identificable sin permiso.',

@@ -6,12 +6,15 @@
  *  · El traductor sigue tolerante: menos propuestas de las pedidas se AVISA y se presentan las que hay; una propuesta que no se entiende se descarta con aviso.
  * Puro: sin base, sin red, sin modelo.
  */
+import { referenciasDeEstiloEncendidas } from './referencias-de-estilo'
 import type { Estado, Plantilla } from '../tipos'
 import { VIDEO_POR_OMISION, type ParametrosDelVideo } from '../mesa/pedidos'
 import { limpiarTexto, separarTitulosPegados, traeCamposDeLaPieza } from '../mesa/traductor'
 import { traducirGuion, type TraduccionDeGuion } from './guion'
 import { TECHO_DE_LA_PIEZA_S } from './techo-de-la-pieza'
 import { catalogoDeEstilos } from './estilos'
+import { modelo3dDeLaPropuesta, type Modelo3dDeLaPropuesta } from './modelo-3d-del-plano'
+import type { ModeloDe3D } from '../../estudio/catalogo'
 
 export interface PropuestaDeVideo {
   /** «P1», «P2»…: el orden en que la mesa las escribió (la tarjeta del dueño las nombra así) */
@@ -28,6 +31,8 @@ export interface PropuestaDeVideo {
   texto: string
   /** 01-dic · M16 C2 · los planos que la mesa propone ensayar en 3D y lo que cuesta llevarlos al clip (la tarjeta lo muestra junto a «Ensayo 3D») · sin planos ensayados, no está */
   ensayo?: EnsayoDeLaPropuesta
+  /** 22-dic · «3D desde foto» · los objetos que van en 3D desde la foto real y su costo de lista (la tarjeta lo muestra) · solo con `limites.video.modelo_3d` y si la hoja pide alguno */
+  modelo_3d?: Modelo3dDeLaPropuesta
 }
 
 /**
@@ -79,7 +84,7 @@ export function parametrosDelVideo(pl: Pick<Plantilla, 'limites'>): ParametrosDe
   const min = Math.min(TECHO_DE_LA_PIEZA_S, ent(v.segundos_min) ?? VIDEO_POR_OMISION.segundos_min)
   // 19-nov · G5 · nunca más que el techo de la pieza (lo que aguanta la cadena), aunque la base diga otra cosa
   const max = Math.min(TECHO_DE_LA_PIEZA_S, Math.max(min, ent(v.segundos_max) ?? VIDEO_POR_OMISION.segundos_max))
-  return { segundos_min: min, segundos_max: max, propuestas: ent(v.propuestas) ?? VIDEO_POR_OMISION.propuestas, ...(v.componer === true ? { componer: true } : {}), ...(v.locucion === true ? { locucion: true } : {}), ...(v.sonido === true ? { sonido: true } : {}), ...(v.ensayo_3d === true ? { ensayo_3d: true } : {}), ...(v.voces_en_la_biblioteca === true ? { voces_en_la_biblioteca: true } : {}), ...(v.material_grabado === true ? { material_grabado: true } : {}), ...(v.pedido_como_el_video === true ? { pedido_como_el_video: true } : {}),...(Array.isArray(v.estilos) ? { estilos: catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>) } : {}) }
+  return { segundos_min: min, segundos_max: max, propuestas: ent(v.propuestas) ?? VIDEO_POR_OMISION.propuestas, ...(v.componer === true ? { componer: true } : {}), ...(v.locucion === true ? { locucion: true } : {}), ...(v.sonido === true ? { sonido: true } : {}), ...(v.ensayo_3d === true ? { ensayo_3d: true } : {}), ...(v.modelo_3d === true ? { modelo_3d: true } : {}), ...(v.voces_en_la_biblioteca === true ? { voces_en_la_biblioteca: true } : {}), ...(v.material_grabado === true ? { material_grabado: true } : {}), ...(v.pedido_como_el_video === true ? { pedido_como_el_video: true } : {}), ...(v.ultimo_cuadro_continua === true ? { ultimo_cuadro_continua: true } : {}), ...(v.corrida_unica === true ? { corrida_unica: true } : {}),...(Array.isArray(v.estilos) ? { estilos: catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>) } : {}), ...(v.serie_por_etapas === true ? { serie_por_etapas: true } : {}), ...(v.escalera_de_la_historia === true ? { escalera_de_la_historia: true } : {}), ...(referenciasDeEstiloEncendidas(pl.limites) ? { referencias_de_estilo: true } : {}), ...(v.pistas_del_plano === true ? { pistas_del_plano: true } : {}) }
 }
 
 const esTituloDePropuesta = (l: string) => /^\s{0,3}#{1,3}\s*(propuesta|opci[oó]n|camino)\s*\d*\b/i.test(l)
@@ -161,12 +166,12 @@ export const nombreDeLaPropuesta = (titulo: string, id: string): string => limpi
  * La integración de la mesa → las propuestas. `objetivo` = cuántas pidió la plantilla. Si la dirección no escribió títulos de propuesta, el texto entero es UNA
  * propuesta (con aviso si se pedían más). Una propuesta cuyo guion no se entiende se descarta con su motivo; si ninguna se entiende, `ok: false`.
  */
-export function traducirPropuestas(md: string, o: { objetivo: number; /** 21-dic · M1 · `limites.video.pedido_como_el_video`: papel de cada foto y «## Lo que no cambia» obligatorios */ pedidoComoElVideo?: boolean; /** 10-dic · #12 · lo que cuesta DE MÁS por segundo el clip con video de referencia (para el aviso del ensayo) */ extraEnsayoUsdS?: number | null; segundosMin?: number; segundosMax?: number; ronda?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente (cada propuesta trae su «## Estilo») */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña */ estiloDeLaCampana?: string }): { ok: true; resultado: PropuestasDelVideo } | { ok: false; motivo: string; avisos: string[] } {
+export function traducirPropuestas(md: string, o: { objetivo: number; /** 21-dic · M1 · `limites.video.pedido_como_el_video`: papel de cada foto y «## Lo que no cambia» obligatorios */ pedidoComoElVideo?: boolean; /** 10-dic · #12 · lo que cuesta DE MÁS por segundo el clip con video de referencia (para el aviso del ensayo) */ extraEnsayoUsdS?: number | null; segundosMin?: number; segundosMax?: number; ronda?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente (cada propuesta trae su «## Estilo») */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña */ estiloDeLaCampana?: string; /** 22-dic · M10 (c) · «Continúa» en cada plano */ ultimoCuadroContinua?: boolean; /** 22-dic · «3D desde foto» · el modelo de imagen a 3D de la plantilla, solo con `limites.video.modelo_3d` (sin él, la propuesta no lleva costo del 3D) */ modelo3d?: ModeloDe3D; /** 22-dic · M10 (b) · la serie por etapas */ seriePorEtapas?: boolean; /** 22-dic · S4-03 · la escalera de la historia */ escaleraDeLaHistoria?: boolean; /** 22-dic · S4-01 · las pistas del plano */ pistasDelPlano?: boolean }): { ok: true; resultado: PropuestasDelVideo } | { ok: false; motivo: string; avisos: string[] } {
   const { bloques, citas, avisos } = partirEnPropuestas(md, o.objetivo)
   const propuestas: PropuestaDeVideo[] = []
   const descartadas: string[] = []
   for (const b of bloques) {
-    const g = traducirGuion(b.lineas.join('\n'), { maxPreguntas: 0, ...(o.segundosMin ? { segundosMin: o.segundosMin } : {}), ...(o.segundosMax ? { segundosMax: o.segundosMax } : {}), ...(o.pedidoComoElVideo ? { pedidoComoElVideo: true } : {}), ...(o.estilos ? { estilos: o.estilos } : {}), ...(o.estiloDeLaCampana ? { estiloDeLaCampana: o.estiloDeLaCampana } : {}) })
+    const g = traducirGuion(b.lineas.join('\n'), { maxPreguntas: 0, ...(o.segundosMin ? { segundosMin: o.segundosMin } : {}), ...(o.segundosMax ? { segundosMax: o.segundosMax } : {}), ...(o.pedidoComoElVideo ? { pedidoComoElVideo: true } : {}), ...(o.estilos ? { estilos: o.estilos } : {}), ...(o.estiloDeLaCampana ? { estiloDeLaCampana: o.estiloDeLaCampana } : {}), ...(o.ultimoCuadroContinua === true ? { ultimoCuadroContinua: true } : {}), ...(o.seriePorEtapas === true ? { seriePorEtapas: true } : {}), ...(o.escaleraDeLaHistoria === true ? { escaleraDeLaHistoria: true } : {}), ...(o.pistasDelPlano === true ? { pistasDelPlano: true } : {}) })
     const id = `P${propuestas.length + 1}`
     if (!g.ok) { avisos.push(`«${b.titulo}» se descartó: ${g.motivo ?? 'no se pudo traducir su guion'}`); descartadas.push(b.titulo); continue }
     const c = cabecera(b.lineas)
@@ -174,7 +179,8 @@ export function traducirPropuestas(md: string, o: { objetivo: number; /** 21-dic
     const declarados = /(\d+)\s*s\b/i.exec(c.duracion)
     if (declarados && Number(declarados[1]) !== g.segundos) g.avisos.push(`la propuesta dice ${declarados[1]} s y su guion dura ${g.segundos} s: vale el guion`)
     const ensayo = ensayoDeLaPropuesta(g, o.extraEnsayoUsdS)
-    propuestas.push({ id, nombre, concepto: c.concepto, segundos: g.segundos, red: c.red, objetivo: c.objetivo, por_que: c.por_que, guion: g, texto: [`# ${b.titulo}`, ...b.lineas].join('\n').trim(), ...(ensayo ? { ensayo } : {}) })
+    const modelo_3d = o.modelo3d ? modelo3dDeLaPropuesta(g.planos ?? [], o.modelo3d) : null
+    propuestas.push({ id, nombre, concepto: c.concepto, segundos: g.segundos, red: c.red, objetivo: c.objetivo, por_que: c.por_que, guion: g, texto: [`# ${b.titulo}`, ...b.lineas].join('\n').trim(), ...(ensayo ? { ensayo } : {}), ...(modelo_3d ? { modelo_3d } : {}) })
   }
   if (!propuestas.length) return { ok: false, motivo: 'ninguna propuesta trae un guion que se entienda', avisos }
   avisos.push(...avisosDeCuantasQuedan(o.objetivo, bloques.length, propuestas.length, descartadas, 'por su guion'))
