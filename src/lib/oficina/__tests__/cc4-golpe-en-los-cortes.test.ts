@@ -52,6 +52,12 @@ describe('(1) el director lo ve en su hoja, con su ficha', () => {
     const ficha = SONIDO_DE_LOS_CORTES.join(' ')
     for (const parte of ['Qué es:', 'Para qué:', 'Cómo:', 'Resultado:', 'Quién lo ejecuta:', 'whoosh.short', 'whoosh.long', 'opcional']) expect(ficha, parte).toContain(parte)
   })
+  it('🔴 (CC7 f2) la ficha describe y no obliga: sin «siempre», «debe», «obligatorio» ni «nunca»; el director decide', () => {
+    const MANDA = /(?<!\p{L})(siempre|deb[eo]\p{L}*|obligatori\p{L}*|nunca)(?!\p{L})/iu
+    for (const [k, l] of SONIDO_DE_LOS_CORTES.entries()) expect(MANDA.exec(l)?.[0] ?? null, `línea ${k}`).toBeNull()
+    // la guarda misma: si alguien le mete una orden, la ve
+    for (const orden of ['usa siempre el golpe', 'debe llevarlo', 'Obligatorio', 'nunca lo quites', 'debes elegir']) expect(MANDA.test(orden), orden).toBe(true)
+  })
   it('🔴 apagado, o con los efectos apagados: la hoja no la ofrece', () => {
     for (const propuestas of [1, 2]) for (const v of [{ sonido: true }, { golpe_en_los_cortes: true }, {}]) {
       const t = convencionDelGuion({ ...parametrosDelVideo(LIM(v)), propuestas })
