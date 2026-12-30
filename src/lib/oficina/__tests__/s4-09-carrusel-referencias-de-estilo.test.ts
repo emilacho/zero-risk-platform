@@ -142,6 +142,15 @@ describe('por la mesa (carrusel, en seco)', () => {
     expect(q).toMatch(/no son fotos propias del cliente y no se usan: no-existe-9/)
     expect(q).toMatch(/1 referencia de estilo válida y hacen falta de 2 a 5/)
   })
+  it('🔴 30-dic · con la foto de la lámina y 15 más ya está el máximo del generador: las referencias no entran y una ficha lo dice', async () => {
+    const todas = ['780fc5e1', ...FOTOS.map((f) => f.id).filter((x) => x !== '780fc5e1')].map((x) => `foto:${x}`).join(' ')
+    const { M, fichas } = await correr({ estilo: ESTILO_OK, referencia: todas })
+    expect(M.llamadas.imagenOtras[0]).toHaveLength(15)
+    expect(M.llamadas.imagenCalidades[0].prompt).not.toMatch(/STYLE references/)
+    const f = fichas.find((x) => x.id.startsWith('imagen-estilo-sin-lugar'))
+    expect(f).toMatchObject({ origen: 'chequeo', donde: 'imagen', gravedad: 'sugerencia' })
+    expect(f!.que).toMatch(/va sin las referencias de estilo «8a2feb10», «ff42157b»: con las fotos del pedido ya llega al máximo de 16/)
+  })
   it('🔴 la foto de la lámina no se repite como referencia de estilo… y lo anotado como «foto real usada» sigue siendo solo la suya', async () => {
     const { M } = await correr({ estilo: ESTILO_OK })
     expect(M.llamadas.imagen).toBe(1)
