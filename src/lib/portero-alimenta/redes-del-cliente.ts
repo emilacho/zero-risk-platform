@@ -15,6 +15,7 @@ import { comentariosDeRedes, comentariosDeVideosDeLaCompetencia, ejecutarComenta
 import { correrFuenteNueva, esFuenteNueva } from './fuentes-nuevas'
 import { creditoDeApify, creditoSinLeer, leerUsoDelMes } from '../apify/credito'
 import { transcribirVideos } from './transcripcion-de-videos'
+import { PASO_DE_LECTURA_POR_CUENTA, lecturaPorCuenta } from './lectura-por-cuenta'
 import type { RespuestaDeLlamada } from './juez'
 import type { Paso } from './pasos-diarios'
 
@@ -103,6 +104,12 @@ export async function correrPasoDeRedes(e: EntradaDePasoDeRedes): Promise<Result
       resumen.transcripcion = tr
       gasto += tr.costo_usd
       tr.fallidos.forEach((f) => errores.push(`transcripción ${f.post_id}: ${f.causa}`))
+    } else if (e.paso === PASO_DE_LECTURA_POR_CUENTA) {
+      // encargo 18 Parte 2: el vigía lee los últimos videos de cada cuenta referente (interruptor propio; sin él, el paso ni existe en `pasosDelDia`)
+      const lc = await lecturaPorCuenta({ db: e.db, cliente: cliente as never, clientId: e.clientId, urlDeLaBase: common.urlDeLaBase, llave: common.llave, token: common.token, ahora: e.ahora, env: entorno, fetchImpl: e.fetch })
+      resumen.lectura_por_cuenta = lc
+      gasto += lc.gasto_usd
+      lc.errores.forEach((x) => errores.push(x))
     }
   } catch (err) { errores.push(`${e.paso}: ${err instanceof Error ? err.message : String(err)}`.slice(0, 300)) }
   return { estado: 'corrido', resumen, errores, gasto_usd: gasto }

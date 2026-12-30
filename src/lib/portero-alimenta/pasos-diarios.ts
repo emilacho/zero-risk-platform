@@ -7,6 +7,7 @@
 import { diaConCorrida, raspadoEnPausa } from './modo'
 import { FUENTES_NUEVAS, fuentesNuevasEncendidas } from './fuentes-nuevas'
 import { comentariosDeLaIndustriaEncendidos } from './comentarios-de-la-industria'
+import { PASO_DE_LECTURA_POR_CUENTA, lecturaPorCuentaEncendida } from './lectura-por-cuenta'
 
 export type Db = { from(tabla: string): any }
 type Fila = Record<string, unknown>
@@ -16,8 +17,10 @@ export const PASOS_DE_REDES = ['cuentas_y_comentarios', 'tendencias', 'bodega', 
 /** las seis fuentes nuevas (02-nov): cada una su paso con su rastro; corren SOLO los días con corrida (ver `pasosDelDia`) */
 export const PASOS_DE_FUENTES = FUENTES_NUEVAS
 export const PASOS = [...PASOS_DE_REDES, ...PASOS_DE_FUENTES] as const
-export type Paso = (typeof PASOS)[number]
-export const esPaso = (v: unknown): v is Paso => typeof v === 'string' && (PASOS as readonly string[]).includes(v)
+/** todos los pasos válidos: los de siempre + la lectura por cuenta (encargo 18 Parte 2, interruptor propio APAGADO por omisión: fuera de `PASOS` para no tocar lo que ya corre) */
+export const TODOS_LOS_PASOS = [...PASOS, PASO_DE_LECTURA_POR_CUENTA] as const
+export type Paso = (typeof TODOS_LOS_PASOS)[number]
+export const esPaso = (v: unknown): v is Paso => typeof v === 'string' && (TODOS_LOS_PASOS as readonly string[]).includes(v)
 
 /** una llamada vive como máximo 300 s: pasado esto, un «en curso» es una llamada cortada */
 export const PLAZO_DE_UN_PASO_MS = 6 * 60_000
@@ -29,9 +32,12 @@ export const PASOS_DEL_DIA_DE_UN_CLIENTE: readonly Paso[] = PASOS_DE_REDES
 export function pasosDelDia(dia: Date, env: Record<string, string | undefined> = process.env): readonly Paso[] {
   // la pausa del raspado programado (09-nov): el reloj no corre ningún paso (todos piden Apify o trabajan sobre lo que Apify trae); un paso pedido a mano corre igual
   if (raspadoEnPausa(dia, env)) return []
-  if (!diaConCorrida(dia, env) || !fuentesNuevasEncendidas(env)) return PASOS_DE_REDES
+  // la lectura por cuenta (encargo 18 Parte 2) tiene su propio interruptor, APAGADO por omisión: apagada, ni siquiera deja renglón; encendida, corre TODOS los días (su cadencia de 7 días por cuenta va por dentro)
+  const extra: readonly Paso[] = lecturaPorCuentaEncendida(env) ? [PASO_DE_LECTURA_POR_CUENTA] : []
+  if (!diaConCorrida(dia, env) || !fuentesNuevasEncendidas(env)) return extra.length ? [...PASOS_DE_REDES, ...extra] : PASOS_DE_REDES
   // los comentarios de la industria (encargo 6) tienen su propio interruptor, APAGADO por omisión: apagados, ni siquiera dejan renglón
-  return comentariosDeLaIndustriaEncendidos(env) ? PASOS : PASOS.filter((p) => p !== 'comentarios_industria')
+  const base = comentariosDeLaIndustriaEncendidos(env) ? PASOS : PASOS.filter((p) => p !== 'comentarios_industria')
+  return extra.length ? [...base, ...extra] : base
 }
 
 export type Reclamo =
