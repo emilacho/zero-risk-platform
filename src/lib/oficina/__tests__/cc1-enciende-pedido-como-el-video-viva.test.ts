@@ -214,6 +214,8 @@ describe('pedido como el video · los 3 eslabones con la plantilla viva', () => 
     for (const x of final1) expect(x.prompt).toContain(PAPEL_EN_LA_IMAGEN)
     expect(on.clipsFinales.length).toBeGreaterThan(0)
     for (const c of on.clipsFinales) expect(c).toMatch(FICHA)
+    // en la viva el borrador está apagado (`limites.video.borrador` sin encender): los clips de borrador no salen y su lector lo prueba M1 (`m1-pedido-como-el-video-en-la-oficina`)
+    expect(on.art('borrador_video')).toMatchObject({ omitido: 'apagado', propuestas: [] })
     expect(on.ultima.cuerpo).toMatchObject({ accion: 'cerrado', estado: 'cerrado' })
     expect(((on.art('entrega')?.nombres ?? []) as string[]).some((x) => x.endsWith('.mp4'))).toBe(true)
   }, 120_000)
