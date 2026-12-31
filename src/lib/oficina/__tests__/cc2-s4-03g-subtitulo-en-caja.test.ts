@@ -12,7 +12,7 @@ import { disenoDeAnuncio } from '../composicion'
 import { convencionDelGuion, ESTILO_EN_CAJA_DE_LOS_SUBTITULOS } from '../mesa/pedidos'
 import { parametrosDelVideo } from '../video/propuestas'
 import { formatoExplicadorEncendido } from '../orquestador-video'
-import { htmlDeVideo, letraSobreLaCaja, BORROSO_DE_LAS_QUE_FALTAN, type GrupoDeSubtitulo } from '../../../../packages/carousel-engine/src/video-html'
+import { coloresDeSubtitulo, htmlDeVideo, letraSobreLaCaja, BORROSO_DE_LAS_QUE_FALTAN, type GrupoDeSubtitulo } from '../../../../packages/carousel-engine/src/video-html'
 import type { Plantilla } from '../tipos'
 
 const diseno = disenoDeAnuncio({ colors: { primary: '#1a0828', accent: '#ffcf3a' }, fonts: { family: 'Inter' } }, 'semilla')
@@ -106,6 +106,20 @@ describe('S4-03 (g) · el dibujo «en caja»', () => {
     expect(estilo).toMatch(/\.sub\.caja \.falta\{[^}]*filter:blur\(\d+px\)/)
     const tam = Math.round(Math.min(p.ancho, p.alto) * (74 / 1080))
     expect(estilo).toContain(`filter:blur(${Math.max(1, Math.round(tam * BORROSO_DE_LAS_QUE_FALTAN))}px)`)
+  })
+  // 🟡 de CC5 (01:06Z, k10) · con dos marcas de acento distinto, cada caja lleva el acento de SU marca (no un color fijo que pase por casualidad)
+  it('la caja lleva el acento de la marca: dos marcas, dos cajas distintas', () => {
+    const marcas = [
+      disenoDeAnuncio({ colors: { primary: '#1a0828', accent: '#ffcf3a' }, fonts: { family: 'Inter' } }, 'semilla'),
+      disenoDeAnuncio({ colors: { primary: '#0b2a1a', accent: '#3aa0ff' }, fonts: { family: 'Inter' } }, 'semilla'),
+    ]
+    const acentos = marcas.map((d) => coloresDeSubtitulo(d).acento)
+    expect(acentos[0]).not.toBe(acentos[1])
+    marcas.forEach((d, k) => {
+      const html = htmlDeVideo(armado({ diseno: d, estilo_de_subtitulo: 'en_caja' }), [])
+      const caja = /\.sub\.caja \.ya\{background:([^;]+);/.exec(html)?.[1]
+      expect(caja).toBe(acentos[k])
+    })
   })
   it('la letra sobre la caja: oscura sobre acento claro, blanca sobre acento oscuro', () => {
     expect(letraSobreLaCaja('#ffcf3a')).toBe('#111111')
