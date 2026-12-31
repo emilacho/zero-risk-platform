@@ -246,6 +246,41 @@ const cerro = (r: Corrida) => {
 }
 const repetidos = (r: Corrida) => r.pedidos.slice(3)
 
+const POS = (clave: string) => `(SELECT x.o FROM public.oficina_tipos_de_grupo g, jsonb_array_elements(g.pasos) WITH ORDINALITY AS x(p, o) WHERE g.familia = 'video_mesa' AND x.p->>'clave' = '${clave}')`
+/** el cableado que lee la ida: dirigir justo tras los cuadros, unir justo tras dirigir (+2) y video antes de los cuadros */
+const CABLEADO = (s: string) => {
+  const m = new RegExp(String.raw`  IF ([^
+]*)
+     OR ([^
+]*)
+     OR ([^
+]*) THEN
+    RAISE EXCEPTION '202612311030: el director no está cableado`).exec(s)
+  expect(m, 'la ida no trae el chequeo del cableado').not.toBeNull()
+  return [m![1], m![2], m![3]]
+}
+const cableadoSimulado = (f: Plantilla): boolean => {
+  const o = (k: string) => f.pasos.findIndex((p) => p.clave === k) + 1
+  return o('dirigir_planos') === o('cuadros_de_los_clips') + 1 && o('unir_dirigido') === o('cuadros_de_los_clips') + 2 && o('video') < o('cuadros_de_los_clips')
+}
+describe('202612311030 · el cableado del director, rama por rama (🟡 de CC4: unir separado de dirigir)', () => {
+  it('🔴 la ida mira las 3 condiciones, exactas: dirigir = cuadros + 1, unir = cuadros + 2 y video antes de los cuadros', () => {
+    expect(CABLEADO(sinComentarios(IDA))).toEqual([
+      `${POS('dirigir_planos')} IS DISTINCT FROM ${POS('cuadros_de_los_clips')} + 1`,
+      `${POS('unir_dirigido')} IS DISTINCT FROM ${POS('cuadros_de_los_clips')} + 2`,
+      `${POS('video')} >= ${POS('cuadros_de_los_clips')}`])
+  })
+  it('🔴 con esa regla: la viva pasa; un paso entre dirigir y unir, uno entre cuadros y dirigir, unir antes que dirigir o video tras los cuadros se niegan', () => {
+    expect(cableadoSimulado(VIVA)).toBe(true)
+    const con = (fn: (ps: Plantilla['pasos']) => void) => { const v = viva(); fn(v.pasos); return v }
+    const tras = (k: string) => (ps: Plantilla['pasos']) => { ps.splice(ps.findIndex((p) => p.clave === k) + 1, 0, { clave: 'otro' } as never) }
+    expect(cableadoSimulado(con(tras('dirigir_planos'))), 'unir separado de dirigir').toBe(false)
+    expect(cableadoSimulado(con(tras('cuadros_de_los_clips'))), 'algo entre cuadros y dirigir').toBe(false)
+    expect(cableadoSimulado(con((ps) => { const i = ps.findIndex((p) => p.clave === 'dirigir_planos'); [ps[i], ps[i + 1]] = [ps[i + 1], ps[i]] })), 'unir antes que dirigir').toBe(false)
+    expect(cableadoSimulado(con((ps) => { const [v] = ps.splice(ps.findIndex((p) => p.clave === 'video'), 1); ps.push(v) })), 'video tras los cuadros').toBe(false)
+  })
+})
+
 describe('la revisión de cada clip · los 3 eslabones con la plantilla viva (el motor entero)', () => {
   it('🔴 (1) lo ve: encendida, la mirada recibe UN turno con los cuadros y las láminas de los 3 clips', async () => {
     const r = await conLaViva(encendida(), { primera: TODO_PASA })
