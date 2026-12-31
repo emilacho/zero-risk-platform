@@ -455,6 +455,18 @@ describe('M5 · la migración 202612212300 y su gemela en código (ensayada en u
     expect(ifsQueLanzan(rev)).toEqual({ ifs: 7, lanzan: 7 })
     expect(rev).toMatch(/version = t\.version \+ 1/)
   })
+  // 31-dic · CC6 (30-dic 21:38Z) y CC7 (21:41Z): mete/saca 2 pasos y el motor cuenta la posición por número → un encargo parado esperando
+  // al dueño quedaría corrido. Ensayo en pglite (raw/evidencia/2026-12-31-cc3-locucion-guarda-estricta/): con uno que espera al dueño, las dos se niegan.
+  it('🔴 la guarda de vivos es ESTRICTA en la ida y la reversa: sin la excepción del dueño, con la tabla bloqueada y repetida dentro del UPDATE', () => {
+    for (const s of [sql, rev]) {
+      expect(s).not.toMatch(/oficina_turnos/)
+      expect(s).not.toMatch(/'dueno'/)
+      expect(s).toMatch(/IF EXISTS \(SELECT 1 FROM public\.oficina_encargos e WHERE e\.estado IN \('abierto', 'en_paso'\)\) THEN\s*RAISE EXCEPTION/)
+      expect(s).toContain('LOCK TABLE public.oficina_encargos IN SHARE MODE;')
+      expect(s.indexOf('LOCK TABLE public.oficina_encargos')).toBeLessThan(s.indexOf('UPDATE public.oficina_tipos_de_grupo'))
+      expect(s).toMatch(/WHERE t\.familia = 'video_mesa'\s+AND NOT EXISTS \(SELECT 1 FROM public\.oficina_encargos e WHERE e\.estado IN \('abierto', 'en_paso'\)\);/)
+    }
+  })
 })
 
 describe('ola 2 · M5 parte 2 con los controles de la voz (S4-16 b): los dos pasos que graban los mandan, y la voz grabada con otros controles no se reusa', () => {
