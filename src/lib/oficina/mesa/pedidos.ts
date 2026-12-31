@@ -46,6 +46,8 @@ export interface ContextoDeTurno {
   gasto_usd: number
   /** Sprint 2 · S2-1 · solo video: la duración y las propuestas que dice la plantilla (dato) */
   video?: ParametrosDelVideo
+  /** 22-dic · Sprint 4 · S4-09 en el carrusel · `limites.imagen_clave.referencias_de_estilo` congelado al abrir: la hoja del carrusel pide «## Estilo» */
+  referencias_de_estilo?: boolean
   /** 19-nov · ADENDA 1 · P2b (CC5): el bloque del perfil del público (el mismo que leen la jefatura y los pedidos de la oficina) · ausente/vacío = sin sección */
   perfil_texto?: string
   /** 16-dic · DECISIÓN de Emilio 18:06Z · solo video con material grabado: el material del encargo en texto (cada clip: qué se dice con sus tiempos y qué se ve) · ausente = sin sección */
@@ -458,13 +460,15 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
 }
 
 /** 17-nov · tramo B · la FOTO con mesa: UNA imagen (foto propia, generada o ninguna), lo que va escrito sobre ella y el texto de la publicación. Lo escrito sobre la imagen es opcional: la mesa decide si la foto lleva texto */
-const CONVENCION_DEL_POST = [
+/** 30-dic · S4-09 en el POST · con las referencias de estilo encendidas, la hoja pide «## Estilo» (antes de «## Pieza») y muestra los estilos ilustrados */
+const convencionDelPost = (referenciasDeEstilo = false): string => [
   'Escribe la PIEZA COMPLETA con esta convención ligera (es para quien compone y publica; no es un formulario):',
   '```',
   '## Objetivo',
   '<qué tiene que lograr esta publicación, en una frase> · <el llamado>',
   '## Concepto',
   '<la idea de la pieza, en una frase>',
+  ...(referenciasDeEstilo ? ESTILO_ILUSTRADO_DE_LA_PIEZA('el post') : []),
   '## Pieza',
   'Sobre-título: … (opcional)',
   'Título: … (lo que va escrito sobre la imagen; vacío si la imagen va sin texto)',
@@ -481,12 +485,24 @@ const CONVENCION_DEL_POST = [
   'A5 descarté: <por qué no lo usaste>',
   '```',
   'Lo que escribes en Sobre-título, Título, Texto y Llamado es EXACTAMENTE lo que se compone sobre la imagen: una sola versión final por campo. El pie («## Pie») es el texto de publicación final, sin hashtags (van solo en «## Etiquetas») y con la voz del manual.',
+  ...(referenciasDeEstilo ? [ESTILOS_ILUSTRADOS_EN_TEXTO()] : []),
 ].join('\n')
 
 /** 28-nov · GO Lenovo · lo que va en los campos del cuadro es lo que se ve; la ficha de diseño, las tipografías y las condiciones de publicación tienen otro lugar */
 export const LO_QUE_SE_DIBUJA = 'Lo que escribes en Sobre-título, Título, Texto, Llamado y Firma es EXACTAMENTE lo que se dibuja: una sola versión final por campo, sin tablas, sin markdown y sin notas entre paréntesis. La ficha de diseño (tipografías, tamaños, colores, posiciones) va en «Qué se ve» o «Ambiente»; las alternativas y las condiciones de publicación (fechas, permisos), bajo «## Alternativas» (no se dibujan).'
 
-export const CONVENCION_DE_LA_PIEZA = (tipo: TipoDePieza, video?: ParametrosDelVideo): string => tipo === 'brief' ? CONVENCION_DEL_BRIEF : tipo === 'concepto' ? CONVENCION_DEL_CONCEPTO : tipo === 'video' ? convencionDelGuion(video) : tipo === 'carrusel'
+/** 22-dic · Sprint 4 · S4-09 en el carrusel (y 30-dic en el post) · «## Estilo» de la pieza: solo si es ilustrada o animada (las referencias de estilo valen solo ahí) */
+const ESTILO_ILUSTRADO_DE_LA_PIEZA = (laPieza: string): string[] => [
+  `## Estilo   (SOLO si ${laPieza} es ilustrado o animado; si es de fotos, no escribas esta sección)`,
+  `Estilo: ${CATALOGO_DE_ESTILOS.filter((e) => e.ilustrado === true).map((e) => e.clave).join(' | ')}   (uno solo, del catálogo)`,
+  LINEA_DE_REFERENCIAS_DE_LA_HOJA,
+]
+/** 23-dic · principio de Lenovo 05:32Z (Emilio) · la mesa VE la biblioteca de estilos ilustrados con su descripción (cómo se ve), no solo las claves; elige ella, sin reglas de uso */
+export const ESTILOS_ILUSTRADOS_EN_TEXTO = (): string => [
+  'Estilos ilustrados disponibles en la biblioteca del estudio (para «## Estilo»; elige el que mejor cuente la pieza):',
+  ...CATALOGO_DE_ESTILOS.filter((e) => e.ilustrado === true).map((e) => `- \`${e.clave}\` · ${e.nombre}: ${e.aspecto}; luz ${e.luz}; ritmo ${e.ritmo}.`),
+].join('\n')
+export const CONVENCION_DE_LA_PIEZA = (tipo: TipoDePieza, video?: ParametrosDelVideo, referenciasDeEstilo = false): string => tipo === 'brief' ? CONVENCION_DEL_BRIEF : tipo === 'concepto' ? CONVENCION_DEL_CONCEPTO : tipo === 'video' ? convencionDelGuion(video) : tipo === 'carrusel'
   ? [
       'Escribe la PIEZA COMPLETA con esta convención ligera (no es un formulario: es para que el equipo de dibujo la lea):',
       '```',
@@ -494,6 +510,7 @@ export const CONVENCION_DE_LA_PIEZA = (tipo: TipoDePieza, video?: ParametrosDelV
       '<qué tiene que lograr esta pieza, en una frase> · <el llamado>',
       '## Concepto',
       '<la idea de la pieza entera, en una frase>',
+      ...(referenciasDeEstilo ? ESTILO_ILUSTRADO_DE_LA_PIEZA('el carrusel') : []),
       '## Lámina 1 · hook',
       'Título: …',
       'Texto: …',
@@ -511,8 +528,9 @@ export const CONVENCION_DE_LA_PIEZA = (tipo: TipoDePieza, video?: ParametrosDelV
       '```',
       'Lo que escribes en Título, Texto y Llamado es EXACTAMENTE lo que se dibuja: una sola versión final por campo, sin "Variante A/B", sin etiquetas de formato ("Titular nativo", "Texto en imagen"), sin límites entre paréntesis ni markdown. Si quieres dejar alternativas, ponlas bajo "## Alternativas" (no se dibujan). Las instrucciones para quien dibuja o publica van en "Imagen:" o en tus aportes, no dentro del texto de la lámina.',
       'El pie ("## Pie") es el texto de publicación final, sin hashtags (esos van solo en "## Etiquetas", una vez cada uno) y con la voz del manual.',
+      ...(referenciasDeEstilo ? [ESTILOS_ILUSTRADOS_EN_TEXTO()] : []),
     ].join('\n')
-  : tipo === 'post' ? CONVENCION_DEL_POST
+  : tipo === 'post' ? convencionDelPost(referenciasDeEstilo)
   : [
       'Escribe la PIEZA COMPLETA con esta convención ligera: una sección por elemento del brief, con su identificador. Si un elemento necesita más de un cuadro (p. ej. un «swipe» a otra imagen), escribe una sección por cuadro con el MISMO identificador («## e01 · cuadro 2»): cada cuadro es una historia más, con el mismo destino, día y hora:',
       '```',
@@ -547,7 +565,7 @@ const cabeceraDeLaPropuesta = (de: string, linea: string): string[] => ['# Propu
 const cierreDeLasPropuestas = (n: number): string[] => [`# Propuesta 2 · <nombre corto>   (…lo mismo, hasta la Propuesta ${n})`, '# Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
 
 /** la imagen con N propuestas: las piezas del video + la pieza de la clase dentro de cada propuesta; cada lámina, una imagen clave como los cuadros del guion gráfico */
-export function convencionDePropuestasDeImagen(tipo: 'kit' | 'carrusel' | 'post', n: number): string {
+export function convencionDePropuestasDeImagen(tipo: 'kit' | 'carrusel' | 'post', n: number, referenciasDeEstilo = false): string {
   const unidad = tipo === 'carrusel' ? 'sus láminas' : tipo === 'kit' ? 'sus cuadros' : 'su imagen'
   return [
     pedidoDePropuestas(n, 'de la pieza', `nombre, idea, por qué, texto de la publicación y ${unidad}`),
@@ -558,13 +576,14 @@ export function convencionDePropuestasDeImagen(tipo: 'kit' | 'carrusel' | 'post'
     ...cierreDeLasPropuestas(n),
     '```',
     `Cada ${tipo === 'post' ? 'imagen' : tipo === 'carrusel' ? 'lámina' : 'cuadro'} es una IMAGEN CLAVE pensada para SU propuesta, como el guion gráfico de un video: en «Imagen:» escribe «generar: <qué se ve en esa imagen>». Si una foto propia del cliente tiene que estar (el producto, el local, el equipo), escribe «generar: <qué se ve> · base: foto:<id>»: la imagen clave se dibuja sobre esa foto; la foto no se pega tal cual.`,
-    CONVENCION_DE_LA_PIEZA(tipo),
+    CONVENCION_DE_LA_PIEZA(tipo, undefined, referenciasDeEstilo),
   ].join('\n')
 }
 
 /** la convención del turno: con N propuestas de imagen, la de propuestas; si no, la de siempre */
-export const convencionConPropuestas = (tipo: TipoDePieza, video: ParametrosDelVideo | undefined, propuestasDeImagen: number | undefined): string =>
-  (tipo === 'kit' || tipo === 'carrusel' || tipo === 'post') && (propuestasDeImagen ?? 1) > 1 ? convencionDePropuestasDeImagen(tipo, propuestasDeImagen!) : CONVENCION_DE_LA_PIEZA(tipo, video)
+/** `referenciasDeEstilo` (S4-09) solo lo leen las convenciones del carrusel y del post: el kit y el video no cambian */
+export const convencionConPropuestas = (tipo: TipoDePieza, video: ParametrosDelVideo | undefined, propuestasDeImagen: number | undefined, referenciasDeEstilo = false): string =>
+  (tipo === 'kit' || tipo === 'carrusel' || tipo === 'post') && (propuestasDeImagen ?? 1) > 1 ? convencionDePropuestasDeImagen(tipo, propuestasDeImagen!, referenciasDeEstilo) : CONVENCION_DE_LA_PIEZA(tipo, video, referenciasDeEstilo)
 
 /** «de 8 a 15 s» · la duración que admite la plantilla (dato; sin él, la del modelo) */
 const duracionDe = (v?: ParametrosDelVideo) => { const x = v ?? VIDEO_POR_OMISION; return x.segundos_min === x.segundos_max ? `${x.segundos_min} s` : `de ${x.segundos_min} a ${x.segundos_max} s` }
@@ -720,7 +739,7 @@ export function armarTarea(o: { tipo: TipoDeTurno; agente: string; tarjeta: Tarj
       'Integra lo que aportó el equipo. Decide con criterio: puedes usar, ajustar o descartar cada aporte, pero **cita cuáles usaste y cuáles descartaste, con el motivo**, en la sección “Citas” (referencias A<n>). Cada especialidad del equipo debe aparecer citada.',
       ...(soloEleccion
         ? ['Elige UNA gran idea paraguas entre los caminos del equipo (puedes combinar). Escribe `## Gran idea` (<nombre> · <frase paraguas de 90 días>), por qué la elegiste, y **`## Caminos descartados y por qué`**. Cita lo que usaste y descartaste en `## Citas` (A<n>). Todavía no desarrolles capítulos ni banco: eso es la ronda 2.']
-        : [...(c.tipo === 'video' ? [REGLA_DEL_GANCHO] : []), convencionConPropuestas(c.tipo, c.video, est.imagen?.propuestas), ...(est.guia_de_la_campana ? [reglaDeLaGuiaEnImagen(est.guia_de_la_campana)] : [])]),
+        : [...(c.tipo === 'video' ? [REGLA_DEL_GANCHO] : []), convencionConPropuestas(c.tipo, c.video, est.imagen?.propuestas, c.referencias_de_estilo === true), ...(est.guia_de_la_campana ? [reglaDeLaGuiaEnImagen(est.guia_de_la_campana)] : [])]),
       ...(o.extra ? ['', o.extra] : []),
       ...(laCritica ? ['', laCritica] : []),
     ].join('\n'),
@@ -739,7 +758,7 @@ export function armarTarea(o: { tipo: TipoDeTurno; agente: string; tarjeta: Tarj
   }
   // 19-nov · la tanda B (un solo autor): el autor escribe y los especialistas revisan; los turnos que cambian son dirigir, aportar e integrar (los demás, los de siempre)
   if (esDeUnAutor(est) && (tipo === 'dirigir' || tipo === 'aportar' || tipo === 'integrar')) {
-    tu[tipo] = tareaDelAutor({ tipo, agente, libro, propuestas: c.video?.propuestas ?? est.imagen?.propuestas ?? 1, convencion: convencionConPropuestas(c.tipo, c.video, est.imagen?.propuestas) })
+    tu[tipo] = tareaDelAutor({ tipo, agente, libro, propuestas: c.video?.propuestas ?? est.imagen?.propuestas ?? 1, convencion: convencionConPropuestas(c.tipo, c.video, est.imagen?.propuestas, c.referencias_de_estilo === true) })
   }
   return cab + seccionDeIndicacion(o.tarjeta, agente) + (o.metodo ? o.metodo + '\n\n' : '') + antesDeEscribir(tipo) + tu[tipo]
 }

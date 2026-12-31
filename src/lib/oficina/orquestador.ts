@@ -66,6 +66,8 @@ import { CLAVE_DE_LA_DURACION, duracionDeLaPieza, segundosDelEncargo, topesPorSe
 import { estadoInicial, type Estado, type Ficha, type Paso, type Plantilla, type Siguiente } from './tipos'
 import { costoDelTurno } from './costo-del-turno'
 import { fotoPorId } from './id-de-foto'
+import { referenciasDeLosPrompts } from './estilo-de-los-prompts'
+import { conReferenciasDeEstilo, textoSinLugarParaElEstilo } from './video/referencias-de-estilo'
 
 export interface Respuesta { status: number; cuerpo: Record<string, unknown> }
 const r = (status: number, cuerpo: Record<string, unknown>): Respuesta => ({ status, cuerpo })
@@ -648,12 +650,18 @@ async function ejecutarCodigo(P: Puertos, enc: Encargo, pl: Plantilla, paso: Pas
       const porImagen = fotosPorImagen(aptas, vf.map((v) => v.foto_de_referencia))
       for (const { i, id } of porImagen.no_aptas) fichas.push(fichaNueva(`imagen-foto-no-apta-${intento}-${i}`, 'chequeo', 'imagen', 'sugerencia', `se pidió la foto «${id}» para la imagen ${i + 1}, pero no sirve de base (no muestra el protagonista o no tiene dirección): se usó otra o ninguna`, 'fotos del cliente', 'nombrar una foto propia del protagonista'))
       const deLaPieza = vf.flatMap(nombradas)
+      // 30-dic · S4-09 en el post · las referencias de estilo que la mesa guardó con los prompts (solo con el interruptor congelado al abrir), detrás de las fotos de cada imagen
+      const deEstilo = referenciasDeLosPrompts(datos(e, 'prompts_validos'), pl.limites, b.F.fotos)
+      for (const [k, av] of deEstilo.avisos.entries()) fichas.push(fichaNueva(`imagen-referencias-de-estilo-${intento}-${k}`, 'chequeo', 'imagen', 'sugerencia', av, 'referencias de estilo de la hoja (S4-09)', 'la imagen sale sin ellas'))
       for (let i = 0; i < validos.length; i++) {
         const foto = porImagen.fotos[i]
         const o = otrasFotosDeLaImagen(b.F.fotos, foto, nombradas(vf[i]), deLaPieza)
         for (const id of o.no_aptas) fichas.push(fichaNueva(`imagen-otra-foto-no-apta-${intento}-${i}-${id}`, 'chequeo', 'imagen', 'sugerencia', `se nombró la foto «${id}» para la imagen ${i + 1}, pero no se puede usar (no existe o no tiene dirección): la imagen sale sin ella`, 'fotos del cliente', 'nombrar una foto propia que exista'))
         const otras = foto ? o.otras : []
-        const g = await P.imagen({ prompt: validos[i].prompt, client_id: enc.client_id, encargo_id: enc.id, dry_run: enc.dry_run, foto, ...(otras.length ? { otras_fotos: otras } : {}) })
+        // S4-09 · con referencias de estilo, van DETRÁS de la foto y de las otras; lo que se anota como «foto real usada» sigue siendo solo `foto`
+        const conE = conReferenciasDeEstilo(validos[i].prompt, foto ?? null, otras, deEstilo.fotos)
+        if (conE.fuera?.length) fichas.push(fichaNueva(`imagen-estilo-sin-lugar-${intento}-${i}`, 'chequeo', 'imagen', 'sugerencia', textoSinLugarParaElEstilo(`la imagen ${i + 1}`, conE.fuera), 'referencias de estilo de la hoja (S4-09)', 'la imagen sigue el estilo por su prompt'))
+        const g = await P.imagen({ prompt: conE.prompt, client_id: enc.client_id, encargo_id: enc.id, dry_run: enc.dry_run, foto: conE.foto ?? undefined, ...(conE.otras?.length ? { otras_fotos: conE.otras } : {}) })
         if (!g.ok) { fichas.push(fichaNueva(`imagen-${intento}-${i}`, 'chequeo', 'imagen', 'sugerencia', `el generador no devolvió una imagen para el prompt ${i + 1}: ${g.error}`)); continue }
         const sobre = foto && g.referencia?.usada ? { foto_referencia_id: foto.id } : {}
         if (!foto) fichas.push(fichaNueva(`imagen-generada-${intento}-${i}`, 'chequeo', 'imagen', 'sugerencia', avisoDeImagenGenerada(`la imagen ${i + 1}`, o.otras.map((f) => f.id)), 'fotos del cliente', 'si el cliente tiene una foto real de esto, subirla al cerebro'))

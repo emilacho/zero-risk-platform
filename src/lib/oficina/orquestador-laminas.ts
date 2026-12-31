@@ -27,6 +27,8 @@ import type { Estado, Ficha, Paso, Plantilla } from './tipos'
 import { fotoPorId } from './id-de-foto'
 import { frasesDeIAFueraDelVideo } from './frases-de-ia'
 import { TODAS_LAS_IMAGENES } from './imagenes-de-la-pieza'
+import { conReferenciasDeEstilo, referenciasDeLaPieza, textoSinLugarParaElEstilo } from './video/referencias-de-estilo'
+import { catalogoDeEstilos, type EstiloDeLaHoja } from './video/estilos'
 
 export type FamiliaDeLaminas = 'carrusel' | 'kit'
 /** la plantilla es de varias láminas si su clase (dato de la plantilla · fila #19) dibuja láminas (el resto de las familias las atiende el orquestador de la sala 1) */
@@ -244,6 +246,12 @@ async function imagenRef(P: Puertos, enc: Encargo, pl: Plantilla, esRe = false):
   // 19-nov · «lo real es el set» · las otras fotos que nombró el ingeniero viajan con la base; una imagen sin nombradas hereda las de la pieza (sin base no hay edición)
   const nombradas = (ref: string) => [porRef[ref].prompts[0]?.foto_de_referencia, ...(porRef[ref].prompts[0]?.otras_fotos_de_referencia ?? [])]
   const deLaPieza = pendientes.flatMap(nombradas)
+  // 22-dic · Sprint 4 · S4-09 en el carrusel · las referencias de estilo de la hoja (2 a 5 fotos propias, solo estilo ilustrado), detrás de las fotos de cada imagen.
+  //   El interruptor manda UNA vez: la mesa lo congela al abrir y solo entonces guarda el estilo (`prompts_validos.estilo`); sin estilo guardado, nada cambia.
+  const estiloDeLaHoja = (datos(e, 'prompts_validos') as { estilo?: EstiloDeLaHoja } | undefined)?.estilo
+  const propiasConDireccion = baseL(e).F.fotos.filter((f): f is typeof f & { url: string } => typeof f.url === 'string' && !!f.url).map((f) => ({ id: f.id, url: f.url }))
+  const deEstilo = referenciasDeLaPieza({ encendido: !!estiloDeLaHoja, estilo: estiloDeLaHoja, catalogo: catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>), buscar: (id) => fotoPorId(propiasConDireccion, id) ?? null })
+  for (const [i, av] of deEstilo.avisos.entries()) fichas.push(fichaNueva(`imagen-referencias-de-estilo-${intento}-${i}`, 'chequeo', 'imagen', 'sugerencia', av, 'referencias de estilo de la hoja (S4-09)', 'las láminas salen sin ellas'))
   for (const [j, ref] of pendientes.entries()) {
     const prompts = porRef[ref].prompts.slice(0, versiones)
     const foto = porImagen.fotos[j]
@@ -252,7 +260,10 @@ async function imagenRef(P: Puertos, enc: Encargo, pl: Plantilla, esRe = false):
     const otras = foto ? o.otras : []
     let dichaGenerada = false
     for (let k = 0; k < prompts.length; k++) {
-      const g = await P.imagen({ prompt: prompts[k].prompt, client_id: enc.client_id, encargo_id: enc.id, dry_run: enc.dry_run, foto, ...(otras.length ? { otras_fotos: otras } : {}) })
+      // S4-09 · con referencias de estilo, van DETRÁS de la foto y de las otras; lo que se anota como «foto real usada» sigue siendo solo `foto`
+      const conE = conReferenciasDeEstilo(prompts[k].prompt, foto ?? null, otras, deEstilo.fotos)
+      if (conE.fuera?.length) fichas.push(fichaNueva(`imagen-estilo-sin-lugar-${intento}-${ref}-${k}`, 'chequeo', 'imagen', 'sugerencia', textoSinLugarParaElEstilo(`la imagen «${ref}» (prompt ${k + 1})`, conE.fuera), 'referencias de estilo de la hoja (S4-09)', 'la imagen sigue el estilo por su prompt'))
+      const g = await P.imagen({ prompt: conE.prompt, client_id: enc.client_id, encargo_id: enc.id, dry_run: enc.dry_run, foto: conE.foto ?? undefined, ...(conE.otras?.length ? { otras_fotos: conE.otras } : {}) })
       if (!g.ok) { fichas.push(fichaNueva(`imagen-${intento}-${ref}-${k}`, 'chequeo', 'imagen', 'sugerencia', `el generador no devolvió una imagen para «${ref}» (prompt ${k + 1}): ${g.error}`)); continue }
       if (foto && !g.referencia?.usada) fichas.push(fichaNueva(`imagen-sin-foto-${intento}-${ref}-${k}`, 'chequeo', 'imagen', 'sugerencia', `la imagen «${ref}» (prompt ${k + 1}) se generó sin la foto real «${foto.id}» (${g.referencia?.motivo ?? 'sin motivo'}): el producto puede no ser el del cliente`, 'fotos propias del cliente', 'mirar que el producto sea el real'))
       if (!foto && !dichaGenerada) { dichaGenerada = true; fichas.push(fichaNueva(`imagen-generada-${intento}-${ref}`, 'chequeo', 'imagen', 'sugerencia', avisoDeImagenGenerada(`la imagen «${ref}»`, o.otras.map((f) => f.id)), 'fotos del cliente', 'si el cliente tiene una foto real de esto, subirla al cerebro')) }

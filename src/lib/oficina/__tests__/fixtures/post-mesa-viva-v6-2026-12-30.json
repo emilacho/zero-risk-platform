@@ -1,0 +1,377 @@
+{
+  "tipo": "post_mesa",
+  "familia": "post_mesa",
+  "pasos": [
+    {
+      "tipo": "codigo",
+      "clave": "abrir",
+      "quien": "sala",
+      "entrada": [],
+      "funcion": "abrir",
+      "tope_usd": 0,
+      "condicion": {
+        "tipo": "siempre"
+      },
+      "salida_artefacto": "encargo"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "elegir_foto",
+      "quien": "sala",
+      "entrada": [
+        "encargo"
+      ],
+      "funcion": "elegir_foto",
+      "tope_usd": 0,
+      "condicion": {
+        "tipo": "siempre"
+      },
+      "salida_artefacto": "candidatas_foto"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "mesa",
+      "quien": "sala",
+      "entrada": [
+        "candidatas_foto"
+      ],
+      "funcion": "mesa",
+      "tope_usd": 0,
+      "condicion": {
+        "tipo": "siempre"
+      },
+      "salida_artefacto": "mesa"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "borrador_imagen",
+      "quien": "sala",
+      "entrada": [
+        "mesa"
+      ],
+      "funcion": "borrador_imagen",
+      "tope_usd": 0.18,
+      "condicion": {
+        "tipo": "siempre"
+      },
+      "salida_artefacto": "borrador_imagen"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "segunda_mirada",
+      "quien": "sala",
+      "entrada": [
+        "mesa"
+      ],
+      "funcion": "segunda_mirada",
+      "tope_usd": 0.5,
+      "vuelve_a": {
+        "si": {
+          "tipo": "si_artefacto",
+          "campo": "vuelve_a_la_mesa",
+          "igual": true,
+          "artefacto": "segunda_mirada"
+        },
+        "max": 1,
+        "paso": "mesa"
+      },
+      "condicion": {
+        "tipo": "siempre"
+      },
+      "salida_artefacto": "segunda_mirada"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "aprobar_propuestas",
+      "quien": "sala",
+      "entrada": [
+        "mesa"
+      ],
+      "funcion": "aprobar_propuestas",
+      "tope_usd": 0,
+      "vuelve_a": {
+        "si": {
+          "tipo": "si_artefacto",
+          "campo": "vuelve_a_la_mesa",
+          "igual": true,
+          "artefacto": "aprobacion_propuestas"
+        },
+        "max": 2,
+        "paso": "mesa"
+      },
+      "condicion": {
+        "tipo": "siempre"
+      },
+      "salida_artefacto": "aprobacion_propuestas"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "imagen",
+      "quien": "sala",
+      "entrada": [
+        "prompts_validos"
+      ],
+      "funcion": "imagen",
+      "tope_usd": 0.1,
+      "condicion": {
+        "tipo": "si_artefacto",
+        "campo": "decision.modo",
+        "igual": "generada",
+        "artefacto": "visual_direction"
+      },
+      "salida_artefacto": "imagenes"
+    },
+    {
+      "tipo": "agente",
+      "clave": "corregir_imagen",
+      "quien": "design-image-prompt-engineer",
+      "salida": {
+        "esquema": "correccion_imagen.v1",
+        "reintento_formato": 1
+      },
+      "entrada": [
+        "imagenes"
+      ],
+      "tope_usd": 0.75,
+      "condicion": {
+        "tipo": "si_artefacto",
+        "campo": "decision.modo",
+        "igual": "generada",
+        "artefacto": "visual_direction"
+      },
+      "salida_artefacto": "pedido_de_correccion"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "editar_imagen",
+      "quien": "sala",
+      "entrada": [
+        "pedido_de_correccion"
+      ],
+      "funcion": "editar_imagen",
+      "tope_usd": 0.21,
+      "condicion": {
+        "tipo": "si_artefacto",
+        "campo": "decision.modo",
+        "igual": "generada",
+        "artefacto": "visual_direction"
+      },
+      "salida_artefacto": "ediciones_de_imagen"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "mirar_correccion",
+      "quien": "sala",
+      "entrada": [
+        "ediciones_de_imagen"
+      ],
+      "funcion": "mirar_correccion",
+      "tope_usd": 0.78,
+      "vuelve_a": {
+        "si": {
+          "tipo": "si_artefacto",
+          "campo": "sigue",
+          "igual": true,
+          "artefacto": "correcciones_de_imagen"
+        },
+        "max": 14,
+        "paso": "corregir_imagen"
+      },
+      "condicion": {
+        "tipo": "si_artefacto",
+        "campo": "decision.modo",
+        "igual": "generada",
+        "artefacto": "visual_direction"
+      },
+      "salida_artefacto": "correcciones_de_imagen"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "observar",
+      "quien": "sala",
+      "entrada": [
+        "imagenes",
+        "visual_direction"
+      ],
+      "funcion": "mesa_observar",
+      "tope_usd": 0.1,
+      "condicion": {
+        "tipo": "si_artefacto",
+        "campo": "decision.modo",
+        "igual": "generada",
+        "artefacto": "visual_direction"
+      },
+      "salida_artefacto": "observacion_imagen"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "elegir_version",
+      "quien": "sala",
+      "entrada": [
+        "imagenes",
+        "observacion_imagen",
+        "visual_direction"
+      ],
+      "funcion": "elegir_version",
+      "tope_usd": 0,
+      "condicion": {
+        "tipo": "si_artefacto",
+        "campo": "decision.modo",
+        "igual": "generada",
+        "artefacto": "visual_direction"
+      },
+      "salida_artefacto": "imagen_elegida"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "acabado",
+      "quien": "sala",
+      "entrada": [
+        "imagen_elegida",
+        "candidatas_foto"
+      ],
+      "funcion": "acabado_imagen",
+      "tope_usd": 0,
+      "condicion": {
+        "tipo": "siempre"
+      },
+      "salida_artefacto": "imagen_final"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "chequeos",
+      "quien": "sala",
+      "entrada": [
+        "pieza_post",
+        "imagen_final",
+        "observacion_imagen"
+      ],
+      "funcion": "chequeos",
+      "tope_usd": 0,
+      "condicion": {
+        "tipo": "siempre"
+      },
+      "salida_artefacto": "chequeos"
+    },
+    {
+      "tipo": "jefatura",
+      "clave": "jefatura",
+      "quien": "jefatura",
+      "entrada": [
+        "pieza_post",
+        "imagen_final",
+        "chequeos"
+      ],
+      "tope_usd": 0,
+      "vuelve_a": {
+        "si": {
+          "tipo": "si_artefacto",
+          "campo": "vuelve_a_la_mesa",
+          "igual": true,
+          "artefacto": "respuesta_imagen"
+        },
+        "max": 6,
+        "paso": "mesa"
+      },
+      "condicion": {
+        "tipo": "siempre"
+      },
+      "salida_artefacto": "respuesta_imagen"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "chequeos_2",
+      "quien": "sala",
+      "entrada": [
+        "pieza_post",
+        "imagen_final"
+      ],
+      "funcion": "chequeos",
+      "tope_usd": 0,
+      "condicion": {
+        "tipo": "si_cambio",
+        "artefacto": "pieza_post"
+      },
+      "salida_artefacto": "chequeos"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "entrega",
+      "quien": "sala",
+      "entrada": [
+        "pieza_post",
+        "imagen_final",
+        "chequeos"
+      ],
+      "funcion": "empaquetar_entrega",
+      "tope_usd": 0,
+      "condicion": {
+        "tipo": "siempre"
+      },
+      "salida_artefacto": "entrega"
+    },
+    {
+      "tipo": "codigo",
+      "clave": "cierre",
+      "quien": "sala",
+      "entrada": [
+        "entrega"
+      ],
+      "funcion": "cierre",
+      "tope_usd": 0,
+      "condicion": {
+        "tipo": "siempre"
+      },
+      "salida_artefacto": "cierre"
+    }
+  ],
+  "indicaciones": {
+    "design-image-prompt-engineer": [
+      {
+        "regla": "Cuando miras las imágenes finales que pediste, NO las calificas: eliges la versión sobre la que se edita y dices qué cambiar, en lenguaje llano y concreto, para que se parezcan a lo pedido y a la foto real. Si no hay nada que cambiar, no inventes cambios.",
+        "aplica": "guia"
+      }
+    ]
+  },
+  "modelos": {},
+  "limites": {
+    "mesa": true,
+    "margen": 94,
+    "asientos": [
+      "marketing_instagram_curator",
+      "design-image-prompt-engineer",
+      "content-creator"
+    ],
+    "max_rondas": 2,
+    "propuestas": {
+      "n": 3
+    },
+    "reuso_dias": 14,
+    "hashtags_max": 30,
+    "material_activo": true,
+    "pie_de_foto_max": 2200,
+    "roles_sin_imagen": [
+      "cta",
+      "cierre"
+    ],
+    "tope_encargo_usd": 45,
+    "material_tope_usd": 0.4,
+    "rondas_de_la_mesa": 1,
+    "material_plazo_min": 20,
+    "material_techo_min": 30,
+    "cota_de_la_mesa_usd": 9.54,
+    "formato_por_omision": "1:1",
+    "limites_verificados": false,
+    "reserva_por_pieza_usd": 5.91,
+    "imagenes_generadas_max": 3,
+    "generar_cuando_no_hay_foto": true,
+    "vueltas_de_correccion_imagen": 3,
+    "material_max_pedidos_por_encargo": 1
+  },
+  "max_rondas": 2,
+  "tope_encargo_usd": 45,
+  "activo": true,
+  "version": 6,
+  "creado_en": "2026-11-17T09:18:03.908637+00:00",
+  "clase": "post_img"
+}

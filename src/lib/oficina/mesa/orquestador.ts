@@ -36,6 +36,7 @@ import { ARTEFACTO_TRANSCRIPCIONES } from '../video/transcripciones-del-material
 import { parametrosDelVideo, traducirPropuestas, type PropuestasDelVideo } from '../video/propuestas'
 import { PIEZAS_DE_IMAGEN_CON_GUIA, catalogoDeEstilos, clavesDelCatalogo, conLaGuiaDeLaCampana, guiaDeLaCampana, guiaEnImagenEncendida, type GuiaDeLaCampana } from '../video/estilos'
 import { modeloDe3dDeLaPlantilla } from '../video/modelo-3d-del-plano'
+import { referenciasDeEstiloEncendidas } from '../video/referencias-de-estilo'
 import { avisoDeLaParadaUnica, PREFIJO_AVISO_DE_CONCEPTO, propuestaAprobada, propuestaDeImagenAprobada, ROTULO_AVISO_DE_CONCEPTO, textosDeConcepto } from '../video/aprobacion'
 import { ARTEFACTO_PROPUESTAS_IMAGEN, avisoDeLaParadaUnicaDeImagen, esDeImagen, propuestasDeLaPlantilla, refDelIngeniero, traducirPropuestasDeImagen } from './propuestas-imagen'
 import { avisosDeRitmo, bibliotecaDelCliente, seccionDeLaBiblioteca, type RitmoDeVideo } from '../video/biblioteca'
@@ -113,7 +114,7 @@ export function contextoDe(enc: Encargo, est: EstadoMesa, tope: number = enc.top
   }
   const b = baseDeLaminas(enc.estado_del_motor)
   const grabado = est.video?.material_grabado ? materialGrabadoEnTexto(enc.estado_del_motor) : ''
-  return { ...(est.indice ? { cerebro: est.indice } : {}), cliente_nombre: b.F.cliente_nombre, tipo: est.tipo, brief_id: enc.brief_id, brief_texto: b.brief.texto, manual_texto: b.F.manual_texto, plan_texto: b.F.plan_texto, fotos: b.F.fotos, tope_usd: tope, gasto_usd: enc.estado_del_motor.gasto_usd, ...(est.video ? { video: est.video } : {}), ...perfilDeLaMesa(b.F), ...(grabado ? { material_grabado_texto: grabado } : {}) }
+  return { ...(est.indice ? { cerebro: est.indice } : {}), cliente_nombre: b.F.cliente_nombre, tipo: est.tipo, brief_id: enc.brief_id, brief_texto: b.brief.texto, manual_texto: b.F.manual_texto, plan_texto: b.F.plan_texto, fotos: b.F.fotos, tope_usd: tope, gasto_usd: enc.estado_del_motor.gasto_usd, ...(est.video ? { video: est.video } : {}), ...(est.referencias_de_estilo ? { referencias_de_estilo: true } : {}), ...perfilDeLaMesa(b.F), ...(grabado ? { material_grabado_texto: grabado } : {}) }
 }
 
 /**
@@ -326,7 +327,7 @@ export async function avanzarMesa(P: Puertos, enc0: Encargo, pl: Plantilla, indi
       // T8 · la mesa de video suma las condiciones de la red y el formato del brief de la hoja (`si_instagram`, `si_tiktok_o_reels`) a las del texto (`si_personas`, `si_whimsy`: el brief, el manual o el plan)
       // 19-nov · la tanda B (un solo autor): el modo lo dice la plantilla (dato) y queda congelado al abrir
       const modo = modoDeLaPlantilla(pl.limites)
-      est = { ...estadoInicialDeLaMesa(tipo, dir), ...(modo ? { modo } : {}), ...(tipo === 'video' ? {video: videoConLaGuia(pl, enc) } : {}), ...guiaDeLaPiezaDeImagen(pl, enc, tipo), ...(esDeImagen(tipo) && propuestasDeLaPlantilla(pl) > 1 ? { imagen: { propuestas: propuestasDeLaPlantilla(pl) } } : {}), ...(esDeLaCadena(tipo) ? { condiciones: marcoDe(enc.estado_del_motor)?.condiciones ?? [] } : (() => { const cx = contextoDe(enc, estadoInicialDeLaMesa(tipo, dir)); const c = [...condicionesDeLaPieza(cx.brief_texto, cx.manual_texto, cx.plan_texto), ...(tipo === 'video' ? condicionesDelVideo(baseDeLaminas(enc.estado_del_motor).brief) : [])]; return c.length ? { condiciones: c } : {} })()) }
+      est = { ...estadoInicialDeLaMesa(tipo, dir), ...(modo ? { modo } : {}), ...(tipo === 'video' ? {video: videoConLaGuia(pl, enc) } : {}), ...guiaDeLaPiezaDeImagen(pl, enc, tipo), ...(esDeImagen(tipo) && propuestasDeLaPlantilla(pl) > 1 ? { imagen: { propuestas: propuestasDeLaPlantilla(pl) } } : {}), ...((tipo === 'carrusel' || tipo === 'post') && referenciasDeEstiloEncendidas(pl.limites) ? { referencias_de_estilo: true as const } : {}), ...(esDeLaCadena(tipo) ? { condiciones: marcoDe(enc.estado_del_motor)?.condiciones ?? [] } : (() => { const cx = contextoDe(enc, estadoInicialDeLaMesa(tipo, dir)); const c = [...condicionesDeLaPieza(cx.brief_texto, cx.manual_texto, cx.plan_texto), ...(tipo === 'video' ? condicionesDelVideo(baseDeLaminas(enc.estado_del_motor).brief) : [])]; return c.length ? { condiciones: c } : {} })()) }
       enc = await guardarMesa(P, enc, est)
     }
     // 24-nov · retomar donde se cayó: `siguiente` sobre una mesa en pausa por causa externa la reanuda. Se quita la pausa y el planificador, con el MISMO libro,
@@ -524,6 +525,8 @@ async function cerrarLaMesa(P: Puertos, enc: Encargo, pl: Plantilla, indice: num
     refsDelKit: (b.elementos ?? []).map((x) => x.ref), tipoPorRef: Object.fromEntries((b.elementos ?? []).map((x) => [x.ref, x.destino])), temaPorRef: Object.fromEntries((b.elementos ?? []).map((x) => [x.ref, x.tema])), ...opcionesDelTraductor,
     // 16-nov · Sprint 1 · Mejoras 1 y 2 · lo que trae la fila: el objetivo y la idea de la pieza (se usan si la dirección no declaró los suyos)
     ...(b.brief.objetivo ? { objetivoDelBrief: b.brief.objetivo } : {}), ...(b.brief.idea_de_la_pieza ? { ideaDelBrief: b.brief.idea_de_la_pieza } : {}),
+    // 22-dic · S4-09 en el carrusel · con el interruptor congelado al abrir, la hoja trae «## Estilo» y se lee
+    ...(est.referencias_de_estilo ? { referenciasDeEstilo: true } : {}),
   }
   // 17-nov · propuestas también en IMAGEN (contrato CC5 v1 §1a): la plantilla pide N (`limites.propuestas`); cada propuesta se traduce con el traductor de su clase y deja
   // SUS artefactos de la cola (los mismos que una pieza sola), que pasan tal cual al aprobarse. Lo que no se entiende en ninguna va como texto a la jefatura, como siempre.
@@ -630,6 +633,9 @@ function artefactosDeImagen(trLeida: Traduccion, tipo: string, ingeniero: string
       const p0 = porRefValidos[g.ref]?.prompts[0]
       if (g.referencia && p0 && !p0.foto_de_referencia) p0.foto_de_referencia = entero(g.referencia)
     }
+    // 22-dic · S4-09 en el carrusel (30-dic: también en el post) · el estilo de la hoja viaja con los prompts (lo leen el borrador y el paso de imagen);
+    //   los ids cortos de las referencias, enteros. Solo hay `tr.estilo` con el interruptor congelado al abrir
+    if (tr.estilo && (tipo === 'carrusel' || tipo === 'post') && otros.prompts_validos) otros.prompts_validos.estilo = { ...tr.estilo, ...(tr.estilo.referencias ? { referencias: tr.estilo.referencias.map(entero) } : {}) }
     if (tipo === 'carrusel') { otros.copy_carrusel = tr.copy_carrusel as unknown as Record<string, unknown>; otros.laminas = { laminas: tr.laminas } }
     else if (tipo === 'post') Object.assign(otros, artefactosDeLaFoto(tr, otros))
     else { otros.copy_kit = { elementos: tr.copy_kit }; otros.estructura = { elementos: tr.estructura } }
