@@ -49,6 +49,7 @@ import type { FuentesCompletas } from '../puertos'
 import { avisoDeFotoQueNoSirve, fotoPorId, fuenteDeLaFoto, idEnteroDeFoto } from '../id-de-foto'
 import { CAUSA_LEGIBLE, causaExterna, cerroPorCausaExterna, PREFIJO_TURNO_EN_PAUSA, type PausaExterna } from './causa-externa'
 import { bibliotecaDelEstudio, fichasDeVoces, seccionDeLaBibliotecaDelEstudio } from '../biblioteca-del-estudio'
+import { formatosDeCarruselAlAbrir, seccionDeLosFormatosDeCarrusel } from '../biblioteca-del-estudio/formatos-de-carrusel'
 
 /** 19-nov · ADENDA 1 · P2b: el perfil del público de la mesa de piezas: el mismo bloque que leen la jefatura y los pedidos de la oficina (vigente, sin leer o ninguno, DICHO) */
 const perfilDeLaMesa = (F: Pick<FuentesCompletas, 'perfil_del_publico'>): { perfil_texto?: string } => { const b = F.perfil_del_publico ? bloqueDelPerfil(F.perfil_del_publico) : ''; return b ? { perfil_texto: b } : {} }
@@ -221,7 +222,9 @@ export async function pedidoDelTurno(P: Puertos, enc: Encargo, est: EstadoMesa, 
   // 30-nov · Sprint 3 · M17b · la biblioteca del estudio (paleta, no menú) en cada turno de la mesa de VIDEO: es código, no base; no frena nada
   // 🟡 de CC6 (21:53Z) · los estilos de la paleta son los de la plantilla (los mismos que acepta el traductor), no siempre los del estudio
   const estudio = est.tipo === 'video' ? seccionDeLaBibliotecaDelEstudio(bibliotecaDelEstudio(est.video?.voces_en_la_biblioteca ? fichasDeVoces() : [], est.video?.estilos)) || undefined : undefined
-  const metodo = [await metodoDelAsiento(P, t.agente), biblioteca, estudio, referencias].filter(Boolean).join('\n\n') || undefined
+  // 31-dic · C2 (CC4) · el catálogo de formatos de carrusel, como referencia (la mesa decide), solo en la mesa del carrusel y con el interruptor congelado al abrir
+  const formatos = est.tipo === 'carrusel' && est.formatos_de_carrusel === true ? seccionDeLosFormatosDeCarrusel() || undefined : undefined
+  const metodo = [await metodoDelAsiento(P, t.agente), biblioteca, estudio, formatos, referencias].filter(Boolean).join('\n\n') || undefined
   const imagenesARedactar = tipo === 'redactar_prompts' ? imagenesAGenerarDe(enc, est) : undefined
   const relleno = tipo === 'rellenar_banco' ? rellenoPendiente(marcoDe(enc.estado_del_motor), libro) ?? undefined : undefined
   const task = armarTarea({ tipo, agente: t.agente, tarjeta, est, libro, c, pedido: pedidoAporte, faltanCitas, metodo, ...(imagenesARedactar ? { imagenesARedactar } : {}), ...(relleno ? { relleno } : {}) }) + seccionDeCambiosDelDueno(enc.sala_ref) + seccionDeNotasDelDueno(t.notas_del_dueno, t.tipo) + cierreConElObjetivo(c, tipo)
@@ -327,7 +330,7 @@ export async function avanzarMesa(P: Puertos, enc0: Encargo, pl: Plantilla, indi
       // T8 · la mesa de video suma las condiciones de la red y el formato del brief de la hoja (`si_instagram`, `si_tiktok_o_reels`) a las del texto (`si_personas`, `si_whimsy`: el brief, el manual o el plan)
       // 19-nov · la tanda B (un solo autor): el modo lo dice la plantilla (dato) y queda congelado al abrir
       const modo = modoDeLaPlantilla(pl.limites)
-      est = { ...estadoInicialDeLaMesa(tipo, dir), ...(modo ? { modo } : {}), ...(tipo === 'video' ? {video: videoConLaGuia(pl, enc) } : {}), ...guiaDeLaPiezaDeImagen(pl, enc, tipo), ...(esDeImagen(tipo) && propuestasDeLaPlantilla(pl) > 1 ? { imagen: { propuestas: propuestasDeLaPlantilla(pl) } } : {}), ...((tipo === 'carrusel' || tipo === 'post') && referenciasDeEstiloEncendidas(pl.limites) ? { referencias_de_estilo: true as const } : {}), ...(esDeLaCadena(tipo) ? { condiciones: marcoDe(enc.estado_del_motor)?.condiciones ?? [] } : (() => { const cx = contextoDe(enc, estadoInicialDeLaMesa(tipo, dir)); const c = [...condicionesDeLaPieza(cx.brief_texto, cx.manual_texto, cx.plan_texto), ...(tipo === 'video' ? condicionesDelVideo(baseDeLaminas(enc.estado_del_motor).brief) : [])]; return c.length ? { condiciones: c } : {} })()) }
+      est = { ...estadoInicialDeLaMesa(tipo, dir), ...(modo ? { modo } : {}), ...(tipo === 'video' ? {video: videoConLaGuia(pl, enc) } : {}), ...guiaDeLaPiezaDeImagen(pl, enc, tipo), ...(esDeImagen(tipo) && propuestasDeLaPlantilla(pl) > 1 ? { imagen: { propuestas: propuestasDeLaPlantilla(pl) } } : {}), ...((tipo === 'carrusel' || tipo === 'post') && referenciasDeEstiloEncendidas(pl.limites) ? { referencias_de_estilo: true as const } : {}), ...formatosDeCarruselAlAbrir(tipo, pl.limites),...(esDeLaCadena(tipo) ? { condiciones: marcoDe(enc.estado_del_motor)?.condiciones ?? [] } : (() => { const cx = contextoDe(enc, estadoInicialDeLaMesa(tipo, dir)); const c = [...condicionesDeLaPieza(cx.brief_texto, cx.manual_texto, cx.plan_texto), ...(tipo === 'video' ? condicionesDelVideo(baseDeLaminas(enc.estado_del_motor).brief) : [])]; return c.length ? { condiciones: c } : {} })()) }
       enc = await guardarMesa(P, enc, est)
     }
     // 24-nov · retomar donde se cayó: `siguiente` sobre una mesa en pausa por causa externa la reanuda. Se quita la pausa y el planificador, con el MISMO libro,
