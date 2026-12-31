@@ -36,7 +36,7 @@ import { sessionIdDeVideo } from '../video/libro'
 import { guionLegible, type PersonajeDeLaHoja, type Plano, type TraduccionDeGuion } from './video/guion'
 import { LISTA_DE_FOTOS } from './mesa/pedidos'
 import { aplicarTopesPorDuracion, conResolucion, costoDeVolver } from './topes-por-duracion'
-import { CLAVE_DE_LA_DURACION, duracionAbierta } from './video/duracion-de-la-pieza'
+import { CLAVE_DE_LA_DURACION, duracionAbierta, maximoDeLaPlantilla } from './video/duracion-de-la-pieza'
 import { armarPedidoDeLaOficina, buscarFotoPropia, formatoDeEntrega, formatoDeVideo, fotosPropiasConDireccion, pedidosParaCotizar, type PedidoDeVideoDeLaOficina } from './video/pedido'
 import { avisoDeLaMiradaALaMesa, leerMirada, lineaDeLaDevolucion, miradaLegible, nombreDelCuadro, PASO_MIRAR_VIDEO, tareaDeLaMirada, type CuadroDelVideo, type MiradaDelVideo, type SenalesDelVideo } from './video/mirada'
 import { fotosPorEscena, nombreDeLaFotoDelGuion } from './video/guion-grafico'
@@ -514,7 +514,11 @@ async function pedido(P: Puertos, enc: Encargo, pl: Plantilla, e: Estado): Promi
   const clave = `${enc.id}:${enc.brief_id}:v${e.artefactos['guion']?.version ?? 1}`
   // 21-dic · M5 · con locución propia el clip tampoco habla: pide solo el sonido de su escena (como con música propia)
   const mp = audioSoloDeLaEscena(pl) ? { musica_propia: true } : {}
-  const a = armarPedidoDeLaOficina({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...((r) => (r ? { resolucion: r } : {}))(calidadDeLaPieza(pl, e)), ...mp })
+  // 31-dic · piezas de más de 30 s (Lenovo 04:48Z) · plano por plano, cada plano (o corrida) se mide contra el clip del modelo en `pedidosPorPlano`; la pieza entera, contra el tope de la plantilla
+  //   nada que hoy pasa como un clip deja de pasar: el tope nunca baja del máximo por clip del modelo (el traductor ya ajusta el guion al tope de la plantilla)
+  const porPlanos = planoPorPlanoEncendido(pl) && g.planos.length >= 2
+  const topeDeLaPieza = Math.max(maximoDeLaPlantilla(pl), fichaPorOmision(catalogoDelEncargo(b)).segundos_max)
+  const a = armarPedidoDeLaOficina({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...((r) => (r ? { resolucion: r } : {}))(calidadDeLaPieza(pl, e)), ...mp, ...(porPlanos ? { tope_de_la_pieza_s: topeDeLaPieza } : {}) })
   if (!a.ok) return { res: { costo_usd: 0 }, fallido: `el pedido al brazo de video no es válido: ${a.errores.join(' · ')}` }
   const fichas: Ficha[] = []
   // 11-nov · GO Lenovo 16:34 · si el guion nombra fotos que no existen (o un nombre corto que coincide con varias), el pedido VUELVE UNA SOLA VEZ a la mesa con el aviso de cuáles;
