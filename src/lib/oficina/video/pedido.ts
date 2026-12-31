@@ -61,7 +61,7 @@ export function buscarFotoPropia(id: string, propias: ReadonlyArray<{ id: string
 export const fotosPropiasConDireccion = (fotos: FotoEtiquetada[]): Array<FotoEtiquetada & { url: string }> =>
   fotos.filter((f) => (f.origen ?? 'propia') === 'propia' && !!f.url && /^https:\/\/\S+$/.test(f.url)) as Array<FotoEtiquetada & { url: string }>
 
-export function armarPedidoDeLaOficina(o: { /** 17-nov · T1 · el catálogo que leyó el encargo al abrir (el que valida la ruta); sin él, el del código */ catalogo?: CatalogoDeModelos; guion: TraduccionDeGuion; brief: Pick<BriefLeido, 'formato' | 'red'>; fotos: FotoEtiquetada[]; clave: string; resolucion?: string; /** 11-nov · regla #17: la proporción que trae el brief (dato de la tabla de formatos); sin ella, la de por omisión */ relacion?: string; /** 30-nov · M6 · la pieza trae música propia: el clip pide solo el sonido de la escena */ musica_propia?: boolean }): { ok: true; pedido: PedidoDeVideoDeLaOficina; /** los nombres cortos del guion que coinciden con VARIAS fotos propias (también están en `fotos_no_halladas`) */ ambiguas: string[] } | { ok: false; errores: string[] } {
+export function armarPedidoDeLaOficina(o: { /** 17-nov · T1 · el catálogo que leyó el encargo al abrir (el que valida la ruta); sin él, el del código */ catalogo?: CatalogoDeModelos; guion: TraduccionDeGuion; brief: Pick<BriefLeido, 'formato' | 'red'>; fotos: FotoEtiquetada[]; clave: string; resolucion?: string; /** 11-nov · regla #17: la proporción que trae el brief (dato de la tabla de formatos); sin ella, la de por omisión */ relacion?: string; /** 30-nov · M6 · la pieza trae música propia: el clip pide solo el sonido de la escena */ musica_propia?: boolean; /** 31-dic · piezas de más de 30 s (Lenovo 04:48Z) · la pieza se filma PLANO POR PLANO: cada plano (o corrida) se valida contra el máximo por clip en `pedidosPorPlano`, y la pieza entera, contra este tope (el de la plantilla, dentro del techo de 120 s) · sin él, como hoy: la pieza es un clip */ tope_de_la_pieza_s?: number }): { ok: true; pedido: PedidoDeVideoDeLaOficina; /** los nombres cortos del guion que coinciden con VARIAS fotos propias (también están en `fotos_no_halladas`) */ ambiguas: string[] } | { ok: false; errores: string[] } {
   const formato = formatoDeVideo(o.brief)
   const propias = fotosPropiasConDireccion(o.fotos)
   const urls: string[] = []
@@ -72,10 +72,16 @@ export function armarPedidoDeLaOficina(o: { /** 17-nov · T1 · el catálogo que
     if (h && 'url' in h) { if (!urls.includes(h.url)) urls.push(h.url) } else { noHalladas.push(id); if (h) ambiguas.push(id) }
   }
   const { prompt, recortado } = promptDelGuion(o.guion, undefined, o.musica_propia === true)
-  const entrada = { prompt, formato, segundos: o.guion.segundos, resolucion: o.resolucion ?? RESOLUCION_APROBADA, ...(o.relacion ? { relacion: o.relacion } : {}), audio: true, fotos: urls } // el tope de fotos lo aplica `armarPedido` con la ficha del catálogo
+  // 31-dic · plano por plano, la pieza entera se mide contra el tope de la plantilla; al validador del clip le llega una duración que admite (los demás campos se validan igual)
+  const porPlanos = typeof o.tope_de_la_pieza_s === 'number'
+  const fp = fichaPorOmision(o.catalogo)
+  const s = o.guion.segundos
+  const dePieza = porPlanos && (!Number.isInteger(s) || s < fp.segundos_min || s > o.tope_de_la_pieza_s!) ? [`la pieza dura ${s} s y se filma plano por plano: entera es un entero de ${fp.segundos_min} a ${o.tope_de_la_pieza_s} s (el tope de la plantilla)`] : []
+  const entrada = { prompt, formato, segundos: porPlanos && !dePieza.length ? Math.min(s, fp.segundos_max) : s, resolucion: o.resolucion ?? RESOLUCION_APROBADA, ...(o.relacion ? { relacion: o.relacion } : {}), audio: true, fotos: urls } // el tope de fotos lo aplica `armarPedido` con la ficha del catálogo
   const v = armarPedido(entrada, o.catalogo)
-  if (!v.ok) return { ok: false, errores: v.errores }
-  return { ok: true, pedido: { prompt: v.pedido.prompt, formato: v.pedido.formato, segundos: v.pedido.segundos, resolucion: v.pedido.resolucion, relacion: v.pedido.relacion, audio: true, fotos: v.pedido.fotos, fotos_no_halladas: noHalladas, clave: o.clave, prompt_recortado: recortado, modelo: v.pedido.modelo }, ambiguas }
+  const errores = [...dePieza, ...(v.ok ? [] : porPlanos ? v.errores.filter((x) => !x.startsWith('`segundos`')) : v.errores)]
+  if (!v.ok || errores.length) return { ok: false, errores }
+  return { ok: true, pedido: { prompt: v.pedido.prompt, formato: v.pedido.formato, segundos: porPlanos ? s : v.pedido.segundos, resolucion: v.pedido.resolucion, relacion: v.pedido.relacion, audio: true, fotos: v.pedido.fotos, fotos_no_halladas: noHalladas, clave: o.clave, prompt_recortado: recortado, modelo: v.pedido.modelo }, ambiguas }
 }
 
 /** 11-nov · el texto de los pedidos de COTIZACIÓN: nunca se filma (la cotización usa `dry_run` del brazo, que solo estima) */
