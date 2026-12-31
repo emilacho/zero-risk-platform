@@ -45,10 +45,12 @@ import { CONTRATOS_EN_TEXTO } from './pedidos'
 import { fotosDeReferencia, type FotoDeReferencia } from './foto-de-referencia'
 import { fotoPorId } from './id-de-foto'
 import { armarKitEnPiezas, configDelKit,elementosConKit, kitDe, kitsDeLaHoja, promptDelKit, promptDelKitFinal, tipoDe, type KitDelElemento } from './video/kit'
+import { configDeLaPruebaDeEstilos, estilosDeLaPrueba, planoDeLaPrueba, promptDeLaPrueba, type PruebaDeEstilos, type VersionDeLaPrueba } from './video/prueba-de-estilos'
 import { idDeLaGuia, promptDeLaGuia, seriePorEtapasEncendida, type GuiaDeLaSerieGenerada, type SerieDeEtapas } from './video/serie'
-import { avisoDeLaRevisionALaMesa, calidadDeLaFase, criticaDuraEncendida, faseDeProduccion, hayCritica, lineaDeLaCritica, imagenesClaveVigentes, leerRevisionDeImagenesClave, pedidosDeImagenClave, PASO_IMAGENES_CLAVE, PASO_REVISAR_IMAGENES_CLAVE, SEGUNDOS_PARA_DOS_CUADROS, tareaDeLaRevisionDeImagenesClave, type ImagenClaveDelPlano, type ImagenesClave, type PlanoDeLaHoja } from './video/imagen-clave'
+import { avisoDeLaRevisionALaMesa, calidadDeLaFase, criticaDuraEncendida, faseDeProduccion, hayCritica, lineaDeLaCritica, imagenesClaveVigentes, leerRevisionDeImagenesClave, pedidosDeImagenClave, promptDeImagenClave, PASO_IMAGENES_CLAVE, PASO_REVISAR_IMAGENES_CLAVE, SEGUNDOS_PARA_DOS_CUADROS, tareaDeLaRevisionDeImagenesClave, type ImagenClaveDelPlano, type ImagenesClave, type PlanoDeLaHoja } from './video/imagen-clave'
 import { aprobacionDe, propuestasDe } from './video/aprobacion'
-import { esCalidadDelVideo, sonFormatosDeLaPieza } from './video/propuestas'
+import { esCalidadDelVideo, esClaveDeEstilo, parametrosDelVideo, sonFormatosDeLaPieza } from './video/propuestas'
+import { bibliotecaDelEstudio, fichaLegiblePorId, fichasCitadas } from './biblioteca-del-estudio'
 import { ARTEFACTO_PEDIDO_BORRADOR, avisoDeBorradorIncompleto, borradorActivo, borradoresOmitidos, OMITIDO_APAGADO, FUNCION_BORRADOR_VIDEO, pedidosDeLosBorradores, RESOLUCION_DEL_BORRADOR_POR_OMISION, resolucionDelBorrador, type BorradorDeLaPropuesta, type BorradoresDeVideo } from './video/borradores'
 import { conPrimerCuadro, pedidoComoElVideoEncendido, pedidosPorPlano, type PedidoDePlano } from './video/planos'
 import { corridaUnicaEncendida, tramosDeLosClips } from './video/corrida'
@@ -69,12 +71,13 @@ import { limpiezaDeLaLista, tomasDeLaLimpieza } from './video/eleccion-de-limpie
 import { audioSoloDeLaEscena, musicaPropiaEncendida } from './video/audio-del-clip'
 import { cuadroExactoEncendido } from './video/cuadro-exacto'
 import { AVISO_LOCUCION_SIN_ARTEFACTO, avisosDeLaMedida, efectosMedidosEncendido, locucionEncendida, mezclaDeLaPieza, refuerzoDeLosEfectos, sonidoEncendido, vozDeLaPieza, type ClipEnOrden, type MedidaDelSonido, type MezclaDelUnidor, type PlanoConSonido } from './video/mezcla'
+import { golpeDeLaPieza } from './video/golpe-del-corte'
 import { artefactoDeColocar, colocacionLegible, CONTRATO_DE_LA_COLOCACION, efectosAColocar, efectosQueSuenan, efectosVanDespues, ESQUEMA_COLOCACION, leerColocacion, loteDelPaso, lotesDeLasTiras, mezclaDeLosColocados, PASO_PONER_EFECTOS, PASO_TIRAS_DE_EFECTOS, tareaDeLaColocacion, type ColocacionJunta, type EfectoAColocar, type ImagenDeLaTira, type LoteDeLaTira } from './video/efectos-mirando'
 import { leerListaDeCortes as leerLaListaDeCortes, sonidoDeLaLista, VERSION_DE_LA_LISTA_DE_CORTES } from './video/cortes'
 import { comoPedidoDelBrazo, cotizarYEnviar, encuadrarFotos, leerPlanos, separarPagados, textoDeLoCobrado, unirClips, type ClipCobrado, type PlanoEnviado } from './video/motor-planos'
 import { ARTEFACTO_REARMADO, revisarLineaEditada } from './video/linea-editada'
-import { aplicarElCambio, ARTEFACTO_CAMBIO, ARTEFACTO_CAMBIO_PEDIDO, cotizacionDelCambio, ESQUEMA_CAMBIO, leerCambio, PASO_APLICAR_CAMBIO, PASO_INTERPRETAR_CAMBIO, tareaDelCambio, type CambioLeido, type CambioPedido } from './video/cambio'
-import { ARTEFACTO_DEL_DIRECTOR, dictamenLegible, directorEncendido, efectosDeLosPlanos, efectosParaElDirector, efectosQueQuedan, ESQUEMA_DIRECTOR, instantesDelClip, leerDirector, PASO_CUADROS_DE_LOS_CLIPS, PASO_DIRIGIR_PLANOS, PASO_UNIR_DIRIGIDO, planosDirigidos, tareaDelDirector, type ClipParaElDirector, type DictamenDelDirector } from './video/director'
+import { aplicarElCambio, ARTEFACTO_CAMBIO, ARTEFACTO_CAMBIO_PEDIDO, CAMPO_RESOLUCION_DE_LA_VISTA_PREVIA, cotizacionDelCambio, ESQUEMA_CAMBIO, RESOLUCION_DE_LA_VISTA_PREVIA, resolucionDeLaVersion, vistaPreviaA540pEncendida, leerCambio, PASO_APLICAR_CAMBIO, PASO_INTERPRETAR_CAMBIO, tareaDelCambio, type CambioLeido, type CambioPedido } from './video/cambio'
+import { ARTEFACTO_DEL_DIRECTOR, dictamenLegible, directorEncendido, directorRevisaLasFichas, fichasElegidasDeLaPieza, efectosDeLosPlanos, efectosParaElDirector, efectosQueQuedan, ESQUEMA_DIRECTOR, instantesDelClip, leerDirector, PASO_CUADROS_DE_LOS_CLIPS, PASO_DIRIGIR_PLANOS, PASO_UNIR_DIRIGIDO, planosDirigidos, tareaDelDirector, type ClipParaElDirector, type DictamenDelDirector } from './video/director'
 import { componerConPalabras, empezarComposicion, empezarRearmado, pasoDeComposicion, type LineaDeLaPieza, type ComposicionGuardada, type ContextoDeComposicion, type InfoDelCompuesto, type VideoUnido } from './video/motor-composicion'
 import { ARTEFACTO_SUBTITULADO, ESQUEMA_SUBTITULADO, locucionDeLaPieza, palabrasParaComponer, PASO_COMPONER_SUBTITULOS, PASO_SUBTITULAR, subtituladoEncendido, tareaDelSubtitulado, vocabularioDeLaMarca, type OidoDeLaPieza, type SubtituladoGuardado } from './video/subtitulado'
 import type { PlanoParaComponer } from './video/composicion-del-video'
@@ -158,6 +161,8 @@ interface EnvioGuardado { request_id: string; status: string; costo_estimado_usd
 /** 18-nov · T5 tramo 3 · se enciende por la plantilla (`limites.video.componer: true`); apagado => el video unido sale como hoy */
 export const componerEncendido = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { componer?: unknown }).componer === true
 /** 16-dic · OBSERVACIÓN de Emilio (muestra 06) · cada texto de plano entra (sube y aparece); se enciende por la plantilla (`limites.video.entrada_del_texto: true`) */
+/** 31-dic · S4-03 (g) · formato «explicador» (`limites.video.formato_explicador`): APAGADO salvo `true` */
+export const formatoExplicadorEncendido = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { formato_explicador?: unknown }).formato_explicador === true
 export const entradaDelTextoEncendida = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { entrada_del_texto?: unknown }).entrada_del_texto === true
 /** 21-dic · M4 (1) · los efectos con nombre se dibujan encima del video; se enciende por la plantilla (`limites.video.efectos_encima: true`, solo el booleano) */
 export const efectosEncimaEncendidos = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { efectos_encima?: unknown }).efectos_encima === true
@@ -180,6 +185,20 @@ export function subtitulosDeLaPieza(e: Pick<Estado, 'artefactos'>, g: Pick<Guion
   return componer && !!g?.subtitulos
 }
 
+/**
+ * 21-dic · M3 (ii) · Lenovo 22:55Z («Emilio dijo "Emilio elige en las propuestas": se suma `estilo` a la aprobación») · el estilo que el dueño eligió en la
+ * prueba de estilos, para las imágenes clave del FINAL. Solo con la prueba encendida, la propuesta aprobada y una clave del catálogo de la pieza con receta.
+ * Si es el MISMO estilo que ya trae la propuesta aprobada, null: la pieza sale como hoy (la mesa ya destiló ese estilo en cada plano).
+ */
+export function estiloElegidoDeLaPieza(pl: Plantilla, e: Pick<Estado, 'artefactos'>): { clave: string; receta: string; ancla: string } | 'no_esta' | null {
+  if (!configDeLaPruebaDeEstilos(pl.limites as unknown as Record<string, unknown>).encendido) return null
+  const a = aprobacionDe(e)
+  if (a?.estado !== 'aprobada' || !esClaveDeEstilo(a.estilo)) return null
+  const propia = propuestasDe(e)?.propuestas.find((p) => p.id === a.propuesta_id)?.guion?.estilo?.clave
+  if (propia === a.estilo) return null
+  const c = catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>).find((x) => x.clave === a.estilo)
+  return c ? { clave: c.clave, receta: c.receta, ancla: c.ancla ?? '' } : 'no_esta'
+}
 /**
  * 21-dic · (c) calidad y redes en la propuesta (boceto aprobado por Emilio 20:52Z) · APAGADO salvo `limites.video.calidad_en_la_propuesta: true`.
  * Apagado, la pieza se filma como hoy (la resolución de la plantilla) y en la proporción del encargo, elija lo que elija el dueño.
@@ -311,7 +330,8 @@ function aplicarCambio(enc: Encargo, paso: Paso, pl?: Plantilla): SalidaCodigoV 
   const reemplazar = { origen: 'chequeo' as const, donde: 'cambio' }
   if (a.aplicado) {
     const avisos = a.avisos.length ? [fichaNueva(`cambio-avisos-${e.pasos_ejecutados}`, 'chequeo', 'cambio', 'sugerencia', a.avisos.join(' · '), 'el cambio pedido', 'mirar el video cambiado')] : []
-    const otros: Record<string, Record<string, unknown>> = { [ARTEFACTO_REARMADO]: a.rearmado }
+    // 30-dic · S4-14 (9) · con `vista_previa_540p` la versión del cambio se arma a 540p (la marca la leen unir, componer, efectos y el grabado)
+    const otros: Record<string, Record<string, unknown>> = { [ARTEFACTO_REARMADO]: vistaPreviaA540pEncendida(pl) ? { ...a.rearmado, [CAMPO_RESOLUCION_DE_LA_VISTA_PREVIA]: RESOLUCION_DE_LA_VISTA_PREVIA } : a.rearmado }
     if (a.lista) otros[ARTEFACTO_LISTA] = a.lista as unknown as Record<string, unknown>
     return { res: { costo_usd: 0, artefacto: { leido: c, aplicado: true, que_hace: a.que_hace, que_cambio: a.que_cambio, avisos: a.avisos }, otros_artefactos: otros, fichas: avisos, reemplazar_fichas: reemplazar } }
   }
@@ -791,6 +811,10 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
       }
     }
   }
+  // 21-dic · M3 (ii) · en el final, el estilo que el dueño eligió en la prueba cambia solo la capa de estilo de cada imagen clave (la escena queda igual)
+  const elegidoEst = fase === 'final' ? estiloElegidoDeLaPieza(pl, e) : null
+  if (elegidoEst === 'no_esta') fichas.push(fichaNueva(`${prefijo}-estilo-elegido-no-esta`, 'chequeo', 'imagen_clave', 'sugerencia', `el estilo elegido al aprobar («${String(aprobacionDe(e)?.estilo)}») no está en el catálogo de esta pieza: las imágenes salen con el estilo de la propuesta`))
+  const estiloFinal = elegidoEst && elegidoEst !== 'no_esta' ? { receta: elegidoEst.receta, ancla: elegidoEst.ancla } : undefined
   // 0b · 22-dic · M10 (b) · la IMAGEN GUÍA de cada serie, ANTES de las imágenes clave: una foto propia se usa tal cual; «generar» se dibuja una vez (dentro del tope
   //   del paso) y en final se reusa la de la propuesta aprobada (la misma que vio el dueño, sin gastar otra vez). Sin guía, la serie va solo con el texto
   const guias: GuiaDeLaSerieGenerada[] = []
@@ -816,7 +840,7 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
   const tandas = prep.map(({ h, planos, personajes, estiloRefs }) => {
     const nombradas = planos.flatMap((x) => (x.foto_id ? [{ id: x.foto_id }] : []))
     const aptas: FotoDeReferencia[] = fotosDeReferencia(propias, Array.isArray(cands) ? [...nombradas.filter((n) => cands.some((c) => c.id === n.id && !c.cercana)), ...cands] : nombradas)
-    const { pedidos, no_aptas } = pedidosDeImagenClave({ ...(pedidoComoElVideoEncendido(pl) ? { pedido_como_el_video: true } : {}), planos, aptas, proporcion: b.proporcion, rotar: Array.isArray(cands), personajes, propias: propiasRef, no_cambia: h.no_cambia, ...kitsDeLaHoja(kits, h.id), ...(h.serie ? { serie: h.serie, guia_de_la_serie: guiaDe.get(h.id) ?? null } : {}) })
+    const { pedidos, no_aptas } = pedidosDeImagenClave({ ...(estiloFinal ? { estilo: estiloFinal } : {}), ...(pedidoComoElVideoEncendido(pl) ? { pedido_como_el_video: true } : {}), planos, aptas, proporcion: b.proporcion, rotar: Array.isArray(cands), personajes, propias: propiasRef, no_cambia: h.no_cambia, ...kitsDeLaHoja(kits, h.id), ...(h.serie ? { serie: h.serie, guia_de_la_serie: guiaDe.get(h.id) ?? null } : {}) })
     for (const q of pedidos) if (q.personajes_sin_foto?.length) fichas.push(fichaNueva(clave(h.id, `personaje-sin-foto-${q.n}`), 'chequeo', 'imagen_clave', 'sugerencia', `el plano ${q.n}${deLa(h.id)} muestra a ${q.personajes_sin_foto.map((x) => `«${x}»`).join(', ')} sin foto ni marca de creación nueva: se dibuja nuevo desde su descripción, no como uno que ya existe`, 'hoja de planos de la mesa', 'la mesa puede nombrar su foto o marcarlo «creación nueva»'))
     for (const x of no_aptas) {
       const otra = pedidos.find((q) => q.n === x.n)?.foto
@@ -858,6 +882,36 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
       h.costo_usd = +(h.costo_usd + r.costo_usd).toFixed(6)
     }
   }
+  // 3 · 21-dic · M3 · LA PRUEBA DE ESTILOS (Emilio 21:23Z: «mismo plano en 2–3 estilos, centavos, Emilio elige en las propuestas»; reel 24: «la descripción de la
+  //   escena … queda igual y solo cambia la capa de estilo»). Apagada salvo `limites.imagen_clave.prueba_de_estilos.encendido`. Solo en el borrador y DESPUÉS
+  //   del storyboard: nunca le quita tope a las propuestas. Las mismas fotos de referencia del plano en todas las versiones (la escena no cambia).
+  let prueba: PruebaDeEstilos | null = null
+  const peCfg = configDeLaPruebaDeEstilos(pl.limites as unknown as Record<string, unknown>)
+  if (fase === 'borrador' && peCfg.encendido) {
+    const estilos = estilosDeLaPrueba((propuestasDe(e)?.propuestas ?? []).map((x) => ({ id: x.id, estilo: x.guion?.estilo ?? null })), catalogoDeEstilos(pl.limites as unknown as Record<string, unknown>), peCfg.cuantos)
+    const elegido = planoDeLaPrueba(tandas)
+    if (!estilos.length || !elegido) {
+      fichas.push(fichaNueva(`${prefijo}-prueba-de-estilos`, 'chequeo', 'imagen_clave', 'sugerencia', `no hubo prueba de estilos: ${!estilos.length ? 'no hay 2 estilos del catálogo para comparar' : 'ninguna propuesta trae un plano con escena («Se ve»)'}`, 'prueba de estilos', 'las propuestas se presentan sin la comparación de estilos'))
+    } else {
+      const ped = elegido.hoja.pedidos.find((q) => q.n === elegido.plano.n)
+      const base = promptDeImagenClave(elegido.plano, { total: elegido.hoja.planos.length, proporcion: b.proporcion })
+      // lo que sigue a la escena en el pedido del plano (lo que no cambia de la pieza y qué es cada foto): igual en todas las versiones
+      const cola = ped && ped.prompt.startsWith(base) ? ped.prompt.slice(base.length) : ''
+      const versiones: VersionDeLaPrueba[] = []
+      let gastoPrueba = 0
+      for (const es of estilos) {
+        const sinImagen: VersionDeLaPrueba = { clave: es.clave, nombre: es.nombre, propuesta: es.propuesta, url: null, costo_usd: 0 }
+        const pr = promptDeLaPrueba(elegido.plano, es, { proporcion: b.proporcion })
+        if (!pr) { versiones.push(sinImagen); continue }
+        if (!cabe()) { versiones.push(sinImagen); fichas.push(fichaNueva(`${prefijo}-prueba-de-estilos-tope-${es.clave}`, 'chequeo', 'imagen_clave', 'sugerencia', `la prueba de estilos quedó sin «${es.nombre}»: no cabía otra imagen en el tope del paso (US$ ${tope.toFixed(2)})`, 'tope del paso', 'la comparación muestra los estilos que sí salieron')); continue }
+        const r = await pedir(pr + cola, ped?.foto ?? null, ped?.otras_fotos)
+        if (!r.ok) { versiones.push(sinImagen); fichas.push(fichaNueva(`${prefijo}-prueba-de-estilos-falla-${es.clave}`, 'chequeo', 'imagen_clave', 'sugerencia', `el generador no devolvió «${es.nombre}» de la prueba de estilos: ${r.error}`, 'generador de imágenes', 'la comparación muestra los estilos que sí salieron')); continue }
+        gastoPrueba += r.costo_usd
+        versiones.push({ clave: es.clave, nombre: es.nombre, propuesta: es.propuesta, url: r.url, costo_usd: r.costo_usd, generation_id: r.generation_id, ...(ped?.foto ? { referencia_usada: r.referencia?.usada === true } : {}) })
+      }
+      prueba = { propuesta: elegido.hoja.id as string, plano: elegido.plano.n, versiones, costo_usd: +gastoPrueba.toFixed(6) }
+    }
+  }
   const sinDe = (t: (typeof tandas)[number]) => t.planos.filter((x) => !t.hechas.some((h) => h.n === x.n)).map((x) => x.n)
   const alguna = tandas.some((t) => t.hechas.length > 0)
   // en ensayo las imágenes son simuladas (no hay nada que mirar): quedan en el artefacto, pero la revisión con visión no se llama (como los cuadros del video).
@@ -868,7 +922,7 @@ async function imagenesClave(P: Puertos, enc: Encargo, pl: Plantilla, paso: Paso
     artefacto = { fase, calidad, planos: tandas[0].hechas, hay_imagenes: alguna && !enc.dry_run, ...(enc.dry_run ? { simulado: true } : {}), ...(sin.length ? { planos_sin_imagen: sin } : {}), ...(kits.length ? { kits } : {}), ...(guias.length ? { guias_de_serie: guias } : {}) }
   } else {
     const propuestas = tandas.map((t) => { const sin = sinDe(t); return { id: t.id as string, planos: t.hechas, costo_usd: +t.hechas.reduce((m, h) => m + h.costo_usd, 0).toFixed(6), ...(sin.length ? { planos_sin_imagen: sin } : {}) } })
-    artefacto = { fase, calidad, planos: [], propuestas, hay_imagenes: false, ...(enc.dry_run ? { simulado: true } : {}), ...(kits.length ? { kits } : {}), ...(guias.length ? { guias_de_serie: guias } : {}) }
+    artefacto = { fase, calidad, planos: [], propuestas, hay_imagenes: false, ...(enc.dry_run ? { simulado: true } : {}), ...(kits.length ? { kits } : {}), ...(prueba ? { prueba_de_estilos: prueba } : {}), ...(guias.length ? { guias_de_serie: guias } : {}) }
   }
   return { res: { costo_usd: +costo.toFixed(6), artefacto: artefacto as unknown as Record<string, unknown>, ...(fichas.length ? { fichas } : {}), reemplazar_fichas: reemplazar }, ...(gastos.length ? { gastos } : {}) }
 }
@@ -962,7 +1016,7 @@ async function fotosDelGuionGrafico(P: Puertos, enc: Encargo, fotos: CuadroDelGu
 }
 
 /** el pedido del agente que mira (solo el paso `mirar_video`; null = no es un paso de video con pedido propio) */
-export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string, pl?: Plantilla): { task: string; images: string[]; esquema: string } | null {
+export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string, /** 21-dic · M17 · la plantilla (interruptor del director que revisa las fichas) */ pl?: Plantilla): { task: string; images: string[]; esquema: string } | null {
   // 29-dic · M6 A · el lote de ESTE paso (`colocar_efectos_k`), de las tiras de ESTA pasada
   const i = loteDelPaso(paso.clave)
   if (i !== null) {
@@ -1016,7 +1070,11 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string, pl?
     const esquema = paso.salida?.esquema ?? ESQUEMA_DIRECTOR
     // 01-dic · LENOVO 08:33Z (opción A) · los efectos que pidió la mesa, con su ficha entera y los frenos que no necesitan los hechos del cliente
     const ef = efectosDeLosPlanos(g?.planos ?? [])
-    const t = tareaDelDirector({ planos: g?.planos ?? [], clips: arr<ClipParaElDirector>(datos(e, PASO_CUADROS_DE_LOS_CLIPS)?.clips), red: b.brief.red, formato: b.brief.formato, contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', vuelta: 0, ...(ef.propuestos.length ? { efectos: ef.propuestos, fichas_de_efectos: ef.fichas } : {}), ...(errorDeFormato ? { errorDeFormato } : {}) })
+    // 21-dic · M17 · Emilio 21:38Z: con el interruptor, también las demás fichas que eligió la mesa (las que cita en el texto de la propuesta aprobada)
+    // 23-dic · V1 (cruce de Lenovo 12:03Z) · la biblioteca de ESTA plantilla (sus estilos), la misma que ve la mesa: un estilo propio citado también llega
+    const bib = directorRevisaLasFichas(pl) && pl ? bibliotecaDelEstudio([], parametrosDelVideo(pl).estilos) : []
+    const fe = bib.length ? fichasElegidasDeLaPieza(String(g?.texto ?? ''), ef.propuestos.map((x) => x.id), { citadas: (t) => fichasCitadas(t, bib), fichaPorId: (id) => fichaLegiblePorId(id, bib) }) : []
+    const t = tareaDelDirector({ planos: g?.planos ?? [], clips: arr<ClipParaElDirector>(datos(e, PASO_CUADROS_DE_LOS_CLIPS)?.clips), red: b.brief.red, formato: b.brief.formato, contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', vuelta: 0, ...(ef.propuestos.length ? { efectos: ef.propuestos, fichas_de_efectos: ef.fichas } : {}), ...(fe.length ? { fichas_elegidas: fe } : {}), ...(errorDeFormato ? { errorDeFormato } : {}) })
     return { ...t, esquema }
   }
   // 13-dic · S4 · el montajista: el brief, el rango y TODO el material en texto (sin imágenes); en su vuelta, la devolución de `verificar_cortes`
@@ -1750,11 +1808,15 @@ export async function sondearPlanos(P: Puertos, enc: Encargo, enviados: PlanoEnv
     : locu === undefined ? { voz: [], aviso: AVISO_LOCUCION_SIN_ARTEFACTO, avisos: [] }
     // 29-dic · M10 (a) · pedido de CC7 · por plano (`porPlano`): en una corrida, la voz de cada plano de adentro cae en el inicio de SU plano dentro del clip
     : vozDeLaPieza(locu, porPlano)
-  const sonEfectos = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: !!pl && musicaPropiaEncendida(pl), refuerzo: refuerzoDeLosEfectos(pl), medidos: efectosMedidosEncendido(pl), efectos_despues: efectosVanDespues(pl, sonidoEncendido(pl)), planos: g?.planos ?? [], clips: porPlano, voz: vz.voz, ...(video?.kitSonoro ? { kit: () => video.kitSonoro!(enc.client_id) } : {}) })
+  // 30-dic · ORDEN (C) · el sonido de los cortes que eligió la propuesta: el papel en el segundo 0 del plano que entra en cada corte (apagado = como hoy)
+  const golpe = golpeDeLaPieza(g, l.clips, pl)
+  const sonEfectos0 = enSeco ? { avisos: [] as string[] } : await mezclaDeLaPieza({ encendido: sonidoEncendido(pl), musicaPropia: !!pl && musicaPropiaEncendida(pl), refuerzo: refuerzoDeLosEfectos(pl), medidos: efectosMedidosEncendido(pl), efectos_despues: efectosVanDespues(pl, sonidoEncendido(pl)), planos: golpe.planos, clips: porPlano, voz: vz.voz, ...(video?.kitSonoro ? { kit: () => video.kitSonoro!(enc.client_id) } : {}) })
   // lo de la voz va en el aviso de la pieza (la lista `avisos` es de los efectos de la hoja)
+  // lo que el golpe no puso va en el aviso de la pieza (no son efectos de la hoja que faltaron)
+  const sonEfectos: { mezcla?: MezclaDelUnidor; aviso?: string; avisos: string[] } = golpe.avisos.length ? { ...sonEfectos0, aviso: [sonEfectos0.aviso, ...golpe.avisos].filter(Boolean).join(' · ') } : sonEfectos0
   const avisoDeVoz = [vz.aviso, ...vz.avisos].filter(Boolean).join(' · ')
   const son = avisoDeVoz ? { ...sonEfectos, aviso: [sonEfectos.aviso, avisoDeVoz].filter(Boolean).join(' · ') } : sonEfectos
-  const u = await unirClips(P, enc, l.clips, rea?.relacion ?? ped?.relacion ?? '9:16', rea?.resolucion ?? ped?.resolucion ?? '720p', ahora.getTime(), 'video-unido', son.mezcla, cuadroExactoEncendido(pl))
+  const u = await unirClips(P, enc, l.clips, rea?.relacion ?? ped?.relacion ?? '9:16', resolucionDeLaVersion(enc.estado_del_motor, rea?.resolucion ?? ped?.resolucion ?? '720p'), ahora.getTime(), 'video-unido', son.mezcla, cuadroExactoEncendido(pl))
   if (!u.ok) return { ok: false, status: 'no_se_unio', error: u.error, cobrado: cobradosDe(l.clips) }
   const avisoDeSonido = avisoDelSonido(son, u.aviso_de_sonido)
   const costo = +l.clips.reduce((s, c) => s + c.costo_usd, 0).toFixed(4)
@@ -1814,7 +1876,7 @@ async function seguirComponiendo(P: Puertos, enc: Encargo, c: ComposicionGuardad
   const ctx: ContextoDeComposicion = {
     planos: planosParaComponer(g, datos(e, ARTEFACTO_DEL_DIRECTOR)),
     // 13-dic · Sprint 4 · el material grabado no tiene pedido de video: su relación y resolución vienen en el `video`
-    relacion: ped?.relacion ?? vid?.relacion ?? '9:16', resolucion: ped?.resolucion ?? vid?.resolucion ?? '720p',
+    relacion: ped?.relacion ?? vid?.relacion ?? '9:16', resolucion: resolucionDeLaVersion(e, ped?.resolucion ?? vid?.resolucion ?? '720p'),
     subtitulos: g?.subtitulos?.energia ?? null,
     // la plataforma es agnóstica: el idioma de la voz lo escribe la mesa en «## Subtítulos»; si no lo dijo, español y se avisa
     idioma: g?.subtitulos?.idioma ?? 'es',
@@ -1844,6 +1906,13 @@ async function seguirComponiendo(P: Puertos, enc: Encargo, c: ComposicionGuardad
       const leida = await P.almacen.leerPlantilla(enc.familia)
       const pl = leida?.plantilla
       return !!pl && efectosEncimaEncendidos(pl)
+    },
+    // 31-dic · S4-03 (g) · el subtítulo «en caja»: lo pidió la mesa en «## Subtítulos» Y la plantilla lo enciende (se lee solo al pedir el render; apagado si no se puede leer)
+    async subtituloEnCaja() {
+      if (g?.subtitulos?.estilo !== 'en_caja') return false
+      const leida = await P.almacen.leerPlantilla(enc.familia)
+      const pl = leida?.plantilla
+      return !!pl && formatoExplicadorEncendido(pl)
     },
   }
   const p = await pasoDeComposicion(P, enc, c, ctx, ahora)
@@ -2023,7 +2092,7 @@ export function efectosColocadosLegible(e: Estado): string {
   return v?.efectos_colocados && v.efectos_colocados.en_video === v.video_url && typeof v.efectos_colocados.legible === 'string' ? v.efectos_colocados.legible : ''
 }
 /** los planos con su sonido y los clips en el orden de la pieza: la MISMA entrada que la mezcla de hoy (el grabado, de su lista; la mesa, del guion y de lo enviado) */
-export function entradaDeLosEfectos(e: Estado): { planos: PlanoConSonido[]; clips: ClipEnOrden[] } {
+export function entradaDeLosEfectos(e: Estado, pl?: Pick<Plantilla, 'limites'> | null): { planos: PlanoConSonido[]; clips: ClipEnOrden[] } {
   const crudo = datos(e, ARTEFACTO_LISTA)
   if (crudo && crudo.verificada === true) {
     const l = leerLaListaDeCortes({ version: VERSION_DE_LA_LISTA_DE_CORTES, ...crudo })
@@ -2032,7 +2101,8 @@ export function entradaDeLosEfectos(e: Estado): { planos: PlanoConSonido[]; clip
   const g = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
   const rea = lineaRearmada(e)
   const clips = rea ? rea.clips.map((c) => ({ n: c.n, cortar_a_s: c.cortar_a_s })) : [...(envioDe(e)?.planos ?? [])].sort((a, b) => a.n - b.n).map((p) => ({ n: p.n, cortar_a_s: p.cortar_a_s }))
-  return { planos: (g?.planos ?? []) as PlanoConSonido[], clips }
+  // 30-dic · ORDEN (C) · el sonido de los cortes de la propuesta, también cuando los efectos se ponen al final (los avisos los dice la colocación)
+  return { planos: golpeDeLaPieza(g, clips, pl).planos as PlanoConSonido[], clips }
 }
 const fichaDeLosEfectos = (n: number, que: string) => fichaNueva(`efectos-${n}`, 'chequeo', 'efectos', 'sugerencia', que, 'dónde suena cada efecto de sonido', 'lo decide el director; no frena')
 
@@ -2046,7 +2116,7 @@ async function tirasDeEfectos(P: Puertos, enc: Encargo, pl: Plantilla): Promise<
   const v = datos(e, 'video') as unknown as VideoDelEncargo | undefined
   if (enc.dry_run || v?.simulado) return { res: { costo_usd: 0, artefacto: { hay_tiras: false, simulado: true } } }
   if (!v?.video_url) return sin('el brazo no entregó un video')
-  const ent = entradaDeLosEfectos(e)
+  const ent = entradaDeLosEfectos(e, pl)
   const total0 = +ent.clips.reduce((s, c) => s + c.cortar_a_s, 0).toFixed(3)
   const a = efectosAColocar(ent.planos, ent.clips, total0)
   if (!a.efectos.length) return sin('la hoja no trae efectos que colocar', false)
@@ -2092,7 +2162,7 @@ async function ponerEfectos(P: Puertos, enc: Encargo, pl: Plantilla): Promise<Sa
   const con = (que: string): SalidaCodigoV => ({ res: { costo_usd: 0, fichas: [fichaDeLosEfectos(n, que)], reemplazar_fichas: reemplazar } })
   const t = tirasDeLaPasada(e)
   const vigentes = t && t.del_video === v.video_url ? t : null
-  const ent = entradaDeLosEfectos(e)
+  const ent = entradaDeLosEfectos(e, pl)
   const total = vigentes?.duracion_s ?? +ent.clips.reduce((s, c) => s + c.cortar_a_s, 0).toFixed(3)
   const a = efectosAColocar(ent.planos, ent.clips, total)
   if (!a.efectos.length) return nada
@@ -2110,7 +2180,7 @@ async function ponerEfectos(P: Puertos, enc: Encargo, pl: Plantilla): Promise<Sa
   const mezcla: MezclaDelUnidor = { voz: [], musica: null, efectos: mz.efectos, ...(typeof refuerzo === 'number' ? { efectos_sin_bajar: { refuerzo_db: refuerzo } } : {}) }
   const ped = datos(e, 'pedido_video')?.pedido as PedidoDeVideoDeLaOficina | undefined
   const rea = lineaRearmada(e)
-  const u = await P.video.unir({ clips: [{ url: v.video_url, segundos: total }], relacion: rea?.relacion ?? ped?.relacion ?? '9:16', resolucion: rea?.resolucion ?? ped?.resolucion ?? '720p', mezcla, solo_sonido: true })
+  const u = await P.video.unir({ clips: [{ url: v.video_url, segundos: total }], relacion: rea?.relacion ?? ped?.relacion ?? '9:16', resolucion: resolucionDeLaVersion(e, rea?.resolucion ?? ped?.resolucion ?? '720p'), mezcla, solo_sonido: true })
   if (!u.ok) return con(`el video sale sin los efectos: no se pudieron poner sobre el video terminado (${u.error})`)
   const nombre = `con-efectos-${P.ahora().getTime()}.mp4`
   const g = await P.guardarArchivos(`oficina/${enc.client_id}/${enc.id}`, [{ nombre, bytes: u.bytes, tipo: 'video/mp4' }])

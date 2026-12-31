@@ -20,6 +20,8 @@ import type { Estado, Plantilla } from '../tipos'
 import { propuestaDeImagenAprobada } from '../video/aprobacion'
 import { ARTEFACTO_PROPUESTAS_IMAGEN, type PropuestaDeImagen, type PropuestasDeImagen } from './propuestas-imagen'
 import { TODAS_LAS_IMAGENES, topeParaLasImagenesDeLaPieza } from '../imagenes-de-la-pieza'
+import { referenciasDeLosPrompts } from '../estilo-de-los-prompts'
+import { conReferenciasDeEstilo, textoSinLugarParaElEstilo } from '../video/referencias-de-estilo'
 
 /** la función del paso de código y su artefacto (el nombre lo lee la fila de la dirección: no cambiarlo sin avisar a CC5) */
 export const FUNCION_BORRADOR_IMAGEN = 'borrador_imagen'
@@ -81,7 +83,7 @@ function refsPorLamina(p: PropuestaDeImagen): Array<{ n: number; ref: string }> 
 /** lo que una propuesta va a pedir al generador (en su orden) y lo que ya se sabe de ella antes de gastar */
 interface PlanDeLaPropuesta { p: PropuestaDeImagen; porRef: Record<string, ImagenDeRef>; errores: string[]; costo: number; pedidos: Array<{ ref: string; prompt: string; foto: FotoDeReferencia | null; otras_fotos: FotoDeReferencia[] }> }
 
-function planDeLaPropuesta(e: Estado, p: PropuestaDeImagen, fotos: FuentesCompletas['fotos'], maxRefs: number): PlanDeLaPropuesta {
+function planDeLaPropuesta(e: Estado, p: PropuestaDeImagen, fotos: FuentesCompletas['fotos'], maxRefs: number, limites: unknown = null): PlanDeLaPropuesta {
   const errores: string[] = []
   const porRef: Record<string, ImagenDeRef> = {}
   const imagenes = arr<ImagenDecidida>(p.artefactos?.visual_direction?.imagenes)
@@ -106,11 +108,16 @@ function planDeLaPropuesta(e: Estado, p: PropuestaDeImagen, fotos: FuentesComple
   // 19-nov · «lo real es el set» · las otras fotos que nombró el ingeniero viajan con la base; una imagen sin nombradas hereda las de la propuesta (sin base no hay edición: se genera con el manual)
   const primero = (i: ImagenDecidida) => prompts[i.ref].prompts![0]
   const deLaPieza = pendientes.flatMap((i) => [primero(i).foto_de_referencia, ...(primero(i).otras_fotos_de_referencia ?? [])])
+  // 30-dic · S4-09 · las referencias de estilo de ESTA propuesta (las guardó la mesa con sus prompts, solo con el interruptor), detrás de las fotos de cada imagen
+  const deEstilo = referenciasDeLosPrompts(p.artefactos?.prompts_validos, limites, fotos, ` de la propuesta ${p.id}`)
+  errores.push(...deEstilo.avisos)
   const pedidos = pendientes.map((i, j) => {
     const foto = porImagen.fotos[j]
     const o = otrasFotosDeLaImagen(fotos, foto, [primero(i).foto_de_referencia, ...(primero(i).otras_fotos_de_referencia ?? [])], deLaPieza)
     for (const id of o.no_aptas) errores.push(`el ingeniero nombró la foto «${id}» para «${i.ref}» y no se puede usar (no existe o no tiene dirección): la imagen sale sin ella`)
-    return { ref: i.ref, prompt: primero(i).prompt, foto, otras_fotos: foto ? o.otras : [] }
+    const conE = conReferenciasDeEstilo(primero(i).prompt, foto, foto ? o.otras : [], deEstilo.fotos)
+    if (conE.fuera?.length) errores.push(textoSinLugarParaElEstilo(`«${i.ref}»`, conE.fuera))
+    return { ref: i.ref, prompt: conE.prompt, foto: conE.foto, otras_fotos: conE.otras ?? [] }
   })
   return { p, porRef, errores, costo: 0, pedidos }
 }
@@ -135,7 +142,7 @@ export async function correrBorradorDeImagen(P: Puertos, enc: Encargo, pl: Plant
   let cobrado = 0
   // lo comprometido: cada imagen pedida pesa lo MAYOR entre lo que cobró y lo cotizado (lado seguro, y el freno vale también en seco, donde se cobra 0)
   let comprometido = 0
-  const planes = pi.propuestas.map((p) => planDeLaPropuesta(e, p, base.F.fotos, maxRefs))
+  const planes = pi.propuestas.map((p) => planDeLaPropuesta(e, p, base.F.fotos, maxRefs, pl.limites))
   // el tope del paso crece con lo que pide la pieza AL PRECIO MEDIDO en baja (0,02): entran todas; si cada imagen cuesta más (calidad cambiada por dato, o cobra más
   // de lo cotizado) el freno de #1128 sigue mordiendo · sin tope de paso no se gasta nada
   const tope = topeParaLasImagenesDeLaPieza(topeDelBorradorDeImagen(pl), planes.reduce((s, x) => s + x.pedidos.length, 0), COSTO_ESTIMADO_POR_IMAGEN_DEL_BORRADOR_USD.low)

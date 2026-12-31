@@ -74,15 +74,30 @@ export function medidaLegible(m: TomaParaElegir): string {
   return `- ${m.toma}${m.nombre && m.nombre !== m.toma ? ` («${m.nombre}»)` : ''}: ${partes.join(' · ')}`
 }
 
+/**
+ * 30-dic · Emilio dijo SÍ a encender la limpieza (vía Lenovo 17:50Z) con una condición: quien decide la tiene en su caja de herramientas con su FICHA de
+ * 5 líneas (qué es, para qué sirve, cómo se usa normalmente, qué resultado da, quién la ejecuta) y decide pieza a pieza; no se usa en todo por obligación.
+ * En el grabado vivo quien decide es el editor (`video-editor`, paso `montar`): la ficha va en SU tarea (opción (a), CC7 18:11Z). La ficha DESCRIBE;
+ * no trae reglas de uso («solo», «nunca», «siempre», «obligatorio»). «nada» es la toma tal cual: así se deja sin limpiar la que no lo necesita.
+ */
+export const FICHA_DE_LA_LIMPIEZA: readonly string[] = [
+  '- **Qué es:** cada toma que grabó el cliente ya tiene tres versiones de su audio: «nada» (tal cual), «suave» (baja el fondo unos 18 dB y deja algo del ambiente) y «limpia» (quita el fondo casi entero; puede sonar a estudio).',
+  '- **Para qué sirve:** cuando el fondo tapa o ensucia la voz (ruido de la calle, una máquina, eco del lugar).',
+  '- **Cómo se usa normalmente:** se mira la distancia entre la voz y el fondo, qué tan tonal es el fondo (más picos, más probable que sea música) y qué pide la pieza; una toma que ya suena bien, o cuyo ambiente es parte de lo que se cuenta (un video en la playa puede querer que se oiga el mar), va en «nada».',
+  '- **Qué resultado da:** el corte pone en cada toma la versión elegida y el video sale con ese sonido.',
+  '- **Quién la ejecuta:** el código ya midió cada toma y preparó las tres versiones; la elección es tuya; el corte pone la elegida.',
+]
+
 /** la sección que se suma a la tarea del editor; null = no hay ninguna toma medida (la tarea queda como siempre) */
 export function seccionDeLaLimpieza(t: TomasDeLaLimpieza | null | undefined): string | null {
   if (!t || !t.medidas.length) return null
   return [
-    '## La limpieza de la voz (una elección por toma, con tu razón)',
-    'Cada toma grabada por el cliente ya tiene tres versiones del audio: «nada» (tal cual), «suave» (baja el fondo unos 18 dB y deja algo del ambiente) y «limpia» (quita el fondo casi entero, puede sonar a estudio). Esto midió el código en cada una:',
+    '## La limpieza de la voz (una herramienta de tu caja; tú decides en cada toma)',
+    ...FICHA_DE_LA_LIMPIEZA,
+    'Esto midió el código en cada toma:',
     ...t.medidas.map(medidaLegible),
     ...t.sin_medida.map((x) => `- ${x.toma}: no se pudo medir (${x.errores.join('; ')}); va con su audio original, no la elijas`),
-    'Elige para CADA toma medida la versión que mejor sirve a esta pieza: mira la distancia entre la voz y el fondo, qué tan tonal es el fondo (más picos, más probable que sea música) y qué pide la pieza (un video en la playa puede querer que se oiga el mar). Escribe tu razón en una frase. Una toma sin elección, o sin razón, se queda en «nada».',
+    'Para cada toma medida, di qué versión va y por qué, en una frase. Una toma sin elección, o sin razón, se queda en «nada».',
     'Ponlo en tu respuesta, en el campo «limpieza»: [{"toma": "<la toma, tal cual aparece arriba antes de los dos puntos>", "eleccion": "nada" | "suave" | "limpia", "razon": "…"}]',
   ].join('\n')
 }

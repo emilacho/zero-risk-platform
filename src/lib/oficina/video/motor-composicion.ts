@@ -100,6 +100,8 @@ export interface ContextoDeComposicion {
   entradaDelTexto?(): Promise<boolean>
   /** 21-dic · M4 (1) · interruptor de la plantilla (`limites.video.efectos_encima`): los efectos encima se dibujan. Se lee solo al pedir el render; sin él, apagado */
   efectosEncima?(): Promise<boolean>
+  /** 31-dic · S4-03 (g) · el subtítulo «en caja» del formato explicador: lo pidió la mesa Y la plantilla lo enciende (`limites.video.formato_explicador`). Se lee al pedir el render; sin él, apagado */
+  subtituloEnCaja?(): Promise<boolean>
 }
 
 /** 10-dic · E2 · el paso que une termina con el borrador del oído: lo corrige el agente (`subtitular`) y lo rinde `componer_subtitulos` */
@@ -235,8 +237,9 @@ async function paso(P: PuertosDeComposicion, enc: { id: string; client_id: strin
     const m = await ctx.marca()
     const entrada = ctx.entradaDelTexto ? await ctx.entradaDelTexto().catch(() => false) : false
     const encima = ctx.efectosEncima ? await ctx.efectosEncima().catch(() => false) : false
+    const caja = ctx.subtituloEnCaja ? await ctx.subtituloEnCaja().catch(() => false) : false
     const { armarVideoCompuesto } = await import('./composicion-del-video')
-    const arm = armarVideoCompuesto({ planos: ctx.planos, clips: c.clips, relacion: ctx.relacion, resolucion: ctx.resolucion, nombre_del_video: NOMBRE_DEL_UNIDO, logo: m.logo, firma: m.firma, diseno: m.diseno, subtitulos: c.subtitulos, ...(c.editado ? { editado: c.editado } : {}), ...(c.solo_subtitulos ? { solo_subtitulos: true } : {}), ...(entrada ? { entrada_del_texto: true } : {}), ...(encima ? { efectos_encima: true } : {}) })
+    const arm = armarVideoCompuesto({ planos: ctx.planos, clips: c.clips, relacion: ctx.relacion, resolucion: ctx.resolucion, nombre_del_video: NOMBRE_DEL_UNIDO, logo: m.logo, firma: m.firma, diseno: m.diseno, subtitulos: c.subtitulos, ...(c.editado ? { editado: c.editado } : {}), ...(c.solo_subtitulos ? { solo_subtitulos: true } : {}), ...(caja ? { estilo_de_subtitulo: 'en_caja' as const } : {}), ...(entrada ? { entrada_del_texto: true } : {}), ...(encima ? { efectos_encima: true } : {}) })
     if (!arm.ok) return sinComponer({ ...c, avisos: sinRepetir([...c.avisos, ...m.avisos, ...(arm.avisos ?? [])]) }, arm.motivo, false)
     const r = await S.rendir({ pedido: arm.pedido, archivos: [{ nombre: NOMBRE_DEL_UNIDO, url: c.unido.video_url }] })
     const pedidos = c.pedidos_de_render + 1

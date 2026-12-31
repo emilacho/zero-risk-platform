@@ -11,6 +11,7 @@
 import { ROLES_DE_LAMINA } from '../salida'
 import { refDeCuadro, type ElementoDeCopyKit, type ElementoDeEstructura, type Lamina } from '../laminas'
 import type { TipoDePieza } from './tipos'
+import { leerEstilo, type EstiloDeLaHoja } from '../video/estilos'
 
 /**
  * 16-nov · Sprint 1 · Mejoras 1 y 2 · lo que la pieza tiene que LOGRAR y la escena que se pensó para ella viajan con cada imagen hasta el brazo
@@ -45,6 +46,8 @@ export interface Traduccion {
   /** carrusel */
   laminas?: Lamina[]
   copy_carrusel?: { texto_base: string; pie_de_foto: string; hashtags: string[]; llamado?: string }
+  /** 22-dic · Sprint 4 · S4-09 en el carrusel · el «## Estilo» de la hoja (clave del catálogo y referencias de estilo); solo con `referenciasDeEstilo` */
+  estilo?: EstiloDeLaHoja
   /** kit */
   copy_kit?: ElementoDeCopyKit[]
   estructura?: ElementoDeEstructura[]
@@ -312,13 +315,20 @@ const AVISO_LARGO = { headline: 90, body: 220, cta: 32, eyebrow: 24 } as const
 /** un llamado que es una INSTRUCCIÓN para quien publica («Botón nativo de Facebook “Enviar mensaje”…») no es texto que se dibuje */
 const esInstruccionDeBoton = (v: string) => /^\s*(bot[oó]n|button)\b/i.test(v)
 
-export interface OpcionesDeTraduccion { refsDelKit?: string[]; tipoPorRef?: Record<string, 'historia' | 'estado'>; temaPorRef?: Record<string, string>; preguntasHechas?: number; maxPreguntas?: number; /** 11-nov · fila #20 · el máximo de láminas del formato (dato de la plantilla); sin dato, 10 */ maxLaminas?: number; /** 16-nov · Mejora 1 · el OBJETIVO del brief de la pieza (la hoja): se usa si la dirección no declaró uno */ objetivoDelBrief?: string; /** 16-nov · Mejora 2 · la IDEA DE LA PIEZA que trae la fila (la hoja): para las láminas sin idea propia cuando la dirección no dejó `## Concepto` */ ideaDelBrief?: string; /** 17-nov · GO Lenovo (a) · el máximo de cuadros por elemento del kit (dato de la plantilla: `cuadros_por_elemento_max`); sin dato, 10 */ maxCuadros?: number }
+export interface OpcionesDeTraduccion { refsDelKit?: string[]; tipoPorRef?: Record<string, 'historia' | 'estado'>; temaPorRef?: Record<string, string>; preguntasHechas?: number; maxPreguntas?: number; /** 11-nov · fila #20 · el máximo de láminas del formato (dato de la plantilla); sin dato, 10 */ maxLaminas?: number; /** 16-nov · Mejora 1 · el OBJETIVO del brief de la pieza (la hoja): se usa si la dirección no declaró uno */ objetivoDelBrief?: string; /** 16-nov · Mejora 2 · la IDEA DE LA PIEZA que trae la fila (la hoja): para las láminas sin idea propia cuando la dirección no dejó `## Concepto` */ ideaDelBrief?: string; /** 17-nov · GO Lenovo (a) · el máximo de cuadros por elemento del kit (dato de la plantilla: `cuadros_por_elemento_max`); sin dato, 10 */ maxCuadros?: number; /** 22-dic · S4-09 en el carrusel · `limites.imagen_clave.referencias_de_estilo`: se lee «## Estilo» */ referenciasDeEstilo?: boolean }
 
 export function traducirPieza(md: string, tipo: TipoDePieza, o: OpcionesDeTraduccion = {}): Traduccion {
   const t = traducir(md, tipo, o)
   // 16-nov · Mejora 1 · sin objetivo declarado: aviso para el equipo, al final de la lista, y la pieza sigue (no es reja)
   if (!objetivoDeclarado(secciones(md))) t.avisos.push(limpiarTexto(o.objetivoDelBrief ?? '') ? 'la dirección no declaró el objetivo de la pieza; se usa el del brief' : 'ni la dirección ni el brief declaran el objetivo de la pieza')
   return t
+}
+
+/** 22-dic · S4-09 en el carrusel · el «## Estilo» de la hoja (el primero), leído igual que el del video; sin sección o sin clave, nada */
+function estiloDeLaHoja(todas: Seccion[]): { estilo?: EstiloDeLaHoja } {
+  const s = todas.find((x) => /^estilo\b/.test(sinTildes(x.titulo).trim()))
+  const e = s ? leerEstilo(s.lineas) : null
+  return e ? { estilo: e } : {}
 }
 
 function traducir(md: string, tipo: TipoDePieza, o: OpcionesDeTraduccion): Traduccion {
@@ -427,12 +437,15 @@ function traducir(md: string, tipo: TipoDePieza, o: OpcionesDeTraduccion): Tradu
     return {
       ok: true, pie_de_foto: pie || (laminas[0].headline), hashtags: tags, laminas, imagenes, avisos, ...conObjetivo, ...(alternativas.length ? { alternativas } : {}),
       copy_carrusel: { texto_base: todoElTexto, pie_de_foto: pie || laminas[0].headline, hashtags: tags, ...(llamado ? { llamado } : {}) },
+      ...(o.referenciasDeEstilo === true ? estiloDeLaHoja(todas) : {}),
     }
   }
 
   // 17-nov · la FOTO con mesa (tramo B): UNA pieza · lo que va escrito sobre la imagen (etiqueta, titular, bajada, botón), su imagen y el texto de la publicación
   if (tipo === 'post') {
-    const lineas = cuerpo.flatMap((s) => s.lineas)
+    // 30-dic · S4-09 en el post · con el interruptor, «## Estilo» es del estilo y no de la pieza: sus líneas no cortan los campos
+    const esDelEstilo = (s: Seccion) => o.referenciasDeEstilo === true && /^estilo\b/.test(sinTildes(s.titulo).trim())
+    const lineas = cuerpo.filter((s) => !esDelEstilo(s)).flatMap((s) => s.lineas)
     const leidos = campos(lineas, 'la pieza')
     const c = leidos.valores
     alternativas.push(...leidos.alternativas); avisos.push(...leidos.avisos)
@@ -453,7 +466,7 @@ function traducir(md: string, tipo: TipoDePieza, o: OpcionesDeTraduccion): Tradu
     if (!pie) avisos.push('la dirección no dejó texto de publicación (## Pie): se usa el titular y el texto de la imagen')
     imagenes.push(leerImagen('pieza', c.imagen, { idea: c.concepto || ideaDeLaPieza, que_se_ve: c.que_se_ve, mensaje: titular || pieFinal.slice(0, 120), emocion: c.emocion, ...conObjetivo }))
     const texto_en_imagen = { ...(etiqueta ? { etiqueta } : {}), ...(titular ? { titular } : {}), ...(bajada ? { bajada } : {}), ...(llamado ? { boton: llamado } : {}) }
-    return { ok: true, pie_de_foto: pieFinal, hashtags: tags, imagenes, avisos, ...conObjetivo, ...(alternativas.length ? { alternativas } : {}), pieza_post: { pie_de_foto: pieFinal, hashtags: tags, ...(llamado ? { llamado } : {}), texto_en_imagen } }
+    return { ok: true, pie_de_foto: pieFinal, hashtags: tags, imagenes, avisos, ...conObjetivo, ...(alternativas.length ? { alternativas } : {}), pieza_post: { pie_de_foto: pieFinal, hashtags: tags, ...(llamado ? { llamado } : {}), texto_en_imagen }, ...(o.referenciasDeEstilo === true ? estiloDeLaHoja(todas) : {}) }
   }
 
   // kit de historias · 17-nov · GO Lenovo (a) «el traductor del kit no tira nada»: cada elemento del brief recibe TODAS las secciones que la dirección le escribió, como cuadros
