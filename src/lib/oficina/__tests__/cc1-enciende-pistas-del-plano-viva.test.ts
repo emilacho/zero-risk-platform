@@ -62,6 +62,8 @@ const S = String.fromCharCode(10)
 const CITAS = ['# Citas', 'A2 usé: lo tomé', 'A3 usé: lo tomé', 'A4 usé: lo tomé', 'A5 usé: lo tomé', 'A6 usé: lo tomé']
 const CAMBIA = ['la masa cruda sobre la tabla', 'el pan en el horno', 'el pan dorado sobre la mesa']
 const CAMARAS = ['cámara fija', 'acercamiento lento', 'paneo a la derecha']
+/** el «Prompt de video» que la hoja siempre pide: con las pistas, va debajo de las columnas como «Detail» */
+const PV = ['[0–4 s] the hands stretch the dough on the board', '[0–4 s] the oven door opens and the bread is inside', '[0–4 s] a hand sets the golden bread on the table']
 const SUJETOS = ['la mano estira la masa · anticipa 0,5 · arranca 1 · frena 3', 'la puerta del horno se abre · anticipa 0 · arranca 0,5 · frena 2', 'la mano deja el pan en la mesa · anticipa 0,5 · arranca 1 · frena 3,5']
 const LUCES = ['la ventana · desde la izquierda · la masa y las manos', 'el horno encendido · desde adentro · el pan', 'una lámpara de techo · desde arriba · la mesa']
 const SUJETO_LEIDO: MovimientoDelSujeto[] = [
@@ -75,7 +77,7 @@ const LUZ_LEIDA: PuntoDeLuz[] = [
   { fuente: 'una lámpara de techo', desde: 'desde arriba', ilumina: 'la mesa' },
 ]
 const PLANO = (k: number, pistas: boolean) => [`## Plano ${k + 1} · ${k * 4}–${k * 4 + 4} s`, `Se ve: ${CAMBIA[k]}`, 'Producto: sí', `Movimiento: ${CAMARAS[k]}`,
-  ...(pistas ? [`Sujeto: ${SUJETOS[k]}`, `Punto de luz: ${LUCES[k]}`] : []), `Texto en pantalla: ${CAMBIA[k]}`, 'Efecto: ninguno', 'Foto: ninguna', `Termina en: ${CAMBIA[k]}, quieto`]
+  ...(pistas ? [`Sujeto: ${SUJETOS[k]}`, `Punto de luz: ${LUCES[k]}`] : []), `Texto en pantalla: ${CAMBIA[k]}`, 'Efecto: ninguno', 'Foto: ninguna', `Termina en: ${CAMBIA[k]}, quieto`, `Prompt de video: ${PV[k]}`]
 const CON_PISTAS = [0, 1, 2].flatMap((k) => PLANO(k, true))
 /** la misma pieza sin «Sujeto:» ni «Punto de luz:» (la mesa no las escribió): con la llave, se avisa y la pieza va como hoy */
 const SIN_PISTAS = [0, 1, 2].flatMap((k) => PLANO(k, false))
@@ -137,7 +139,9 @@ const planosDelGuion = (r: Corrida) => ((r.art('guion') as { planos?: Array<{ su
 const sinPistas = (r: Corrida) => {
   expect(planosDelGuion(r).length).toBe(3)
   for (const p of planosDelGuion(r)) { expect(p.sujeto).toBeUndefined(); expect(p.punto_de_luz).toBeUndefined() }
-  for (const p of r.pedidos) { expect(p.prompt).not.toContain('Subject motion:'); expect(p.prompt).not.toContain('Single light source:') }
+  for (const p of r.pedidos) { expect(p.prompt).not.toContain('Subject motion:'); expect(p.prompt).not.toContain('Single light source:'); expect(p.prompt).not.toContain('Detail: ') }
+  // el clip sale de su «Prompt de video», como hoy
+  r.pedidos.forEach((p, k) => expect(p.prompt, `plano ${k + 1}`).toContain(PV[k]))
   for (const t of r.imagenes) expect(t).not.toContain('Single light source:')
 }
 
@@ -242,6 +246,9 @@ describe('las pistas del plano · los 3 eslabones con la plantilla viva', () => 
       expect(p.prompt, `plano ${k + 1}`).toContain(`Camera: ${CAMARAS[k]}.`)
       expect(p.prompt, `plano ${k + 1}`).toContain(lineaDelPuntoDeLuz(LUZ_LEIDA[k]))
       expect(p.prompt, `plano ${k + 1}`).toContain(`Ends on: ${CAMBIA[k]}, quieto.`)
+      // lo libre de la hoja va debajo, como detalle (el clip arranca de su imagen clave: `promptDelClip`)
+      expect(p.prompt, `plano ${k + 1}`).toContain(`Detail: ${PV[k]}`)
+      expect(p.prompt.indexOf(lineaDelSujeto(SUJETO_LEIDO[k])), `plano ${k + 1}`).toBeLessThan(p.prompt.indexOf(`Detail: ${PV[k]}`))
       for (const j of [0, 1, 2].filter((j) => j !== k)) expect(p.prompt, `plano ${k + 1} sin la luz del ${j + 1}`).not.toContain(lineaDelPuntoDeLuz(LUZ_LEIDA[j]))
     })
     // cada imagen clave lleva la luz de SU plano o ninguna (las propuestas 2 y 3 no traen pistas); las de la aprobada, en cada tanda, su luz
