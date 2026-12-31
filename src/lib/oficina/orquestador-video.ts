@@ -49,7 +49,8 @@ import { configDeLaPruebaDeEstilos, estilosDeLaPrueba, planoDeLaPrueba, promptDe
 import { idDeLaGuia, promptDeLaGuia, seriePorEtapasEncendida, type GuiaDeLaSerieGenerada, type SerieDeEtapas } from './video/serie'
 import { avisoDeLaRevisionALaMesa, calidadDeLaFase, criticaDuraEncendida, faseDeProduccion, hayCritica, lineaDeLaCritica, imagenesClaveVigentes, leerRevisionDeImagenesClave, pedidosDeImagenClave, promptDeImagenClave, PASO_IMAGENES_CLAVE, PASO_REVISAR_IMAGENES_CLAVE, SEGUNDOS_PARA_DOS_CUADROS, tareaDeLaRevisionDeImagenesClave, type ImagenClaveDelPlano, type ImagenesClave, type PlanoDeLaHoja } from './video/imagen-clave'
 import { aprobacionDe, propuestasDe } from './video/aprobacion'
-import { esCalidadDelVideo, esClaveDeEstilo, sonFormatosDeLaPieza } from './video/propuestas'
+import { esCalidadDelVideo, esClaveDeEstilo, parametrosDelVideo, sonFormatosDeLaPieza } from './video/propuestas'
+import { bibliotecaDelEstudio, fichaLegiblePorId, fichasCitadas } from './biblioteca-del-estudio'
 import { ARTEFACTO_PEDIDO_BORRADOR, avisoDeBorradorIncompleto, borradorActivo, borradoresOmitidos, OMITIDO_APAGADO, FUNCION_BORRADOR_VIDEO, pedidosDeLosBorradores, RESOLUCION_DEL_BORRADOR_POR_OMISION, resolucionDelBorrador, type BorradorDeLaPropuesta, type BorradoresDeVideo } from './video/borradores'
 import { conPrimerCuadro, pedidoComoElVideoEncendido, pedidosPorPlano, type PedidoDePlano } from './video/planos'
 import { corridaUnicaEncendida, tramosDeLosClips } from './video/corrida'
@@ -76,7 +77,7 @@ import { leerListaDeCortes as leerLaListaDeCortes, sonidoDeLaLista, VERSION_DE_L
 import { comoPedidoDelBrazo, cotizarYEnviar, encuadrarFotos, leerPlanos, separarPagados, textoDeLoCobrado, unirClips, type ClipCobrado, type PlanoEnviado } from './video/motor-planos'
 import { ARTEFACTO_REARMADO, revisarLineaEditada } from './video/linea-editada'
 import { aplicarElCambio, ARTEFACTO_CAMBIO, ARTEFACTO_CAMBIO_PEDIDO, CAMPO_RESOLUCION_DE_LA_VISTA_PREVIA, cotizacionDelCambio, ESQUEMA_CAMBIO, RESOLUCION_DE_LA_VISTA_PREVIA, resolucionDeLaVersion, vistaPreviaA540pEncendida, leerCambio, PASO_APLICAR_CAMBIO, PASO_INTERPRETAR_CAMBIO, tareaDelCambio, type CambioLeido, type CambioPedido } from './video/cambio'
-import { ARTEFACTO_DEL_DIRECTOR, dictamenLegible, directorEncendido, efectosDeLosPlanos, efectosParaElDirector, efectosQueQuedan, ESQUEMA_DIRECTOR, instantesDelClip, leerDirector, PASO_CUADROS_DE_LOS_CLIPS, PASO_DIRIGIR_PLANOS, PASO_UNIR_DIRIGIDO, planosDirigidos, tareaDelDirector, type ClipParaElDirector, type DictamenDelDirector } from './video/director'
+import { ARTEFACTO_DEL_DIRECTOR, dictamenLegible, directorEncendido, directorRevisaLasFichas, fichasElegidasDeLaPieza, efectosDeLosPlanos, efectosParaElDirector, efectosQueQuedan, ESQUEMA_DIRECTOR, instantesDelClip, leerDirector, PASO_CUADROS_DE_LOS_CLIPS, PASO_DIRIGIR_PLANOS, PASO_UNIR_DIRIGIDO, planosDirigidos, tareaDelDirector, type ClipParaElDirector, type DictamenDelDirector } from './video/director'
 import { componerConPalabras, empezarComposicion, empezarRearmado, pasoDeComposicion, type LineaDeLaPieza, type ComposicionGuardada, type ContextoDeComposicion, type InfoDelCompuesto, type VideoUnido } from './video/motor-composicion'
 import { ARTEFACTO_SUBTITULADO, ESQUEMA_SUBTITULADO, locucionDeLaPieza, palabrasParaComponer, PASO_COMPONER_SUBTITULOS, PASO_SUBTITULAR, subtituladoEncendido, tareaDelSubtitulado, vocabularioDeLaMarca, type OidoDeLaPieza, type SubtituladoGuardado } from './video/subtitulado'
 import type { PlanoParaComponer } from './video/composicion-del-video'
@@ -1015,7 +1016,7 @@ async function fotosDelGuionGrafico(P: Puertos, enc: Encargo, fotos: CuadroDelGu
 }
 
 /** el pedido del agente que mira (solo el paso `mirar_video`; null = no es un paso de video con pedido propio) */
-export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string, pl?: Plantilla): { task: string; images: string[]; esquema: string } | null {
+export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string, /** 21-dic · M17 · la plantilla (interruptor del director que revisa las fichas) */ pl?: Plantilla): { task: string; images: string[]; esquema: string } | null {
   // 29-dic · M6 A · el lote de ESTE paso (`colocar_efectos_k`), de las tiras de ESTA pasada
   const i = loteDelPaso(paso.clave)
   if (i !== null) {
@@ -1069,7 +1070,11 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string, pl?
     const esquema = paso.salida?.esquema ?? ESQUEMA_DIRECTOR
     // 01-dic · LENOVO 08:33Z (opción A) · los efectos que pidió la mesa, con su ficha entera y los frenos que no necesitan los hechos del cliente
     const ef = efectosDeLosPlanos(g?.planos ?? [])
-    const t = tareaDelDirector({ planos: g?.planos ?? [], clips: arr<ClipParaElDirector>(datos(e, PASO_CUADROS_DE_LOS_CLIPS)?.clips), red: b.brief.red, formato: b.brief.formato, contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', vuelta: 0, ...(ef.propuestos.length ? { efectos: ef.propuestos, fichas_de_efectos: ef.fichas } : {}), ...(errorDeFormato ? { errorDeFormato } : {}) })
+    // 21-dic · M17 · Emilio 21:38Z: con el interruptor, también las demás fichas que eligió la mesa (las que cita en el texto de la propuesta aprobada)
+    // 23-dic · V1 (cruce de Lenovo 12:03Z) · la biblioteca de ESTA plantilla (sus estilos), la misma que ve la mesa: un estilo propio citado también llega
+    const bib = directorRevisaLasFichas(pl) && pl ? bibliotecaDelEstudio([], parametrosDelVideo(pl).estilos) : []
+    const fe = bib.length ? fichasElegidasDeLaPieza(String(g?.texto ?? ''), ef.propuestos.map((x) => x.id), { citadas: (t) => fichasCitadas(t, bib), fichaPorId: (id) => fichaLegiblePorId(id, bib) }) : []
+    const t = tareaDelDirector({ planos: g?.planos ?? [], clips: arr<ClipParaElDirector>(datos(e, PASO_CUADROS_DE_LOS_CLIPS)?.clips), red: b.brief.red, formato: b.brief.formato, contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', vuelta: 0, ...(ef.propuestos.length ? { efectos: ef.propuestos, fichas_de_efectos: ef.fichas } : {}), ...(fe.length ? { fichas_elegidas: fe } : {}), ...(errorDeFormato ? { errorDeFormato } : {}) })
     return { ...t, esquema }
   }
   // 13-dic · S4 · el montajista: el brief, el rango y TODO el material en texto (sin imágenes); en su vuelta, la devolución de `verificar_cortes`
