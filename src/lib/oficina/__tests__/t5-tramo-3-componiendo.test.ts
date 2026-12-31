@@ -345,6 +345,46 @@ describe('4 · los segundos del texto salen de los cortes reales · 5 · nada se
     expect(sub.flatMap((g) => g.palabras.map((w) => w.texto))).toEqual(['Pasa', 'y', 'prueba', 'el', 'pan'])
     expect(x.video()?.compuesto).toMatchObject({ compuesto: true, subtitulos: sub.length })
   })
+  // 31-dic · S4-03 (g) · CC2 · el subtítulo «en caja» del formato explicador: lo pide la mesa en «## Subtítulos» Y lo enciende la plantilla; si falta uno, el de siempre
+  it.each([
+    ['la mesa lo pide y la plantilla lo enciende', true, 'sí · Energía: alta · Estilo: en caja', 'en_caja'],
+    ['la mesa lo pide, la plantilla APAGADA', undefined, 'sí · Energía: alta · Estilo: en caja', undefined],
+    ['la mesa lo pide, la llave con otra cosa que `true`', 'true', 'sí · Energía: alta · Estilo: en caja', undefined],
+    ['la plantilla lo enciende, la mesa no lo pide', true, 'sí · Energía: alta', undefined],
+  ] as const)('🔴 S4-03 (g) · %s → estilo del subtítulo %s', async (_n, llave, linea, esperado) => {
+    const palabras = [{ texto: 'Pasa', desde: 0.2, hasta: 0.5 }, { texto: 'y', desde: 0.5, hasta: 0.6 }, { texto: 'prueba', desde: 0.6, hasta: 1.0 }]
+    const s = servicio({ analisis: [{ estado: 'listo', palabras }] })
+    const pl: Plantilla = { ...PLANTILLA_C, limites: { ...PLANTILLA_C.limites, video: { ...(PLANTILLA_C.limites.video as Record<string, unknown>), ...(llave === undefined ? {} : { formato_explicador: llave }) } } }
+    const x = await hastaElBrazo({ plantilla: pl, servicio: s.S, guion: guion(['## Subtítulos', linea]) })
+    await x.vuelta(1); await x.vuelta(2); await x.vuelta(3)
+    expect(s.reg.rendir[0].subtitulos?.length).toBeGreaterThan(0)
+    expect(s.reg.rendir[0].estilo_de_subtitulo).toBe(esperado)
+  })
+  // 🟡 de CC5 (01:06Z, k03 y k05) · «apagado si no se puede leer»: al pedir el render, la plantilla no llega o su lectura falla → el subtítulo de siempre y la pieza sigue
+  it.each([
+    ['la plantilla no se puede leer (null)', 'null'],
+    ['la lectura de la plantilla falla', 'falla'],
+  ] as const)('🔴 S4-03 (g) · la mesa lo pide y la llave está, pero %s al pedir el render → el de siempre, con subtítulos', async (_n, leer) => {
+    const palabras = [{ texto: 'Pasa', desde: 0.2, hasta: 0.5 }, { texto: 'y', desde: 0.5, hasta: 0.6 }, { texto: 'prueba', desde: 0.6, hasta: 1.0 }]
+    const s = servicio({ analisis: [{ estado: 'listo', palabras }] })
+    const pl: Plantilla = { ...PLANTILLA_C, limites: { ...PLANTILLA_C.limites, video: { ...(PLANTILLA_C.limites.video as Record<string, unknown>), formato_explicador: true } } }
+    const x = await hastaElBrazo({ plantilla: pl, servicio: s.S, guion: guion(['## Subtítulos', 'sí · Energía: alta · Estilo: en caja']) })
+    // solo la lectura que pide el estilo al armar el render (el resto del motor lee la plantilla como siempre)
+    const real = x.M.P.almacen.leerPlantilla.bind(x.M.P.almacen)
+    let tocadas = 0
+    x.M.P.almacen.leerPlantilla = async (familia) => {
+      if (!/subtituloEnCaja/.test(new Error().stack ?? '')) return real(familia)
+      tocadas++
+      if (leer === 'falla') throw new Error('la base no contesta')
+      return null
+    }
+    await x.vuelta(1); await x.vuelta(2); await x.vuelta(3)
+    expect(s.reg.rendir).toHaveLength(1)
+    expect(s.reg.rendir[0].subtitulos?.length).toBeGreaterThan(0)
+    expect('estilo_de_subtitulo' in s.reg.rendir[0]).toBe(false)
+    // la falla de verdad tocó la lectura del estilo (si no, la prueba no prueba nada)
+    expect(tocadas).toBe(1)
+  })
   it('🔴 (sabotaje M09) la transcripción terminó pero ilegible: sin subtítulos (nada inventado) y con aviso', async () => {
     const s = servicio({ analisis: [{ estado: 'listo', palabras: 'basura' as unknown as unknown[] }] })
     const x = await hastaElBrazo({ servicio: s.S, guion: guion(['## Subtítulos', 'sí']) })

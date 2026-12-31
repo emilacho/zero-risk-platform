@@ -146,7 +146,7 @@ export interface TraduccionDeGuion {
   /** 17-nov · Sprint 3 · T2 · los personajes de la pieza (solo si la mesa escribió la sección «## Personajes») */
   personajes?: PersonajeDeLaHoja[]
   /** 18-nov · Sprint 3 · T5 tramo 3 · la mesa pidió subtítulos (sección «## Subtítulos»: sí, con su energía). Sin la sección, o con «no», no van: nunca se ponen por defecto */
-  subtitulos?: { energia: import('./subtitulos').EnergiaDeSubtitulos; /** el idioma de la voz (ISO de dos letras) si la mesa lo escribió; si no, la transcripción va en español y se avisa */ idioma?: string }
+  subtitulos?: { energia: import('./subtitulos').EnergiaDeSubtitulos; /** el idioma de la voz (ISO de dos letras) si la mesa lo escribió; si no, la transcripción va en español y se avisa */ idioma?: string; /** 31-dic · S4-03 (g) · «Estilo: en caja» (formato explicador); se dibuja solo con `limites.video.formato_explicador` */ estilo?: 'en_caja' }
   /** 29-nov · Sprint 3 · M1 · lo que no cambia en toda la pieza (sección «## Lo que no cambia»), tal cual lo escribió la mesa: va IGUAL en cada imagen clave y cada clip */
   no_cambia?: string
   /** 29-nov · Sprint 3 · M8 · el arco de la pieza (sección «## Estructura»), tal cual lo escribió la mesa */
@@ -193,7 +193,9 @@ export function leerSubtitulos(lineas: string[]): TraduccionDeGuion['subtitulos'
   if (!/^(si|yes)\b/.test(texto)) return undefined
   const e = /\benergia\s*:?\s*(alta|conversacion|calma)\b/.exec(texto)
   const i = /\bidioma\s*:?\s*([a-z]{2})\b/.exec(texto)
-  return { energia: e ? (e[1] as 'alta' | 'conversacion' | 'calma') : 'conversacion', ...(i ? { idioma: i[1] } : {}) }
+  // 31-dic · S4-03 (g) · el estilo «en caja» del formato explicador (si no lo dice, el de siempre)
+  const caja = /\bestilo\s*:?\s*en\s+caja\b/.test(texto)
+  return { energia: e ? (e[1] as 'alta' | 'conversacion' | 'calma') : 'conversacion', ...(i ? { idioma: i[1] } : {}), ...(caja ? { estilo: 'en_caja' as const } : {}) }
 }
 
 type CampoDelPlano = 'modelo_3d' | 'se_ve' | 'movimiento' | 'texto_en_pantalla' | 'foto' | 'rol' | 'dice' | 'intencion' | 'tamano' | 'lente' | 'luz' | 'producto' | 'estado_final' | 'prompt_imagen' | 'prompt_video' | 'personajes' | 'locucion' | 'sonido' | 'efecto' | 'ensayo' | 'tension' | 'continua' | 'sujeto' | 'punto_de_luz'

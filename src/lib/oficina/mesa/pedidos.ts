@@ -219,6 +219,8 @@ export interface ParametrosDelVideo {
   serie_por_etapas?: boolean
   /** 22-dic · Sprint 4 · S4-03 (a–e) · la escalera de la historia en la hoja (`limites.video.escalera_de_la_historia: true`) */
   escalera_de_la_historia?: boolean
+  /** 31-dic · S4-03 (g) · formato «explicador»: «## Subtítulos» ofrece el estilo «en caja» (`limites.video.formato_explicador: true`); la mesa decide si lo usa */
+  formato_explicador?: boolean
   /** 22-dic · Sprint 4 · S4-09 (a) · `limites.imagen_clave.referencias_de_estilo: true`: «## Estilo» ofrece «Referencias de estilo» (2 a 5 fotos propias, solo piezas ilustradas) */
   referencias_de_estilo?: boolean
   /** 22-dic · Sprint 3 · M10 (c) · «Continúa» en cada plano de la hoja (`limites.video.ultimo_cuadro_continua: true`) */
@@ -408,11 +410,23 @@ export const CRITERIO_DE_COMPOSICION = [
   '- El movimiento de la pieza va hacia un mismo lado de principio a fin; cambiar de dirección pide una causa que se vea (un golpe, un giro de la historia).',
   '- Antes del momento clave, un respiro corto (medio segundo): la acción, la pausa, el resultado. Saltar de la acción al resultado le quita fuerza.',
 ]
-/** lo que la hoja suma cuando la pieza puede componerse: los subtítulos y, debajo, el criterio */
-const SUBTITULOS_DE_LA_PIEZA = [...LINEAS_DE_SUBTITULOS, ...CRITERIO_DE_COMPOSICION]
 /** 30-nov · con varias propuestas el dueño puede elegir «con texto animado» al aprobar: la hoja ofrece los subtítulos aunque la plantilla no componga */
 const puedeComponerse = (v: ParametrosDelVideo): ParametrosDelVideo => (v.propuestas > 1 ? { ...v, componer: true } : v)
+/**
+ * 31-dic · S4-03 (g) · formato «explicador» (Emilio 22-dic: «palabra actual resaltada»; Lenovo 31-dic 00:12Z) · con `limites.video.formato_explicador`, la línea de
+ * los subtítulos ofrece «Estilo: en caja» con lo que hace. Es una herramienta, no una regla (principio de Emilio 23-dic): la mesa la usa si le sirve a la pieza.
+ */
+export const ESTILO_EN_CAJA_DE_LOS_SUBTITULOS = '(opcional, en la misma línea) · Estilo: en caja   (la palabra que suena va dentro de una caja del color de la marca, las ya dichas quedan blancas y las que todavía no suenan, apagadas y borrosas: se lee como un explicador que avanza palabra por palabra; sin «Estilo», el subtítulo de siempre)'
+/** lo que la hoja suma cuando la pieza puede componerse: los subtítulos y, debajo, el criterio */
+const SUBTITULOS_DE_LA_PIEZA = [...LINEAS_DE_SUBTITULOS, ...CRITERIO_DE_COMPOSICION]
 const cierreDeLaPieza = (v: ParametrosDelVideo) => [...CIERRE_DE_LA_PIEZA.slice(0, 2), ...(v.componer ? SUBTITULOS_DE_LA_PIEZA : []), ...CIERRE_DE_LA_PIEZA.slice(2)]
+/** el cierre de la hoja y, con el formato explicador, la línea del estilo justo debajo de la de los subtítulos (si la hoja los ofrece) */
+function cierreConElEstilo(v: ParametrosDelVideo): string[] {
+  const c = cierreDeLaPieza(v)
+  const i = c.indexOf(LINEAS_DE_SUBTITULOS[LINEAS_DE_SUBTITULOS.length - 1])
+  if (v.formato_explicador === true && i >= 0) c.splice(i + 1, 0, ESTILO_EN_CAJA_DE_LOS_SUBTITULOS)
+  return c
+}
 
 /** T8 · 31-oct · el GUION del video corto (la mesa lo escribe; el brazo lo filma tal cual) · Sprint 2 · S2-1: la HOJA DE PLANOS y, si la plantilla lo pide, N propuestas */
 export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): string {
@@ -430,10 +444,10 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
         ...(v.golpe_en_los_cortes === true && v.sonido === true ? SONIDO_DE_LOS_CORTES : []),
         PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true, v.ultimo_cuadro_continua === true || v.corrida_unica === true, v.modelo_3d === true, v.pistas_del_plano === true),
         '## Plano 2 · 3–8 s   (…una sección por plano)',
-        ...cierreDeLaPieza(puedeComponerse(v)),
+        ...cierreConElEstilo(puedeComponerse(v)),
         ...cierreDeLasPropuestas(v.propuestas),
       ]
-    : [...PERSONAJES_DE_LA_PIEZA, ...loQueNoCambia(v), ...ESTRUCTURA_DE_LA_PIEZA, ...(v.serie_por_etapas === true ? SERIE_POR_ETAPAS : []), ...(v.escalera_de_la_historia === true ? ESCALERA_DE_LA_PIEZA : []), ...estiloDeLaPieza(v.guia, v.referencias_de_estilo === true), ...(v.golpe_en_los_cortes === true && v.sonido === true ? SONIDO_DE_LOS_CORTES : []), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true, v.ultimo_cuadro_continua === true || v.corrida_unica === true, v.modelo_3d === true, v.pistas_del_plano === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
+    : [...PERSONAJES_DE_LA_PIEZA, ...loQueNoCambia(v), ...ESTRUCTURA_DE_LA_PIEZA, ...(v.serie_por_etapas === true ? SERIE_POR_ETAPAS : []), ...(v.escalera_de_la_historia === true ? ESCALERA_DE_LA_PIEZA : []), ...estiloDeLaPieza(v.guia, v.referencias_de_estilo === true), ...(v.golpe_en_los_cortes === true && v.sonido === true ? SONIDO_DE_LOS_CORTES : []), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true, v.ultimo_cuadro_continua === true || v.corrida_unica === true, v.modelo_3d === true, v.pistas_del_plano === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreConElEstilo(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
   return [
     variasPropuestas
       ? pedidoDePropuestas(v.propuestas, 'del video', 'concepto, duración, red, objetivo y su hoja de planos')
