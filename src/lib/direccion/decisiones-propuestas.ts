@@ -13,6 +13,7 @@ import { ARTEFACTO_PROPUESTAS_IMAGEN, type ClaseDeImagen } from '../oficina/mesa
 import { efectoPorNombre } from '../oficina/video/efectos'
 import { CALIDADES_DEL_VIDEO, FORMATOS_DE_LA_PIEZA } from '../oficina/video/propuestas'
 import { calidadesQueNoAlcanzan } from '../oficina/video/calidad-que-alcanza'
+import { ARTEFACTO_ANIMATIC } from '../oficina/video/paso-animatic'
 export const TITULO_PROPUESTAS = 'Propuestas del video: elige una'
 export const PARA_QUE_PROPUESTAS = 'Eliges el video antes de fabricarlo: la propuesta que apruebes es la que se produce en calidad final, sin otra parada.'
 export const PARA_QUE_CORTO_PROPUESTAS = 'elegir el video'
@@ -33,7 +34,9 @@ export interface PlanoDeLaTarjeta { n: number; desde: number | null; hasta: numb
 /** un efecto del plano como lo lee el dueño: su id, el nombre del catálogo y el dato que muestra (null = no muestra dato) */
 export interface EfectoDeLaTarjeta { id: string; nombre: string; dato: string | null }
 /** lo que la mesa no escribió va `null` (nunca 0 ni texto vacío: la tarjeta lo muestra con guion rojo · pedido de CC5) */
-export interface PropuestaDeLaTarjeta { id: string; nombre: string; concepto: string | null; segundos: number | null; red: string | null; objetivo: string | null; por_que: string | null; video_url: string | null; costo: { borrador_usd: number | null; final_usd: number | null } | null; planos: PlanoDeLaTarjeta[]; /** 01-dic · M16 C2 · los planos que la mesa propone ensayar en 3D y el aviso de costo (la tarjeta ofrece «Ensayo 3D» solo si está) */ ensayo?: EnsayoDeLaTarjeta; /** 22-dic · «3D desde foto» · los objetos que van en 3D desde la foto real y su costo de lista (mostrarlo en la tarjeta es pantalla: va boceto a Emilio primero) */ modelo_3d?: Modelo3dDeLaTarjeta }
+export interface PropuestaDeLaTarjeta { id: string; nombre: string; concepto: string | null; segundos: number | null; red: string | null; objetivo: string | null; por_que: string | null; video_url: string | null; costo: { borrador_usd: number | null; final_usd: number | null } | null; planos: PlanoDeLaTarjeta[]; /** 01-dic · M16 C2 · los planos que la mesa propone ensayar en 3D y el aviso de costo (la tarjeta ofrece «Ensayo 3D» solo si está) */ ensayo?: EnsayoDeLaTarjeta; /** 22-dic · «3D desde foto» · los objetos que van en 3D desde la foto real y su costo de lista (mostrarlo en la tarjeta es pantalla: va boceto a Emilio primero) */ modelo_3d?: Modelo3dDeLaTarjeta; /** 23-dic · conexión (h) · M7 · el animatic de la propuesta (imágenes fijas con la voz); solo si el paso `animatic` lo armó para ella */ animatic?: AnimaticDeLaTarjeta }
+/** el animatic como lo muestra la pantalla: el mp4 (null si no salió, y entonces `error` dice por qué), lo que dura y cuántos cuadros */
+export interface AnimaticDeLaTarjeta { url: string | null; segundos: number | null; cuadros: number | null; error: string | null }
 export interface EnsayoDeLaTarjeta { planos: number[]; segundos: number | null; costo_de_lista_usd: number | null; aviso: string; /** 21-dic · M16 (C) · CC4 · el video gris de cada plano, dibujado antes de aprobar (`ensayos_3d_propuestas`) · sin él, no va */ videos?: Array<{ n: number; url: string }> }
 export interface Modelo3dDeLaTarjeta { objetos: Array<{ objeto: string; planos: number[] }>; costo_de_lista_usd: number | null; aviso: string }
 export interface TextoDeLaPublicacion { texto_base: string | null; pie_de_foto: string | null; hashtags: string[]; llamado: string | null }
@@ -94,6 +97,15 @@ export function modelo3dDeLaTarjeta(x: unknown): { modelo_3d?: Modelo3dDeLaTarje
   return { modelo_3d: { objetos, costo_de_lista_usd: costo, aviso } }
 }
 
+/** 23-dic · conexión (h) · el animatic de UNA propuesta, por su id (el paso siempre lo pone). Sin artefacto o sin fila de esa propuesta (apagado deja la lista vacía): no va */
+function animaticDeLaTarjeta(ani: Fila | null, id: string): { animatic?: AnimaticDeLaTarjeta } {
+  const a = lista(ani?.propuestas).find((f) => f.id === id)
+  if (!a) return {}
+  const u = url(a.url)
+  const n = (v: unknown) => (u ? positivo(v) : null)
+  return { animatic: { url: u, segundos: n(a.segundos), cuadros: n(a.cuadros), error: u ? null : texto(a.error) ?? 'el animatic no salió' } }
+}
+
 const lista = (x: unknown): Fila[] => (Array.isArray(x) ? x.filter(esObjeto) : [])
 const num = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null)
 const positivo = (x: unknown): number | null => { const n = num(x); return n !== null && n > 0 ? n : null }
@@ -117,6 +129,7 @@ export function propuestasDeLaDecision(enc: { id: string; brief_id: string }, mo
   const eg = lista(datosDe(motor, 'ensayos_3d_propuestas')?.propuestas)
   // M7 · la cotización del final, por propuesta
   const cf = lista(esObjeto(bvd?.cotizacion_final) ? bvd.cotizacion_final.propuestas : null)
+  const ani = datosDe(motor, ARTEFACTO_ANIMATIC)
   const paso = pasos?.find((p) => p.tipo === 'codigo' && p.funcion === FUNCION_APROBAR_PROPUESTAS)
   // corrección de CC6: la MISMA regla que el motor (`quedanVueltas`): sin `vuelve_a` o sin plantilla legible, 0 (la tarjeta no ofrece «Pedir cambios» que terminaría en 409 `sin_vueltas`)
   const vueltas = esObjeto(motor.vueltas) ? (motor.vueltas as Record<string, number>) : {}
@@ -135,7 +148,7 @@ export function propuestasDeLaDecision(enc: { id: string; brief_id: string }, mo
     })
     const ci = num(img?.costo_usd), cv = num(vid?.costo_usd)
     const borrador = ci === null && cv === null ? null : Math.round(((ci ?? 0) + (cv ?? 0)) * 10000) / 10000
-    return { id, nombre: texto(p.nombre) ?? id, concepto: texto(p.concepto), segundos: positivo(p.segundos) ?? positivo(g.segundos), red: texto(p.red), objetivo: texto(p.objetivo), por_que: texto(p.por_que), video_url: url(vid?.url), costo: { borrador_usd: borrador, final_usd: num(fin?.final_usd) }, planos, ...ensayoDeLaTarjeta(p.ensayo, deLaPropuesta(eg, id, i)), ...modelo3dDeLaTarjeta(p.modelo_3d) }
+    return { id, nombre: texto(p.nombre) ?? id, concepto: texto(p.concepto), segundos: positivo(p.segundos) ?? positivo(g.segundos), red: texto(p.red), objetivo: texto(p.objetivo), por_que: texto(p.por_que), video_url: url(vid?.url), costo: { borrador_usd: borrador, final_usd: num(fin?.final_usd) }, planos, ...ensayoDeLaTarjeta(p.ensayo, deLaPropuesta(eg, id, i)), ...modelo3dDeLaTarjeta(p.modelo_3d), ...animaticDeLaTarjeta(ani, id) }
   })
   const avisos = (Array.isArray(pv.avisos) ? pv.avisos : []).filter((a): a is string => typeof a === 'string')
   return { encargo_id: enc.id, brief_id: enc.brief_id, ronda: num(pv.ronda) ?? 1, quedan_vueltas: quedan, avisos, lista: listaT, ...pruebaDeEstilosDeLaTarjeta(datosDe(motor, 'imagenes_clave')?.prueba_de_estilos), ...(calidad ? eleccionDeCalidad({ familia: calidad.familia, pasos, limites: calidad.limites }, { tope_usd: calidad.tope_usd, sala_ref: calidad.sala_ref, estado_del_motor: motor }) : {}) }
