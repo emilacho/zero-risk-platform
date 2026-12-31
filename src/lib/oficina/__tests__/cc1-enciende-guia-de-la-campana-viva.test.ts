@@ -34,6 +34,7 @@ const VUELTA = leer('supabase/reversas/202612310810_oficina_mesas_de_imagen_enci
 const FAMILIAS = "('post_mesa', 'carrusel_mesa')"
 /** la ida sin sus comentarios: lo que de verdad ejecuta */
 const SQL_DE_LA_IDA = IDA.split('\n').filter((l) => !l.trimStart().startsWith('--')).join('\n')
+const SQL_DE_LA_VUELTA = VUELTA.split('\n').filter((l) => !l.trimStart().startsWith('--')).join('\n')
 
 /** la ida, aplicada a una foto: el SET que escribe la migración (leído del SQL, no copiado) sobre la fila de una de sus dos familias */
 function aplicarLaIda(pl: Viva): Viva {
@@ -184,6 +185,8 @@ describe('la reversa', () => {
     expect(VUELTA).toContain(`  WHERE g.familia IN ${FAMILIAS}\n    AND g.limites ? 'guia_de_la_campana'\n    AND NOT EXISTS (SELECT 1 FROM public.oficina_encargos e WHERE e.estado IN ('abierto', 'en_paso') AND e.familia IN ${FAMILIAS});\n  GET DIAGNOSTICS n = ROW_COUNT;\n  IF n <> 2 THEN\n    RAISE EXCEPTION`)
     expect(VUELTA).toContain('LOCK TABLE public.oficina_encargos IN SHARE MODE;')
     expect(VUELTA.match(/^\s*UPDATE /gm)).toHaveLength(1)
+    // CC6 · 🟡 v4: la reversa no toca nada más (si alguien apaga una plantilla entre la ida y la reversa, la reversa no la vuelve a prender)
+    expect(SQL_DE_LA_VUELTA).not.toMatch(/pasos|indicaciones|activo|tope_encargo_usd/)
   })
 })
 
