@@ -175,10 +175,13 @@ describe('202612310130 · la migración: solo la llave, con reversa y la guarda 
     expect(elUpdate(VUELTA)).toContain(`AND g.limites->'video' ? 'golpe_en_los_cortes'`)
   })
   it('🔴 la ida se niega sin sonido, con la llave ya puesta (no se pisa) o si limites.video no es objeto', () => {
+    // (CC5 y CC7 en la certificación) la línea ENTERA del IF y su RAISE: un «IF false AND (…)» deja el texto de la condición, pero no niega nada
     const s = sinComentarios(IDA)
-    expect(s).toContain(`(SELECT limites->'video'->'sonido' FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa') IS DISTINCT FROM 'true'::jsonb THEN`)
-    expect(s).toContain(`(SELECT limites->'video' ? 'golpe_en_los_cortes' FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa') THEN`)
-    expect(s).toContain(`(SELECT jsonb_typeof(limites->'video') FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa') IS DISTINCT FROM 'object' THEN`)
+    expect(s).toContain(`\n  IF (SELECT limites->'video'->'sonido' FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa') IS DISTINCT FROM 'true'::jsonb THEN\n    RAISE EXCEPTION '202612310130: video_mesa no tiene sonido encendido; el golpe de los cortes no sonaría';\n  END IF;`)
+    expect(s).toContain(`\n  IF (SELECT limites->'video' ? 'golpe_en_los_cortes' FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa') THEN\n    RAISE EXCEPTION '202612310130: la llave golpe_en_los_cortes ya existe; no se pisa';\n  END IF;`)
+    expect(s).toContain(`\n  IF (SELECT jsonb_typeof(limites->'video') FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa') IS DISTINCT FROM 'object' THEN\n    RAISE EXCEPTION '202612310130: video_mesa no tiene limites.video como objeto';\n  END IF;`)
+    // y las guardas van ANTES del UPDATE (en el mismo BEGIN)
+    expect(s.indexOf(`'202612310130: la llave golpe_en_los_cortes ya existe; no se pisa'`)).toBeLessThan(s.indexOf('UPDATE public.oficina_tipos_de_grupo'))
   })
 })
 
