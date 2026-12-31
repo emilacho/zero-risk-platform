@@ -146,6 +146,8 @@ describe('202612310900 · la migración: lo mismo que el código, con reversa y 
       expect(s.indexOf('LOCK TABLE public.oficina_encargos')).toBeLessThan(s.indexOf('UPDATE public.oficina_tipos_de_grupo'))
       expect(elUpdate(sql)).toContain(` WHERE t.familia = 'video_mesa'\n   AND NOT EXISTS (SELECT 1 FROM public.oficina_encargos e WHERE e.estado IN ('abierto', 'en_paso'));`)
       expect(elUpdate(sql)).not.toMatch(/e\.familia|esperando_dueno|aprobar_propuestas/)
+      // 🟡 CC6 09:20Z (u6, v9): ni la ida ni la reversa tocan `activo` (la viva ya está activa: ponerla en true no cambiaría la foto)
+      expect(elUpdate(sql)).not.toMatch(/\bactivo\b/)
       expect(s).toMatch(/IF n <> 1 THEN\n {4}RAISE EXCEPTION '202612310900[^']*hay encargos de la oficina vivos[^']*'[^;]*;\n {2}END IF;/)
       expect(s).toMatch(/IS DISTINCT FROM \(SELECT version \+ 1 FROM antes_r?202612310900\) THEN/)
       expect(s.trim().endsWith(`COMMIT;\nNOTIFY pgrst, 'reload schema';`)).toBe(true)
