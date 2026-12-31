@@ -1482,10 +1482,12 @@ async function enviarUnirDirigido(P: Puertos, enc: Encargo, pl: Plantilla, paso:
   }
   const legible = d ? dictamenLegible(d, 0) : 'El director no dejó dictamen para estos clips: se unieron como salieron.'
   const n = turnoDe(e)
-  const r = await enviarPlanos(P, enc, paso, e, dir.planos.filter((p) => dir.rehechos.includes(p.n)), tope, n, 'pedido_video', { yaHechos: v.planos.filter((c) => !dir.rehechos.includes(c.n)).map(hecho), director: { rehechos: dir.rehechos, sin_rehacer: dir.sin_rehacer, legible } })
+  // 31-dic · fila 4 (Lenovo 05:34Z) · los avisos de continuidad de la primera vuelta (el respaldo del último cuadro) pasan al envío de la unión
+  const avisosPrevios = envioDe(e)?.avisos_de_continuidad ?? []
+  const r = await enviarPlanos(P, enc, paso, e, dir.planos.filter((p) => dir.rehechos.includes(p.n)), tope, n, 'pedido_video', { yaHechos: v.planos.filter((c) => !dir.rehechos.includes(c.n)).map(hecho), director: { rehechos: dir.rehechos, sin_rehacer: dir.sin_rehacer, legible }, avisosPrevios })
   if (!r.fallido || !dir.rehechos.length) return r
   const sin_rehacer = [...dir.sin_rehacer, ...dir.rehechos.map((x) => ({ n: x, porque: `no se pudo pedir de nuevo: ${r.fallido}` }))]
-  return enviarPlanos(P, enc, paso, e, [], tope, n, 'pedido_video', { yaHechos: v.planos.map(hecho), director: { rehechos: [], sin_rehacer, legible } })
+  return enviarPlanos(P, enc, paso, e, [], tope, n, 'pedido_video', { yaHechos: v.planos.map(hecho), director: { rehechos: [], sin_rehacer, legible }, avisosPrevios })
 }
 
 /**
@@ -1526,7 +1528,7 @@ async function cuadrosDeLosClips(P: Puertos, enc: Encargo, pl?: Plantilla, /** 2
 }
 
 /** 11-nov · camino B · encuadra, cotiza la suma, envía cada plano y deja el turno `brazo` esperando a TODOS (en seco: todo simulado, sin red) */
-async function enviarPlanos(P: Puertos, enc: Encargo, paso: Paso, e: Estado, planos: PedidoDePlano[], tope: number, n: number, art = 'pedido_video', /** M14 */ o: { soloClips?: boolean; yaHechos?: PlanoEnviado[]; director?: LoQueHizoElDirector } = {}): Promise<{ fallido?: string; esperar?: Record<string, unknown>; res?: ResultadoDePaso }> {
+async function enviarPlanos(P: Puertos, enc: Encargo, paso: Paso, e: Estado, planos: PedidoDePlano[], tope: number, n: number, art = 'pedido_video', /** M14 */ o: { soloClips?: boolean; yaHechos?: PlanoEnviado[]; director?: LoQueHizoElDirector; /** 31-dic · fila 4 (Lenovo 05:34Z) · los avisos de continuidad del envío anterior (la unión dirigida arma un envío nuevo y los perdía) */ avisosPrevios?: string[] } = {}): Promise<{ fallido?: string; esperar?: Record<string, unknown>; res?: ResultadoDePaso }> {
   const ahora = P.ahora()
   // 17-nov · S2-4 tramo 3 · lo pagado se reutiliza: solo lo que falta se encuadra, se cotiza (la SUMA de lo que falta contra el tope) y se envía
   // 22-dic · M10 (c) · el plano que continúa NO se busca entre los pagados: su clip sale del último cuadro real del anterior, que todavía no existe
@@ -1537,6 +1539,8 @@ async function enviarPlanos(P: Puertos, enc: Encargo, paso: Paso, e: Estado, pla
   // en seco no hay cadena (nada real que esperar): todo sale junto, como hoy
   const retener = siguen.length && !enc.dry_run ? esperaEnLaCadena : undefined
   const avisosDeLaCadena = retener ? siguen.filter((p) => !esperaEnLaCadena(p)).map(avisoDeNoEspera) : []
+  // 31-dic · fila 4 · el envío nuevo conserva los avisos del anterior (p. ej. «el 3 salió con su cuadro de siempre») y suma los suyos, sin repetir: el video final los lee de aquí
+  const avisos = [...new Set([...(o.avisosPrevios ?? []), ...avisosDeLaCadena])]
   let conEncuadre: PedidoDePlano[] = []
   // M14 · los clips que el director aprobó entran como ya hechos (su dirección, US$ 0): no dependen de hallarlos por su huella
   const juntos = (xs: PlanoEnviado[]) => [...(o.yaHechos ?? []), ...reutilizados, ...xs].sort((a, b) => a.n - b.n)
@@ -1553,7 +1557,7 @@ async function enviarPlanos(P: Puertos, enc: Encargo, paso: Paso, e: Estado, pla
   const iso = ahora.toISOString()
   if (!env.ok) {
     const enviados = juntos(env.enviados!)
-    const e2 = conEnvio(e, { request_id: enviados[0].request_id, status: 'queued', costo_estimado_usd: +enviados.reduce((s, x) => s + x.costo_estimado_usd, 0).toFixed(4), enviado_en: iso, n, planos: enviados, lote_incompleto: env.motivo, ...marcas }, art)
+    const e2 = conEnvio(e, { request_id: enviados[0].request_id, status: 'queued', costo_estimado_usd: +enviados.reduce((s, x) => s + x.costo_estimado_usd, 0).toFixed(4), enviado_en: iso, n, planos: enviados, lote_incompleto: env.motivo, ...marcas, ...(avisos.length ? { avisos_de_continuidad: avisos } : {}) }, art)
     const dispatch_key = `${enc.id}:${n}`
     await P.almacen.guardar({
       encargo_id: enc.id, estado_del_motor: e2, gasto_usd: e2.gasto_usd, estado: 'en_paso',
@@ -1575,7 +1579,7 @@ async function enviarPlanos(P: Puertos, enc: Encargo, paso: Paso, e: Estado, pla
   const todos = juntos(env.enviados)
   // 22-dic · M10 (c) · lo que espera en la cadena queda en el envío con su cotización, el tope y cuántos eslabones tiene la cadena más larga
   const cadena = env.retenidos?.length ? { en_cadena: env.retenidos, tope_usd: tope, eslabones: eslabonesDeLaCadena(conEncuadre.filter((p) => env.retenidos!.some((x) => x.pedido.n === p.n))) } : {}
-  const e2 = conEnvio(e, { request_id: todos[0].request_id, status: 'queued', costo_estimado_usd: env.costo_estimado_usd, enviado_en: iso, n, planos: todos, ...marcas, ...cadena, ...(avisosDeLaCadena.length ? { avisos_de_continuidad: avisosDeLaCadena } : {}) }, art)
+  const e2 = conEnvio(e, { request_id: todos[0].request_id, status: 'queued', costo_estimado_usd: env.costo_estimado_usd, enviado_en: iso, n, planos: todos, ...marcas, ...cadena, ...(avisos.length ? { avisos_de_continuidad: avisos } : {}) }, art)
   const dispatch_key = `${enc.id}:${n}`
   await P.almacen.guardar({
     encargo_id: enc.id, estado_del_motor: e2, gasto_usd: e2.gasto_usd, estado: 'en_paso',
