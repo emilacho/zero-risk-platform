@@ -1,8 +1,8 @@
 /**
  * 31-dic · ORDEN de Emilio 30-dic (C) · CC4 · C2 · EL CATÁLOGO DE FORMATOS DE CARRUSEL (Lenovo 02:30Z: «(a), el piloto de solo referencia, que es lo que decidió Emilio»).
  *
- * Una ficha por formato, con la MISMA forma de la biblioteca del estudio (`ficha.ts`): describe, no ordena. La mesa del carrusel la lee como referencia y decide si
- * le sirve (lo dice en su «Por qué»); ningún código fija el personaje, el fondo ni el marco: eso es la (b), en el backlog de Emilio.
+ * Una ficha por formato, con la MISMA forma de la biblioteca del estudio (`ficha.ts`): describe, no ordena. La mesa del carrusel la lee como referencia y decide sola
+ * (sin reglas de uso: Emilio 23-dic); ningún código fija el personaje, el fondo ni el marco: eso es la (b), en el backlog de Emilio.
  * No entra a la biblioteca de video (`bibliotecaDelEstudio`): esa mesa no cambia.
  * APAGADO salvo `limites.formatos_de_carrusel: true` en la plantilla del carrusel (solo `true` exacto), congelado al abrir la mesa. Puro: sin base, sin red. US$ 0.
  */
@@ -61,7 +61,7 @@ export function seccionDeLosFormatosDeCarrusel(fichas: readonly FichaDelEstudio[
   if (!fichas.length) return ''
   return [
     '## Formatos de carrusel (referencia)',
-    'Formatos que ya vimos funcionar en otros carruseles. La ficha describe cómo es y qué logra; no es una orden. Si uno le sirve a esta pieza, adáptalo y di por qué en tu «Por qué»; si no, sigue con tu idea.',
+    'Formatos que ya vimos funcionar en otros carruseles. La ficha describe cómo es y qué logra; no es una orden.',
     '',
     fichas.map(fichaLegible).join('\n\n'),
   ].join('\n')
