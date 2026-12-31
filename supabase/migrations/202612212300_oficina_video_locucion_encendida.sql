@@ -7,18 +7,22 @@
 --   · el paso `locucion_propuestas` justo ANTES de `borrador_video` (después del storyboard): graba la voz de cada propuesta y re-mide sus planos;
 --   · el paso `locucion` justo DESPUÉS de `aprobar_propuestas`: reusa la voz de la propuesta aprobada o la regraba si el dueño la cambió.
 --   Los dos con tope_usd 0. No toca los demás pasos, ni las indicaciones, ni las demás llaves de límites (`musica_propia` sigue apagada). version + 1.
--- Se niega con encargos vivos (salvo los parados esperando al dueño), si no hay exactamente una plantilla video_mesa, si `limites.video` no es un
+-- Se niega con CUALQUIER encargo vivo (abierto o en_paso, también los parados esperando al dueño: los pasos se cuentan por posición), si no hay exactamente una plantilla video_mesa, si `limites.video` no es un
 --   objeto, si la llave `limites.video.locucion` ya existe, si ya hay un paso de locución, si no hay exactamente un `borrador_video` y un
 --   `aprobar_propuestas`, o si el primer `imagenes_clave` no va antes del borrador y el borrador antes de aprobar.
 -- Reversa: reversas/202612212300_oficina_video_locucion_encendida_REVERSA.sql
 BEGIN;
 
+-- la tabla de encargos queda bloqueada hasta el COMMIT: nadie abre un encargo entre la guarda y el cambio
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.oficina_encargos IN SHARE MODE;
+
 DO $$
 BEGIN
-  IF EXISTS (SELECT 1 FROM public.oficina_encargos e WHERE e.estado IN ('abierto', 'en_paso') AND NOT (
-       EXISTS (SELECT 1 FROM public.oficina_turnos t WHERE t.encargo_id = e.id AND t.estado IN ('pendiente', 'corriendo') AND t.tipo = 'dueno')
-       AND NOT EXISTS (SELECT 1 FROM public.oficina_turnos t WHERE t.encargo_id = e.id AND t.estado IN ('pendiente', 'corriendo') AND t.tipo <> 'dueno'))) THEN
-    RAISE EXCEPTION '202612212300: hay encargos de la oficina vivos; esperar a que cierren';
+  -- 31-dic · ESTRICTA, sin excepción (CC6 21:38Z · CC7 21:41Z): mete/saca pasos y el motor guarda la posición por NÚMERO (`motor.ts` parte de
+  --   `e.ultimo + 1`); un encargo parado esperando al dueño quedaría corrido 2 lugares. Cualquier encargo abierto o en_paso, de cualquier familia, frena.
+  IF EXISTS (SELECT 1 FROM public.oficina_encargos e WHERE e.estado IN ('abierto', 'en_paso')) THEN
+    RAISE EXCEPTION '202612212300: hay encargos de la oficina vivos (también los que esperan al dueño); esperar a que cierren';
   END IF;
   IF (SELECT count(*) FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa') IS DISTINCT FROM 1 THEN
     RAISE EXCEPTION '202612212300: no hay exactamente una plantilla video_mesa';
@@ -61,7 +65,9 @@ UPDATE public.oficina_tipos_de_grupo t
          ) x),
        limites = jsonb_set(t.limites, '{video}', (t.limites->'video') || '{"locucion": true}'::jsonb),
        version = t.version + 1
- WHERE t.familia = 'video_mesa';
+ WHERE t.familia = 'video_mesa'
+   -- la misma guarda DENTRO del UPDATE: con un vivo no cambia ninguna fila y el chequeo de la versión de abajo lo niega
+   AND NOT EXISTS (SELECT 1 FROM public.oficina_encargos e WHERE e.estado IN ('abierto', 'en_paso'));
 
 DO $$
 BEGIN
