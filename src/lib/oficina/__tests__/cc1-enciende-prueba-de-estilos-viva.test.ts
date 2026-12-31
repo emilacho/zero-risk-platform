@@ -152,6 +152,7 @@ describe('202612311020 · la migración: solo la llave, con reversa y la guarda 
   it('🔴 el valor enciende con el booleano `true` y pide 3 estilos (el código enciende solo con `=== true`; "true" no encendería)', () => {
     expect(elUpdate(IDA)).toContain(`'{imagen_clave,prueba_de_estilos}', '{"encendido": true, "cuantos": 3}'::jsonb, true)`)
     expect(configDeLaPruebaDeEstilos(lim(encendida()))).toEqual({ encendido: true, cuantos: 3 })
+    for (const v of ['true', 1, false, null]) expect(configDeLaPruebaDeEstilos({ ...lim(VIVA), imagen_clave: { ...ic(VIVA), prueba_de_estilos: { encendido: v } } }).encendido, String(v)).toBe(false)
     expect(sinComentarios(IDA)).toContain(`IS DISTINCT FROM '{"encendido": true, "cuantos": 3}'::jsonb THEN\n    RAISE EXCEPTION '202612311020: la llave no quedó como {"encendido": true, "cuantos": 3}';\n  END IF;`)
   })
   it('🔴 la reversa devuelve los límites de la fila viva (sin la llave), sin tocar pasos', () => {
@@ -253,5 +254,19 @@ describe('la prueba de estilos · el motor entero con la plantilla viva', () => 
     expect(on.gastoAlDueno - off.gastoAlDueno).toBeCloseTo(on.prueba!.costo_usd, 6)
     // después del dueño, sin elegir otro estilo, lo mismo que apagada
     expect(on.finales).toEqual(off.finales)
+  })
+  it('🔴 SIN LUGAR EN EL TOPE del paso: con el tope justo para las imágenes de las propuestas, la prueba no pide ninguna, deja una ficha por estilo y la tarjeta va sin la comparación; la pieza cierra igual', async () => {
+    const off = await conLaViva(viva())
+    const n = off.borrador.length
+    const justa = encendida()
+    // el tope del paso, fijo: las imágenes de las propuestas caben, una más no (sin la parte por segundo)
+    justa.pasos = justa.pasos.map((p) => { if (p.clave !== 'imagenes_clave') return p; const { tope_usd_por_segundo: _fuera, ...resto } = p; return { ...resto, tope_usd: +(n * 0.014 + 0.007).toFixed(4) } })
+    const r = await conLaViva(justa)
+    expect(r.borrador).toEqual(off.borrador)
+    expect(r.prueba!.versiones.map((v) => (v as { url: unknown }).url)).toEqual([null, null, null])
+    expect(r.prueba!.costo_usd).toBe(0)
+    expect(r.fichas.map((f) => String(f.que))).toEqual(ESTILOS.map((k) => expect.stringContaining(`la prueba de estilos quedó sin «${CATALOGO_DE_ESTILOS.find((x) => x.clave === k)!.nombre}»: no cabía otra imagen en el tope del paso`)))
+    expect(r.tarjeta.prueba_de_estilos).toBeUndefined()
+    cerro(r)
   })
 })
