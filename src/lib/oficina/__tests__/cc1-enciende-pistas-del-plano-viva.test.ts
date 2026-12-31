@@ -1,8 +1,8 @@
 /**
  * 31-dic · ORDEN de Emilio 30-dic (B) · LISTA fila 7 · ENCENDER LAS PISTAS DEL PLANO en `video_mesa` (S4-01) · CC1 (ofrecida por CC5 a las 05:57Z) ·
  * herramienta del director, grupo (b). La migración `202612310620` pone SOLO `limites.video.pistas_del_plano: true` (molde de la fila 5 de CC5, letra por letra).
- * Sin base: se lee el SQL y se simula sobre la FOTO de la fila viva (`fixtures/video-mesa-fila-viva-v25-2026-12-31-pistas-del-plano.json`, video_mesa v25 de
- * 29 pasos, leída con GET el 31-dic a las 06:00Z, con el director, la corrida única, el animatic, la serie por etapas y la escalera ya puestos; 0 encargos vivos).
+ * Sin base: se lee el SQL y se simula sobre la FOTO de la fila viva (`fixtures/video-mesa-fila-viva-v26-2026-12-31-pistas-del-plano.json`, video_mesa v26 de
+ * 29 pasos, leída con GET el 31-dic a las 06:22Z, con el director, la corrida única, el animatic, la serie por etapas, la escalera y las referencias de estilo ya puestos; 0 encargos vivos).
  * Vara de 3 eslabones en seco con esa plantilla viva (el motor entero: mesa en memoria, brazo y render falsos):
  *  (1) lo VE: cada plano de la hoja del director pide «Sujeto:» y «Punto de luz:», y la caja suma la guía de curvas por intención;
  *  (2) lo USA: el sujeto y el punto de luz de cada plano de la aprobada se guardan con el guion; cada clip se pide armado por columnas (sujeto, cámara, luz,
@@ -38,7 +38,7 @@ const sinComentarios = (s: string): string => s.split('\n').filter((l) => !l.tri
 const elUpdate = (sql: string): string => /UPDATE public\.oficina_tipos_de_grupo g[\s\S]*?GET DIAGNOSTICS n = ROW_COUNT;/.exec(sinComentarios(sql))![0]
 
 type Fila = Plantilla & { familia: string; version: number; activo: boolean; clase: string }
-const VIVA = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'video-mesa-fila-viva-v25-2026-12-31-pistas-del-plano.json'), 'utf8')) as Fila
+const VIVA = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'video-mesa-fila-viva-v26-2026-12-31-pistas-del-plano.json'), 'utf8')) as Fila
 const viva = (): Fila => structuredClone(VIVA)
 const video = (f: Plantilla) => f.limites.video as Record<string, unknown>
 
@@ -146,14 +146,16 @@ const sinPistas = (r: Corrida) => {
 }
 
 describe('la plantilla viva de la prueba', () => {
-  it('es la de la base: video_mesa v25, 29 pasos, activa, con el director, la unión dirigida, la corrida única, el animatic, la serie por etapas y la escalera, y sin la llave de las pistas', () => {
-    expect(VIVA).toMatchObject({ familia: 'video_mesa', version: 25, activo: true, clase: 'video' })
+  it('es la de la base: video_mesa v26, 29 pasos, activa, con el director, la unión dirigida, la corrida única, el animatic, la serie por etapas, la escalera y las referencias de estilo, y sin la llave de las pistas', () => {
+    expect(VIVA).toMatchObject({ familia: 'video_mesa', version: 26, activo: true, clase: 'video' })
     expect(VIVA.pasos).toHaveLength(29)
     const claves = VIVA.pasos.map((p) => p.clave)
     for (const k of ['dirigir_planos', 'unir_dirigido', 'pedido', 'video', PASO_IMAGENES_CLAVE]) expect(claves, k).toContain(k)
     for (const k of ['director', 'corrida_unica', 'animatic', 'serie_por_etapas', 'escalera_de_la_historia']) expect(video(VIVA)[k], k).toBe(true)
     // pide 3 propuestas: la hoja es la de varias (la de una sola, que también pide las pistas, la cubre `s4-01-pistas-del-plano`)
     expect(video(VIVA).propuestas).toBe(3)
+    // la fila 6 puso su llave en `limites.imagen_clave`, no en `limites.video`
+    expect((VIVA.limites.imagen_clave as Record<string, unknown>).referencias_de_estilo).toBe(true)
     expect('pistas_del_plano' in video(VIVA)).toBe(false)
   })
 })

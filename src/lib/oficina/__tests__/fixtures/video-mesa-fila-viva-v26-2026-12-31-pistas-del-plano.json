@@ -637,7 +637,8 @@
       "borrador": {
         "size": "1024x1536",
         "quality": "low"
-      }
+      },
+      "referencias_de_estilo": true
     },
     "pie_de_foto_max": 2200,
     "tope_encargo_usd": 47.25,
@@ -655,7 +656,7 @@
   "max_rondas": 2,
   "tope_encargo_usd": 693.15,
   "activo": true,
-  "version": 25,
+  "version": 26,
   "creado_en": "2026-11-01T00:29:23.558816+00:00",
   "clase": "video"
 }
