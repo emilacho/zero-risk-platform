@@ -39,7 +39,8 @@ const SQL_DE_LA_IDA = IDA.split('\n').filter((l) => !l.trimStart().startsWith('-
 function aplicarLaIda(pl: Viva): Viva {
   const set = /SET limites = jsonb_set\(g\.limites, '\{([a-z_]+)\}', '([^']+)'::jsonb, true\), version = g\.version \+ 1/.exec(IDA)
   const donde = /WHERE g\.familia IN \(([^)]*)\)/.exec(IDA)
-  if (!set || !donde) throw new Error('la ida cambió de forma: no encuentro su SET o su WHERE')
+  // si la ida cambió de forma, la foto queda como está: la prueba de la ida (que exige su SET y su WHERE) cae con su nombre
+  if (!set || !donde) return pl
   const familias = donde[1].split(',').map((x) => x.trim().replace(/^'|'$/g, ''))
   if (!familias.includes(pl.familia)) return pl
   if (set[1] in pl.limites) throw new Error('la llave ya existe: la ida se niega')
