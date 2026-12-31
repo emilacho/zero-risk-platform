@@ -5,7 +5,8 @@
 --   cuando la suma pasaría lo que el modelo admite por clip; un plano con ensayo 3D abre la suya. Lector: `corridaUnicaEncendida`
 --   (src/lib/oficina/video/corrida.ts), con `=== true`, más la hoja (`mesa/pedidos.ts`) y los parámetros (`video/propuestas.ts`).
 -- Solo DATO: `limites.video.corrida_unica = true` en la fila de video_mesa. No toca pasos, indicaciones, tope, `activo` ni otra llave. version + 1.
--- Gasto: ninguno de más. Un clip que junta N planos dura lo mismo que los N clips sueltos (se cotiza por segundo); se pide UNA vez en vez de N.
+-- Gasto: el mismo. Un clip que junta N planos pide los mismos segundos, con el mismo modelo, resolución y proporción, que los N sueltos, y la tarifa
+--   del proveedor es lineal en los segundos (`costoDelPedido`, src/lib/video/higgsfield.ts); solo cambia el redondeo de cada pedido a la diezmilésima.
 -- GUARDA (ORDEN de Emilio 30-dic B): 0 encargos vivos de video_mesa, DENTRO del mismo UPDATE y con la tabla de encargos bloqueada hasta el COMMIT.
 -- NO APLICADA: solo con la certificación de otro CC y la aplicación de CC7 (salud 5 min antes y después).
 -- Reversa: supabase/reversas/202612310115_oficina_video_mesa_enciende_corrida_unica_REVERSA.sql

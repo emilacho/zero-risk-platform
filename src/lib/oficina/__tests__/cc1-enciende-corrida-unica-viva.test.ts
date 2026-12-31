@@ -20,6 +20,7 @@ import { TARGET_STEP_PRODUCIR } from '../sobre'
 import type { Plantilla } from '../tipos'
 import { LINEA_DE_CONTINUIDAD_DE_LA_HOJA } from '../video/continuidad'
 import { corridaUnicaEncendida } from '../video/corrida'
+import { costoDelPedido, type Tarifas } from '@/lib/video/higgsfield'
 import { CLIENTE, PARTE, crearMemoria } from './memoria'
 import { jugar, type Turno } from './mesa-arnes'
 import { crearMesaEnMemoria } from './mesa-memoria'
@@ -76,14 +77,14 @@ function servicioDeRender(): PuertoDeComposicionDeVideo {
   }
 }
 
-type Pedido = { clave: string; prompt: string }
+type Pedido = { clave: string; prompt: string; segundos: number; resolucion: string; relacion: string; modelo: string; videos: number }
 async function conLaViva(pl: Plantilla, p1: string[]) {
   const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
   const M = crearMemoria({ parte: escribirHoja(INSUMOS).texto_md, plantilla: structuredClone(pl) })
   M.P.mesa = crearMesaEnMemoria(TRAS_2012)
   const pedidos: Pedido[] = []
   const enviar = b.v.enviar.bind(b.v)
-  M.P.video = { ...b.v, async enviar(p) { pedidos.push({ clave: p.pedido.clave, prompt: String((p.pedido as { prompt?: unknown }).prompt ?? '') }); return enviar(p) } }
+  M.P.video = { ...b.v, async enviar(p) { { const x = p.pedido as unknown as Record<string, unknown>; pedidos.push({ clave: p.pedido.clave, prompt: String(x.prompt ?? ''), segundos: Number(x.segundos), resolucion: String(x.resolucion), relacion: String(x.relacion), modelo: String(x.modelo), videos: Array.isArray(x.videos) ? x.videos.length : 0 }) }; return enviar(p) } }
   M.P.componerVideo = servicioDeRender()
   const a = await abrirEncargo(M.P, { cuerpo: { parte_id: PARTE, brief_id: 'F1-S1-ig-r1', dry_run: false, familia: 'video_mesa' }, client_id: CLIENTE, target_step_id: TARGET_STEP_PRODUCIR })
   const id = String(a.cuerpo.encargo_id)
@@ -110,6 +111,12 @@ async function conLaViva(pl: Plantilla, p1: string[]) {
   const delVideo = ((art('video')?.planos ?? []) as Array<{ n: number }>).map((p) => p.n)
   return { ultima, integrar, pedidos, segundos, delVideo, enElVideo, art }
 }
+/** las dos formas de tarifa del proveedor (`costoDelPedido`, src/lib/video/higgsfield.ts): por segundo y por mil tokens (tokens ∝ ancho × alto × segundos) */
+const TARIFAS: Tarifas[] = [
+  { unidad: 'segundo', por_mil_tokens: { '480p': 0.05, '720p': 0.1, '1080p': 0.2 }, con_video_entrada: { '480p': 0.07, '720p': 0.14, '1080p': 0.28 }, texto: '' },
+  { unidad: 'mil_tokens', por_mil_tokens: { '480p': 0.0024, '720p': 0.0048, '1080p': 0.0096 }, con_video_entrada: { '480p': 0.0036, '720p': 0.0072, '1080p': 0.0144 }, texto: '' },
+]
+const costo = (t: Tarifas, ps: Pedido[]) => ps.reduce((s, p) => s + costoDelPedido(t, { resolucion: p.resolucion, relacion: p.relacion, segundos: p.segundos })!, 0)
 const cerro = (r: Awaited<ReturnType<typeof conLaViva>>) => {
   expect(r.ultima.cuerpo).toMatchObject({ accion: 'cerrado', estado: 'cerrado' })
   expect(((r.art('entrega')?.nombres ?? []) as string[]).some((x) => x.endsWith('.mp4'))).toBe(true)
@@ -205,6 +212,21 @@ describe('corrida única · los 3 eslabones con la plantilla viva', () => {
     for (const tramo of ['[0–4 s] el pan sale del horno', '[4–8 s] una mano parte el pan', '[8–12 s] la mesa puesta']) expect(on.pedidos[0].prompt, tramo).toContain(tramo)
     expect(on.delVideo).toEqual([1])
     cerro(on)
+  }, 120_000)
+  it('🔴 el precio: la corrida pide los mismos 12 s, con el mismo modelo, resolución y proporción que los 3 sueltos, y con las dos tarifas del proveedor cuesta lo mismo (salvo el redondeo a la diezmilésima)', async () => {
+    const on = await conLaViva(encendida(), QUE_CONTINUA)
+    const off = await conLaViva(VIVA, QUE_CONTINUA)
+    expect(on.pedidos.map((p) => p.segundos)).toEqual([12])
+    expect(off.pedidos.map((p) => p.segundos)).toEqual([4, 4, 4])
+    const forma = (p: Pedido) => [p.modelo, p.resolucion, p.relacion, p.videos]
+    for (const p of [...on.pedidos, ...off.pedidos]) expect(forma(p)).toEqual(forma(off.pedidos[0]))
+    expect(off.pedidos[0].videos).toBe(0)
+    for (const t of TARIFAS) {
+      const junto = costo(t, on.pedidos), sueltos = costo(t, off.pedidos)
+      expect(junto, t.unidad).toBeGreaterThan(0)
+      // el mismo precio: la fórmula es lineal en los segundos; solo cambia el redondeo de cada pedido a la diezmilésima (con tokens, 12 s dan US$ 1,2442 y 3 × 4 s, 1,2441)
+      expect(Math.abs(junto - sueltos), t.unidad).toBeLessThanOrEqual(0.0001 * off.pedidos.length)
+    }
   }, 120_000)
   it('🔴 la corrida se corta donde la mesa dice «Continúa: no»: [1, 2] en un pedido de 8 s y el 3 suelto', async () => {
     const on = await conLaViva(encendida(), DOS_Y_UNO)
