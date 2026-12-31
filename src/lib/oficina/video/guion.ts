@@ -27,6 +27,7 @@ import { avisosDelEstilo, leerEstilo, leerSello, type EstiloDeLaHoja } from './e
 import { efectosDelPlano, type EfectoDelPlano as EfectoDeSonido } from './sonido'
 import { revisarEscena, type EscenaDelPlano } from './ensayo-3d'
 import { esSerie, faltasDeLaSerie, leerEtapa, leerSerie, type EtapaDelPlano, type SerieDeEtapas } from './serie'
+import { esSonidoDeLosCortes, leerGolpeDelCorte, type PapelDelGolpe } from './golpe-del-corte'
 export { ROLES_DEL_PLANO }
 
 /** lo que escribió la dirección → la clave del rol (la misma de la biblioteca de planos de CC4, S2-2) si coincide; si no, el texto tal cual (guía, no lista cerrada) */
@@ -156,6 +157,8 @@ export interface TraduccionDeGuion {
   serie?: SerieDeEtapas
   /** 22-dic · Sprint 4 · S4-03 (b, c) · los niveles que declaró la mesa y lo de cada uno (en juego, la pregunta que abre y cierra), completos; solo con `limites.video.escalera_de_la_historia` · lo leen `guionLegible` y la revisión de calidad (solo lo declarado) */
   escalera?: EscaleraDeLaPieza
+  /** 30-dic · ORDEN de Emilio (C) · el sonido de los cortes que eligió la propuesta («## Sonido de los cortes»); solo con `limites.video.golpe_en_los_cortes` y los efectos encendidos */
+  golpe_del_corte?: PapelDelGolpe
 }
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -494,7 +497,7 @@ function personajesDelPlano(texto: string | undefined, declarados: PersonajeDeLa
   return { ids, no_hallados }
 }
 
-export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreguntas?: number; /** Sprint 2 · S2-1 · la duración aprobada es DATO de la plantilla (`limites.video.segundos_min/max`); sin ella, la de siempre (8–15 s) */ segundosMin?: number; segundosMax?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente: con ellas se revisa «## Estilo» (sin ellas, se lee pero no se avisa) */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña (clave del catálogo o «manual») */ estiloDeLaCampana?: string; /** 21-dic · M1 · `limites.video.pedido_como_el_video`: cada foto con su papel y «## Lo que no cambia» obligatorios; si faltan, la hoja vuelve a la mesa */ pedidoComoElVideo?: boolean; /** 22-dic · M10 (c) · `limites.video.ultimo_cuadro_continua`: lee «Continúa» de cada plano */ ultimoCuadroContinua?: boolean; /** 22-dic · M10 (b) · `limites.video.serie_por_etapas` (solo `true` exacto): se lee la serie por etapas */ seriePorEtapas?: boolean; /** 22-dic · S4-03 · `limites.video.escalera_de_la_historia`: lee la escalera y comprueba solo los niveles que la mesa declaró (en juego, pregunta y tensión, giro en el cuerpo) */ escaleraDeLaHistoria?: boolean; /** 22-dic · S4-01 · `limites.video.pistas_del_plano`: lee y comprueba «Sujeto:» y «Punto de luz:» de cada plano */ pistasDelPlano?: boolean } = {}): TraduccionDeGuion {
+export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreguntas?: number; /** Sprint 2 · S2-1 · la duración aprobada es DATO de la plantilla (`limites.video.segundos_min/max`); sin ella, la de siempre (8–15 s) */ segundosMin?: number; segundosMax?: number; /** 29-nov · M3 · las claves del catálogo de estilos vigente: con ellas se revisa «## Estilo» (sin ellas, se lee pero no se avisa) */ estilos?: readonly string[]; /** 30-nov · M15 · el estilo que fijó la guía de la campaña (clave del catálogo o «manual») */ estiloDeLaCampana?: string; /** 21-dic · M1 · `limites.video.pedido_como_el_video`: cada foto con su papel y «## Lo que no cambia» obligatorios; si faltan, la hoja vuelve a la mesa */ pedidoComoElVideo?: boolean; /** 22-dic · M10 (c) · `limites.video.ultimo_cuadro_continua`: lee «Continúa» de cada plano */ ultimoCuadroContinua?: boolean; /** 22-dic · M10 (b) · `limites.video.serie_por_etapas` (solo `true` exacto): se lee la serie por etapas */ seriePorEtapas?: boolean; /** 22-dic · S4-03 · `limites.video.escalera_de_la_historia`: lee la escalera y comprueba solo los niveles que la mesa declaró (en juego, pregunta y tensión, giro en el cuerpo) */ escaleraDeLaHistoria?: boolean; /** 22-dic · S4-01 · `limites.video.pistas_del_plano`: lee y comprueba «Sujeto:» y «Punto de luz:» de cada plano */ pistasDelPlano?: boolean; /** 30-dic · ORDEN (C) · `limites.video.golpe_en_los_cortes` con los efectos encendidos: lee «## Sonido de los cortes» */ golpeEnLosCortes?: boolean } = {}): TraduccionDeGuion {
   const maxP = o.maxPreguntas ?? 1
   const MIN = Number.isFinite(o.segundosMin) && (o.segundosMin as number) > 0 ? Math.round(o.segundosMin as number) : fichaPorOmision().segundos_min
   const MAX = Number.isFinite(o.segundosMax) && (o.segundosMax as number) >= MIN ? Math.round(o.segundosMax as number) : Math.max(MIN, fichaPorOmision().segundos_max)
@@ -510,10 +513,14 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
   const conSerie = o.seriePorEtapas === true
   const etapasIlegibles: number[] = []
   let subtitulos: TraduccionDeGuion['subtitulos']
+  // 30-dic · ORDEN (C) · el sonido de los cortes: solo con el interruptor (apagado, la sección no se ofrece y el guion se lee como hoy)
+  const conGolpe = o.golpeEnLosCortes === true
+  let golpe: PapelDelGolpe | null = null
   let tags: string[] = []
   const bloques: Seccion[] = []
   for (const s of todas) {
-    if (esAudio(s.titulo)) audio = limpiarTexto(s.lineas.join('\n'), true)
+    if (conGolpe && esSonidoDeLosCortes(s.titulo)) { const r = leerGolpeDelCorte(s.lineas); golpe = r.papel; if (r.aviso) avisos.push(r.aviso) }
+    else if (esAudio(s.titulo)) audio = limpiarTexto(s.lineas.join('\n'), true)
     else if (esPie(s.titulo)) pie = s.lineas.join('\n').trim()
     else if (esEtiquetas(s.titulo)) tags = hashtagsDe(s.lineas)
     else if (esPersonajes(s.titulo)) continue // Sprint 3 · T2 · se leen aparte (`leerPersonajes`)
@@ -721,7 +728,7 @@ export function traducirGuion(md: string, o: { preguntasHechas?: number; maxPreg
       for (const p of planos) delete p.etapa
     } else if (serie) serieValida = serie
   }
-  return { ok: true, ...(escalera ? { escalera } : {}), planos, segundos: total, audio, pie_de_foto: pie, hashtags: tags, fotos_ids: fotos, avisos, ...(estilo ? { estilo } : {}), ...(personajes.length ? { personajes } : {}), ...(subtitulos ? { subtitulos } : {}), ...(noCambia ? { no_cambia: noCambia } : {}), ...(estructura ? { estructura } : {}), ...(serieValida ? { serie: serieValida } : {}) }
+  return { ok: true, ...(escalera ? { escalera } : {}), planos, segundos: total, audio, pie_de_foto: pie, hashtags: tags, fotos_ids: fotos, avisos, ...(estilo ? { estilo } : {}), ...(personajes.length ? { personajes } : {}), ...(subtitulos ? { subtitulos } : {}), ...(noCambia ? { no_cambia: noCambia } : {}), ...(estructura ? { estructura } : {}), ...(serieValida ? { serie: serieValida } : {}), ...(golpe ? { golpe_del_corte: golpe } : {}) }
 }
 
 /**

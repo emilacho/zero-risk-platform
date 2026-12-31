@@ -13,6 +13,7 @@ import { BRIEF_GUIA_NO_REGLA } from '../brief'
 import { TITULOS_DEL_BRIEF, TITULOS_OBLIGATORIOS_DEL_BRIEF } from '../../cadena/brief-creativo'
 import { fichaPorOmision } from '../../video/parametros'
 import { lineaDeSonidoDeLaHoja } from '../video/sonido'
+import { SONIDO_DE_LOS_CORTES } from '../video/golpe-del-corte'
 import { LINEAS_DE_PISTAS_DE_LA_HOJA } from '../video/pistas'
 import { ESCALERA_DE_LA_PIEZA, LISTA_DE_REVISION_DEL_GUION } from '../video/escalera'
 import { LINEA_DE_CONTINUIDAD_DE_LA_HOJA } from '../video/continuidad'
@@ -210,6 +211,8 @@ export interface ParametrosDelVideo {
   material_grabado?: boolean
   /** 22-dic · Sprint 4 · S4-01 (a, b) · cada plano trae «Sujeto:» (con sus 3 momentos) y «Punto de luz:» (`limites.video.pistas_del_plano: true`) */
   pistas_del_plano?: boolean
+  /** 30-dic · ORDEN de Emilio (C) · la hoja ofrece «## Sonido de los cortes» (`limites.video.golpe_en_los_cortes: true`, con `sonido`): el director decide si la pieza lo lleva */
+  golpe_en_los_cortes?: boolean
   /** 22-dic · M10 (b) · la hoja puede llevar una serie por etapas con imagen guía y encuadre/luz fijos (`limites.video.serie_por_etapas: true`) */
   serie_por_etapas?: boolean
   /** 22-dic · Sprint 4 · S4-03 (a–e) · la escalera de la historia en la hoja (`limites.video.escalera_de_la_historia: true`) */
@@ -429,12 +432,13 @@ export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): s
         ...(v.serie_por_etapas === true ? SERIE_POR_ETAPAS : []),
         ...(v.escalera_de_la_historia === true ? ESCALERA_DE_LA_PIEZA : []),
         ...estiloDeLaPieza(v.guia, v.referencias_de_estilo === true),
+        ...(v.golpe_en_los_cortes === true && v.sonido === true ? SONIDO_DE_LOS_CORTES : []),
         PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true, v.ultimo_cuadro_continua === true || v.corrida_unica === true, v.modelo_3d === true, v.pistas_del_plano === true),
         '## Plano 2 · 3–8 s   (…una sección por plano)',
         ...cierreDeLaPieza(puedeComponerse(v)),
         ...cierreDeLasPropuestas(v.propuestas),
       ]
-    : [...PERSONAJES_DE_LA_PIEZA, ...loQueNoCambia(v), ...ESTRUCTURA_DE_LA_PIEZA, ...(v.serie_por_etapas === true ? SERIE_POR_ETAPAS : []), ...(v.escalera_de_la_historia === true ? ESCALERA_DE_LA_PIEZA : []), ...estiloDeLaPieza(v.guia, v.referencias_de_estilo === true), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true, v.ultimo_cuadro_continua === true || v.corrida_unica === true, v.modelo_3d === true, v.pistas_del_plano === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
+    : [...PERSONAJES_DE_LA_PIEZA, ...loQueNoCambia(v), ...ESTRUCTURA_DE_LA_PIEZA, ...(v.serie_por_etapas === true ? SERIE_POR_ETAPAS : []), ...(v.escalera_de_la_historia === true ? ESCALERA_DE_LA_PIEZA : []), ...estiloDeLaPieza(v.guia, v.referencias_de_estilo === true), ...(v.golpe_en_los_cortes === true && v.sonido === true ? SONIDO_DE_LOS_CORTES : []), PLANO_DE_LA_HOJA(1, '0–3 s', '', v.locucion === true, v.sonido === true, v.ensayo_3d === true, v.material_grabado === true, v.pedido_como_el_video === true, v.ultimo_cuadro_continua === true || v.corrida_unica === true, v.modelo_3d === true, v.pistas_del_plano === true), `## Plano 2 · 3–8 s   (…una sección por plano; el video dura ${dura} en total)`, ...cierreDeLaPieza(puedeComponerse(v)), '## Citas', 'A3 usé: <qué tomaste de ese aporte>', 'A5 descarté: <por qué no lo usaste>']
   return [
     variasPropuestas
       ? pedidoDePropuestas(v.propuestas, 'del video', 'concepto, duración, red, objetivo y su hoja de planos')
