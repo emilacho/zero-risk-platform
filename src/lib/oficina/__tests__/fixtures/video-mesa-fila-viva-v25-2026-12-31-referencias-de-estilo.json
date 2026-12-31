@@ -618,7 +618,8 @@
       "bloques_en_la_revision": true,
       "director_revisa_fichas": true,
       "duracion_por_omision_s": 15,
-      "ensayo_en_la_propuesta": true
+      "ensayo_en_la_propuesta": true,
+      "escalera_de_la_historia": true
     },
     "margen": 1156,
     "max_rondas": 2,
@@ -654,7 +655,7 @@
   "max_rondas": 2,
   "tope_encargo_usd": 693.15,
   "activo": true,
-  "version": 24,
+  "version": 25,
   "creado_en": "2026-11-01T00:29:23.558816+00:00",
   "clase": "video"
 }

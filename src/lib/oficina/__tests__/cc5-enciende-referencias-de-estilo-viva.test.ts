@@ -2,8 +2,8 @@
  * 31-dic · ORDEN de Emilio 30-dic (B) · LISTA fila 6 · ENCENDER LAS REFERENCIAS DE ESTILO en `video_mesa` (S4-09 a) · CC5 toma la fila de CC1 (Lenovo 03:16Z) ·
  * herramienta del director, grupo (b). La migración `202612310600` pone SOLO `limites.imagen_clave.referencias_de_estilo: true` (molde de la fila 2 de CC1;
  * OJO: la llave va en `limites.imagen_clave`, no en `limites.video`, porque así la lee `referenciasDeEstiloEncendidas`).
- * Sin base: se lee el SQL y se simula sobre la FOTO de la fila viva (`fixtures/video-mesa-fila-viva-v24-2026-12-31-referencias-de-estilo.json`, video_mesa v24 de 29 pasos, leída con GET el 31-dic
- * a las 04:12Z, con la corrida única, el animatic y la serie por etapas ya puestos; 0 encargos vivos).
+ * Sin base: se lee el SQL y se simula sobre la FOTO de la fila viva (`fixtures/video-mesa-fila-viva-v25-2026-12-31-referencias-de-estilo.json`, video_mesa v25 de 29 pasos, leída con GET el 31-dic
+ * a las 05:44Z, con la corrida única, el animatic, la serie por etapas y la escalera de la historia ya puestos; 0 encargos vivos).
  * Vara de 3 eslabones en seco con esa plantilla viva (el motor entero: mesa en memoria, brazo y render falsos):
  *  (1) lo VE: «## Estilo» de la hoja del director ofrece «Referencias de estilo:» (fotos propias, solo piezas ilustradas o animadas);
  *  (2) lo USA: la aprobada en acuarela con 2 fotos propias: cada imagen clave lleva las 2 referencias detrás de las suyas, el prompt dice que son solo de estilo,
@@ -38,7 +38,7 @@ const sinComentarios = (s: string): string => s.split('\n').filter((l) => !l.tri
 const elUpdate = (sql: string): string => /UPDATE public\.oficina_tipos_de_grupo g[\s\S]*?GET DIAGNOSTICS n = ROW_COUNT;/.exec(sinComentarios(sql))![0]
 
 type Fila = Plantilla & { familia: string; version: number; activo: boolean; clase: string }
-const VIVA = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'video-mesa-fila-viva-v24-2026-12-31-referencias-de-estilo.json'), 'utf8')) as Fila
+const VIVA = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'video-mesa-fila-viva-v25-2026-12-31-referencias-de-estilo.json'), 'utf8')) as Fila
 const viva = (): Fila => structuredClone(VIVA)
 const video = (f: Plantilla) => f.limites.video as Record<string, unknown>
 /** la llave de esta fila vive en `limites.imagen_clave` */
@@ -135,15 +135,16 @@ const sinReferencias = (r: Corrida) => {
 }
 
 describe('la plantilla viva de la prueba', () => {
-  it('es la de la base: video_mesa v24, 29 pasos, activa, con el director, la unión dirigida, la corrida única y el animatic y la serie por etapas, con `imagen_clave` como objeto y sin la llave de las referencias de estilo', () => {
-    expect(VIVA).toMatchObject({ familia: 'video_mesa', version: 24, activo: true, clase: 'video' })
+  it('es la de la base: video_mesa v25, 29 pasos, activa, con el director, la unión dirigida, la corrida única y el animatic, la serie por etapas y la escalera de la historia, con `imagen_clave` como objeto y sin la llave de las referencias de estilo', () => {
+    expect(VIVA).toMatchObject({ familia: 'video_mesa', version: 25, activo: true, clase: 'video' })
     expect(VIVA.pasos).toHaveLength(29)
     const claves = VIVA.pasos.map((p) => p.clave)
     for (const k of ['dirigir_planos', 'unir_dirigido', 'pedido', 'video']) expect(claves, k).toContain(k)
     expect(video(VIVA).director).toBe(true)
-    // la v24 ya trae la corrida única (fila 2, la que agrupa los planos que continúan y caben en un clip), el animatic (fila 26) y la serie por etapas; pide 3 propuestas y tiene imágenes clave
+    // la v25 ya trae la corrida única (fila 2, la que agrupa los planos que continúan y caben en un clip), el animatic (fila 26) y la serie por etapas; pide 3 propuestas y tiene imágenes clave
     expect(video(VIVA).animatic).toBe(true)
     expect(video(VIVA).serie_por_etapas).toBe(true)
+    expect(video(VIVA).escalera_de_la_historia).toBe(true)
     expect(video(VIVA).corrida_unica).toBe(true)
     expect(claves).toContain(PASO_IMAGENES_CLAVE)
     expect(video(VIVA).propuestas).toBe(3)
