@@ -122,6 +122,8 @@ describe('la plantilla viva de la prueba', () => {
     const claves = VIVA.pasos.map((p) => p.clave)
     for (const k of ['dirigir_planos', 'unir_dirigido', 'pedido', 'video']) expect(claves, k).toContain(k)
     expect(video(VIVA).director).toBe(true)
+    // pide 3 propuestas: la hoja es la de varias propuestas (la de una sola, que también lleva «Continúa», la cubre `m10a-corrida-unica`)
+    expect(video(VIVA).propuestas).toBe(3)
     expect('corrida_unica' in video(VIVA)).toBe(false)
   })
 })
