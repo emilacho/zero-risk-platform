@@ -87,6 +87,8 @@ describe('el catálogo (puro)', () => {
     expect(s).toMatch(/no es una orden/)
     // 31-dic · observación de CC5 y regla de Emilio del 23-dic (bibliotecas: descripción, sin reglas de uso): el aviso no le dice a la mesa qué hacer con la ficha
     expect(s).not.toMatch(/adáptalo|di por qué|sigue con tu idea/)
+    // f18 de CC5: la regla de uso con otras palabras tampoco entra; el aviso se compara entero
+    expect(s.split('\n')[1]).toBe('Formatos que ya vimos funcionar en otros carruseles. La ficha describe cómo es y qué logra; no es una orden.')
     expect(s).toContain(FICHA)
     expect(seccionDeLosFormatosDeCarrusel([])).toBe('')
   })
