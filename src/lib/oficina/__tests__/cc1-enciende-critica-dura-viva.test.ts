@@ -206,6 +206,10 @@ describe('202612310930 · la migración: solo la llave, con reversa y la guarda 
       expect(s.trim().startsWith('BEGIN;')).toBe(true)
       expect(s).toContain('LOCK TABLE public.oficina_encargos IN SHARE MODE;')
       expect(s.indexOf('LOCK TABLE public.oficina_encargos')).toBeLessThan(s.indexOf('UPDATE public.oficina_tipos_de_grupo'))
+      // la fila de video_mesa también queda tomada hasta el COMMIT (🟡 de CC4, s12)
+      const fila = `SELECT 1 FROM public.oficina_tipos_de_grupo WHERE familia = 'video_mesa' FOR UPDATE;`
+      expect(s).toContain(fila)
+      expect(s.indexOf(fila)).toBeLessThan(s.indexOf('UPDATE public.oficina_tipos_de_grupo'))
       expect(elUpdate(sql)).toContain(`WHERE g.familia = 'video_mesa'`)
       expect(elUpdate(sql)).toContain(`AND NOT EXISTS (SELECT 1 FROM public.oficina_encargos e WHERE e.estado IN ('abierto', 'en_paso') AND e.familia = 'video_mesa');`)
       expect(s).toMatch(/IF n <> 1 THEN\n {4}RAISE EXCEPTION '202612310930[^']*'[^;]*;\n {2}END IF;/)
