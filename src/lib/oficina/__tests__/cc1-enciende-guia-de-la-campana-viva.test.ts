@@ -25,7 +25,7 @@ import { crearMesaEnMemoria } from './mesa-memoria'
 import { BRIEF_CARRUSEL, LAMINAS_OK, jugar, parteCon, seccionesDeLaminas, type Turno } from './mesa-arnes'
 
 type Viva = Plantilla & { familia: string; version: number; activo: boolean }
-const leer = (f: string): string => fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', f), 'utf-8')
+const leer = (f: string): string => fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', f), 'utf-8').replace(/\r\n/g, '\n')
 const foto = (f: string): Viva => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', f), 'utf-8')) as Viva
 const VIVA_POST = foto('post-mesa-viva-v6-2026-12-30.json')
 const VIVA_CARR = foto('carrusel-mesa-viva-v6-2026-12-31-formatos-de-carrusel.json')
