@@ -214,6 +214,8 @@ export interface ParametrosDelVideo {
   serie_por_etapas?: boolean
   /** 22-dic · Sprint 4 · S4-03 (a–e) · la escalera de la historia en la hoja (`limites.video.escalera_de_la_historia: true`) */
   escalera_de_la_historia?: boolean
+  /** 31-dic · S4-03 (g) · formato «explicador»: «## Subtítulos» ofrece el estilo «en caja» (`limites.video.formato_explicador: true`); la mesa decide si lo usa */
+  formato_explicador?: boolean
   /** 22-dic · Sprint 4 · S4-09 (a) · `limites.imagen_clave.referencias_de_estilo: true`: «## Estilo» ofrece «Referencias de estilo» (2 a 5 fotos propias, solo piezas ilustradas) */
   referencias_de_estilo?: boolean
   /** 22-dic · Sprint 3 · M10 (c) · «Continúa» en cada plano de la hoja (`limites.video.ultimo_cuadro_continua: true`) */
@@ -403,11 +405,16 @@ export const CRITERIO_DE_COMPOSICION = [
   '- El movimiento de la pieza va hacia un mismo lado de principio a fin; cambiar de dirección pide una causa que se vea (un golpe, un giro de la historia).',
   '- Antes del momento clave, un respiro corto (medio segundo): la acción, la pausa, el resultado. Saltar de la acción al resultado le quita fuerza.',
 ]
-/** lo que la hoja suma cuando la pieza puede componerse: los subtítulos y, debajo, el criterio */
-const SUBTITULOS_DE_LA_PIEZA = [...LINEAS_DE_SUBTITULOS, ...CRITERIO_DE_COMPOSICION]
 /** 30-nov · con varias propuestas el dueño puede elegir «con texto animado» al aprobar: la hoja ofrece los subtítulos aunque la plantilla no componga */
 const puedeComponerse = (v: ParametrosDelVideo): ParametrosDelVideo => (v.propuestas > 1 ? { ...v, componer: true } : v)
-const cierreDeLaPieza = (v: ParametrosDelVideo) => [...CIERRE_DE_LA_PIEZA.slice(0, 2), ...(v.componer ? SUBTITULOS_DE_LA_PIEZA : []), ...CIERRE_DE_LA_PIEZA.slice(2)]
+/**
+ * 31-dic · S4-03 (g) · formato «explicador» (Emilio 22-dic: «palabra actual resaltada»; Lenovo 31-dic 00:12Z) · con `limites.video.formato_explicador`, la línea de
+ * los subtítulos ofrece «Estilo: en caja» con lo que hace. Es una herramienta, no una regla (principio de Emilio 23-dic): la mesa la usa si le sirve a la pieza.
+ */
+export const ESTILO_EN_CAJA_DE_LOS_SUBTITULOS = '(opcional, en la misma línea) · Estilo: en caja   (la palabra que suena va dentro de una caja del color de la marca, las ya dichas quedan blancas y las que todavía no suenan, apagadas y borrosas: se lee como un explicador que avanza palabra por palabra; sin «Estilo», el subtítulo de siempre)'
+/** lo que la hoja suma cuando la pieza puede componerse: los subtítulos (y, con el formato explicador, su estilo) y, debajo, el criterio */
+const subtitulosDeLaPieza = (v: ParametrosDelVideo) => [...LINEAS_DE_SUBTITULOS, ...(v.formato_explicador === true ? [ESTILO_EN_CAJA_DE_LOS_SUBTITULOS] : []), ...CRITERIO_DE_COMPOSICION]
+const cierreDeLaPieza = (v: ParametrosDelVideo) => [...CIERRE_DE_LA_PIEZA.slice(0, 2), ...(v.componer ? subtitulosDeLaPieza(v) : []), ...CIERRE_DE_LA_PIEZA.slice(2)]
 
 /** T8 · 31-oct · el GUION del video corto (la mesa lo escribe; el brazo lo filma tal cual) · Sprint 2 · S2-1: la HOJA DE PLANOS y, si la plantilla lo pide, N propuestas */
 export function convencionDelGuion(v: ParametrosDelVideo = VIDEO_POR_OMISION): string {

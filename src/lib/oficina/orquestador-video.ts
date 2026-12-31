@@ -159,6 +159,8 @@ interface EnvioGuardado { request_id: string; status: string; costo_estimado_usd
 /** 18-nov · T5 tramo 3 · se enciende por la plantilla (`limites.video.componer: true`); apagado => el video unido sale como hoy */
 export const componerEncendido = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { componer?: unknown }).componer === true
 /** 16-dic · OBSERVACIÓN de Emilio (muestra 06) · cada texto de plano entra (sube y aparece); se enciende por la plantilla (`limites.video.entrada_del_texto: true`) */
+/** 31-dic · S4-03 (g) · formato «explicador» (`limites.video.formato_explicador`): APAGADO salvo `true` */
+export const formatoExplicadorEncendido = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { formato_explicador?: unknown }).formato_explicador === true
 export const entradaDelTextoEncendida = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { entrada_del_texto?: unknown }).entrada_del_texto === true
 /** 21-dic · M4 (1) · los efectos con nombre se dibujan encima del video; se enciende por la plantilla (`limites.video.efectos_encima: true`, solo el booleano) */
 export const efectosEncimaEncendidos = (pl: Plantilla): boolean => ((pl.limites.video ?? {}) as { efectos_encima?: unknown }).efectos_encima === true
@@ -1894,6 +1896,13 @@ async function seguirComponiendo(P: Puertos, enc: Encargo, c: ComposicionGuardad
       const leida = await P.almacen.leerPlantilla(enc.familia)
       const pl = leida?.plantilla
       return !!pl && efectosEncimaEncendidos(pl)
+    },
+    // 31-dic · S4-03 (g) · el subtítulo «en caja»: lo pidió la mesa en «## Subtítulos» Y la plantilla lo enciende (se lee solo al pedir el render; apagado si no se puede leer)
+    async subtituloEnCaja() {
+      if (g?.subtitulos?.estilo !== 'en_caja') return false
+      const leida = await P.almacen.leerPlantilla(enc.familia)
+      const pl = leida?.plantilla
+      return !!pl && formatoExplicadorEncendido(pl)
     },
   }
   const p = await pasoDeComposicion(P, enc, c, ctx, ahora)

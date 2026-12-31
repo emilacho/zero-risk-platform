@@ -42,6 +42,11 @@ export interface PedidoDeVideoCompuesto {
   /** 10-dic · la familia de los subtítulos (`familiaDeSubtitulos`: la del titular si es legible, si no una sans gruesa) · sin ella, la del titular */
   fuente_subtitulos?: string
   /**
+   * 31-dic · S4-03 (g) · formato «explicador» (Emilio 22-dic: «palabra actual resaltada»; Lenovo 31-dic 00:12Z (b)) · «en caja»: la palabra que suena va en una caja
+   * del color de acento (letra en contraste), las ya dichas quedan blancas y las que todavía no suenan, apagadas. Sin él, el subtítulo de siempre
+   */
+  estilo_de_subtitulo?: 'en_caja'
+  /**
    * 1-dic · «súmale todo» parte 1 (CC4) · la línea de animación: cambios por capa (`camara` = el video, `texto-N`, `sub-N`, `cierre`).
    * Sin ellas (o si ninguna cuadra), la composición sale idéntica a la de siempre.
    */
@@ -145,6 +150,11 @@ export function luminancia(c: string): number | null {
  *    (luminancia entre 0,2 y 0,85), en este orden: botón, etiqueta, franja (fondo y luego texto). Si ninguno sirve, blanco.
  *  · BORDE: el color más oscuro de la marca si es casi negro (luminancia ≤ 0,05); si no, casi negro.
  */
+/** 31-dic · S4-03 (g) · cuánto se borran las palabras que todavía no suenan, en «en caja» (fracción del tamaño de la letra; DATO: lo afina Emilio con el boceto) */
+export const BORROSO_DE_LAS_QUE_FALTAN = 0.03
+/** la letra sobre la caja: oscura si el acento es claro, blanca si es oscuro */
+export const letraSobreLaCaja = (acento: string): string => ((luminancia(acento) ?? 0) > 0.5 ? '#111111' : '#ffffff')
+
 export function coloresDeSubtitulo(d: DisenoDeAnuncio): { acento: string; borde: string } {
   const candidatos = [d.boton.fondo, d.etiqueta.fondo, d.franja.fondo, d.boton.texto, d.etiqueta.texto, d.franja.texto]
   const conLuz = candidatos.map((c) => ({ c, l: luminancia(c) })).filter((x): x is { c: string; l: number } => x.l !== null)
@@ -254,15 +264,20 @@ body{font-family:'${fCuerpo}',sans-serif;-webkit-font-smoothing:antialiased}
 .titular{font-family:'${fTitular}',sans-serif;font-weight:700;line-height:1.05;color:#ffffff;text-align:${alinear};text-shadow:0 2px 12px rgba(0,0,0,0.55);margin-bottom:${Math.round(W * 0.018)}px;overflow-wrap:anywhere}
 .bajada{font-size:${Math.round(util * 0.042)}px;line-height:1.3;color:#ffffff;text-align:${alinear};text-shadow:0 2px 12px rgba(0,0,0,0.55);margin-bottom:${Math.round(W * 0.03)}px}${tramos.length ? `
 .sub{position:absolute;left:${m}px;width:${util}px;${lugarSub};text-align:center;font-family:'${fSub}',sans-serif;font-weight:700;font-size:${tamSub}px;line-height:1.15;color:#ffffff;-webkit-text-stroke:${2 * bordeSub}px ${cs.borde};paint-order:stroke fill;text-shadow:0 2px 10px rgba(0,0,0,0.45);overflow:visible;overflow-wrap:normal}
-.sub .ya{color:${cs.acento}}` : ''}
+.sub .ya{color:${cs.acento}}${p.estilo_de_subtitulo === 'en_caja' ? `
+.sub.caja .p{display:inline-block;padding:0 ${Math.round(tamSub * 0.12)}px;border-radius:${Math.round(tamSub * 0.12)}px}
+.sub.caja .ya{background:${cs.acento};color:${letraSobreLaCaja(cs.acento)};-webkit-text-stroke:0}
+.sub.caja .falta{color:rgba(255,255,255,0.55);background:rgba(120,120,120,0.35);-webkit-text-stroke:0;filter:blur(${Math.max(1, Math.round(tamSub * BORROSO_DE_LAS_QUE_FALTAN))}px)}` : ''}` : ''}
 .boton{padding:${Math.round(W * 0.018)}px ${Math.round(W * 0.04)}px;border-radius:999px;background:${color(d.boton.fondo, '#111111')};color:${color(d.boton.texto, '#ffffff')};font-size:${Math.round(W * 0.036)}px;font-weight:700}`
 
   const capa = (id: string, clase: string, desde: number, hasta: number, pista: number, dentro: string, estilo = '') =>
     `<div id="${id}" class="clip ${clase}" data-start="${s(desde)}" data-duration="${s(hasta - desde)}" data-track-index="${pista}"${estilo ? ` style="${estilo}"` : ''}>${dentro}</div>`
   // 13-dic · un grupo que se corre para no tapar una cara (solo en vertical): su centro a otra altura; el `translate` de `.sub` lo sigue centrando
   const lugarDelGrupo = (t: TramoDeSubtitulo): string => (vertical && t.zona ? `top:${Math.round(H * ALTURA_DE_SUBTITULO_POR_ZONA[t.zona])}px` : '')
-  const subs = tramos.map((t, i) => capa(`sub-${i + 1}`, 'sub', t.desde, t.hasta, 3,
-    t.palabras.map((w, k) => `<span class="p${k === t.resaltada ? ' ya' : ''}">${escaparHtml(w)}</span>`).join(' '), lugarDelGrupo(t))).join('')
+  // 31-dic · S4-03 (g) · «en caja»: además de la que suena (`ya`), las que todavía no suenan llevan `falta` (las ya dichas, como siempre)
+  const enCaja = p.estilo_de_subtitulo === 'en_caja'
+  const subs = tramos.map((t, i) => capa(`sub-${i + 1}`, enCaja ? 'sub caja' : 'sub', t.desde, t.hasta, 3,
+    t.palabras.map((w, k) => `<span class="p${k === t.resaltada ? ' ya' : enCaja && k > t.resaltada ? ' falta' : ''}">${escaparHtml(w)}</span>`).join(' '), lugarDelGrupo(t))).join('')
   let cierre = ''
   if (c) {
     const titular = limpio(c.titular)

@@ -74,6 +74,8 @@ export interface EntradaDelVideoCompuesto {
   editado?: { textos: TextoDelPlano[]; cierre: CierreDelVideo | null }
   /** 10-dic · botón «Subtítulos» · el dueño pidió subtítulos sin texto animado: solo los subtítulos (sin textos, sin cierre ni logo) */
   solo_subtitulos?: boolean
+  /** 31-dic · S4-03 (g) · el subtítulo «en caja» del formato explicador (ya cruzado con la llave de la plantilla); sin él, el de siempre */
+  estilo_de_subtitulo?: 'en_caja'
 }
 
 export type VideoCompuestoArmado =
@@ -127,7 +129,8 @@ function armarLoEditado(x: EntradaDelVideoCompuesto, ed: NonNullable<EntradaDelV
 /** 21-dic · M4 (2) · 🟡 de CC6/CC7 en #1388 · si la pieza no se compone, los efectos pedidos no salen: se avisa (nada en silencio) */
 export function armarVideoCompuesto(x: EntradaDelVideoCompuesto): VideoCompuestoArmado {
   const r = armar(x)
-  if (r.ok) return r
+  // 31-dic · S4-03 (g) · el estilo «en caja» solo cuando el pedido lleva subtítulos (los 3 caminos: guion, lo editado y solo subtítulos)
+  if (r.ok) return x.estilo_de_subtitulo === 'en_caja' && r.pedido.subtitulos?.length ? { ...r, pedido: { ...r.pedido, estilo_de_subtitulo: 'en_caja' } } : r
   const a = avisoDeEfectosQueNoSalen(x.planos, 'la pieza no se compone')
   return a ? { ...r, avisos: [a] } : r
 }
