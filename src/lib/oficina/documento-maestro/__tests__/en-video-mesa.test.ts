@@ -14,6 +14,7 @@ import {
   ARTEFACTO_DOCUMENTO_MAESTRO,
   conDocumentoMaestroEncendido,
   documentoDelEncargo,
+  esTurnoDelDocumento,
   FUNCION_ABRIR_DOCUMENTO,
   integrarTurno,
   notasDelDirectorPorPlano,
@@ -24,6 +25,7 @@ import {
   pedidoDelDocumento,
   pasosDelDocumento,
   planosConLaDireccion,
+  respuestaIlegibleDelDirector,
   RESERVA_POR_PIEZA_DEL_DOCUMENTO_USD,
   TOPE_DEL_TURNO_DEL_DOCUMENTO_USD,
   type DocumentoDelEncargo,
@@ -117,6 +119,13 @@ describe('fila 29 · los turnos del director', () => {
   it('sin la respuesta del director, queda anotado', () => {
     const d = integrarTurno(estado({ [ARTEFACTO_DOCUMENTO_MAESTRO]: abrir(estado()) }), encendida, 'vision').res.artefacto as unknown as DocumentoDelEncargo
     expect(d.problemas).toContain('el director no entregó su turno «vision»')
+  })
+
+  it('una respuesta que el motor guardó como ilegible queda anotada con sus errores', () => {
+    const d = integrarTurno(estado({ [ARTEFACTO_DOCUMENTO_MAESTRO]: abrir(estado()), [PASO_DIRECTOR_VISION]: respuestaIlegibleDelDirector(['$: no es JSON']) }), encendida, 'vision').res.artefacto as unknown as DocumentoDelEncargo
+    expect(d.problemas).toEqual(['el director entregó su turno «vision» ilegible: $: no es JSON'])
+    expect(d.turnos ?? []).toEqual([])
+    expect(esTurnoDelDocumento(PASO_DIRECTOR_VISION) && esTurnoDelDocumento(PASO_DIRECTOR_PLANOS) && !esTurnoDelDocumento(PASO_DOCUMENTO_VISION)).toBe(true)
   })
 
   it('apagada, integrar pasa de largo sin documento', () => {
