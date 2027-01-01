@@ -142,6 +142,8 @@ describe('fila 29 · el documento maestro con la viva encendida · los 3 eslabon
     expect(r.duenos).toBe(1)
     expect(pedidosAlDirector.map((t) => (esDel(t, PASO_DIRECTOR_VISION) ? 'vision' : 'planos'))).toEqual(['vision', 'planos'])
     expect(pedidosAlDirector[0].task).toContain('la sección 2 (tratamiento) y la 4 (referencias fijas)')
+    expect(pedidosAlDirector[1].task).toContain('escribe SOLO la sección 8 (lista de planos)')
+    expect(pedidosAlDirector[1].task).not.toContain('la sección 2 (tratamiento) y la 4 (referencias fijas)')
     const d = doc(r)!
     expect(d).toMatchObject({ abierto: true, propuesta_id: 'P1', turnos: ['vision', 'planos'] })
     expect(d.problemas ?? []).toEqual([])
@@ -167,6 +169,24 @@ describe('fila 29 · el documento maestro con la viva encendida · los 3 eslabon
     expect(p.ultima.cuerpo).toMatchObject({ accion: 'esperar_dueno', turno: { paso: 'aprobar_propuestas' } })
     expect((M.encargos.get(id)!.estado_del_motor.artefactos as Record<string, unknown>)[ARTEFACTO_DOCUMENTO_MAESTRO]).toBeUndefined()
     expect(JSON.stringify(p.ultima.cuerpo)).not.toContain('documento_maestro')
+  })
+
+  it('🔴 (3) en ensayo (dry_run): el motor le pasa el ensayo al paso, el documento no se abre y el director no corre', async () => {
+    const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
+    const M = crearMemoria({ parte: escribirHoja(INSUMOS).texto_md, plantilla: structuredClone(ENCENDIDA) })
+    M.P.mesa = crearMesaEnMemoria(TRAS_2012)
+    M.P.video = b.v
+    M.P.componerVideo = servicioDeRender()
+    const a = await abrirEncargo(M.P, { cuerpo: { parte_id: PARTE, brief_id: 'F1-S1-ig-r1', dry_run: true, familia: 'video_mesa' }, client_id: CLIENTE, target_step_id: TARGET_STEP_PRODUCIR })
+    const id = String(a.cuerpo.encargo_id)
+    const turnos: Turno[] = []
+    const responder = (t: Turno) => { turnos.push(t); return t.tipo === 'integrar' || t.tipo === 'devolver_citas' ? { texto: [PROPUESTA(1), PROPUESTA(2), PROPUESTA(3), ...CITAS].join(S) } : t.tipo === 'dirigir' ? { texto: 'Idea rectora: el pan.' } : t.paso === PASO_REVISAR_IMAGENES_CLAVE ? { texto: LIMPIA } : dirige(t) }
+    const p = await jugar(M, id, a, responder, 150)
+    expect(p.ultima.cuerpo).toMatchObject({ accion: 'esperar_dueno', turno: { paso: 'aprobar_propuestas' } })
+    await jugar(M, id, await recibirDecisionDelDueno(M.P, id, { decision: 'aprobar', ronda: 1, propuesta_id: 'P1' }), responder, 150)
+    const d = (M.encargos.get(id)!.estado_del_motor.artefactos as Record<string, { datos: unknown } | undefined>)[ARTEFACTO_DOCUMENTO_MAESTRO]?.datos
+    expect(d).toEqual({ abierto: false, omitido: 'ensayo' })
+    expect(turnos.filter((t) => esDel(t, PASO_DIRECTOR_VISION) || esDel(t, PASO_DIRECTOR_PLANOS))).toEqual([])
   })
 
   it('🔴 (3) apagada (la viva de hoy): ningún turno del director, ningún documento y los planos como hoy', async () => {

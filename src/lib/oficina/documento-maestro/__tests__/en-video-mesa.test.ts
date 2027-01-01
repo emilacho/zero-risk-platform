@@ -134,6 +134,12 @@ describe('fila 29 · los turnos del director', () => {
     expect(esTurnoDelDocumento(PASO_DIRECTOR_VISION) && esTurnoDelDocumento(PASO_DIRECTOR_PLANOS) && !esTurnoDelDocumento(PASO_DOCUMENTO_VISION)).toBe(true)
   })
 
+  it('con la llave apagada no integra aunque haya un documento abierto y una visión válida (apagar a mitad de camino deja el documento como estaba)', () => {
+    const d0 = abrir(estado())
+    const d = integrarTurno(estado({ [ARTEFACTO_DOCUMENTO_MAESTRO]: d0, [PASO_DIRECTOR_VISION]: vision }), plViva, 'vision').res.artefacto as unknown as DocumentoDelEncargo
+    expect(d).toEqual(d0)
+  })
+
   it('apagada, integrar pasa de largo sin documento', () => {
     expect(integrarTurno(estado(), plViva, 'vision').res.artefacto).toEqual({ abierto: false, omitido: 'apagado' })
   })
