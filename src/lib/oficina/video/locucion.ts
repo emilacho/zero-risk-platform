@@ -21,7 +21,7 @@ import type { Encargo, Puertos } from '../puertos'
 import type { Ficha } from '../tipos'
 import type { Plano } from './guion'
 import { aprobacionDe } from './aprobacion'
-import { costoDeLaLocucion, vozDeLaBiblioteca } from '../../voz/biblioteca'
+import { costoDeLaLocucion, costoPorCaracteres, vozDeLaBiblioteca } from '../../voz/biblioteca'
 import { controlesParaElMotor, type ControlesAplicados, type ExpresionDeLaVoz } from '../../voz/controles'
 
 export const FUNCION_LOCUCION = 'locucion'
@@ -38,7 +38,10 @@ export const CARACTERES_POR_SEGUNDO_AL_ESTIMAR = 12
 /** lo que costaría, como mucho, leer esos textos con una voz de pago (0 si la voz es gratis o no está en la biblioteca) */
 export function costoEstimadoDeLaLocucion(voz: string, textos: string[]): number {
   const v = vozDeLaBiblioteca(voz)
-  if (!v || v.costo_por_minuto_usd <= 0) return 0
+  if (!v) return 0
+  // 01-ene · fila 14 + 10 · una voz que cobra por carácter (fal) se estima EXACTA: lo que costará es lo que dice el texto, sin adivinar la velocidad de lectura
+  if ((v.costo_por_mil_caracteres_usd ?? 0) > 0) return costoPorCaracteres(v, textos.join(''))
+  if (v.costo_por_minuto_usd <= 0) return 0
   const segundos = textos.reduce((s, t) => s + t.length, 0) / CARACTERES_POR_SEGUNDO_AL_ESTIMAR
   return costoDeLaLocucion(v, segundos)
 }
@@ -142,8 +145,9 @@ export async function vozDeLaPieza(P: Puertos, enc: Encargo): Promise<{ perfil: 
  * 22-dic · S4-16 (b) · los controles de la voz (expresión, idioma, ritmo) que admite su motor: `conControles` va al servicio y al artefacto;
  * `avisos` nombra cada control que el motor no admite. Sin controles = `{}` (lo de siempre). Lo usan los dos pasos que graban la voz.
  */
-export function controlesDeLaVoz(perfil: Pick<PerfilDeVoz, 'motor' | 'expresion' | 'idioma' | 'ritmo'>): { conControles: { controles?: ControlesAplicados }; avisos: string[] } {
-  const { aplicados, avisos } = controlesParaElMotor(perfil.motor, { expresion: perfil.expresion, idioma: perfil.idioma, ritmo: perfil.ritmo })
+export function controlesDeLaVoz(perfil: Pick<PerfilDeVoz, 'motor' | 'expresion' | 'idioma' | 'ritmo'> & { voz?: string }): { conControles: { controles?: ControlesAplicados }; avisos: string[] } {
+  // 01-ene · fila 14 + 10 · la voz va para fal: MiniMax y ElevenLabs admiten controles distintos
+  const { aplicados, avisos } = controlesParaElMotor(perfil.motor, { expresion: perfil.expresion, idioma: perfil.idioma, ritmo: perfil.ritmo }, perfil.voz)
   return { conControles: aplicados.expresion || aplicados.idioma || aplicados.ritmo !== undefined ? { controles: aplicados } : {}, avisos }
 }
 

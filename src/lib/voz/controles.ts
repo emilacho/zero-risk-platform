@@ -10,7 +10,8 @@
  *    más ágil»); Chatterbox lo aplica DESPUÉS de generar, cambiando la velocidad sin cambiar el tono (`atempo` en `services/voz-fija`), solo entre
  *    0,9 y 1,1; fuera de ese rango, o en Kokoro (que usa su `velocidad`), aviso, nunca en silencio.
  */
-import type { MotorDeVoz } from './biblioteca'
+import { vozDeLaBiblioteca, type MotorDeVoz } from './biblioteca'
+import { IDIOMAS_DE_MINIMAX } from './fal'
 
 export type ExpresionDeLaVoz = 'sobria' | 'media' | 'viva'
 export const EXPRESIONES_DE_LA_VOZ: readonly ExpresionDeLaVoz[] = ['sobria', 'media', 'viva']
@@ -62,23 +63,27 @@ export function instruccionParaOpenAI(c: ControlesAplicados): string {
  * qué controles se aplican con ese motor y qué avisos quedan. Lo que es igual a hoy no se manda (así la misma locución sigue siendo la misma
  * y la voz fija la recoge del mismo pedido); lo que el motor no puede hacer → aviso con el nombre del control.
  */
-export function controlesParaElMotor(motor: MotorDeVoz, c: ControlesDeLaVoz): { aplicados: ControlesAplicados; avisos: string[] } {
+export function controlesParaElMotor(motor: MotorDeVoz, c: ControlesDeLaVoz, /** 01-ene · fila 14 + 10 · solo para fal: el modelo (MiniMax o ElevenLabs) sale de la voz */ voz?: string): { aplicados: ControlesAplicados; avisos: string[] } {
   const aplicados: ControlesAplicados = {}
   const avisos: string[] = []
   const expresion = c.expresion && c.expresion !== EXPRESION_DE_SIEMPRE ? c.expresion : undefined
   const idioma = c.idioma && c.idioma !== IDIOMA_DE_SIEMPRE ? c.idioma : undefined
+  const modeloDeFal = motor === 'fal' && voz ? vozDeLaBiblioteca(voz)?.fal?.modelo : undefined
   if (expresion) {
     if (motor === 'kokoro') avisos.push(`expresión: la voz de kokoro no cambia de expresión; se leyó con la de siempre, no «${expresion}»`)
+    else if (modeloDeFal === 'minimax' && expresion === 'viva') avisos.push('expresión: la voz de MiniMax no tiene una expresión más viva que la de siempre (alegre); se leyó con la de siempre, no «viva»')
     else aplicados.expresion = expresion
   }
   if (idioma) {
     if (motor === 'kokoro') avisos.push(`idioma: la voz de kokoro solo lee en español; se leyó en español, no en ${nombreDelIdioma(idioma)}`)
     else if (motor === 'chatterbox' && !IDIOMAS_DE_CHATTERBOX.includes(idioma)) avisos.push(`idioma: la voz de chatterbox no lee en «${idioma}»; se leyó en español`)
+    else if (modeloDeFal === 'minimax' && !IDIOMAS_DE_MINIMAX[idioma]) avisos.push(`idioma: la voz de MiniMax no lee en «${idioma}»; se leyó en español`)
     else aplicados.idioma = idioma
   }
   const ritmo = c.ritmo !== undefined && c.ritmo !== 1 ? c.ritmo : undefined
   if (ritmo !== undefined) {
     if (motor === 'kokoro') avisos.push(`ritmo: la voz de kokoro usa la velocidad del perfil; el ritmo ${coma(ritmo)} no se aplicó`)
+    else if (modeloDeFal === 'elevenlabs') avisos.push(`ritmo: la voz de ElevenLabs no cambia de velocidad; el ritmo ${coma(ritmo)} no se aplicó`)
     else if (motor === 'chatterbox' && (ritmo < RITMO_DE_CHATTERBOX.min || ritmo > RITMO_DE_CHATTERBOX.max)) avisos.push(`ritmo: la voz de chatterbox cambia el ritmo solo entre ${coma(RITMO_DE_CHATTERBOX.min)} y ${coma(RITMO_DE_CHATTERBOX.max)}; se leyó al de siempre, no a ${coma(ritmo)}`)
     else aplicados.ritmo = ritmo
   }

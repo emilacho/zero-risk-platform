@@ -16,7 +16,9 @@ const EDAD: Record<VozDeLaBiblioteca['edad'], string> = { joven: 'joven', adulta
 
 export function fichaDeVoz(v: VozDeLaBiblioteca): FichaDelEstudio {
   // un servicio de pago sin precio cargado (Azure, ElevenLabs) NO es gratis: se dice que el precio falta (lo vio CC2 al escribir la prueba de CC6/CC7)
-  const precio = v.costo_por_minuto_usd > 0 ? `de pago por uso: ≈ US$ ${v.costo_por_minuto_usd} por minuto de audio` : v.grupo === 'de_pago' ? 'de pago (precio sin cargar todavía)' : 'gratis (corre en nuestra máquina)'
+  // 01-ene · fila 14 + 10 · las voces de fal cobran por carácter: una locución de 15 s (~240 caracteres) ≈ US$ 0,024
+  const precio = (v.costo_por_mil_caracteres_usd ?? 0) > 0 ? `de pago por uso: US$ ${v.costo_por_mil_caracteres_usd} por cada 1000 caracteres del texto (una locución de 15 s ≈ US$ ${Math.round(0.24 * (v.costo_por_mil_caracteres_usd ?? 0) * 1000) / 1000})`
+    : v.costo_por_minuto_usd > 0 ? `de pago por uso: ≈ US$ ${v.costo_por_minuto_usd} por minuto de audio` : v.grupo === 'de_pago' ? 'de pago (precio sin cargar todavía)' : 'gratis (corre en nuestra máquina)'
   return {
     id: idDeLaFichaDeVoz(v.id),
     nombre: `Voz · ${v.nombre}`,

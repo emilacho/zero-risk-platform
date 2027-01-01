@@ -3,15 +3,18 @@
  *  · kokoro → `services/voz` (Kokoro, rápido, con velocidad) · chatterbox → `services/voz-fija` (pedir y sondear) · openai → `gpt-4o-mini-tts` (de pago por uso).
  *  · La voz tiene que estar en la biblioteca con ESE motor; si no, no se llama a nadie (no se adivina).
  *  · Un motor sin su servicio configurado responde «no conectada», sin llamar ni gastar. Nada lanza.
+ *  · 01-ene · fila 14 + 10 · fal → las voces naturales (MiniMax y ElevenLabs), de pago por carácter, con `FAL_KEY`.
  */
 import { hablar as hablarConKokoro, type ResultadoDeVoz, type ServicioDeVoz } from './cliente'
 import { nombreParaElProveedor, vozDelMotor, type MotorDeVoz } from './biblioteca'
 import { encargarVozFija, hablarConVozFija, type ServicioDeVozFija } from './voz-fija'
 import { hablarConOpenAI } from './openai'
+import { hablarConFal } from './fal'
 import { instruccionParaOpenAI, type ControlesAplicados } from './controles'
 
 type Fetch = typeof fetch
-export interface ServiciosDeVoz { kokoro: ServicioDeVoz | null; chatterbox: ServicioDeVozFija | null; openaiKey: string }
+/** 01-ene · `falKey` opcional: quien no la pasa sigue con los tres motores de antes */
+export interface ServiciosDeVoz { kokoro: ServicioDeVoz | null; chatterbox: ServicioDeVozFija | null; openaiKey: string; falKey?: string }
 
 /** los motores con su servicio configurado en este entorno (para mostrar qué voces están «conectadas») */
 export function motoresConectados(s: ServiciosDeVoz): Set<MotorDeVoz> {
@@ -19,6 +22,7 @@ export function motoresConectados(s: ServiciosDeVoz): Set<MotorDeVoz> {
   if (s.kokoro) m.add('kokoro')
   if (s.chatterbox) m.add('chatterbox')
   if (s.openaiKey.trim()) m.add('openai')
+  if ((s.falKey ?? '').trim()) m.add('fal')
   return m
 }
 
@@ -36,6 +40,8 @@ export async function hablarPorMotor(s: ServiciosDeVoz, p: { texto: string; voz:
       return s.chatterbox ? hablarConVozFija(s.chatterbox, { texto: p.texto, voz: p.voz, ...(p.controles ? { controles: p.controles } : {}) }, f, { limiteMs: limite }) : noConectada('chatterbox')
     case 'openai':
       return s.openaiKey.trim() ? hablarConOpenAI(s.openaiKey, { texto: p.texto, voz: nombreParaElProveedor(v), instrucciones: instruccionParaOpenAI(p.controles ?? {}) }, f, Math.min(120_000, limite)) : noConectada('openai')
+    case 'fal':
+      return (s.falKey ?? '').trim() ? hablarConFal(s.falKey as string, { texto: p.texto, voz: v, ...(p.controles ? { controles: p.controles } : {}) }, f, Math.min(120_000, limite)) : noConectada('fal')
   }
 }
 

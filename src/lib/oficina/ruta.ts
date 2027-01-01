@@ -36,6 +36,8 @@ export function entornoConBase(baseUrl: string): Entorno {
     voz: servicioDeVoz({ VOZ_URL: process.env.VOZ_URL, VOZ_KEY: process.env.VOZ_KEY }),
     // 01-dic · voz a pedido · el servicio de las 4 voces fijas (Railway, duerme sin pedidos): sin las dos variables, esas voces no están conectadas
     vozFija: servicioDeVozFija({ VOZ_FIJA_URL: process.env.VOZ_FIJA_URL, VOZ_FIJA_KEY: process.env.VOZ_FIJA_KEY }),
+    // 01-ene · fila 14 + 10 · las 4 voces naturales (MiniMax y ElevenLabs por fal): sin la llave, esas voces no están conectadas
+    falKey: process.env.FAL_KEY,
     // 31-oct · T3 (CC1): las mesas de brief y de concepto entregan a la cadena EN PROCESO (sin HTTP) por su almacén (diferido: la base se abre en la primera entrega); antes la entrega decía «no recibida»
     puertoDeLaCadena: puertoDeLaCadena(() => almacenDeSupabase()),
   }
