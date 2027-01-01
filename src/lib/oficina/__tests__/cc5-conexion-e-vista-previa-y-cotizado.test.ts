@@ -152,6 +152,6 @@ describe('CC5 · conexión (e) · 2 · el cotizado avisa al dueño en el hilo de
   it('🔴 la función sola: sin cotización legible no inventa nada', () => {
     expect(avisoDeLaCotizacion(undefined)).toBeNull()
     expect(avisoDeLaCotizacion({ camino: 'montaje' })).toBeNull()
-    expect(avisoDeLaCotizacion({ camino: 'mesa', pedido: 'x', tope_usd: 1.5, que_hace: [] })).toBe('💬 Tu cambio «x» no se puede hacer con lo que ya está pagado. El editor propone volver a la mesa creativa: (sin motivo).\nTope de gasto: US$ 1.50. La pieza de hoy sigue pendiente en la bandeja y no se gasta nada hasta que lo decidas.')
+    expect(avisoDeLaCotizacion({ camino: 'mesa', pedido: 'x', tope_usd: 1.5, que_hace: [] })).toBe('💬 Tu cambio «x» no se puede hacer con lo que ya está pagado. El editor propone volver a la mesa creativa: (sin motivo).\nTope de gasto: US$ 1.50. La pieza de hoy sigue pendiente en la bandeja y no se gasta nada hasta que lo decidas.\nCon «Dale», la mesa lo rehace con tu pedido; con «No», la pieza queda como está.')
   })
 })

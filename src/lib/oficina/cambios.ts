@@ -17,7 +17,11 @@ export async function marcarAprobada(db: Db, hitl_id: string): Promise<void> {
 }
 export type ResultadoDeCambios = { status: number; cuerpo: Record<string, unknown> }
 
-export interface PedidoDeCambios { hitl_id: string; comentario: string; laminas: number[]; reviewer: string }
+export interface PedidoDeCambios {
+  hitl_id: string; comentario: string; laminas: number[]; reviewer: string
+  /** 1-ene · fila 28 (CC5) · solo desde el «Dale» a una cotización (`cotizacion-del-cambio.ts`): va directo a la mesa, sin volver a pasar por el editor (si no, el editor cotizaría de nuevo y el dueño quedaría en un ciclo) */
+  sin_por_dentro?: true
+}
 
 /**
  * La ruta de verdad. Orden: (1) la pieza es de la oficina, real y está pendiente; (2) su encargo está cerrado; (3) hay ronda libre; (4) se TOMA la pieza en la bandeja con una condición (`status = pending`):
@@ -45,7 +49,7 @@ export async function pedirCambios(db: Db, P: Puertos, p: PedidoDeCambios): Prom
   if (ronda > MAX_RONDAS_DE_CAMBIOS) return { status: 409, cuerpo: { error: 'limite_de_rondas', rondas_hechas: ronda - 1, maximo: MAX_RONDAS_DE_CAMBIOS } }
 
   // 22-dic · M11 (CC5) · con los cambios por dentro encendidos en la familia, el editor rearma la pieza y la de hoy SIGUE PENDIENTE (llega una vista previa); apagado → null y sigue la mesa
-  const porDentro = await pedirCambioPorDentro(P, enc, { hitl_id: p.hitl_id, comentario: p.comentario, reviewer: p.reviewer, ronda })
+  const porDentro = p.sin_por_dentro === true ? null : await pedirCambioPorDentro(P, enc, { hitl_id: p.hitl_id, comentario: p.comentario, reviewer: p.reviewer, ronda })
   if (porDentro) return porDentro
 
   const hora = new Date().toISOString()
