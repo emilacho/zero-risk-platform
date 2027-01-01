@@ -2,6 +2,8 @@
  * Fila 29 · el documento maestro dentro de `video_mesa` (`en-video-mesa.ts`) · CC1 · 1-ene-2027. Puro, US$ 0 (las respuestas del director son simuladas).
  * La plantilla es la foto viva v28 de `video_mesa` (31-dic, la misma que usan las filas 8 y 11).
  */
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import viva from '../../__tests__/fixtures/video-mesa-fila-viva-v28-2026-12-31-critica-dura.json'
 import type { Estado, Paso, Plantilla } from '../../tipos'
@@ -20,7 +22,9 @@ import {
   PASO_DOCUMENTO_PLANOS,
   PASO_DOCUMENTO_VISION,
   pedidoDelDocumento,
+  pasosDelDocumento,
   planosConLaDireccion,
+  RESERVA_POR_PIEZA_DEL_DOCUMENTO_USD,
   TOPE_DEL_TURNO_DEL_DOCUMENTO_USD,
   type DocumentoDelEncargo,
 } from '../en-video-mesa'
@@ -88,7 +92,7 @@ describe('fila 29 · los turnos del director', () => {
     expect(p.esquema).toBe('documento_planos.v1')
     expect(p.task).toContain('plano 2 · 4.5 s')
     expect(pedidoDelDocumento(paso('otro'), abierto())).toBeNull()
-    expect(pedidoDelDocumento(paso(PASO_DIRECTOR_VISION), abierto(), 'falta $.referencias').task).toContain('no cumplió el formato: falta $.referencias')
+    expect(pedidoDelDocumento(paso(PASO_DIRECTOR_VISION), abierto(), 'falta $.referencias')!.task).toContain('no cumplió el formato: falta $.referencias')
   })
 
   it('integrar la visión: entra SOLO la 2 y la 4, y queda el turno anotado', () => {
@@ -175,5 +179,37 @@ describe('fila 29 · encender en la plantilla viva', () => {
     expect(() => conDocumentoMaestroEncendido(conDocumentoMaestroEncendido(plViva))).toThrow(/ya tiene el documento maestro/)
     expect(() => conDocumentoMaestroEncendido(encendida)).toThrow(/ya tiene el documento maestro/)
     expect(() => conDocumentoMaestroEncendido({ ...plViva, pasos: plViva.pasos.filter((p) => p.clave !== 'imagenes_clave_final') })).toThrow(/no tiene/)
+  })
+})
+
+describe('fila 29 · la migración 202701012130 y su gemela en código (ensayada en pglite: 36/36, raw/evidencia/2027-01-01-cc1-fila29-documento-maestro/)', () => {
+  const RAIZ = path.resolve(__dirname, '..', '..', '..', '..', '..')
+  const NOMBRE = '202701012130_oficina_video_mesa_enciende_documento_maestro'
+  const sin = (s: string) => s.replace(/--.*$/gm, '')
+  const ida = sin(fs.readFileSync(path.join(RAIZ, `supabase/migrations/${NOMBRE}.sql`), 'utf8'))
+  const rev = sin(fs.readFileSync(path.join(RAIZ, `supabase/reversas/${NOMBRE}_REVERSA.sql`), 'utf8'))
+
+  it('los 5 pasos de la migración son IGUALES a los del código, en el mismo orden', () => {
+    const literales = [...ida.matchAll(/\('(\{"clave":[^']*\})'::jsonb, (-?\d+)\)/g)].map((m) => ({ p: JSON.parse(m[1]), d: Number(m[2]) }))
+    const { antesDeLasFinales, despuesDeLasFinales } = pasosDelDocumento()
+    expect(literales.sort((a, b) => a.d - b.d).map((x) => x.p)).toEqual([...antesDeLasFinales, ...despuesDeLasFinales])
+    expect(literales.filter((x) => x.d < 0)).toHaveLength(antesDeLasFinales.length)
+  })
+
+  it('las dos se niegan con cualquier encargo vivo (también el que espera al dueño), con la tabla bloqueada y la condición dentro del UPDATE', () => {
+    for (const s of [ida, rev]) {
+      expect(s).toContain('LOCK TABLE public.oficina_encargos IN SHARE MODE')
+      expect(s).toMatch(/FOR UPDATE/)
+      expect(s).toMatch(/AND NOT EXISTS \(SELECT 1 FROM public\.oficina_encargos e WHERE e\.estado IN \('abierto', 'en_paso'\)\);\s*GET DIAGNOSTICS filas = ROW_COUNT;\s*IF filas <> 1 THEN\s*RAISE EXCEPTION/)
+      expect(s).not.toMatch(/familia\s*=\s*'video_mesa'\s*AND\s*e\.estado|esperando_al_dueno|NOT IN \('esperando/)
+    }
+  })
+
+  it('tope y reserva suben lo mismo que en el código; el margen, 5 por pasada', () => {
+    expect(ida).toContain(`(t.limites->>'tope_encargo_usd')::numeric + ${(2 * TOPE_DEL_TURNO_DEL_DOCUMENTO_USD).toFixed(1)}`)
+    expect(ida).toContain(`(t.limites->>'reserva_por_pieza_usd')::numeric + ${RESERVA_POR_PIEZA_DEL_DOCUMENTO_USD}`)
+    expect(ida).toContain(`5 * (SELECT pasadas FROM pasadas_202701012130)`)
+    expect(rev).toContain(`(t.limites->>'tope_encargo_usd')::numeric - ${(2 * TOPE_DEL_TURNO_DEL_DOCUMENTO_USD).toFixed(1)}`)
+    expect(rev).toContain(`5 * (SELECT pasadas FROM pasadas_202701012130r)`)
   })
 })
