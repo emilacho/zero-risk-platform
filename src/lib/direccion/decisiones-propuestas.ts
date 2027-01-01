@@ -55,7 +55,16 @@ export function eleccionDeCalidad(plantilla: { familia?: unknown; pasos?: unknow
   const no_alcanzan = cruda && Number.isFinite(tope) && tope > 0
     ? calidadesQueNoAlcanzan(cruda, { tope_usd: tope, sala_ref: esObjeto(enc?.sala_ref) ? enc.sala_ref : null, estado_del_motor: esObjeto(enc?.estado_del_motor) ? (enc.estado_del_motor as never) : null }, calidades)
     : calidades
-  return { elige_calidad: { calidades, formatos: [...FORMATOS_DE_LA_PIEZA], no_alcanzan } }
+  // 1-ene · fila 27 (CC2) · las redes: mientras el recorte a cada red (S4-14 e de CC4) no esté en main, la pieza sale SOLO en la proporción del encargo,
+  //   así que solo esa se ofrece (no se ofrece lo que la plataforma ignoraría). Sin proporción legible, o con una que no es red de la pieza (16:9), no se adivina: no se ofrece nada
+  const formatos = redesQueSeFabrican(esObjeto(enc?.estado_del_motor) ? enc.estado_del_motor : null)
+  return formatos.length ? { elige_calidad: { calidades, formatos, no_alcanzan } } : {}
+}
+/** 1-ene · fila 27 · las redes que la plataforma fabrica HOY para el encargo: la proporción que guardó `abrir_video` (artefacto `encargo`), si es una red de la pieza.
+ *  Cuando exista el recorte a cada red, aquí se suman las otras de `FORMATOS_DE_LA_PIEZA` */
+export function redesQueSeFabrican(motor: Fila | null): string[] {
+  const p = motor ? datosDe(motor, 'encargo')?.proporcion : undefined
+  return typeof p === 'string' && (FORMATOS_DE_LA_PIEZA as readonly string[]).includes(p) ? [p] : []
 }
 export interface PropuestasDeLaDecision { /** 22-dic · (c) */ elige_calidad?: EleccionDeCalidad; encargo_id: string; brief_id: string; ronda: number; quedan_vueltas: number; avisos: string[]; lista: Array<PropuestaDeLaTarjeta & { texto_de_la_publicacion?: TextoDeLaPublicacion | null }>; familia?: 'imagen'; clase?: ClaseDeImagen; /** 21-dic · M3 · la prueba de estilos (solo si hay 2 o más versiones con imagen) */ prueba_de_estilos?: PruebaDeEstilosDeLaTarjeta }
 /** 21-dic · M3 · el mismo plano en 2–3 estilos, como lo ve el dueño: cada versión con su estilo, de qué propuesta viene (null = la completó el catálogo) y su imagen */

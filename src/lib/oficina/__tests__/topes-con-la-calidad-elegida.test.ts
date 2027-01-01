@@ -172,7 +172,8 @@ describe('🔴 aprobar con una calidad que el tope no cubre (camino real)', () =
 
 // la pantalla solo ofrece elegir calidad y formatos si la plataforma los va a usar, y marca la que no alcanza
 describe('🔴 la tarjeta de propuestas (`elige_calidad`) y su lectura', () => {
-  const motor = { artefactos: { propuestas_video: { version: 1, datos: { ronda: 1, avisos: [], propuestas: [{ id: 'P1', nombre: 'El vapor', segundos: 12, guion: { planos: [] } }] } } } }
+  // 1-ene · fila 27 · el encargo guarda su proporción al abrir (`abrir_video`): es la única red que hoy se fabrica
+  const motor = { artefactos: { encargo: { version: 1, datos: { proporcion: '9:16' } }, propuestas_video: { version: 1, datos: { ronda: 1, avisos: [], propuestas: [{ id: 'P1', nombre: 'El vapor', segundos: 12, guion: { planos: [] } }] } } } }
   const db = (limites: unknown, tope_usd: unknown = 1e6) => ({
     from: (t: string) => {
       const filas = t === 'oficina_turnos' ? [{ encargo_id: 'e1', n: 1, paso: 'aprobar_propuestas', inicio: '2026-12-22T00:00:00Z' }]
@@ -190,9 +191,9 @@ describe('🔴 la tarjeta de propuestas (`elige_calidad`) y su lectura', () => {
     },
   })
   const on = () => plantilla(true).limites
-  it('encendido y tope holgado: 720p y 1080p, los tres formatos, ninguna sin alcanzar', async () => {
+  it('encendido y tope holgado: 720p y 1080p, solo la red del encargo (el recorte a otras redes no existe), ninguna sin alcanzar', async () => {
     const r = await leerPropuestasPendientes(db(on()) as never, [])
-    expect(r.decisiones[0].propuestas.elige_calidad).toEqual({ calidades: ['720p', '1080p'], formatos: ['9:16', '4:5', '1:1'], no_alcanzan: [] })
+    expect(r.decisiones[0].propuestas.elige_calidad).toEqual({ calidades: ['720p', '1080p'], formatos: ['9:16'], no_alcanzan: [] })
   })
   it('encendido y un tope que no cubre 1080p: lo dice (el botón lo muestra)', async () => {
     const r = await leerPropuestasPendientes(db(on(), ENTRE()) as never, [])
@@ -207,5 +208,14 @@ describe('🔴 la tarjeta de propuestas (`elige_calidad`) y su lectura', () => {
   it('sin tope legible no se adivina: ninguna calidad se da por segura', () => {
     expect(propuestasDeLaDecision({ id: 'e1', brief_id: 'B1' }, motor, plantilla(true).pasos as never, { familia: plantilla(true).familia, limites: on(), tope_usd: null })?.elige_calidad?.no_alcanzan).toEqual(['720p', '1080p'])
     expect(propuestasDeLaDecision({ id: 'e1', brief_id: 'B1' }, motor, [])).not.toHaveProperty('elige_calidad')
+  })
+  // 1-ene · fila 27 (CC2) · sin el recorte a cada red (S4-14 e), ofrecer 4:5 o 1:1 sobre un encargo 9:16 era ofrecer lo que la plataforma ignora
+  it('🔴 fila 27 · la red que se ofrece es la del encargo; sin una red de la pieza legible, no se ofrece nada', () => {
+    const con = (proporcion: unknown) => ({ artefactos: { ...motor.artefactos, encargo: { version: 1, datos: proporcion === undefined ? {} : { proporcion } } } })
+    const tarjeta = (m: unknown) => propuestasDeLaDecision({ id: 'e1', brief_id: 'B1' }, m as never, plantilla(true).pasos as never, { familia: plantilla(true).familia, limites: on(), tope_usd: 1e6 })
+    for (const p of ['9:16', '4:5', '1:1']) expect(tarjeta(con(p))?.elige_calidad?.formatos, p).toEqual([p])
+    for (const p of ['16:9', '9:16 ', '', null, 916, undefined]) expect(tarjeta(con(p)), JSON.stringify(p)).not.toHaveProperty('elige_calidad')
+    const { encargo: _sinEncargo, ...resto } = motor.artefactos
+    expect(tarjeta({ artefactos: resto })).not.toHaveProperty('elige_calidad')
   })
 })
