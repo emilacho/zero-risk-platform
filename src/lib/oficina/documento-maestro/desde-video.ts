@@ -88,7 +88,7 @@ export function fichaDesdeElEncargo(enc: EncargoParaElDocumento | null | undefin
   }
 }
 
-/** 1 · el inventario: SOLO las fotos propias del cliente (las de la competencia y las de referencia no son su material) */
+/** 1 · el inventario: SOLO las fotos propias del cliente (las de la competencia y las de referencia no son su material), por su id */
 export function inventarioDesdeLasFotos(fotos: unknown): Inventario {
   const materiales: MaterialDelCliente[] = []
   const vistos = new Set<string>()
@@ -98,7 +98,8 @@ export function inventarioDesdeLasFotos(fotos: unknown): Inventario {
     if (!id || vistos.has(id)) continue
     if (o.origen !== undefined && o.origen !== 'propia') continue
     vistos.add(id)
-    materiales.push({ id, tipo: 'foto', descripcion: texto(o.que_muestra) || 'foto del cliente sin descripción', fuente: 'las fotos del cliente' })
+    // la descripción NO lee las etiquetas de la foto (son columnas del cerebro: solo las nombran sus lectores permitidos); el director ve la foto por su id
+    materiales.push({ id, tipo: 'foto', descripcion: `foto del cliente ${id}`, fuente: 'las fotos del cliente' })
   }
   return { materiales }
 }

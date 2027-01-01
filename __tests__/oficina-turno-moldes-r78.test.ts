@@ -66,7 +66,8 @@ describe('turno de la oficina · moldes del modelo simulado (modo seco)', () => 
     // 13-dic · S4 (CC1) · lista_de_cortes.v1 tampoco por ahora: la plantilla `video_grabado` es BORRADOR (no se siembra) y nada la corre en ensayo; el molde entra con la medición en seco del montajista
     // 29-dic · M6 A (CC3) · colocacion_efectos.v1 tampoco: en ensayo no se sacan tiras (`hay_tiras: false, simulado: true`) y los pasos de colocar se saltan (`efectos-mirando.test.ts` · «en ensayo, tampoco»)
     // 21-dic · CC5 · revision_clips.v1 tampoco: como el director, va después de `cuadros_de_los_clips`, que en ensayo no saca cuadros (y todavía no está cableada)
-    const SIN_MOLDE_EN_ENSAYO = ['opinion_libre.v1', 'mirada_video.v1', 'revision_imagenes_clave.v1', 'correccion_imagen.v1', 'director_planos.v1', 'subtitulado.v1', 'lista_de_cortes.v1', 'colocacion_efectos.v1', 'revision_clips.v1', 'cambio_montaje.v1']
+    // 1-ene · fila 29 (CC1) · documento_vision.v1 y documento_planos.v1 (los turnos del director en el documento maestro) tampoco: en ensayo el documento no se abre y los dos turnos se saltan (`abrirDocumentoDelVideo` con dry_run · `en-video-mesa.test.ts` · «en ensayo»)
+    const SIN_MOLDE_EN_ENSAYO = ['documento_vision.v1', 'documento_planos.v1', 'opinion_libre.v1', 'mirada_video.v1', 'revision_imagenes_clave.v1', 'correccion_imagen.v1', 'director_planos.v1', 'subtitulado.v1', 'lista_de_cortes.v1', 'colocacion_efectos.v1', 'revision_clips.v1', 'cambio_montaje.v1']
     const sinMolde = Object.keys(ESQUEMAS).filter((k) => !SIN_MOLDE_EN_ENSAYO.includes(k) && !DESPUES.includes(`'${k}'`))
     expect(sinMolde).toEqual([])
   })

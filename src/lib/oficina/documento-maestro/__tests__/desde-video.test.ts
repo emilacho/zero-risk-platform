@@ -19,10 +19,10 @@ const encargo = {
   formato_video: 'reel',
   F: {
     fotos: [
-      { id: 'f1', que_muestra: 'el producto sobre la mesa', origen: 'propia' },
-      { id: 'f2', que_muestra: 'la vitrina de otro negocio', origen: 'competencia' },
-      { id: 'f3', que_muestra: 'una referencia de luz', origen: 'referencia' },
-      { id: 'f1', que_muestra: 'repetida', origen: 'propia' },
+      { id: 'f1', origen: 'propia' },
+      { id: 'f2', origen: 'competencia' },
+      { id: 'f3', origen: 'referencia' },
+      { id: 'f1', origen: 'propia' },
       { id: 'f4' },
     ],
   },
@@ -58,8 +58,8 @@ describe('fila 29 · el documento desde video_mesa', () => {
   it('1 · el inventario lleva solo las fotos propias, sin repetir, y nunca las de la competencia ni las de referencia', () => {
     const inv = inventarioDesdeLasFotos(encargo.F.fotos)
     expect(inv.materiales.map((m) => m.id)).toEqual(['f1', 'f4'])
-    expect(inv.materiales[0]).toEqual({ id: 'f1', tipo: 'foto', descripcion: 'el producto sobre la mesa', fuente: 'las fotos del cliente' })
-    expect(inv.materiales[1].descripcion).toBe('foto del cliente sin descripción')
+    expect(inv.materiales[0]).toEqual({ id: 'f1', tipo: 'foto', descripcion: 'foto del cliente f1', fuente: 'las fotos del cliente' })
+    expect(inv.materiales[1].descripcion).toBe(`foto del cliente ${inv.materiales[1].id}`)
     expect(inv.faltantes).toBeUndefined()
     expect(inventarioDesdeLasFotos(undefined)).toEqual({ materiales: [] })
   })

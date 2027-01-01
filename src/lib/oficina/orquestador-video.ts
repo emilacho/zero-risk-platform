@@ -270,7 +270,7 @@ export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, p
     // 22-dic · c) animatic (CC3) · la pista de sonido del animatic de cada propuesta (tiempos + voz + golpes); US$ 0, apagado por la plantilla
     case FUNCION_SONIDO_DEL_ANIMATIC: return pasoDelSonidoDelAnimatic(P, enc, pl)
     // 1-ene · fila 29 (CC1) · el documento maestro de la propuesta aprobada (US$ 0; apagado, pasa de largo sin documento)
-    case FUNCION_ABRIR_DOCUMENTO: return abrirDocumentoDelVideo(enc.estado_del_motor, pl)
+    case FUNCION_ABRIR_DOCUMENTO: return abrirDocumentoDelVideo(enc.estado_del_motor, pl, enc.dry_run)
     case FUNCION_INTEGRAR_TURNO: {
       const turno = turnoDelPasoDeIntegracion(paso.clave)
       return turno ? integrarTurno(enc.estado_del_motor, pl, turno) : { res: { costo_usd: 0 }, fallido: `el paso «${paso.clave}» no es de ningún turno del director` }

@@ -14,6 +14,7 @@ import {
   ARTEFACTO_DOCUMENTO_MAESTRO,
   conDocumentoMaestroEncendido,
   documentoDelEncargo,
+  OMITIDO_EN_ENSAYO,
   esTurnoDelDocumento,
   FUNCION_ABRIR_DOCUMENTO,
   integrarTurno,
@@ -36,7 +37,7 @@ const encendida = { ...plViva, limites: { ...plViva.limites, documento_maestro: 
 const art = (datos: Record<string, unknown>) => ({ datos, version: 1 }) as never
 
 const base: Record<string, unknown> = {
-  encargo: { brief: { red: 'Instagram' }, proporcion: '9:16', formato_video: 'reel', F: { fotos: [{ id: 'f1', que_muestra: 'el producto', origen: 'propia' }], manual_texto: 'Tono cercano. Colores cálidos.', plan_texto: null } },
+  encargo: { brief: { red: 'Instagram' }, proporcion: '9:16', formato_video: 'reel', F: { fotos: [{ id: 'f1', origen: 'propia' }], manual_texto: 'Tono cercano. Colores cálidos.', plan_texto: null } },
   guion: { segundos: 8, planos: [{ n: 1, desde: 0, hasta: 4, se_ve: 'la mano toma el producto' }, { n: 2, desde: 4, hasta: 8, se_ve: 'el cierre' }] },
   aprobacion_propuestas: { estado: 'aprobada', propuesta_id: 'P2', ronda: 1 },
   imagenes_clave: { fase: 'borrador', planos: [], propuestas: [{ id: 'P1', planos: [{ n: 1, url: 'https://x/p1-1.png' }] }, { id: 'P2', planos: [{ n: 1, url: 'https://x/p2-1.png' }, { n: 2, url: 'https://x/p2-2.png' }] }] },
@@ -72,6 +73,11 @@ describe('fila 29 · abrir el documento (US$ 0)', () => {
     expect(s.animatic).toMatchObject({ duraciones: [{ plano: 1, duracion_s: 3.5 }, { plano: 2, duracion_s: 4.5 }], video: 'https://x/p2-animatic.mp4' })
     expect(s.inventario?.materiales.map((m) => m.id)).toEqual(['f1'])
     expect(s.tratamiento).toBeUndefined()
+  })
+
+  it('en ensayo (dry_run) no se abre: los turnos del director se saltan y no hace falta molde simulado', () => {
+    expect(abrirDocumentoDelVideo(estado(), encendida, true).res.artefacto).toEqual({ abierto: false, omitido: OMITIDO_EN_ENSAYO })
+    expect(abrirDocumentoDelVideo(estado(), encendida, false).res.artefacto).toMatchObject({ abierto: true })
   })
 
   it('sin la ficha esencial no abre y los turnos del director no corren (no hay pedido)', () => {
@@ -175,7 +181,8 @@ describe('fila 29 · encender en la plantilla viva', () => {
     expect(on.pasos).toHaveLength(plViva.pasos.length + 5)
     expect((on.limites as unknown as Record<string, unknown>).documento_maestro).toBe(true)
     expect(on.limites.tope_encargo_usd).toBeCloseTo(plViva.limites.tope_encargo_usd + 2 * TOPE_DEL_TURNO_DEL_DOCUMENTO_USD, 6)
-    expect(on.limites.margen).toBeGreaterThanOrEqual(plViva.limites.margen + 5)
+    // 10 pasadas en la viva: la primera + las vueltas posteriores a aprobar que vuelven antes de las finales (1 + 1 + 1 + 1 + 6)
+    expect(on.limites.margen).toBe(plViva.limites.margen + 5 * 10)
     expect((on.limites as unknown as { reserva_por_pieza_usd: number }).reserva_por_pieza_usd).toBeCloseTo(35.8 + 0.6, 6)
     for (const k of [PASO_DIRECTOR_VISION, PASO_DIRECTOR_PLANOS]) expect(on.pasos.find((p) => p.clave === k)).toMatchObject({ tipo: 'agente', quien: 'creative-director-mesa', tope_usd: TOPE_DEL_TURNO_DEL_DOCUMENTO_USD, condicion: { tipo: 'si_artefacto', artefacto: 'documento_maestro', campo: 'abierto', igual: true } })
     // el validador general ya da 3 avisos con la viva (funciones del video que registra otro cargador); encender no suma ninguno

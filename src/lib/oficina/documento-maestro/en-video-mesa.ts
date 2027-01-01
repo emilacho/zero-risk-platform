@@ -83,8 +83,10 @@ function deLaPropuesta<T>(e: Pick<Estado, 'artefactos'>, artefacto: string, id: 
  * el paso `abrir_documento_maestro` · US$ 0 · apagado, pasa de largo sin documento. Encendido, arma el de la propuesta aprobada con lo que ya hay:
  * el encargo, el guion (el de la aprobada), sus imágenes clave de borrador, el sonido y el animatic de su propuesta.
  */
-export function abrirDocumentoDelVideo(e: Estado, pl: Pick<Plantilla, 'limites' | 'familia'>): { res: ResultadoDePaso } {
+export function abrirDocumentoDelVideo(e: Estado, pl: Pick<Plantilla, 'limites' | 'familia'>, dry_run = false): { res: ResultadoDePaso } {
   if (!documentoMaestroEncendido(pl.limites)) return sale({ abierto: false, omitido: OMITIDO_APAGADO })
+  // en ensayo el documento no se abre y los turnos del director se saltan (como el director de planos, M14): no hay molde simulado para sus esquemas
+  if (dry_run) return sale({ abierto: false, omitido: OMITIDO_EN_ENSAYO })
   const a = aprobacionDe(e)
   const id = a?.estado === 'aprobada' && typeof a.propuesta_id === 'string' ? a.propuesta_id : null
   // las imágenes de borrador de la aprobada; sin propuestas, las de `imagenes_clave` (ya eran finales)
@@ -213,6 +215,9 @@ export function pasosDelDocumento(): { antesDeLasFinales: Paso[]; despuesDeLasFi
 export const esTurnoDelDocumento = (clave: string): boolean => clave === PASO_DIRECTOR_VISION || clave === PASO_DIRECTOR_PLANOS
 /** lo que guarda el motor como respuesta de un turno ilegible tras su reintento; `integrarTurno` lo deja anotado */
 export const respuestaIlegibleDelDirector = (errores: readonly string[]): Record<string, unknown> => ({ ilegible: true, errores: [...errores] })
+
+/** lo que queda en el artefacto cuando el encargo es un ensayo (dry_run) */
+export const OMITIDO_EN_ENSAYO = 'ensayo'
 
 /** de qué turno es un paso de integración (por su clave) */
 export const turnoDelPasoDeIntegracion = (clave: string): TurnoDelDirector | null => (clave === PASO_DOCUMENTO_VISION ? 'vision' : clave === PASO_DOCUMENTO_PLANOS ? 'planos' : null)
