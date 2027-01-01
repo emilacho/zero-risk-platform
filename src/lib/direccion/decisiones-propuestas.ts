@@ -56,9 +56,10 @@ export function eleccionDeCalidad(plantilla: { familia?: unknown; pasos?: unknow
     ? calidadesQueNoAlcanzan(cruda, { tope_usd: tope, sala_ref: esObjeto(enc?.sala_ref) ? enc.sala_ref : null, estado_del_motor: esObjeto(enc?.estado_del_motor) ? (enc.estado_del_motor as never) : null }, calidades)
     : calidades
   // 1-ene · fila 27 (CC2) · las redes: mientras el recorte a cada red (S4-14 e de CC4) no esté en main, la pieza sale SOLO en la proporción del encargo,
-  //   así que solo esa se ofrece (no se ofrece lo que la plataforma ignoraría). Sin proporción legible, o con una que no es red de la pieza (16:9), no se adivina: no se ofrece nada
+  //   así que solo esa se ofrece (no se ofrece lo que la plataforma ignoraría). Sin proporción legible, o con una que no es red de la pieza (16:9, 4:3…), no se adivina:
+  //   `formatos` va vacío. La calidad se ofrece igual: se filma en la elegida en cualquier proporción (🟡 de CC6 20:40Z)
   const formatos = redesQueSeFabrican(esObjeto(enc?.estado_del_motor) ? enc.estado_del_motor : null)
-  return formatos.length ? { elige_calidad: { calidades, formatos, no_alcanzan } } : {}
+  return { elige_calidad: { calidades, formatos, no_alcanzan } }
 }
 /** 1-ene · fila 27 · las redes que la plataforma fabrica HOY para el encargo: la proporción que guardó `abrir_video` (artefacto `encargo`), si es una red de la pieza.
  *  Cuando exista el recorte a cada red, aquí se suman las otras de `FORMATOS_DE_LA_PIEZA` */

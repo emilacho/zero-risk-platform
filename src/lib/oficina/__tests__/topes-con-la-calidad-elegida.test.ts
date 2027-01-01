@@ -210,12 +210,18 @@ describe('🔴 la tarjeta de propuestas (`elige_calidad`) y su lectura', () => {
     expect(propuestasDeLaDecision({ id: 'e1', brief_id: 'B1' }, motor, [])).not.toHaveProperty('elige_calidad')
   })
   // 1-ene · fila 27 (CC2) · sin el recorte a cada red (S4-14 e), ofrecer 4:5 o 1:1 sobre un encargo 9:16 era ofrecer lo que la plataforma ignora
-  it('🔴 fila 27 · la red que se ofrece es la del encargo; sin una red de la pieza legible, no se ofrece nada', () => {
+  it('🔴 fila 27 · la red que se ofrece es la del encargo; sin una red de la pieza legible, redes vacías pero la calidad igual', () => {
     const con = (proporcion: unknown) => ({ artefactos: { ...motor.artefactos, encargo: { version: 1, datos: proporcion === undefined ? {} : { proporcion } } } })
     const tarjeta = (m: unknown) => propuestasDeLaDecision({ id: 'e1', brief_id: 'B1' }, m as never, plantilla(true).pasos as never, { familia: plantilla(true).familia, limites: on(), tope_usd: 1e6 })
-    for (const p of ['9:16', '4:5', '1:1']) expect(tarjeta(con(p))?.elige_calidad?.formatos, p).toEqual([p])
-    for (const p of ['16:9', '9:16 ', '', null, 916, undefined]) expect(tarjeta(con(p)), JSON.stringify(p)).not.toHaveProperty('elige_calidad')
+    for (const p of ['9:16', '4:5', '1:1']) expect(tarjeta(con(p))?.elige_calidad, p).toEqual({ calidades: ['720p', '1080p'], formatos: [p], no_alcanzan: [] })
     const { encargo: _sinEncargo, ...resto } = motor.artefactos
-    expect(tarjeta({ artefactos: resto })).not.toHaveProperty('elige_calidad')
+    for (const [nombre, m] of [...['16:9', '4:3', '3:4', '21:9', '9:16 ', '', null, 916, undefined].map((p) => [JSON.stringify(p), con(p)] as const), ['sin artefacto', { artefactos: resto }] as const]) {
+      expect(tarjeta(m)?.elige_calidad, nombre).toEqual({ calidades: ['720p', '1080p'], formatos: [], no_alcanzan: [] })
+    }
+  })
+  it('🔴 fila 27 · 16:9 sin tope legible: se ofrece la calidad, ninguna se da por segura, y sin redes', () => {
+    const m16 = { artefactos: { ...motor.artefactos, encargo: { version: 1, datos: { proporcion: '16:9' } } } }
+    const t = propuestasDeLaDecision({ id: 'e1', brief_id: 'B1' }, m16 as never, plantilla(true).pasos as never, { familia: plantilla(true).familia, limites: on(), tope_usd: null })
+    expect(t?.elige_calidad).toEqual({ calidades: ['720p', '1080p'], formatos: [], no_alcanzan: ['720p', '1080p'] })
   })
 })
