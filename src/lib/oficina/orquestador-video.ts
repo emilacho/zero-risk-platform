@@ -62,6 +62,9 @@ import { planosParaLosCuadros, ponerZonas, type CaraEnPantalla } from './video/c
 import { cortarYComponer, FUNCION_CORTAR_Y_COMPONER } from './video/paso-grabado'
 import { correrAnimatic, FUNCION_ANIMATIC } from './video/paso-animatic'
 import { FUNCION_SONIDO_DEL_ANIMATIC, pasoDelSonidoDelAnimatic } from './video/animatic-sonido'
+import { documentoMaestroEncendido } from './documento-maestro/contrato'
+// 1-ene · fila 29 (CC1) · el documento maestro dentro de video_mesa (apagado por `limites.documento_maestro`)
+import { abrirDocumentoDelVideo, FUNCION_ABRIR_DOCUMENTO, FUNCION_INTEGRAR_TURNO, integrarTurno, notasDelDirectorPorPlano, PASO_DIRECTOR_PLANOS, PASO_DIRECTOR_VISION, pedidoDelDocumento, planosConLaDireccion, turnoDelPasoDeIntegracion } from './documento-maestro/en-video-mesa'
 import { ensayoEncendido, ensayosParaElClip, FUNCION_ENSAYO_3D, FUNCION_ENSAYO_3D_PROPUESTAS, pasoDelEnsayo3d, pasoDelEnsayo3dDeLasPropuestas } from './video/ensayo-del-plano'
 import { FUNCION_MODELO_3D, pasoDelModelo3d } from './video/modelo-3d-del-plano'
 import { FUNCION_DESCRIBIR_CLIPS, pasoDescribirClips } from './video/descripciones-del-material'
@@ -266,6 +269,12 @@ export async function ejecutarCodigoV(P: Puertos, enc: Encargo, pl: Plantilla, p
     case FUNCION_ANIMATIC: return correrAnimatic(P, enc, pl)
     // 22-dic · c) animatic (CC3) · la pista de sonido del animatic de cada propuesta (tiempos + voz + golpes); US$ 0, apagado por la plantilla
     case FUNCION_SONIDO_DEL_ANIMATIC: return pasoDelSonidoDelAnimatic(P, enc, pl)
+    // 1-ene · fila 29 (CC1) · el documento maestro de la propuesta aprobada (US$ 0; apagado, pasa de largo sin documento)
+    case FUNCION_ABRIR_DOCUMENTO: return abrirDocumentoDelVideo(enc.estado_del_motor, pl)
+    case FUNCION_INTEGRAR_TURNO: {
+      const turno = turnoDelPasoDeIntegracion(paso.clave)
+      return turno ? integrarTurno(enc.estado_del_motor, pl, turno) : { res: { costo_usd: 0 }, fallido: `el paso «${paso.clave}» no es de ningún turno del director` }
+    }
     default: return { res: { costo_usd: 0 }, fallido: `función de código «${paso.funcion}» sin implementar` }
   }
 }
@@ -540,6 +549,10 @@ async function pedido(P: Puertos, enc: Encargo, pl: Plantilla, e: Estado): Promi
     const pp = pedidosPorPlano({ catalogo: catalogoDelEncargo(b), guion: g, brief: b.brief, fotos: b.F.fotos, clave, relacion: b.proporcion, ...(ensayos ? { ensayos } : {}), ...((r) => (r ? { resolucion: r } : {}))(calidadDeLaPieza(pl, e)), ...(pedidoComoElVideoEncendido(pl) ? { pedido_como_el_video: true } : {}), ...(ic?.planos?.length ? { imagenesClave: ic.planos.map((x) => ({ n: x.n, url: x.url })) } : {}), ...kitsDeLaHoja(ic?.kits, null), ...mp, ...(corridaUnicaEncendida(pl.limites) ? { corridaUnica: true } : {}), ...(ultimoCuadroContinuaEncendido(pl.limites) ? { continuidad: { cierres: (ic?.planos ?? []).flatMap((x) => (x.imagenes && x.imagenes.length > 1 && x.imagenes[1] ? [{ n: x.n, url: x.imagenes[1] }] : [])) } } : {}), ...(seriePorEtapasEncendida(pl.limites) ? { serie_por_etapas: true } : {}) })
     if (!pp.ok) return { res: { costo_usd: 0 }, fallido: `los pedidos por plano no son válidos: ${pp.errores.join(' · ')}` }
     planos = pp.pedidos
+    // 1-ene · fila 29 (CC1) · «video_mesa usa el documento»: la dirección de la lista de planos (sección 8) al final del texto de cada plano; sin documento, igual
+    let direccion_sin_entrar: number[] = []
+    if (documentoMaestroEncendido(pl.limites)) ({ planos, sin_entrar: direccion_sin_entrar } = planosConLaDireccion(planos, notasDelDirectorPorPlano(e)))
+    if (direccion_sin_entrar.length) fichas.push(fichaNueva(`video-direccion-sin-entrar-${e.pasos_ejecutados}`, 'chequeo', 'video', 'sugerencia', `la dirección de la lista de planos no entra en el texto del clip de los planos ${direccion_sin_entrar.join(', ')}: salen como los escribió el guion`, 'el documento maestro (sección 8)', 'mirar esos planos'))
     // 22-dic · M10 (a) · lo que la corrida dejó sin usar (la imagen propia de un plano de adentro) va como chequeo: nunca en silencio
     for (const [i, av] of (pp.avisos ?? []).entries()) fichas.push(fichaNueva(`video-corrida-${e.pasos_ejecutados}-${i}`, 'chequeo', 'video', 'sugerencia', av, 'una sola corrida (M10 a)', 'mirar que el plano siga bien sin su imagen propia'))
   }
@@ -1101,6 +1114,8 @@ export function armarPedidoV(paso: Paso, e: Estado, errorDeFormato?: string, /**
     const t = tareaDelSubtitulado({ oido: v?.oido ?? { palabras: [], texto_oido: null, inicio_de_voz: null }, locucion: locucionDelVideo(v, g), vocabulario: vocabularioDeLaMarca(baseV(e)?.F), contrato: CONTRATOS_EN_TEXTO[esquema] ?? '', ...(errorDeFormato ? { errorDeFormato } : {}) })
     return { ...t, esquema }
   }
+  // 1-ene · fila 29 (CC1) · los dos turnos del director en el documento maestro (solo corren con el documento abierto)
+  if (paso.clave === PASO_DIRECTOR_VISION || paso.clave === PASO_DIRECTOR_PLANOS) return pedidoDelDocumento(paso, e, errorDeFormato)
   if (paso.clave !== PASO_MIRAR_VIDEO) return null
   const b = baseV(e)
   const g = datos(e, 'guion') as unknown as GuionDeLaMesa | undefined
