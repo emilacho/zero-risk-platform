@@ -376,6 +376,8 @@ export function avisoDeLaCotizacion(c: unknown): string | null {
     `💬 Tu cambio «${txt(k.pedido)}» no se puede hacer con lo que ya está pagado. El editor propone ${que}.`,
     ...(hace.length ? [`Lo que haría: ${hace.join(' · ')}.`] : []),
     `Tope de gasto: US$ ${Number.isFinite(tope) ? tope.toFixed(2) : '?'}. La pieza de hoy sigue pendiente en la bandeja y no se gasta nada hasta que lo decidas.`,
+    // 1-ene · fila 28 · cómo se contesta (`POST /api/oficina/cambios/cotizacion`)
+    'Con «Dale», la mesa lo rehace con tu pedido; con «No», la pieza queda como está.',
   ].join('\n')
 }
 
