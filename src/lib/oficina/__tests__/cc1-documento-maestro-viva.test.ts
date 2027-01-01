@@ -106,7 +106,7 @@ async function conLaViva(pl: Plantilla, director: (t: Turno) => { texto: string;
   const enc = M.encargos.get(id)!
   const art = (clave: string) => (enc.estado_del_motor.artefactos as Record<string, { datos: unknown; version?: number } | undefined>)[clave]
   const avisos = MS.filas.filter((x) => x.encargo_id === id && x.tipo === 'devuelve' && x.de === 'oficina-creativa').map((x) => String(x.texto))
-  const fichas = enc.estado_del_motor.fichas.filter((f) => f.donde === 'revision_imagen_clave')
+  const fichas = enc.estado_del_motor.fichas
   const imagenes = M.llamadas.imagenCalidades.length
   return { ultima, integrar, revisiones, turnos, duenos, art, avisos, fichas, pedidos, imagenes, gasto: enc.estado_del_motor.gasto_usd, vueltas: enc.estado_del_motor.vueltas ?? {} }
 }
@@ -216,6 +216,27 @@ describe('fila 29 · el documento maestro con la viva encendida · los 3 eslabon
     expect(d.turnos ?? []).toEqual([])
     expect(d.problemas).toEqual([expect.stringContaining('el director entregó su turno «vision» ilegible'), expect.stringContaining('el director entregó su turno «planos» ilegible')])
     r.pedidos.forEach((p) => expect(p.prompt).not.toContain('Dirección del plano'))
+  })
+
+  it('🔴 (3) «falló pero cobró» (CC6 21:28Z, o2): los intentos ilegibles del director se cobran igual (2 turnos × 2 intentos × 0,3 = 1,2 más que apagada)', async () => {
+    const ilegible = await conLaViva(ENCENDIDA, (t) => (esDel(t, PASO_DIRECTOR_VISION) || esDel(t, PASO_DIRECTOR_PLANOS) ? { texto: 'no sé', costo_usd: 0.3 } : undefined))
+    const off = await conLaViva(VIVA, dirige)
+    cerro(ilegible)
+    expect(ilegible.gasto - off.gasto).toBeCloseTo(1.2, 6)
+  })
+
+  it('🔴 (2) la dirección que no entra en el texto del clip (CC6 21:28Z, v2): ese plano sale sin ella y queda la ficha que lo dice; los demás la llevan', async () => {
+    const larga = { lista_de_planos: { filas: [FILA(1), { ...FILA(2), accion: 'x'.repeat(4000) }, FILA(3)] }, faltantes: [] }
+    const r = await conLaViva(ENCENDIDA, (t) => (esDel(t, PASO_DIRECTOR_PLANOS) ? { texto: JSON.stringify(larga), costo_usd: 0.3 } : dirige(t)))
+    cerro(r)
+    expect(doc(r)!.turnos).toEqual(['vision', 'planos'])
+    expect(r.pedidos[0].prompt.endsWith(NOTA(1))).toBe(true)
+    expect(r.pedidos[1].prompt).not.toContain('Dirección del plano')
+    expect(r.pedidos[2].prompt.endsWith(NOTA(3))).toBe(true)
+    const fichas = r.fichas.filter((f) => f.id.startsWith('video-direccion-sin-entrar-'))
+    expect(fichas).toHaveLength(1)
+    expect(fichas[0]).toMatchObject({ origen: 'chequeo', donde: 'video', gravedad: 'sugerencia' })
+    expect(fichas[0].que).toContain('de los planos 2:')
   })
 
   it('🔴 el gasto: encendida cuesta los dos turnos del director y nada más frente a apagada', async () => {
