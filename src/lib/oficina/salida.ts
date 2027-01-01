@@ -195,6 +195,22 @@ ESQUEMAS['lista_de_cortes.v1'] = {
     limpieza: { t: 'arr', max: 60, de: { t: 'obj', req: ['toma', 'eleccion'], props: { toma: str(1, 300), eleccion: str(1, 20), razon: str(0, 600) } } },
   },
 }
+// 1-ene · fila 29 (CC1) · los dos turnos del director en el documento maestro (ver `documento-maestro/director.ts`): aquí solo la forma de arriba.
+// Lo de adentro lo valida el código del documento (`leerRespuestaDelDirector` → `validarDocumento`): una sección que no cumple falla visible, no se rellena.
+ESQUEMAS['documento_vision.v1'] = {
+  t: 'obj', req: ['tratamiento', 'referencias'],
+  props: {
+    tratamiento: { t: 'obj', req: ['objetivo', 'publico', 'idea', 'tono', 'estilo_visual', 'sonido', 'fuentes'], props: {}, extra: true },
+    referencias: { t: 'obj', req: ['elementos'], props: { elementos: { t: 'arr', max: 40, de: { t: 'obj', req: ['id', 'tipo', 'nombre', 'origen'], props: {}, extra: true } } } },
+  },
+}
+ESQUEMAS['documento_planos.v1'] = {
+  t: 'obj', req: ['lista_de_planos'],
+  props: {
+    lista_de_planos: { t: 'obj', req: ['filas'], props: { filas: { t: 'arr', min: 1, max: 60, de: { t: 'obj', req: ['plano', 'herramienta'], props: {}, extra: true } } } },
+    faltantes: { t: 'arr', max: 40, de: { t: 'obj', req: ['que', 'origen', 'a_quien_se_pide'], props: {}, extra: true } },
+  },
+}
 // 21-dic · CC5 · M11 · «Pedir cambios» por dentro (ver `video/cambio.ts`): el editor elige el camino y, en montaje, devuelve la línea (generado) o la lista (grabado) ENTERA.
 // Lo exacto lo verifica el código después (`revisarLineaEditada` / `verificarLista`); qué camino exige qué lo dice `leerCambio`
 ESQUEMAS['cambio_montaje.v1'] = {

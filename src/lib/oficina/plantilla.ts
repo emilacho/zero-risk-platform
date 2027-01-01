@@ -82,6 +82,8 @@ export const ESQUEMAS_REGISTRADOS = [
   'subtitulado.v1',
   // 13-dic · S4 · el montajista arma el reel con el material grabado
   'lista_de_cortes.v1',
+  // 1-ene · fila 29 (CC1) · los dos turnos del director en el documento maestro
+  'documento_vision.v1', 'documento_planos.v1',
 ] as const
 /** quién puede hacer cumplir una regla de indicación */
 export const APLICADORES_DE_CODIGO = [
