@@ -266,7 +266,8 @@ export interface PuertoDelEnsayo3d {
  */
 export interface PuertoDelModelo3d {
   /** recorta el objeto de la foto (PNG con transparencia) y dice qué parte del cuadro ocupa (0..1), para comprobar el recorte */
-  quitarFondo(p: { client_id: string; foto_id: string }): Promise<{ ok: true; png: Buffer; cobertura: number } | { ok: false; error: string }>
+  /** 02-ene-2027 · fila 13 · `costo_usd` = lo que se anota por el recorte (el quitafondos de fal, también si falló después de aceptar; ausente = 0) */
+  quitarFondo(p: { client_id: string; foto_id: string }): Promise<{ ok: true; png: Buffer; cobertura: number; costo_usd?: number } | { ok: false; error: string; costo_usd?: number }>
   /** el modelo 3D (GLB) desde la imagen recortada, con el modelo que eligió la plantilla · `costo_usd` = lo que cobró el proveedor (también si falló) */
   crear(p: { png: Buffer; modelo: string }): Promise<{ ok: true; glb: Buffer; costo_usd: number } | { ok: false; error: string; costo_usd: number }>
 }

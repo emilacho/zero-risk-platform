@@ -12,6 +12,7 @@ import zlib from 'node:zlib'
 import { archivoDe3D, entradaDe3D, modeloDe3D } from '../../estudio/catalogo'
 import { enviarAFal, estadoEnFal, resultadoDeFal } from '../../estudio/fal'
 import type { PuertoDelModelo3d } from '../puertos'
+import { COSTO_DEL_RECORTE_USD } from './modelo-3d-del-plano'
 
 type Fetch = typeof fetch
 
@@ -77,6 +78,17 @@ export function coberturaDelPng(png: Buffer): number | null {
 }
 
 // ── el puerto ────────────────────────────────────────────────────────────────────────────────────────
+/**
+ * El quitafondos (decisión de Lenovo 2-ene 02:18Z: la opción A, el de la misma cola de fal; nada se instala en Railway). BiRefNet v2, doc leída el 02-ene
+ * (`https://fal.ai/models/fal-ai/birefnet/v2/llms.txt`): entrada `image_url` (+ `model`, `operating_resolution`, `output_format`, `refine_foreground`),
+ * salida `image.url`. fal no publica un precio por imagen (cobra por segundo de GPU): se anota SIEMPRE el tope, US$ 0,02 por foto, desde que fal acepta el pedido.
+ */
+export const ENDPOINT_DEL_RECORTE = 'fal-ai/birefnet/v2'
+export const ENTRADA_DEL_RECORTE = { model: 'General Use (Light)', operating_resolution: '1024x1024', output_format: 'png', refine_foreground: true } as const
+export { COSTO_DEL_RECORTE_USD }
+/** un recorte de 1024² en PNG pesa 1–3 MB; más de esto no se baja */
+export const TOPE_DEL_RECORTE_BYTES = 30 * 1024 * 1024
+
 export interface DepsDelModelo3d {
   fetch: Fetch
   /** FAL_KEY: sin ella el puerto no se arma (ver `crearPuertos`) */
@@ -85,69 +97,91 @@ export interface DepsDelModelo3d {
   subir: (ruta: string, bytes: Buffer, tipo: string) => Promise<{ ok: true; url: string } | { ok: false; error: string }>
   /** la dirección de la foto PROPIA del cliente; cualquier otra (competencia, referencia, otro cliente, inexistente) → error */
   fotoPropia: (client_id: string, foto_id: string) => Promise<{ ok: true; url: string } | { ok: false; error: string }>
-  /** el recorte con transparencia de una foto (por su dirección) y lo que cobró el quitafondos */
-  recortar: (url: string) => Promise<{ ok: true; png: Buffer } | { ok: false; error: string }>
   dormir?: (ms: number) => Promise<void>
   ahora?: () => number
   esperaMs?: number
   topeMs?: number
 }
 
-/** de dónde se acepta bajar el GLB: solo del almacén de fal (p. ej. `https://v3.fal.media/files/…`), nunca de una dirección que traiga la respuesta a otro sitio */
-export const DE_FAL = /^https:\/\/([a-z0-9-]+\.)*fal\.(media|ai|run)\//
+/** de dónde se acepta bajar lo que hace fal: solo de su almacén (p. ej. `https://v3.fal.media/files/…`, o el de su doc, `storage.googleapis.com/falserverless/`) */
+export const DE_FAL = /^https:\/\/(([a-z0-9-]+\.)*fal\.(media|ai|run)\/|storage\.googleapis\.com\/falserverless\/)/
 
 const texto = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+type Pedido = { ok: true; salida: Record<string, unknown> } | { ok: false; error: string; aceptado: boolean }
 
 export function puertoDelModelo3d(d: DepsDelModelo3d): PuertoDelModelo3d {
   const dormir = d.dormir ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   const ahora = d.ahora ?? (() => Date.now())
+  const tope = d.topeMs ?? TOPE_DE_ESPERA_MS
   let n = 0
+  /** un pedido a la cola de fal de punta a punta: enviar (sin reintentos) → preguntar el estado hasta el tope → leer el resultado. Nunca lanza */
+  async function pedir(endpoint: string, entrada: Record<string, unknown>): Promise<Pedido> {
+    let aceptado = false
+    try {
+      const env = await enviarAFal(d.fetch, d.llaveFal, endpoint, entrada)
+      if (!env.ok) return { ok: false, error: `fal ${env.status} · ${env.error}`, aceptado }
+      aceptado = true
+      const limite = ahora() + tope
+      for (;;) {
+        const s = await estadoEnFal(d.fetch, d.llaveFal, env.envio.status_url)
+        if (!s.ok) return { ok: false, error: `fal ${s.status} al preguntar el estado · ${s.error}`, aceptado }
+        if (s.e.estado === 'fallido') return { ok: false, error: `fal: ${s.e.error}`, aceptado }
+        if (s.e.estado === 'terminado') break
+        if (ahora() >= limite) return { ok: false, error: `fal no terminó en ${Math.round(tope / 1000)} s (pedido ${env.envio.request_id})`, aceptado }
+        await dormir(d.esperaMs ?? ESPERA_ENTRE_PREGUNTAS_MS)
+      }
+      const res = await resultadoDeFal(d.fetch, d.llaveFal, env.envio.response_url)
+      if (!res.ok) return { ok: false, error: `fal ${res.status} al leer el resultado · ${res.error}`, aceptado }
+      return { ok: true, salida: res.salida }
+    } catch (e) { return { ok: false, error: texto(e), aceptado } }
+  }
+  /** baja un archivo de fal con tope de tamaño; solo de su almacén */
+  async function bajar(url: string, topeBytes: number, que: string): Promise<{ ok: true; bytes: Buffer } | { ok: false; error: string }> {
+    if (!DE_FAL.test(url)) return { ok: false, error: `${que} viene de una dirección ajena a fal` }
+    const b = await d.fetch(url)
+    if (!b.ok) return { ok: false, error: `no se pudo bajar ${que} (HTTP ${b.status})` }
+    const bytes = Buffer.from(await b.arrayBuffer())
+    if (bytes.length > topeBytes) return { ok: false, error: `${que} pesa ${Math.round(bytes.length / 1048576)} MB (tope ${Math.round(topeBytes / 1048576)})` }
+    return { ok: true, bytes }
+  }
   return {
     async quitarFondo({ client_id, foto_id }) {
+      let cobrado = 0
       try {
         const foto = await d.fotoPropia(client_id, foto_id)
-        if (!foto.ok) return { ok: false, error: foto.error }
-        const r = await d.recortar(foto.url)
-        if (!r.ok) return { ok: false, error: r.error }
-        const cobertura = coberturaDelPng(r.png)
-        if (cobertura === null) return { ok: false, error: 'el recorte no es un PNG legible' }
-        return { ok: true, png: r.png, cobertura }
-      } catch (e) { return { ok: false, error: texto(e) } }
+        if (!foto.ok) return { ok: false, error: foto.error, costo_usd: 0 }
+        const p = await pedir(ENDPOINT_DEL_RECORTE, { image_url: foto.url, ...ENTRADA_DEL_RECORTE })
+        cobrado = p.ok || p.aceptado ? COSTO_DEL_RECORTE_USD : 0
+        if (!p.ok) return { ok: false, error: `el quitafondos: ${p.error}`, costo_usd: cobrado }
+        const img = p.salida.image as { url?: unknown } | undefined
+        if (!img || typeof img.url !== 'string') return { ok: false, error: 'el quitafondos terminó sin imagen', costo_usd: cobrado }
+        const b = await bajar(img.url, TOPE_DEL_RECORTE_BYTES, 'el recorte')
+        if (!b.ok) return { ok: false, error: b.error, costo_usd: cobrado }
+        const cobertura = coberturaDelPng(b.bytes)
+        if (cobertura === null) return { ok: false, error: 'el recorte no es un PNG legible', costo_usd: cobrado }
+        return { ok: true, png: b.bytes, cobertura, costo_usd: cobrado }
+      } catch (e) { return { ok: false, error: texto(e), costo_usd: cobrado } }
     },
     async crear({ png, modelo }) {
       const m = modeloDe3D(modelo)
       if (!m) return { ok: false, error: `el modelo 3D «${modelo}» no está en el catálogo`, costo_usd: 0 }
       // Meshy 6 tarda 5–10 min (catálogo): no cabe en la espera del paso (la ruta del motor corta a los 800 s y caben 2 objetos). Se dice ANTES de pagar
       if (MODELOS_QUE_NO_CABEN.includes(m.id)) return { ok: false, error: `${m.nombre} tarda más de lo que el paso puede esperar (${Math.round(TOPE_DE_ESPERA_MS / 1000)} s); elige Tripo o Hunyuan`, costo_usd: 0 }
-      let aceptado = false
-      const cobrado = () => (aceptado ? m.precio.normal : 0)
+      let cobrado = 0
       try {
         const sub = await d.subir(`modelo-3d/recortes/${ahora()}-${++n}.png`, png, 'image/png')
-        if (!sub.ok) return { ok: false, error: `no se pudo subir el recorte (${sub.error})`, costo_usd: 0 }
-        const env = await enviarAFal(d.fetch, d.llaveFal, m.endpoint, entradaDe3D(m, 'normal', sub.url))
-        if (!env.ok) return { ok: false, error: `fal ${env.status} · ${env.error}`, costo_usd: 0 }
-        aceptado = true
-        const limite = ahora() + (d.topeMs ?? TOPE_DE_ESPERA_MS)
-        for (;;) {
-          const s = await estadoEnFal(d.fetch, d.llaveFal, env.envio.status_url)
-          if (!s.ok) return { ok: false, error: `fal ${s.status} al preguntar el estado · ${s.error}`, costo_usd: cobrado() }
-          if (s.e.estado === 'fallido') return { ok: false, error: `fal: ${s.e.error}`, costo_usd: cobrado() }
-          if (s.e.estado === 'terminado') break
-          if (ahora() >= limite) return { ok: false, error: `fal no terminó en ${Math.round((d.topeMs ?? TOPE_DE_ESPERA_MS) / 1000)} s (pedido ${env.envio.request_id})`, costo_usd: cobrado() }
-          await dormir(d.esperaMs ?? ESPERA_ENTRE_PREGUNTAS_MS)
-        }
-        const res = await resultadoDeFal(d.fetch, d.llaveFal, env.envio.response_url)
-        if (!res.ok) return { ok: false, error: `fal ${res.status} al leer el resultado · ${res.error}`, costo_usd: cobrado() }
-        const archivo = archivoDe3D(res.salida)
-        if (!archivo) return { ok: false, error: 'fal terminó sin archivo 3D', costo_usd: cobrado() }
-        if (!DE_FAL.test(archivo.url)) return { ok: false, error: 'el archivo 3D viene de una dirección ajena a fal', costo_usd: cobrado() }
-        const b = await d.fetch(archivo.url)
-        if (!b.ok) return { ok: false, error: `no se pudo bajar el GLB (HTTP ${b.status})`, costo_usd: cobrado() }
-        const glb = Buffer.from(await b.arrayBuffer())
-        if (glb.length > TOPE_DEL_GLB_BYTES) return { ok: false, error: `el GLB pesa ${Math.round(glb.length / 1048576)} MB (tope ${TOPE_DEL_GLB_BYTES / 1048576})`, costo_usd: cobrado() }
-        if (glb.length < 12 || glb.toString('ascii', 0, 4) !== 'glTF') return { ok: false, error: 'lo que bajó no es un GLB', costo_usd: cobrado() }
-        return { ok: true, glb, costo_usd: m.precio.normal }
-      } catch (e) { return { ok: false, error: texto(e), costo_usd: cobrado() } }
+        if (!sub.ok) return { ok: false, error: `no se pudo subir el recorte: ${sub.error}`, costo_usd: 0 }
+        const p = await pedir(m.endpoint, entradaDe3D(m, 'normal', sub.url))
+        cobrado = p.ok || p.aceptado ? m.precio.normal : 0
+        if (!p.ok) return { ok: false, error: p.error, costo_usd: cobrado }
+        const archivo = archivoDe3D(p.salida)
+        if (!archivo) return { ok: false, error: 'fal terminó sin archivo 3D', costo_usd: cobrado }
+        const b = await bajar(archivo.url, TOPE_DEL_GLB_BYTES, 'el GLB')
+        if (!b.ok) return { ok: false, error: b.error, costo_usd: cobrado }
+        if (b.bytes.length < 12 || b.bytes.toString('ascii', 0, 4) !== 'glTF') return { ok: false, error: 'lo que bajó no es un GLB', costo_usd: cobrado }
+        return { ok: true, glb: b.bytes, costo_usd: cobrado }
+      } catch (e) { return { ok: false, error: texto(e), costo_usd: cobrado } }
     },
   }
 }

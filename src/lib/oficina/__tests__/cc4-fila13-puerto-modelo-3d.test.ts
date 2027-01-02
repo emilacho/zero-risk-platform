@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
-import { ALFA_MINIMO, DE_FAL, MODELOS_QUE_NO_CABEN, TOPE_DEL_GLB_BYTES, coberturaDelPng, puertoDelModelo3d, type DepsDelModelo3d } from '../video/puerto-modelo-3d'
+import { ALFA_MINIMO, COSTO_DEL_RECORTE_USD, DE_FAL, ENTRADA_DEL_RECORTE, MODELOS_QUE_NO_CABEN, TOPE_DEL_GLB_BYTES, coberturaDelPng, puertoDelModelo3d, type DepsDelModelo3d } from '../video/puerto-modelo-3d'
 import { codificarPng } from '../encaje'
 import { modeloDe3D } from '../../estudio/catalogo'
 
@@ -79,7 +79,7 @@ function falFalso(guion: Paso[]) {
     llamadas.push({ url, init })
     const p = guion.find((g) => g.url.test(url))
     if (!p) throw new Error(`llamada no esperada: ${url}`)
-    if (p.cuerpo) return new Response(p.cuerpo, { status: p.status ?? 200 })
+    if (p.cuerpo) return new Response(new Uint8Array(p.cuerpo), { status: p.status ?? 200 })
     return new Response(JSON.stringify(p.json ?? {}), { status: p.status ?? 200, headers: { 'content-type': 'application/json' } })
   }) as unknown as typeof fetch
   return { f, llamadas }
@@ -95,7 +95,6 @@ function deps(f: typeof fetch, extra: Partial<DepsDelModelo3d> = {}): DepsDelMod
     fetch: f, llaveFal: 'llave-de-prueba',
     subir: async (ruta) => ({ ok: true, url: `https://almacen.test/${ruta}` }),
     fotoPropia: async (c, id) => (c === 'cli-1' && id === 'foto-propia' ? { ok: true, url: 'https://almacen.test/foto.jpg' } : { ok: false, error: 'la foto no es propia de este cliente' }),
-    recortar: async () => ({ ok: true, png: pngConFiltros(10, 10, (x) => (x < 3 ? 255 : 0), [0]) }),
     dormir: async () => { t += 5000 }, ahora: () => t,
     ...extra,
   }
@@ -181,26 +180,50 @@ describe('fila 13 · crear: sabotajes (fallan limpio, con el porqué y lo cobrad
   })
 })
 
-describe('fila 13 · quitarFondo: solo la foto PROPIA del cliente, y la cobertura del recorte', () => {
-  it('la foto propia: recorta y devuelve la cobertura (3 de 10 columnas = 30 %)', async () => {
-    const r = await puertoDelModelo3d(deps(falFalso([]).f)).quitarFondo({ client_id: 'cli-1', foto_id: 'foto-propia' })
-    expect(r).toMatchObject({ ok: true, cobertura: 0.3 })
+// el quitafondos de fal (BiRefNet v2), con la forma de su doc (02-ene): envío a `fal-ai/birefnet/v2`, resultado `{ image: { url, content_type, width, height } }`
+const COLA_R = 'https://queue.fal.run/fal-ai/birefnet/requests/rec-1'
+const RECORTE_PNG = pngConFiltros(10, 10, (x) => (x < 3 ? 255 : 0), [0, 4])
+const R_ENVIO: Paso = { url: /^https:\/\/queue\.fal\.run\/fal-ai\/birefnet\/v2$/, json: { request_id: 'rec-1', status_url: `${COLA_R}/status`, response_url: COLA_R } }
+const R_LISTO: Paso = { url: /birefnet\/requests\/rec-1\/status$/, json: { status: 'COMPLETED' } }
+const R_RES: Paso = { url: /birefnet\/requests\/rec-1$/, json: { image: { file_name: 'birefnet-output.png', content_type: 'image/png', height: 10, width: 10, url: 'https://v3.fal.media/files/koala/recorte.png' } } }
+const R_BAJA: Paso = { url: /^https:\/\/v3\.fal\.media\/files\/koala\//, cuerpo: RECORTE_PNG }
+const FOTO = { client_id: 'cli-1', foto_id: 'foto-propia' }
+
+describe('fila 13 · quitarFondo: la foto PROPIA → el quitafondos de fal → la cobertura', () => {
+  it('camino feliz: envía la dirección de la foto propia con la entrada fija, baja el PNG, cuenta 3 de 10 columnas = 30 % y anota US$ 0,02', async () => {
+    const { f, llamadas } = falFalso([R_ENVIO, R_LISTO, R_RES, R_BAJA])
+    const r = await puertoDelModelo3d(deps(f)).quitarFondo(FOTO)
+    expect(r).toEqual({ ok: true, png: RECORTE_PNG, cobertura: 0.3, costo_usd: COSTO_DEL_RECORTE_USD })
+    expect(COSTO_DEL_RECORTE_USD).toBe(0.02)
+    const envio = llamadas[0]
+    expect((envio.init?.headers as Record<string, string>)['X-Fal-No-Retry']).toBe('1')
+    expect(JSON.parse(String(envio.init?.body))).toEqual({ image_url: 'https://almacen.test/foto.jpg', ...ENTRADA_DEL_RECORTE })
+    expect(ENTRADA_DEL_RECORTE).toEqual({ model: 'General Use (Light)', operating_resolution: '1024x1024', output_format: 'png', refine_foreground: true })
   })
-  it('una foto que no es propia de ESE cliente no se recorta (ni se llama al quitafondos)', async () => {
-    let recortes = 0
-    const d = deps(falFalso([]).f, { recortar: async () => { recortes++; return { ok: true, png: PNG } } })
-    for (const [c, id] of [['cli-2', 'foto-propia'], ['cli-1', 'foto-de-la-competencia'], ['cli-1', '']]) expect((await puertoDelModelo3d(d).quitarFondo({ client_id: c, foto_id: id })).ok).toBe(false)
-    expect(recortes).toBe(0)
+  it('una foto que no es propia de ESE cliente no llega al quitafondos (US$ 0, ninguna llamada)', async () => {
+    const { f, llamadas } = falFalso([R_ENVIO, R_LISTO, R_RES, R_BAJA])
+    for (const [c, id] of [['cli-2', 'foto-propia'], ['cli-1', 'foto-de-la-competencia'], ['cli-1', '']]) expect(await puertoDelModelo3d(deps(f)).quitarFondo({ client_id: c, foto_id: id })).toMatchObject({ ok: false, costo_usd: 0 })
+    expect(llamadas).toHaveLength(0)
   })
-  it('el quitafondos falla o devuelve algo que no es PNG → falla limpio', async () => {
-    const mal = await puertoDelModelo3d(deps(falFalso([]).f, { recortar: async () => ({ ok: false, error: 'proveedor caído' }) })).quitarFondo({ client_id: 'cli-1', foto_id: 'foto-propia' })
-    expect(mal).toEqual({ ok: false, error: 'proveedor caído' })
-    const raro = await puertoDelModelo3d(deps(falFalso([]).f, { recortar: async () => ({ ok: true, png: Buffer.from('jpeg?') }) })).quitarFondo({ client_id: 'cli-1', foto_id: 'foto-propia' })
-    expect(raro).toEqual({ ok: false, error: 'el recorte no es un PNG legible' })
-  })
-  it('si algo lanza adentro, no revienta', async () => {
-    const r = await puertoDelModelo3d(deps(falFalso([]).f, { fotoPropia: async () => { throw new Error('base caída') } })).quitarFondo({ client_id: 'cli-1', foto_id: 'foto-propia' })
-    expect(r).toEqual({ ok: false, error: 'base caída' })
+  const casos: Array<[string, Paso[], RegExp, number]> = [
+    ['fal rechaza el envío (401) → no cobra', [{ ...R_ENVIO, status: 401, json: { detail: 'Unauthorized' } }], /^el quitafondos: fal 401/, 0],
+    ['COMPLETED con error → cobra el intento', [R_ENVIO, { ...R_LISTO, json: { status: 'COMPLETED', error: 'no image', error_type: 'validation' } }], /^el quitafondos: fal: validation/, 0.02],
+    ['el resultado sin imagen → cobra', [R_ENVIO, R_LISTO, { ...R_RES, json: { mask_image: null } }], /terminó sin imagen/, 0.02],
+    ['la imagen viene de una dirección ajena → no se baja', [R_ENVIO, R_LISTO, { ...R_RES, json: { image: { url: 'https://otro.sitio/r.png' } } }], /el recorte viene de una dirección ajena a fal/, 0.02],
+    ['la bajada da 404 → cobra', [R_ENVIO, R_LISTO, R_RES, { ...R_BAJA, status: 404, cuerpo: Buffer.from('x') }], /no se pudo bajar el recorte \(HTTP 404\)/, 0.02],
+    ['lo bajado no es PNG → cobra', [R_ENVIO, R_LISTO, R_RES, { ...R_BAJA, cuerpo: Buffer.from('\xff\xd8 jpeg') }], /no es un PNG legible/, 0.02],
+    ['la red se cae a mitad → no revienta, cobra', [R_ENVIO], /llamada no esperada/, 0.02],
+  ]
+  for (const [nombre, guion, error, cobro] of casos) {
+    it(nombre, async () => {
+      const r = await puertoDelModelo3d(deps(falFalso(guion).f)).quitarFondo(FOTO)
+      expect(r.ok).toBe(false)
+      if (!r.ok) { expect(r.error).toMatch(error); expect(r.costo_usd).toBe(cobro) }
+    })
+  }
+  it('si la base lanza, no revienta y no cobra', async () => {
+    const r = await puertoDelModelo3d(deps(falFalso([]).f, { fotoPropia: async () => { throw new Error('base caída') } })).quitarFondo(FOTO)
+    expect(r).toEqual({ ok: false, error: 'base caída', costo_usd: 0 })
   })
 })
 

@@ -1,7 +1,7 @@
 /**
  * 22-dic · «3D desde foto» con camino en la oficina · entrega 1 · el paso `modelo_3d`, su interruptor, el costo en la propuesta y su lector.
  * Respuestas de Lenovo 19:40Z: solo la foto real recortada (la frase de fidelidad queda como constante); el recorte se comprueba; hasta 2 objetos por pieza;
- * tope del paso 2× lo estimado (Tripo: US$ 1,20); entra entre las funciones que gastan, APAGADO. Servicios falsos, sin red, US$ 0.
+ * tope del paso 2× lo estimado con el recorte (Tripo: US$ 1,28 · fila 13, 02-ene-2027); entra entre las funciones que gastan, APAGADO. Servicios falsos, sin red, US$ 0.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -78,10 +78,10 @@ describe('el paso está registrado y GASTA (respuesta (4) de Lenovo)', () => {
 })
 
 describe('el tope del paso: 2 objetos × precio de lista × 2', () => {
-  it('🔴 Tripo H3.1: US$ 1,20 · Meshy 6: US$ 3,20', () => {
+  it('🔴 Tripo H3.1: US$ 1,28 · Meshy 6: US$ 3,28 (el precio de lista + US$ 0,02 del recorte, × 2 objetos × 2)', () => {
     expect(MAX_OBJETOS_POR_PIEZA).toBe(2)
-    expect(topeDelPasoDelModelo3d(TRIPO)).toBe(1.2)
-    expect(topeDelPasoDelModelo3d(MESHY)).toBe(3.2)
+    expect(topeDelPasoDelModelo3d(TRIPO)).toBe(1.28)
+    expect(topeDelPasoDelModelo3d(MESHY)).toBe(3.28)
   })
   it('🔴 el modelo es el de la plantilla; sin dato o con uno que no existe, Tripo', () => {
     expect(modeloDe3dDeLaPlantilla(LIMITES()).id).toBe('tripo-h3.1')
@@ -101,7 +101,7 @@ describe('el interruptor por plantilla (gemela en código de la migración que l
     const pl = conModelo3dEncendido(VIDEO_MESA_ENCENDIDA)
     const i = pl.pasos.findIndex((p) => p.funcion === FUNCION_MODELO_3D)
     expect(pl.pasos[i + 1].funcion).toBe('pedido_de_video')
-    expect(pl.pasos[i]).toEqual({ clave: 'modelo_3d', tipo: 'codigo', quien: 'sala', funcion: 'modelo_3d', condicion: { tipo: 'siempre' }, entrada: ['guion', 'encargo'], salida_artefacto: ARTEFACTO_MODELOS_3D, tope_usd: 1.2 })
+    expect(pl.pasos[i]).toEqual({ clave: 'modelo_3d', tipo: 'codigo', quien: 'sala', funcion: 'modelo_3d', condicion: { tipo: 'siempre' }, entrada: ['guion', 'encargo'], salida_artefacto: ARTEFACTO_MODELOS_3D, tope_usd: 1.28 })
     expect((pl.limites.video as Record<string, unknown>).modelo_3d).toBe(true)
     expect(modelo3dEncendido(pl)).toBe(true)
     // sin errores NUEVOS: la plantilla vigente ya trae los suyos (la valida su propia sala)
@@ -117,7 +117,7 @@ describe('el interruptor por plantilla (gemela en código de la migración que l
   it('🔴 con Meshy elegido en la plantilla, el tope es el de Meshy', () => {
     const base = { ...VIDEO_MESA_ENCENDIDA, limites: { ...VIDEO_MESA_ENCENDIDA.limites, video: { ...(VIDEO_MESA_ENCENDIDA.limites.video as object), modelo_3d_id: 'meshy-6' } } } as Plantilla
     const pl = conModelo3dEncendido(base)
-    expect(pl.pasos.find((p) => p.funcion === FUNCION_MODELO_3D)?.tope_usd).toBe(3.2)
+    expect(pl.pasos.find((p) => p.funcion === FUNCION_MODELO_3D)?.tope_usd).toBe(3.28)
     expect(validarPlantilla(pl)).toEqual(validarPlantilla(base))
   })
   it('🔴 el margen sube lo que el paso puede repetirse (cada vuelta desde después que vuelve a antes)', () => {
@@ -236,11 +236,11 @@ describe('el paso `modelo_3d`', () => {
     expect(r.res.costo_usd).toBe(0.6)
     expect(m.guardados.length).toBe(1)
   })
-  it('🔴 nunca pasa del tope: con US$ 0,30 se hace uno; con 0 ninguno, sin llamar', async () => {
+  it('🔴 nunca pasa del tope: con US$ 0,32 (3D + recorte) se hace uno; con 0 ninguno, sin llamar', async () => {
     let m = montar()
-    let r = await pasoDelModelo3d(m.P, encargo(), LIMITES(), 0.3)
+    let r = await pasoDelModelo3d(m.P, encargo(), LIMITES(), 0.32)
     expect(m.pedidos.length).toBe(1)
-    expect(art(r).sin_modelo).toEqual([{ objeto: 'el casco', planos: [3], porque: 'no cabe en el tope del paso (US$ 0,30; van US$ 0,30 y cuesta US$ 0,30)' }])
+    expect(art(r).sin_modelo).toEqual([{ objeto: 'el casco', planos: [3], porque: 'no cabe en el tope del paso (US$ 0,32; van US$ 0,30 y cuesta US$ 0,32 con el recorte)' }])
     m = montar()
     r = await pasoDelModelo3d(m.P, encargo(), LIMITES(), 0)
     expect(m.recortes.length + m.pedidos.length).toBe(0)
@@ -252,7 +252,7 @@ describe('el paso `modelo_3d`', () => {
     const r = await pasoDelModelo3d(m.P, encargo(), LIMITES({ modelo_3d_id: 'meshy-6' }), 1.2)
     expect(m.pedidos.map((p) => p.modelo)).toEqual(['meshy-6'])
     expect(art(r).modelo).toBe('meshy-6')
-    expect(art(r).sin_modelo[0].porque).toMatch(/^no cabe en el tope del paso \(US\$ 1,20; van US\$ 0,80 y cuesta US\$ 0,80\)$/)
+    expect(art(r).sin_modelo[0].porque).toMatch(/^no cabe en el tope del paso \(US\$ 1,20; van US\$ 0,80 y cuesta US\$ 0,82 con el recorte\)$/)
   })
   it('🔴 en una vuelta, lo ya hecho se reusa sin volver a pagar (y toma los planos nuevos)', async () => {
     const m = montar()
@@ -282,7 +282,7 @@ describe('el paso `modelo_3d`', () => {
     const pl = conModelo3dEncendido(VIDEO_MESA_ENCENDIDA)
     const paso = pl.pasos.find((p) => p.funcion === FUNCION_MODELO_3D) as Paso
     const tope = Number(pl.limites.tope_encargo_usd)
-    const r = await ejecutarCodigoV(m.P, encargo({ gasto: tope - 0.3 }), pl, paso)
+    const r = await ejecutarCodigoV(m.P, encargo({ gasto: tope - 0.32 }), pl, paso)
     expect(m.pedidos.length).toBe(1)
     expect((r as { res: { costo_usd: number } }).res.costo_usd).toBe(0.3)
     const m2 = montar()
@@ -374,22 +374,22 @@ describe('lo que pidieron los certificadores (#1418)', () => {
     expect(m.pedidos.length).toBe(1)
     expect(r.res.costo_usd).toBe(0.3)
   })
-  it('🔴 t02 · el orquestador respeta el tope DEL PASO aunque al encargo le sobre: con 0,30 se hace 1 y el otro no cabe', async () => {
+  it('🔴 t02 · el orquestador respeta el tope DEL PASO aunque al encargo le sobre: con 0,32 se hace 1 y el otro no cabe', async () => {
     const m = montar()
     const pl = conModelo3dEncendido(VIDEO_MESA_ENCENDIDA)
-    const paso = { ...(pl.pasos.find((p) => p.funcion === FUNCION_MODELO_3D) as Paso), tope_usd: 0.3 }
+    const paso = { ...(pl.pasos.find((p) => p.funcion === FUNCION_MODELO_3D) as Paso), tope_usd: 0.32 }
     expect(Number(pl.limites.tope_encargo_usd)).toBeGreaterThan(10)
     const r = await ejecutarCodigoV(m.P, encargo(), pl, paso) as Awaited<ReturnType<typeof pasoDelModelo3d>>
     expect(m.pedidos.length).toBe(1)
-    expect(art(r).sin_modelo).toEqual([{ objeto: 'el casco', planos: [3], porque: 'no cabe en el tope del paso (US$ 0,30; van US$ 0,30 y cuesta US$ 0,30)' }])
+    expect(art(r).sin_modelo).toEqual([{ objeto: 'el casco', planos: [3], porque: 'no cabe en el tope del paso (US$ 0,32; van US$ 0,30 y cuesta US$ 0,32 con el recorte)' }])
     expect(r.res.costo_usd).toBe(0.3)
   })
-  it('🔴 p06 · el borde del tope: con 0,60 justos entran los 2 de Tripo; con un centavo menos, solo 1', async () => {
+  it('🔴 p06 · el borde del tope: con 0,62 justos (0,30 cobrado + 0,32 con el recorte) entran los 2 de Tripo; con un centavo menos, solo 1', async () => {
     let m = montar()
-    await pasoDelModelo3d(m.P, encargo(), LIMITES(), 0.6)
+    await pasoDelModelo3d(m.P, encargo(), LIMITES(), 0.62)
     expect(m.pedidos.length).toBe(2)
     m = montar()
-    await pasoDelModelo3d(m.P, encargo(), LIMITES(), 0.59)
+    await pasoDelModelo3d(m.P, encargo(), LIMITES(), 0.61)
     expect(m.pedidos.length).toBe(1)
   })
   it('🔴 p15 · cada modelo guarda lo que COBRÓ el proveedor, no el precio de lista', async () => {

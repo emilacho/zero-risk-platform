@@ -41,6 +41,7 @@ import { existePorHead, guardarComprobando } from './guardado-comprobado'
 import { pedirPng, type ServicioDeRender } from '../render-html/cliente'
 import { perfilDelAdjunto, type PerfilParaLectores } from '../perfil-del-publico/lectores'
 import { PREFIJO_DE_LA_VISTA_PREVIA } from './video/cambio'
+import { puertoDelModelo3d } from './video/puerto-modelo-3d'
 
 export const SIN_RECEPCION_DE_LA_CADENA = 'la cadena aún no conecta la recepción del brief y del concepto (T3)'
 
@@ -668,6 +669,23 @@ export function crearPuertos(db: Db, env: Entorno, f: Fetch = fetch, ahora: () =
         if (!aviso.ok) await alarmaDeSlack(`el aviso del encargo ${p.encargo_id}`, canal, aviso.error ?? 'sin error')
       } catch (e) { await alarmaDeSlack(`el aviso del encargo ${p.encargo_id}`, p.canal === 'alertas' ? env.slackCanalAlertas ?? 'C0B7XUUEBHA' : env.slackCanalHilo ?? CANAL_DE_LA_OFICINA, e instanceof Error ? e.message : String(e)) } // un fallo de Slack nunca frena un encargo
     },
+  }
+  // 02-ene-2027 · fila 13 · el puerto del 3D desde foto: solo con la llave de fal (`FAL_KEY`). Sin ella no se arma y el paso deja cada objeto «no conectado».
+  // El recorte se sube al almacén de la OFICINA con el mismo `guardarArchivos` (sin `OFICINA_BUCKET` falla visible y no se envía nada a fal)
+  const llaveFal = (env.falKey ?? '').trim()
+  if (llaveFal) {
+    puertos.modelo3d = puertoDelModelo3d({
+      fetch: f, llaveFal,
+      fotoPropia: (clientId, fotoId) => fotoPropiaDelCliente(db, clientId, fotoId),
+      subir: async (ruta, bytes, tipo) => {
+        const partes = ruta.split('/')
+        const nombre = partes.pop() ?? ''
+        const g = await puertos.guardarArchivos(`oficina/${partes.join('/')}`, [{ nombre, bytes, tipo }])
+        if (!g.ok) return { ok: false, error: g.error }
+        const url = g.urls[nombre]
+        return url ? { ok: true, url } : { ok: false, error: 'el almacén no devolvió la dirección del recorte' }
+      },
+    })
   }
   return puertos
 }
