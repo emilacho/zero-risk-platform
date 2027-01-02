@@ -156,7 +156,7 @@ export function integrarTurno(e: Estado, pl: Pick<Plantilla, 'limites'>, turno: 
   const respuesta = datos(e, turno === 'vision' ? PASO_DIRECTOR_VISION : PASO_DIRECTOR_PLANOS)
   const base = turno === 'planos' ? conStoryboardFinal(d.documento, e) : d.documento
   if (!respuesta) return sale({ ...d, documento: base, problemas: [...(d.problemas ?? []), `el director no entregó su turno «${turno}»`] })
-  if (respuesta.ilegible === true) return sale({ ...d, documento: base, problemas: [...(d.problemas ?? []), `el director entregó su turno «${turno}» ilegible: ${(Array.isArray(respuesta.errores) ? respuesta.errores : []).join(' · ') || 'sin detalle'}`] })
+  if (respuesta.ilegible === true) return sale({ ...d, documento: base, problemas: [...(d.problemas ?? []), `el director ${respuesta.sin_respuesta === true ? 'no respondió' : 'entregó'} su turno «${turno}»${respuesta.sin_respuesta === true ? '' : ' ilegible'}: ${(Array.isArray(respuesta.errores) ? respuesta.errores : []).join(' · ') || 'sin detalle'}`] })
   const l = leerRespuestaDelDirector(base, JSON.stringify(respuesta), codigosSinCamino(), turno)
   if (!l.validacion.ok) return sale({ ...d, documento: base, problemas: [...(d.problemas ?? []), ...l.validacion.problemas.map((p) => `${turno}: ${p}`)], avisos: [...(d.avisos ?? []), ...l.validacion.avisos] })
   return sale({ ...d, documento: l.documento, turnos: [...(d.turnos ?? []), turno], avisos: [...(d.avisos ?? []), ...l.validacion.avisos] })
@@ -215,6 +215,8 @@ export function pasosDelDocumento(): { antesDeLasFinales: Paso[]; despuesDeLasFi
 export const esTurnoDelDocumento = (clave: string): boolean => clave === PASO_DIRECTOR_VISION || clave === PASO_DIRECTOR_PLANOS
 /** lo que guarda el motor como respuesta de un turno ilegible tras su reintento; `integrarTurno` lo deja anotado */
 export const respuestaIlegibleDelDirector = (errores: readonly string[]): Record<string, unknown> => ({ ilegible: true, errores: [...errores] })
+/** 2-ene · CC5 00:46Z · el turno del director volvió SIN respuesta (error que no es causa externa, p. ej. cortó por su tope): tampoco tumba la pieza; queda anotado */
+export const sinRespuestaDelDirector = (motivo: string): Record<string, unknown> => ({ ilegible: true, sin_respuesta: true, errores: [motivo] })
 
 /** lo que queda en el artefacto cuando el encargo es un ensayo (dry_run) */
 export const OMITIDO_EN_ENSAYO = 'ensayo'

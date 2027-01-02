@@ -28,7 +28,7 @@ import { fechaDeLaFila } from './piezas-por-publicar'
 import { previueloDeLaminas } from './identidad-visual'
 import { armarPedidoL, contextoDeRevisorL, decisionDeReImagenL, ejecutarCodigoL, familiaDeLaminas, procesarValorL, resumenDeCierreL, saltoL, sinLecturaDeMirarL } from './orquestador-laminas'
 // 1-ene · fila 29 (CC1) · los turnos del director en el documento maestro no tumban la pieza
-import { esTurnoDelDocumento, respuestaIlegibleDelDirector } from './documento-maestro/en-video-mesa'
+import { esTurnoDelDocumento, respuestaIlegibleDelDirector, sinRespuestaDelDirector } from './documento-maestro/en-video-mesa'
 import { armarPedidoV, calidadDeLaPieza, calidadEnLaPropuestaEncendida, cabeLaVuelta, contextoDeRevisorV, costoDeVolver, ejecutarCodigoV, quedaVueltaDelPaso, enviarVideo, familiaDeVideo, procesarValorV, resumenDeCierreV, sinLecturaDeMirarV, sinRespuestaDelSubtituladoV, sinColocacionV, sinLecturaDelDirectorV, sinLecturaDelSubtituladoV, sinLecturaDeRevisarImagenesClaveV, TOPE_POR_VIDEO } from './orquestador-video'
 import { PASO_DIRIGIR_PLANOS } from './video/director'
 import { PASO_REVISAR_CADA_CLIP, PASO_REVISAR_LOS_REPETIDOS } from './video/cada-clip'
@@ -1009,6 +1009,13 @@ export async function recibirResultado(P: Puertos, encargoId: string, n: number,
   if (paso.clave === PASO_SUBTITULAR && (res.error || typeof res.texto !== 'string')) {
     const motivo = res.error ?? 'respuesta vacía'
     await aplicarResultado(P, enc, pl, sig.indice, { ...sinRespuestaDelSubtituladoV(e, motivo), costo_usd: costo }, { vuelta: sig.vuelta, turno: { ...turnoBase, estado: 'hecho', error: `sin respuesta del agente: ${motivo} · se compone con las palabras del oído` }, gastos: gastoModelo, n })
+    return avanzar(P, enc.id)
+  }
+  // 2-ene · fila 29 · CC5 00:46Z · un turno del director en el documento maestro volvió SIN respuesta (no externa: esas ya quedan en pausa arriba):
+  //   el documento es interno y la pieza ya pasó la aprobación del dueño, así que NO cae; se anota en el documento y sigue (como subtitular y colocar)
+  if (esTurnoDelDocumento(paso.clave) && (res.error || typeof res.texto !== 'string')) {
+    const motivo = res.error ?? 'respuesta vacía'
+    await aplicarResultado(P, enc, pl, sig.indice, { costo_usd: costo, artefacto: sinRespuestaDelDirector(motivo) }, { vuelta: sig.vuelta, turno: { ...turnoBase, estado: 'hecho', error: `sin respuesta del agente: ${motivo} · el documento sigue sin este turno` }, gastos: gastoModelo, n })
     return avanzar(P, enc.id)
   }
   if (res.error || typeof res.texto !== 'string') {

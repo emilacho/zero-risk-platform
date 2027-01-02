@@ -62,7 +62,7 @@ function servicioDeRender(): PuertoDeComposicionDeVideo {
 
 type Pedido = { clave: string; prompt: string; segundos: number }
 /** abre por la puerta real, juega la mesa, el dueño aprueba la P1 UNA vez y el brazo filma; `revision(k)` es lo que contesta el revisor la k-ésima vez */
-async function conLaViva(pl: Plantilla, director: (t: Turno) => { texto: string; costo_usd?: number } | undefined = () => undefined) {
+async function conLaViva(pl: Plantilla, director: (t: Turno) => { texto?: string; error?: string; costo_usd?: number } | undefined = () => undefined) {
   const b = brazo({ estados: (id) => hecho(Number(id.slice(4))) })
   const M = crearMemoria({ parte: escribirHoja(INSUMOS).texto_md, plantilla: structuredClone(pl) })
   const MS = crearMesaEnMemoria(TRAS_2012)
@@ -216,6 +216,27 @@ describe('fila 29 · el documento maestro con la viva encendida · los 3 eslabon
     expect(d.turnos ?? []).toEqual([])
     expect(d.problemas).toEqual([expect.stringContaining('el director entregó su turno «vision» ilegible'), expect.stringContaining('el director entregó su turno «planos» ilegible')])
     r.pedidos.forEach((p) => expect(p.prompt).not.toContain('Dirección del plano'))
+  })
+
+  it('🔴 (3) un director que vuelve SIN respuesta (CC5 00:46Z): la pieza sigue y cierra, cobra lo del turno, el documento lo anota y los planos salen sin dirección', async () => {
+    const r = await conLaViva(ENCENDIDA, (t) => (esDel(t, PASO_DIRECTOR_VISION) || esDel(t, PASO_DIRECTOR_PLANOS) ? { error: 'el agente cortó por su tope de gasto', costo_usd: 0.2 } : undefined))
+    cerro(r)
+    const d = doc(r)!
+    expect(d.abierto).toBe(true)
+    expect(d.turnos ?? []).toEqual([])
+    expect(d.problemas).toEqual([expect.stringContaining('el director no respondió su turno «vision»: el agente cortó por su tope de gasto'), expect.stringContaining('el director no respondió su turno «planos»: el agente cortó por su tope de gasto')])
+    d.problemas!.forEach((x) => expect(x).not.toContain('ilegible'))
+    r.pedidos.forEach((p) => expect(p.prompt).not.toContain('Dirección del plano'))
+    const off = await conLaViva(VIVA, dirige)
+    expect(r.gasto - off.gasto).toBeCloseTo(0.4, 6)
+  })
+
+  it('🔴 (3) sin respuesta solo en la lista de planos (cae DESPUÉS de aprobar y pagar las imágenes finales): la pieza igual cierra y la visión queda integrada', async () => {
+    const r = await conLaViva(ENCENDIDA, (t) => (esDel(t, PASO_DIRECTOR_PLANOS) ? { error: 'el agente cortó por su tope de gasto' } : dirige(t)))
+    cerro(r)
+    const d = doc(r)!
+    expect(d.turnos).toEqual(['vision'])
+    expect(d.problemas).toEqual([expect.stringContaining('el director no respondió su turno «planos»')])
   })
 
   it('🔴 (3) «falló pero cobró» (CC6 21:28Z, o2): los intentos ilegibles del director se cobran igual (2 turnos × 2 intentos × 0,3 = 1,2 más que apagada)', async () => {
