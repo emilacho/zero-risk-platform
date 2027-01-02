@@ -41,12 +41,13 @@ import { existePorHead, guardarComprobando } from './guardado-comprobado'
 import { pedirPng, type ServicioDeRender } from '../render-html/cliente'
 import { perfilDelAdjunto, type PerfilParaLectores } from '../perfil-del-publico/lectores'
 import { PREFIJO_DE_LA_VISTA_PREVIA } from './video/cambio'
+import { puertoDelModelo3d } from './video/puerto-modelo-3d'
 
 export const SIN_RECEPCION_DE_LA_CADENA = 'la cadena aún no conecta la recepción del brief y del concepto (T3)'
 
 type Fila = Record<string, unknown>
 type Fetch = typeof fetch
-export interface Entorno { /** 18-nov · la mesa lee el ÍNDICE del cerebro y pide por número (`OFICINA_MESA_INDICE=1`); apagado por omisión: la mesa abre con el pedido de siempre */ mesaIndice?: boolean; /** T3 de CC1: la recepción de la cadena para el brief y el concepto (mientras no exista, la entrega dice «no recibida») */ puertoDeLaCadena?: import('./puertos').PuertoDeLaCadena; /** la mesa lee las notas del dueño (encendida por omisión; `APRENDIZAJE_DEL_DUENO=0` la apaga): cada agente consulta al cerebro al abrirse su turno */ aprendizajeDelDueno?: boolean;/** el segundo cerebro del productor: con esto, el productor lee las notas del dueño y se auto-revisa; sin esto (por omisión) la oficina funciona exactamente como antes */ notasDelDueno?: boolean; baseUrl: string; internalKey: string; /** 11-nov · camino B · el servicio de Railway que encuadra fotos y une clips (`RAILWAY_AGENT_RUNNER_URL`); sin él, el video plano por plano falla visible sin gastar */ runnerUrl?: string; openaiKey?: string; revisorModelo?: string; revisorPrecioEntrada?: number; revisorPrecioSalida?: number; slackToken?: string; slackCanalHilo?: string; slackCanalAlertas?: string; bucket?: string; /** esperas entre reintentos del revisor (ms); por omisión 5 s, 20 s, 60 s */ esperasRevisorMs?: number[]; /** dormir (inyectable en pruebas) */ esperar?: (ms: number) => Promise<void>; /** J8a · para despertar el flujo `jefatura · turno` (la llave de despacho y la base de los webhooks de n8n; sin ellas la revisión se abre igual y la despierta el vigía de la jefatura) */ dispatchKey?: string; n8nWebhookBase?: string; /** la llave de los webhooks del portero (x-portero-key): sale de Doppler, nunca se escribe en un flujo ni en el código */ porteroWebhookKey?: string;/** S2-5 · el servicio de render HTML de Railway (RENDER_HTML_URL + RENDER_HTML_KEY); sin él, el anuncio fijo se dibuja como siempre */ renderHtml?: import('../render-html/cliente').ServicioDeRender | null; /** 29-nov · M5 · el servicio de voz de Railway (VOZ_URL + VOZ_KEY); sin él, la pieza sale sin locución */ voz?: import('../voz/cliente').ServicioDeVoz | null; /** 01-dic · voz a pedido · el servicio `voz-fija` de Railway (VOZ_FIJA_URL + VOZ_FIJA_KEY): las 4 voces fijas de la biblioteca; sin él, esas voces no están conectadas */ vozFija?: import('../voz/voz-fija').ServicioDeVozFija | null; /** 22-dic · S4-10 (a) · comprobar con HEAD cada archivo guardado y reintentar una vez (`OFICINA_COMPROBAR_ARCHIVOS=1`); apagado por omisión */ comprobarArchivos?: boolean; }
+export interface Entorno { /** 18-nov · la mesa lee el ÍNDICE del cerebro y pide por número (`OFICINA_MESA_INDICE=1`); apagado por omisión: la mesa abre con el pedido de siempre */ mesaIndice?: boolean; /** T3 de CC1: la recepción de la cadena para el brief y el concepto (mientras no exista, la entrega dice «no recibida») */ puertoDeLaCadena?: import('./puertos').PuertoDeLaCadena; /** la mesa lee las notas del dueño (encendida por omisión; `APRENDIZAJE_DEL_DUENO=0` la apaga): cada agente consulta al cerebro al abrirse su turno */ aprendizajeDelDueno?: boolean;/** el segundo cerebro del productor: con esto, el productor lee las notas del dueño y se auto-revisa; sin esto (por omisión) la oficina funciona exactamente como antes */ notasDelDueno?: boolean; baseUrl: string; internalKey: string; /** 11-nov · camino B · el servicio de Railway que encuadra fotos y une clips (`RAILWAY_AGENT_RUNNER_URL`); sin él, el video plano por plano falla visible sin gastar */ runnerUrl?: string; openaiKey?: string; revisorModelo?: string; revisorPrecioEntrada?: number; revisorPrecioSalida?: number; slackToken?: string; slackCanalHilo?: string; slackCanalAlertas?: string; bucket?: string; /** esperas entre reintentos del revisor (ms); por omisión 5 s, 20 s, 60 s */ esperasRevisorMs?: number[]; /** dormir (inyectable en pruebas) */ esperar?: (ms: number) => Promise<void>; /** J8a · para despertar el flujo `jefatura · turno` (la llave de despacho y la base de los webhooks de n8n; sin ellas la revisión se abre igual y la despierta el vigía de la jefatura) */ dispatchKey?: string; n8nWebhookBase?: string; /** la llave de los webhooks del portero (x-portero-key): sale de Doppler, nunca se escribe en un flujo ni en el código */ porteroWebhookKey?: string;/** S2-5 · el servicio de render HTML de Railway (RENDER_HTML_URL + RENDER_HTML_KEY); sin él, el anuncio fijo se dibuja como siempre */ renderHtml?: import('../render-html/cliente').ServicioDeRender | null; /** 29-nov · M5 · el servicio de voz de Railway (VOZ_URL + VOZ_KEY); sin él, la pieza sale sin locución */ voz?: import('../voz/cliente').ServicioDeVoz | null; /** 01-dic · voz a pedido · el servicio `voz-fija` de Railway (VOZ_FIJA_URL + VOZ_FIJA_KEY): las 4 voces fijas de la biblioteca; sin él, esas voces no están conectadas */ vozFija?: import('../voz/voz-fija').ServicioDeVozFija | null; /** 22-dic · S4-10 (a) · comprobar con HEAD cada archivo guardado y reintentar una vez (`OFICINA_COMPROBAR_ARCHIVOS=1`); apagado por omisión */ comprobarArchivos?: boolean; /** 02-ene-2027 · fila 13 · la llave de fal (`FAL_KEY`): sin ella no se arma el puerto del 3D y cada objeto sale «no conectado» */ falKey?: string; }
 
 /** reintentos del revisor GPT (firma de Emilio, 10-oct): espera creciente antes de cada uno */
 export { ESPERAS_DEL_REVISOR_MS }
@@ -193,6 +194,24 @@ export function puertoDeComposicionDeVideo(s: ServicioDeRender, f: Fetch = fetch
     async render(id) { const { estadoDeVideo } = await import('../render-html/cliente'); return estadoDeVideo(s, id, f) },
     async bajar(id) { const { bajarVideo } = await import('../render-html/cliente'); return bajarVideo(s, id, f) },
   }
+}
+
+/**
+ * 02-ene-2027 · fila 13 · la foto PROPIA del cliente por su id, para el 3D: la fila de `client_social_images` de ESE cliente y la MISMA regla del origen de la
+ * oficina (`separarFotosYCapturas`): una foto de la competencia, una referencia, una captura de la web, una copia o una de otro cliente NO es propia → error.
+ */
+export async function fotoPropiaDelCliente(db: Db, client_id: string, foto_id: string): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  if (!client_id || !foto_id) return { ok: false, error: 'falta el cliente o la foto' }
+  try {
+    const r = (await db.from('client_social_images').select('id,client_id,owner_role,papel,sin_motivo,duplicado_de,url,tipo,clase').eq('client_id', client_id).eq('id', foto_id).limit(1)) as { data: Fila[] | null; error: { message: string } | null }
+    if (r.error) return { ok: false, error: `fotos: ${r.error.message}` }
+    const fila = r.data?.[0]
+    if (!fila || String(fila.client_id) !== client_id) return { ok: false, error: `la foto ${foto_id} no es de este cliente` }
+    const { propias } = separarFotosYCapturas([fila])
+    if (!propias.length) return { ok: false, error: `la foto ${foto_id} no es propia del cliente (competencia, referencia, captura o copia): el 3D solo sale del producto real` }
+    const url = typeof fila.url === 'string' ? fila.url.trim() : ''
+    return /^https:\/\//.test(url) ? { ok: true, url } : { ok: false, error: `la foto ${foto_id} no tiene dirección pública` }
+  } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) } }
 }
 
 export function puertoDeAprendizaje(db: Db, env: Pick<Entorno, 'baseUrl' | 'internalKey'>, f: Fetch = fetch): NonNullable<Puertos['aprendizaje']> {
@@ -650,6 +669,23 @@ export function crearPuertos(db: Db, env: Entorno, f: Fetch = fetch, ahora: () =
         if (!aviso.ok) await alarmaDeSlack(`el aviso del encargo ${p.encargo_id}`, canal, aviso.error ?? 'sin error')
       } catch (e) { await alarmaDeSlack(`el aviso del encargo ${p.encargo_id}`, p.canal === 'alertas' ? env.slackCanalAlertas ?? 'C0B7XUUEBHA' : env.slackCanalHilo ?? CANAL_DE_LA_OFICINA, e instanceof Error ? e.message : String(e)) } // un fallo de Slack nunca frena un encargo
     },
+  }
+  // 02-ene-2027 · fila 13 · el puerto del 3D desde foto: solo con la llave de fal (`FAL_KEY`). Sin ella no se arma y el paso deja cada objeto «no conectado».
+  // El recorte se sube al almacén de la OFICINA con el mismo `guardarArchivos` (sin `OFICINA_BUCKET` falla visible y no se envía nada a fal)
+  const llaveFal = (env.falKey ?? '').trim()
+  if (llaveFal) {
+    puertos.modelo3d = puertoDelModelo3d({
+      fetch: f, llaveFal,
+      fotoPropia: (clientId, fotoId) => fotoPropiaDelCliente(db, clientId, fotoId),
+      subir: async (ruta, bytes, tipo) => {
+        const partes = ruta.split('/')
+        const nombre = partes.pop() ?? ''
+        const g = await puertos.guardarArchivos(`oficina/${partes.join('/')}`, [{ nombre, bytes, tipo }])
+        if (!g.ok) return { ok: false, error: g.error }
+        const url = g.urls[nombre]
+        return url ? { ok: true, url } : { ok: false, error: 'el almacén no devolvió la dirección del recorte' }
+      },
+    })
   }
   return puertos
 }

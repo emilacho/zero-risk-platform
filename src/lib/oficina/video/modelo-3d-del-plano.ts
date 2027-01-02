@@ -63,8 +63,10 @@ export function modeloDe3dDeLaPlantilla(pl: Pick<Plantilla, 'limites'>): ModeloD
   return (typeof id === 'string' ? modeloDe3D(id) : null) ?? (modeloDe3D(MODELO_3D_POR_OMISION) as ModeloDe3D)
 }
 
-/** el tope del paso: los objetos máximos × el precio de lista × 2 (Tripo: US$ 1,20 · Meshy: US$ 3,20) */
-export const topeDelPasoDelModelo3d = (m: ModeloDe3D): number => +(MAX_OBJETOS_POR_PIEZA * m.precio.normal * VECES_LO_ESTIMADO).toFixed(2)
+/** 02-ene-2027 · fila 13 · lo que se anota por cada recorte (el quitafondos de fal, decisión de Lenovo 02:18Z: tope US$ 0,02 por foto; el puerto cobra eso mismo) */
+export const COSTO_DEL_RECORTE_USD = 0.02
+/** el tope del paso: los objetos máximos × (el precio de lista + el recorte) × 2 (Tripo: US$ 1,28 · Meshy: US$ 3,28) */
+export const topeDelPasoDelModelo3d = (m: ModeloDe3D): number => +(MAX_OBJETOS_POR_PIEZA * (m.precio.normal + COSTO_DEL_RECORTE_USD) * VECES_LO_ESTIMADO).toFixed(2)
 
 /** los objetos que pide la hoja, agrupados por llave y en el orden en que aparecen */
 export function objetosDeLaHoja(planos: Array<Pick<Plano, 'n' | 'modelo_3d'>>): Array<{ llave: string; objeto: string; foto_id: string; planos: Array<{ n: number; uso: UsoDelModelo3d }> }> {
@@ -173,8 +175,11 @@ export async function pasoDelModelo3d(P: Puertos, enc: Encargo, pl: Pick<Plantil
   for (const x of porHacer) {
     const planos = x.planos.map((p) => p.n)
     if (sinPuerto) { sin.push({ objeto: x.objeto, planos, porque: 'el recorte y el 3D no están conectados en este entorno' }); continue }
-    if (gastado + m.precio.normal > tope + 1e-9) { sin.push({ objeto: x.objeto, planos, porque: `no cabe en el tope del paso (${usd(tope)}; van ${usd(gastado)} y cuesta ${usd(m.precio.normal)})` }); continue }
+    // 02-ene-2027 · fila 13 · el recorte también se paga: antes de pedir nada tiene que caber el recorte + el 3D
+    const cuesta = +(m.precio.normal + COSTO_DEL_RECORTE_USD).toFixed(4)
+    if (gastado + cuesta > tope + 1e-9) { sin.push({ objeto: x.objeto, planos, porque: `no cabe en el tope del paso (${usd(tope)}; van ${usd(gastado)} y cuesta ${usd(cuesta)} con el recorte)` }); continue }
     const r = await P.modelo3d!.quitarFondo({ client_id: enc.client_id, foto_id: x.foto_id })
+    gastado = +(gastado + (Number(r.costo_usd) || 0)).toFixed(4)
     if (!r.ok) { sin.push({ objeto: x.objeto, planos, porque: `no se pudo recortar la foto (${r.error})` }); continue }
     if (!(r.cobertura >= COBERTURA_MINIMA && r.cobertura <= COBERTURA_MAXIMA)) { sin.push({ objeto: x.objeto, planos, porque: `el recorte no sirve: el objeto ocupa el ${Math.round(r.cobertura * 100)} % del cuadro (vale entre el ${COBERTURA_MINIMA * 100} % y el ${COBERTURA_MAXIMA * 100} %)` }); continue }
     const c = await P.modelo3d!.crear({ png: r.png, modelo: m.id })
