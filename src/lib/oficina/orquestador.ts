@@ -1015,7 +1015,10 @@ export async function recibirResultado(P: Puertos, encargoId: string, n: number,
   //   el documento es interno y la pieza ya pasó la aprobación del dueño, así que NO cae; se anota en el documento y sigue (como subtitular y colocar)
   if (esTurnoDelDocumento(paso.clave) && (res.error || typeof res.texto !== 'string')) {
     const motivo = res.error ?? 'respuesta vacía'
-    await aplicarResultado(P, enc, pl, sig.indice, { costo_usd: costo, artefacto: sinRespuestaDelDirector(motivo) }, { vuelta: sig.vuelta, turno: { ...turnoBase, estado: 'hecho', error: `sin respuesta del agente: ${motivo} · el documento sigue sin este turno` }, gastos: gastoModelo, n })
+    // k9 (CC5 01:01Z) · como en el ilegible: se limpia el contador de reintento de formato del turno, para que una vuelta posterior tenga su reintento
+    const { [`fmt:${paso.clave}`]: _fs, ...vueltasSinFmtS } = e.vueltas
+    void _fs
+    await aplicarResultado(P, { ...enc, estado_del_motor: { ...e, vueltas: vueltasSinFmtS } }, pl, sig.indice, { costo_usd: costo, artefacto: sinRespuestaDelDirector(motivo) }, { vuelta: sig.vuelta, turno: { ...turnoBase, estado: 'hecho', error: `sin respuesta del agente: ${motivo} · el documento sigue sin este turno` }, gastos: gastoModelo, n })
     return avanzar(P, enc.id)
   }
   if (res.error || typeof res.texto !== 'string') {

@@ -97,7 +97,8 @@ async function conLaViva(pl: Plantilla, director: (t: Turno) => { texto?: string
   let ultima = (await jugar(M, id, d, responder, 150)).ultima
   // tras aprobar, la pieza llega al brazo sin volver a pedir al dueño (con o sin la vuelta de la crítica)
   if (ultima.cuerpo.accion === 'esperar_dueno') duenos++
-  expect(ultima.cuerpo).toMatchObject({ accion: 'esperar_brazo', turno: { paso: 'video' } })
+  // (b) de CC6 01:09Z · una caída por causa externa deja la pieza EN PAUSA antes del brazo: se devuelve tal cual, para que la prueba la mire
+  if (ultima.cuerpo.accion !== 'en_pausa_por_causa_externa') expect(ultima.cuerpo).toMatchObject({ accion: 'esperar_brazo', turno: { paso: 'video' } })
   for (let k = 1; k <= 12 && ultima.cuerpo.accion === 'esperar_brazo'; k++) {
     const t = ultima.cuerpo.turno as { n: number; paso: string }
     await sondearVideos(M.P, [{ encargo_id: id, n: t.n, paso: t.paso, inicio: '2026-11-17T02:50:00Z' }], new Date(Date.parse('2026-11-17T02:50:00Z') + k * 5 * 60_000))
@@ -108,7 +109,7 @@ async function conLaViva(pl: Plantilla, director: (t: Turno) => { texto?: string
   const avisos = MS.filas.filter((x) => x.encargo_id === id && x.tipo === 'devuelve' && x.de === 'oficina-creativa').map((x) => String(x.texto))
   const fichas = enc.estado_del_motor.fichas
   const imagenes = M.llamadas.imagenCalidades.length
-  return { ultima, integrar, revisiones, turnos, duenos, art, avisos, fichas, pedidos, imagenes, gasto: enc.estado_del_motor.gasto_usd, vueltas: enc.estado_del_motor.vueltas ?? {} }
+  return { ultima, integrar, revisiones, turnos, duenos, art, avisos, fichas, pedidos, imagenes, gasto: enc.estado_del_motor.gasto_usd, vueltas: enc.estado_del_motor.vueltas ?? {}, estado: enc.estado }
 }
 type Corrida = Awaited<ReturnType<typeof conLaViva>>
 const doc = (r: Corrida) => r.art(ARTEFACTO_DOCUMENTO_MAESTRO)?.datos as DocumentoDelEncargo | undefined
@@ -247,6 +248,40 @@ describe('fila 29 · el documento maestro con la viva encendida · los 3 eslabon
     const d = doc(r)!
     expect(d.turnos).toEqual(['vision'])
     expect(d.problemas).toEqual([expect.stringContaining('el director no respondió su turno «planos»')])
+  })
+
+  it('🔴 (3) k11 (CC5 01:01Z) · una respuesta VACÍA sin `error` (sin texto) en cada turno: pasa por la rama «sin respuesta», la pieza cierra y cobra los dos turnos', async () => {
+    const r = await conLaViva(ENCENDIDA, (t) => (esDel(t, PASO_DIRECTOR_VISION) || esDel(t, PASO_DIRECTOR_PLANOS) ? { costo_usd: 0.2 } : dirige(t)))
+    const off = await conLaViva(VIVA, dirige)
+    cerro(r)
+    const d = doc(r)!
+    expect(d.turnos).toEqual([])
+    expect(d.problemas).toEqual(expect.arrayContaining([expect.stringContaining('el director no respondió su turno «vision»: respuesta vacía'), expect.stringContaining('el director no respondió su turno «planos»: respuesta vacía')]))
+    expect(r.gasto - off.gasto).toBeCloseTo(0.4, 6)
+  })
+
+  it('🔴 (3) k9 (CC5 01:01Z) · un turno que primero vuelve ilegible y después SIN respuesta no deja puesto su contador de reintento de formato', async () => {
+    let planos = 0
+    const r = await conLaViva(ENCENDIDA, (t) => {
+      if (!esDel(t, PASO_DIRECTOR_PLANOS)) return dirige(t)
+      planos++
+      return planos === 1 ? { texto: 'no sé', costo_usd: 0.1 } : { error: 'el agente cortó por su tope de gasto', costo_usd: 0.1 }
+    })
+    cerro(r)
+    expect(planos).toBe(2)
+    expect(Object.keys(r.vueltas).filter((k) => k.startsWith('fmt:'))).toEqual([])
+    expect(doc(r)!.problemas).toEqual([expect.stringContaining('el director no respondió su turno «planos»: el agente cortó por su tope de gasto')])
+  })
+
+  it('🔴 (b) de CC6 01:09Z · un director que cae por causa EXTERNA (sin saldo) deja la pieza EN PAUSA: no sigue, no cierra y no anota «no respondió»', async () => {
+    const SIN_SALDO = 'el agente FALLÓ · el empleado FALLÓ · Credit balance is too low · gastado ≈ US$ 0.0000 · lo escrito hasta ahí es PARCIAL y no se da por respuesta'
+    for (const paso of [PASO_DIRECTOR_VISION, PASO_DIRECTOR_PLANOS]) {
+      const r = await conLaViva(ENCENDIDA, (t) => (esDel(t, paso) ? { error: SIN_SALDO, costo_usd: 0 } : dirige(t)))
+      expect(r.ultima.cuerpo).toMatchObject({ accion: 'en_pausa_por_causa_externa', causa: 'saldo' })
+      expect(r.estado).toBe('en_paso')
+      expect(r.pedidos).toEqual([])
+      expect(JSON.stringify(doc(r) ?? {})).not.toContain('no respondió')
+    }
   })
 
   it('🔴 (3) «falló pero cobró» (CC6 21:28Z, o2): los intentos ilegibles del director se cobran igual (2 turnos × 2 intentos × 0,3 = 1,2 más que apagada)', async () => {
