@@ -129,9 +129,10 @@ export function pedidoDelDocumento(paso: Paso, e: Estado, errorDeFormato?: strin
   const turno: TurnoDelDirector | null = paso.clave === PASO_DIRECTOR_VISION ? 'vision' : paso.clave === PASO_DIRECTOR_PLANOS ? 'planos' : null
   const doc = documentoDelEncargo(e)
   if (!turno || !doc) return null
-  // en el turno de los planos, el storyboard ya es el final (las imágenes clave finales corrieron antes)
-  const documento = turno === 'planos' ? conStoryboardFinal(doc, e) : doc
-  const task = tareaDelDirector({ documento, herramientas: herramientasParaElDirector(), fuentes: fuentesParaElDirector(e) }, turno)
+  // 2-ene · k6 (CC5 01:01Z) · el pedido NO lleva el storyboard (ni sus imágenes): el director escribe la lista de planos con el guion, los tiempos
+  //   del animatic y el inventario. La sección 5 pasa a las imágenes finales al INTEGRAR (`integrarTurno`), no aquí: antes había un
+  //   `conStoryboardFinal` en este punto que no cambiaba nada del pedido (código muerto, lo mostró el sabotaje que sobrevivió)
+  const task = tareaDelDirector({ documento: doc, herramientas: herramientasParaElDirector(), fuentes: fuentesParaElDirector(e) }, turno)
   return {
     task: errorDeFormato ? `${task}\n\nTu respuesta anterior no cumplió el formato: ${errorDeFormato}. Responde de nuevo SOLO con el JSON.` : task,
     images: [],

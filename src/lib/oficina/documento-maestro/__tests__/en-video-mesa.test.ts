@@ -103,6 +103,15 @@ describe('fila 29 · los turnos del director', () => {
     expect(pedidoDelDocumento(paso(PASO_DIRECTOR_VISION), abierto(), 'falta $.referencias')!.task).toContain('no cumplió el formato: falta $.referencias')
   })
 
+  it('k6 (CC5 01:01Z) · el pedido de la lista de planos NO lleva el storyboard: ni imágenes ni sus direcciones, con o sin las finales (la 5 cambia al integrar)', () => {
+    const finales = { fase: 'final', planos: [{ n: 1, url: 'https://x/final-1.png' }, { n: 2, url: 'https://x/final-2.png' }], hay_imagenes: true }
+    const sin = pedidoDelDocumento(paso(PASO_DIRECTOR_PLANOS), abierto())!
+    const con = pedidoDelDocumento(paso(PASO_DIRECTOR_PLANOS), estado({ [ARTEFACTO_DOCUMENTO_MAESTRO]: abrir(estado()), imagenes_clave_final: finales }))!
+    expect(con).toEqual(sin)
+    expect(con.images).toEqual([])
+    for (const u of ['https://x/final-1.png', 'https://x/p2-1.png']) expect(con.task).not.toContain(u)
+  })
+
   it('integrar la visión: entra SOLO la 2 y la 4, y queda el turno anotado', () => {
     const e = estado({ [ARTEFACTO_DOCUMENTO_MAESTRO]: abrir(estado()), [PASO_DIRECTOR_VISION]: { ...vision, guion: { planos: [] } } })
     const d = integrarTurno(e, encendida, 'vision').res.artefacto as unknown as DocumentoDelEncargo
