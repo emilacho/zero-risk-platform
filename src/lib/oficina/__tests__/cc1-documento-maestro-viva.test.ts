@@ -231,6 +231,16 @@ describe('fila 29 · el documento maestro con la viva encendida · los 3 eslabon
     expect(r.gasto - off.gasto).toBeCloseTo(0.4, 6)
   })
 
+  it('🔴 (3) sin respuesta solo en la visión (antes de las imágenes finales): la pieza cierra; sin las secciones 2 y 4 la lista de planos no valida, así que no se integra y los planos salen sin dirección (nunca una dirección que cita lo que no existe)', async () => {
+    const r = await conLaViva(ENCENDIDA, (t) => (esDel(t, PASO_DIRECTOR_VISION) ? { error: 'el agente cortó por su tope de gasto' } : dirige(t)))
+    cerro(r)
+    const d = doc(r)!
+    expect(d.turnos ?? []).toEqual([])
+    expect(d.problemas![0]).toBe('el director no respondió su turno «vision»: el agente cortó por su tope de gasto')
+    expect(d.problemas).toEqual(expect.arrayContaining(['planos: falta la sección «tratamiento» (la escribe el director)', 'planos: falta la sección «referencias» (la escribe el director)']))
+    r.pedidos.forEach((p) => expect(p.prompt).not.toContain('Dirección del plano'))
+  })
+
   it('🔴 (3) sin respuesta solo en la lista de planos (cae DESPUÉS de aprobar y pagar las imágenes finales): la pieza igual cierra y la visión queda integrada', async () => {
     const r = await conLaViva(ENCENDIDA, (t) => (esDel(t, PASO_DIRECTOR_PLANOS) ? { error: 'el agente cortó por su tope de gasto' } : dirige(t)))
     cerro(r)
