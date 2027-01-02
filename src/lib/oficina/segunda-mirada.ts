@@ -20,11 +20,12 @@ import type { ResultadoDePaso } from './motor'
 import type { ImagenesClave } from './video/imagen-clave'
 import type { PropuestasDelVideo } from './video/propuestas'
 import type { Estado, Paso, Plantilla } from './tipos'
+import { TOPE_DE_LA_SEGUNDA_MIRADA_USD } from './tope-de-la-segunda-mirada'
 
 export const FUNCION_SEGUNDA_MIRADA = 'segunda_mirada'
 export const ARTEFACTO_SEGUNDA_MIRADA = 'segunda_mirada'
 /** lo mismo que reserva hoy el paso de GPT en la jefatura (`TOPES_POR_OMISION.segunda_mirada`) */
-export const TOPE_DE_LA_SEGUNDA_MIRADA_USD = 0.5
+export { TOPE_DE_LA_SEGUNDA_MIRADA_USD } // vive en `tope-de-la-segunda-mirada.ts` (sin importaciones: corta el ciclo de carga del catálogo del documento)
 /** el mismo techo de imágenes que ya usa la revisión del video (12 por pedido) */
 export const MAX_IMAGENES_DE_LA_SEGUNDA_MIRADA = 12
 

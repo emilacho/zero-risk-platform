@@ -55,6 +55,8 @@ export const FUNCIONES_REGISTRADAS = [
   'animatic',
   // 22-dic · c) animatic (CC3 con CC5) · la pista de sonido del animatic de cada propuesta: tiempos, voz y golpes (`video/animatic-sonido.ts`; US$ 0: no llama a proveedores)
   'animatic_sonido',
+  // 1-ene · fila 29 (CC1) · el documento maestro de la propuesta aprobada y la integración de cada turno del director (`documento-maestro/en-video-mesa.ts`; US$ 0)
+  'abrir_documento_maestro', 'integrar_turno_del_director',
 ] as const
 /** funciones de código que SÍ gastan (un proveedor de imágenes o de video, no un modelo de texto): su tope puede ser mayor que 0 */
 /** 01-dic · `locucion` gasta cuando la voz del cliente es de pago por uso (OpenAI, DALE de Emilio 12:16Z): su tope también puede ser mayor que 0 */
@@ -82,6 +84,8 @@ export const ESQUEMAS_REGISTRADOS = [
   'subtitulado.v1',
   // 13-dic · S4 · el montajista arma el reel con el material grabado
   'lista_de_cortes.v1',
+  // 1-ene · fila 29 (CC1) · los dos turnos del director en el documento maestro
+  'documento_vision.v1', 'documento_planos.v1',
 ] as const
 /** quién puede hacer cumplir una regla de indicación */
 export const APLICADORES_DE_CODIGO = [

@@ -47,6 +47,9 @@ export const CONTRATOS_EN_TEXTO: Record<string, string> = {
   [ESQUEMA_MONTAJE]: CONTRATO_MONTAJE,
   // 29-dic · M6 A (CC3) · quien coloca los efectos mirando las tiras (el texto vive junto al lector: `video/efectos-mirando.ts`)
   [ESQUEMA_COLOCACION]: CONTRATO_DE_LA_COLOCACION,
+  // 1-ene · fila 29 (CC1) · los dos turnos del director en el documento maestro: la forma completa la escribe `tareaDelDirector` (documento-maestro/director.ts)
+  'documento_vision.v1': '{"tratamiento": {"objetivo": "…", "publico": "…", "idea": "…", "tono": "…", "estilo_visual": "…", "sonido": "…", "fuentes": [{"que": "…", "origen": "…"}]}, "referencias": {"elementos": [{"id": "…", "tipo": "personaje|producto|lugar", "nombre": "…", "origen": "…"}]}}',
+  'documento_planos.v1': '{"lista_de_planos": {"filas": [{"plano": 1, "herramienta": "A6", "…": "las demás columnas de la lista de planos"}]}, "faltantes": [{"que": "…", "origen": "falta_dato", "a_quien_se_pide": "…"}]}',
   'resolucion_solo.v1': '{"respuestas": [{"id": "…", "estado": "tomada|no_tomada", "razon": "…"}]}',
   'resolucion.v1': '{"respuestas": [{"id": "…", "estado": "tomada|no_tomada", "razon": "…"}], "pieza": {"pie_de_foto": "…", "hashtags": ["…"], "llamado": "…", "nota_para_quien_publica": "…", "texto_en_imagen": {"etiqueta": "…", "titular": "…", "bajada": "…", "boton": "…"}}}  (pieza solo si cambias algo)',
 }

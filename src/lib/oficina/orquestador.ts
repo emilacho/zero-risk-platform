@@ -27,6 +27,8 @@ import { chequeosExactos, fichaConCierreVivo } from './exactos-de-la-ficha'
 import { fechaDeLaFila } from './piezas-por-publicar'
 import { previueloDeLaminas } from './identidad-visual'
 import { armarPedidoL, contextoDeRevisorL, decisionDeReImagenL, ejecutarCodigoL, familiaDeLaminas, procesarValorL, resumenDeCierreL, saltoL, sinLecturaDeMirarL } from './orquestador-laminas'
+// 1-ene · fila 29 (CC1) · los turnos del director en el documento maestro no tumban la pieza
+import { esTurnoDelDocumento, respuestaIlegibleDelDirector, sinRespuestaDelDirector } from './documento-maestro/en-video-mesa'
 import { armarPedidoV, calidadDeLaPieza, calidadEnLaPropuestaEncendida, cabeLaVuelta, contextoDeRevisorV, costoDeVolver, ejecutarCodigoV, quedaVueltaDelPaso, enviarVideo, familiaDeVideo, procesarValorV, resumenDeCierreV, sinLecturaDeMirarV, sinRespuestaDelSubtituladoV, sinColocacionV, sinLecturaDelDirectorV, sinLecturaDelSubtituladoV, sinLecturaDeRevisarImagenesClaveV, TOPE_POR_VIDEO } from './orquestador-video'
 import { PASO_DIRIGIR_PLANOS } from './video/director'
 import { PASO_REVISAR_CADA_CLIP, PASO_REVISAR_LOS_REPETIDOS } from './video/cada-clip'
@@ -1009,6 +1011,13 @@ export async function recibirResultado(P: Puertos, encargoId: string, n: number,
     await aplicarResultado(P, enc, pl, sig.indice, { ...sinRespuestaDelSubtituladoV(e, motivo), costo_usd: costo }, { vuelta: sig.vuelta, turno: { ...turnoBase, estado: 'hecho', error: `sin respuesta del agente: ${motivo} · se compone con las palabras del oído` }, gastos: gastoModelo, n })
     return avanzar(P, enc.id)
   }
+  // 2-ene · fila 29 · CC5 00:46Z · un turno del director en el documento maestro volvió SIN respuesta (no externa: esas ya quedan en pausa arriba):
+  //   el documento es interno y la pieza ya pasó la aprobación del dueño, así que NO cae; se anota en el documento y sigue (como subtitular y colocar)
+  if (esTurnoDelDocumento(paso.clave) && (res.error || typeof res.texto !== 'string')) {
+    const motivo = res.error ?? 'respuesta vacía'
+    await aplicarResultado(P, enc, pl, sig.indice, { costo_usd: costo, artefacto: sinRespuestaDelDirector(motivo) }, { vuelta: sig.vuelta, turno: { ...turnoBase, estado: 'hecho', error: `sin respuesta del agente: ${motivo} · el documento sigue sin este turno` }, gastos: gastoModelo, n })
+    return avanzar(P, enc.id)
+  }
   if (res.error || typeof res.texto !== 'string') {
     // el turno murió o devolvió error: se registra como fallo y el encargo cierra visible (el vigía reintenta UNA vez antes de llegar aquí)
     await P.almacen.guardar({ encargo_id: enc.id, estado_del_motor: e, gasto_usd: e.gasto_usd + costo, turno: { ...turnoBase, n, estado: 'fallo', error: res.error ?? 'respuesta vacía' }, ...(gastoModelo.length ? { gastos: gastoModelo } : {}) })
@@ -1041,6 +1050,14 @@ export async function recibirResultado(P: Puertos, encargoId: string, n: number,
     const { [`fmt:${paso.clave}`]: _fm, ...vueltasSinFmt } = e.vueltas
     void _fm
     await aplicarResultado(P, { ...enc, estado_del_motor: { ...e, vueltas: vueltasSinFmt } }, pl, sig.indice, { ...sl, costo_usd: costo }, { vuelta: sig.vuelta, turno: { ...turnoBase, estado: 'hecho', error: `formato ilegible tras ${intentos + 1} intento(s): ${p.errores.slice(0, 2).join(' · ')} · sigue sin juzgar la imagen` }, gastos: gastoModelo, n })
+    return avanzar(P, enc.id)
+  }
+  // 1-ene · fila 29 (CC1) · un turno del director en el documento maestro ilegible tras su reintento: el documento es interno, la pieza NO se cae;
+  //   se guarda la respuesta como ilegible (con los errores) y el paso que la integra lo deja anotado en el documento
+  if (!p.ok && esTurnoDelDocumento(paso.clave)) {
+    const { [`fmt:${paso.clave}`]: _fd, ...vueltasSinFmtD } = e.vueltas
+    void _fd
+    await aplicarResultado(P, { ...enc, estado_del_motor: { ...e, vueltas: vueltasSinFmtD } }, pl, sig.indice, { costo_usd: costo, artefacto: respuestaIlegibleDelDirector(p.errores) }, { vuelta: sig.vuelta, turno: { ...turnoBase, estado: 'hecho', error: `formato ilegible tras ${intentos + 1} intento(s): el documento sigue sin este turno` }, gastos: gastoModelo, n })
     return avanzar(P, enc.id)
   }
   if (!p.ok) {

@@ -15,7 +15,7 @@ import { ANIMAR, COSTO_IMAGEN_SIN_FOTO_USD, MODELOS_3D, VARIAS, costoDeImagen } 
 import { FICHAS_POR_OMISION, MODELO_APROBADO } from '../../video/parametros'
 import { OPENAI_TTS_USD_POR_MINUTO } from '../../voz/biblioteca'
 import { TOPE_DE_LA_MIRADA_USD } from '../plantillas/video-mesa'
-import { TOPE_DE_LA_SEGUNDA_MIRADA_USD } from '../segunda-mirada'
+import { TOPE_DE_LA_SEGUNDA_MIRADA_USD } from '../tope-de-la-segunda-mirada'
 
 export type GrupoDeHerramienta = 'A' | 'B' | 'C' | 'D' | 'E' | 'F'
 export type CaminoDeLaHerramienta = 'si' | 'apagado' | 'no'
